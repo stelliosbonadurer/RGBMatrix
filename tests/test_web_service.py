@@ -33,6 +33,8 @@ from matrix_controller.web_service import (
     PAGE_CONTENT_SECURITY_POLICY,
     STATIC_ASSETS,
     _is_loopback_address,
+    _source_commit,
+    build_parser,
     build_handler,
     validate_launch_structure,
 )
@@ -42,6 +44,38 @@ FFT_CATALOG_PATH = (
     Path(__file__).resolve().parent.parent
     / "matrix_controller" / "static" / "fft_catalog.json"
 )
+
+
+class FrameRateStartupTests(unittest.TestCase):
+    def test_source_commit_is_full_normalized_head_or_null(self) -> None:
+        calls = []
+
+        def run(argv, **kwargs):
+            calls.append((argv, kwargs))
+            return SimpleNamespace(returncode=0, stdout="A" * 40 + "\n")
+
+        root = Path("/checkout")
+        self.assertEqual(_source_commit(root, run=run), "a" * 40)
+        self.assertEqual(
+            calls[0][0],
+            ["git", "-C", str(root), "rev-parse", "--verify", "HEAD"],
+        )
+        self.assertIsNone(
+            _source_commit(
+                root,
+                run=lambda *a, **k: SimpleNamespace(returncode=1, stdout=""),
+            )
+        )
+        self.assertIsNone(
+            _source_commit(
+                root,
+                run=lambda *a, **k: SimpleNamespace(returncode=0, stdout="not-a-sha"),
+            )
+        )
+
+    def test_frame_rate_log_path_can_be_overridden(self) -> None:
+        args = build_parser().parse_args(["--frame-rate-log-file", "/tmp/fps.jsonl"])
+        self.assertEqual(args.frame_rate_log_file, Path("/tmp/fps.jsonl"))
 
 
 class FakeSupervisor:

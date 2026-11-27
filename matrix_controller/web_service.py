@@ -10,6 +10,7 @@ import json
 import math
 import os
 import signal
+import subprocess
 import threading
 from http.cookies import CookieError, SimpleCookie
 from http import HTTPStatus
@@ -29,7 +30,7 @@ from .bluetooth import (
 )
 from .boot_code import DEFAULT_CODE_FILE, ensure_boot_code
 from .controller_config import ControllerConfig, ControllerConfigError, load_controller_config
-from .frame_rate import FrameRateSampler
+from .frame_rate import DEFAULT_FRAME_RATE_LOG_FILE, FrameRateSampler
 from .matrix_settings import (
     DEFAULT_MATRIX_SETTINGS_FILE,
     MatrixSettingsError,
@@ -55,6 +56,7 @@ BROWSER_SESSION_HEADER = "X-RGB-Matrix-Session"
 # Temporary trusted-LAN convenience requested during UI development. Keep this
 # explicit and easy to remove; it intentionally weakens possession-based pairing.
 TEMPORARY_FALLBACK_PAIRING_CODE = "000000"
+SOURCE_ROOT = Path(__file__).resolve().parent.parent
 
 PROGRAM_PAGE_PREFIX = "/programs/"
 MATRIX_SETTINGS_PATH = "/api/v1/matrix-settings"
@@ -1180,6 +1182,31 @@ def _read_token(token_file: str | None) -> str | None:
     return None
 
 
+def _source_commit(
+    root: Path = SOURCE_ROOT,
+    *,
+    run: Any = subprocess.run,
+) -> str | None:
+    """Return this checkout's full HEAD once; logging must not depend on Git."""
+
+    try:
+        result = run(
+            ["git", "-C", str(root), "rev-parse", "--verify", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    commit = result.stdout.strip() if result.returncode == 0 else ""
+    if len(commit) not in (40, 64) or any(
+        character not in "0123456789abcdefABCDEF" for character in commit
+    ):
+        return None
+    return commit.lower()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="RGB matrix visualization control API")
     parser.add_argument(
@@ -1214,6 +1241,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=DEFAULT_PROGRAM_FILES_DIRECTORY,
         help="State directory holding program config files saved from the web pages",
+    )
+    parser.add_argument(
+        "--frame-rate-log-file",
+        type=Path,
+        default=DEFAULT_FRAME_RATE_LOG_FILE,
+        help="JSON-lines file holding FFT settings-period frame-rate records",
     )
     parser.add_argument(
         "--network-socket",
@@ -1305,8 +1338,16 @@ def main() -> int:
         matrix_settings=matrix_settings.effective_values,
         program_files=program_files.launch_files,
     )
-    # The only runtime ``stats`` caller (fft-live-fps D-003/D-010).
-    frame_rate = FrameRateSampler(supervisor)
+    source_commit = _source_commit()
+    if source_commit is None:
+        print("Could not resolve the source commit; frame-rate records will store null")
+    # The only runtime ``stats`` caller (fft-live-fps D-003/D-010); it also owns
+    # the one-record-per-settings-period log (D-004/D-005/D-014).
+    frame_rate = FrameRateSampler(
+        supervisor,
+        log_path=args.frame_rate_log_file,
+        source_commit=source_commit,
+    )
     # Nothing touches D-Bus until the first Bluetooth request; a missing binding or
     # bus only makes those routes report unavailable (M3 criterion 8).
     bluetooth = BluetoothController(DbusBluetoothBackend())

@@ -3,13 +3,22 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import stat
+import tempfile
 import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
-from matrix_controller.frame_rate import FrameRateSampler, FrameRateWindow
+from matrix_controller.frame_rate import (
+    FrameRateLog,
+    FrameRateSampler,
+    FrameRateWindow,
+    read_pi_environment,
+)
 from matrix_controller.runtime_transport import (
     RuntimeNotReady,
     RuntimeRemoteError,
@@ -56,6 +65,57 @@ def reply(
         "last_swap_ns": int(at_s * NS),
         "slowest_frame_window": window,
         "slowest_frame_interval_ns": None if slowest_ms is None else int(slowest_ms * MS),
+    }
+
+
+def snapshot(
+    *,
+    revision: int = 1,
+    run_id: str = "7",
+    backend: str = "direct",
+) -> dict[str, Any]:
+    projection = {
+        "min_freq": 80.0,
+        "max_freq": 8_000.0,
+        "noise_floor_dbfs": -72.0,
+        "aggregation": "max",
+        "weight_points": [[0.0, 1.0], [1.0, 1.0]],
+    }
+    alternate = {**projection, "max_freq": 4_000.0}
+    return {
+        "protocol_version": 1,
+        "run_id": run_id,
+        "visualization_id": "fft",
+        "revision": revision,
+        "connected": True,
+        "structure": {
+            "output_backend": backend,
+            "analyzers": [{"analyzer_id": "main-audio"}],
+            "layers": [
+                {
+                    "layer_id": "one",
+                    "layer_type": "current-bars",
+                    "analyzer_id": "main-audio",
+                    "visible": True,
+                    "settings": projection,
+                },
+                {
+                    "layer_id": "two",
+                    "layer_type": "current-bars",
+                    "analyzer_id": "main-audio",
+                    "visible": False,
+                    "settings": projection,
+                },
+                {
+                    "layer_id": "three",
+                    "layer_type": "current-bars",
+                    "analyzer_id": "main-audio",
+                    "visible": True,
+                    "settings": alternate,
+                },
+            ],
+            "capabilities": {"large": "not part of structure.set"},
+        },
     }
 
 
@@ -342,17 +402,33 @@ class FakeSupervisor:
         self.available = True
         self.calls: list[dict[str, Any]] = []
         self.replies: list[Any] = []
+        self.snapshot_calls: list[dict[str, Any]] = []
+        self.snapshots: list[Any] = []
+        self.snapshot_hook = None
+        self.parameters = {"audio_source": "usb-mic"}
+        self.matrix_settings = {"led_rows": 64, "led_cols": 64}
 
     def status(self) -> dict[str, Any]:
         return {
             "state": self.state,
             "run_id": self.run_id,
+            "parameters": dict(self.parameters),
+            "matrix_settings": dict(self.matrix_settings),
             "runtime_control": {"available": self.available, "connected": False},
         }
 
     def runtime_stats(self, *, run_id=None, timeout=None):
         self.calls.append({"run_id": run_id, "timeout": timeout})
         item = self.replies.pop(0)
+        if isinstance(item, BaseException):
+            raise item
+        return item
+
+    def runtime_snapshot(self, *, run_id=None, timeout=None):
+        self.snapshot_calls.append({"run_id": run_id, "timeout": timeout})
+        if self.snapshot_hook is not None:
+            self.snapshot_hook()
+        item = self.snapshots.pop(0)
         if isinstance(item, BaseException):
             raise item
         return item
@@ -459,6 +535,341 @@ class SamplerTests(unittest.TestCase):
         for _ in range(4):
             self.sampler.sample_once()
         self.assertEqual(self.logged, ["frame-rate stats failed: RuntimeTimeout"] * 2)
+
+
+class PeriodLogTests(unittest.TestCase):
+    MATRIX = {
+        "led_rows": 64,
+        "led_cols": 64,
+        "led_chain": 1,
+        "led_parallel": 1,
+        "led_pwm_bits": 11,
+        "led_pwm_lsb_nanoseconds": 130,
+        "led_slowdown_gpio": 2,
+        "led_brightness": 75,
+        "led_scan_mode": 1,
+        "led_gpio_mapping": "adafruit-hat-pwm",
+    }
+
+    def make_sampler(self, supervisor, records, environments, *, logged=None):
+        self.now = 100.0
+        supervisor.matrix_settings = dict(self.MATRIX)
+        return FrameRateSampler(
+            supervisor,
+            clock=lambda: self.now,
+            wall_clock=lambda: 1_800_000_000 + self.now,
+            source_commit="a" * 40,
+            environment_probe=lambda: environments.pop(0),
+            period_sink=records.append,
+            log=(logged if logged is not None else []).append,
+        )
+
+    def sample(self, sampler, supervisor, item):
+        self.now = item["monotonic_ns"] / NS
+        supervisor.replies.append(item)
+        sampler.sample_once()
+
+    def test_one_snapshot_per_period_and_self_contained_aggregates(self) -> None:
+        supervisor = FakeSupervisor()
+        supervisor.snapshots.extend([snapshot(revision=1), snapshot(revision=2)])
+        records: list[dict[str, Any]] = []
+        environments = [
+            {"temperature_c": 42.0, "throttle_flags": 0},
+            {"temperature_c": 43.0, "throttle_flags": 1},
+            {"temperature_c": 44.0, "throttle_flags": 2},
+        ]
+        sampler = self.make_sampler(supervisor, records, environments)
+
+        for item in (
+            reply(100, 0, window=1, slowest_ms=20),
+            reply(102, 120, window=2, slowest_ms=25),
+            reply(104, 240, window=3, slowest_ms=30),
+            reply(106, 340, window=4, slowest_ms=25),
+            reply(110, 620, window=5, slowest_ms=40),
+            reply(112, 740, revision=2, window=6, slowest_ms=35),
+            reply(114, 860, revision=2, window=7, slowest_ms=20),
+        ):
+            self.sample(sampler, supervisor, item)
+        sampler.stop()
+
+        self.assertEqual(
+            supervisor.snapshot_calls,
+            [{"run_id": 7, "timeout": 0.5}, {"run_id": 7, "timeout": 0.5}],
+        )
+        self.assertEqual(len(records), 2)
+        first = records[0]
+        self.assertEqual((first["run_id"], first["revision"]), (7, 1))
+        self.assertEqual(first["observed_duration_seconds"], 10.0)
+        self.assertTrue(first["short"])
+        self.assertTrue(first["observed_started_at"].endswith("Z"))
+        self.assertEqual(
+            set(first["settings"]["structure"]), {"output_backend", "layers"}
+        )
+        self.assertEqual(first["settings"]["parameters"], {"audio_source": "usb-mic"})
+        self.assertEqual(
+            first["summary"],
+            {
+                "visible_layer_count": 2,
+                "distinct_projection_count": 2,
+                "output_backend": "direct",
+                "audio_source": "usb-mic",
+                "matrix_settings": {
+                    name: self.MATRIX[name]
+                    for name in (
+                        "led_rows",
+                        "led_cols",
+                        "led_chain",
+                        "led_parallel",
+                        "led_pwm_bits",
+                        "led_pwm_lsb_nanoseconds",
+                        "led_slowdown_gpio",
+                        "led_brightness",
+                        "led_scan_mode",
+                    )
+                },
+                "source_commit": "a" * 40,
+            },
+        )
+        self.assertEqual(
+            first["metrics"],
+            {
+                "measured_seconds": 6.0,
+                "mean_swap_fps": 63.33,
+                "mean_unique_content_fps": 63.33,
+                "mean_published_content_fps": 63.33,
+                "rolling_swap_fps_min": 50.0,
+                "rolling_swap_fps_max": 63.33,
+                "slowest_frame_ms": 40.0,
+            },
+        )
+        self.assertEqual(
+            first["environment"],
+            {
+                "start": {"temperature_c": 42.0, "throttle_flags": 0},
+                "end": {"temperature_c": 43.0, "throttle_flags": 1},
+            },
+        )
+        self.assertIsNone(first["snapshot_error"])
+        self.assertEqual(
+            records[1]["environment"]["start"],
+            first["environment"]["end"],
+        )
+        self.assertEqual(
+            records[1]["environment"]["end"],
+            {"temperature_c": 44.0, "throttle_flags": 2},
+        )
+        self.assertTrue(all(value is None for value in records[1]["metrics"].values()))
+
+    def test_snapshot_mismatch_is_recorded_once_and_never_retried(self) -> None:
+        supervisor = FakeSupervisor()
+        supervisor.snapshots.append(snapshot(revision=99))
+        records: list[dict[str, Any]] = []
+        logged: list[str] = []
+        sampler = self.make_sampler(
+            supervisor,
+            records,
+            [
+                {"temperature_c": None, "throttle_flags": None},
+                {"temperature_c": None, "throttle_flags": None},
+            ],
+            logged=logged,
+        )
+        self.sample(sampler, supervisor, reply(100, 0))
+        self.sample(sampler, supervisor, reply(104, 240))
+        self.sample(sampler, supervisor, reply(106, 360))
+        sampler.stop()
+
+        self.assertEqual(len(supervisor.snapshot_calls), 1)
+        self.assertEqual(len(records), 1)
+        self.assertIsNone(records[0]["settings"]["structure"])
+        self.assertIn("another revision", records[0]["snapshot_error"])
+        self.assertIsNone(records[0]["summary"]["visible_layer_count"])
+        self.assertEqual(len(logged), 1)
+
+    def test_stop_or_repeated_stop_finalizes_once(self) -> None:
+        supervisor = FakeSupervisor()
+        supervisor.snapshots.append(snapshot())
+        records: list[dict[str, Any]] = []
+        sampler = self.make_sampler(
+            supervisor,
+            records,
+            [
+                {"temperature_c": 40.0, "throttle_flags": 0},
+                {"temperature_c": 41.0, "throttle_flags": 0},
+            ],
+        )
+        self.sample(sampler, supervisor, reply(100, 0))
+        sampler.stop()
+        sampler.stop()
+        self.assertEqual(len(records), 1)
+
+    def test_observed_fft_stop_finalizes_before_sampler_shutdown(self) -> None:
+        supervisor = FakeSupervisor()
+        supervisor.snapshots.append(snapshot())
+        records: list[dict[str, Any]] = []
+        sampler = self.make_sampler(
+            supervisor,
+            records,
+            [
+                {"temperature_c": 40.0, "throttle_flags": 0},
+                {"temperature_c": 41.0, "throttle_flags": 0},
+            ],
+        )
+        self.sample(sampler, supervisor, reply(100, 0))
+        supervisor.state = "idle"
+        sampler.sample_once()
+        self.assertEqual(len(records), 1)
+        sampler.stop()
+        self.assertEqual(len(records), 1)
+
+    def test_log_path_appends_across_sampler_restarts(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "periods.jsonl"
+            for run_id in (7, 8):
+                supervisor = FakeSupervisor()
+                supervisor.run_id = run_id
+                supervisor.snapshots.append(
+                    snapshot(run_id=str(run_id), revision=1)
+                )
+                supervisor.replies.append(reply(100, 0, run_id=str(run_id)))
+                sampler = FrameRateSampler(
+                    supervisor,
+                    clock=lambda: 100.0,
+                    wall_clock=lambda: 1_800_000_000.0,
+                    environment_probe=lambda: {
+                        "temperature_c": None,
+                        "throttle_flags": None,
+                    },
+                    log_path=path,
+                )
+                sampler.sample_once()
+                sampler.stop()
+            records = [json.loads(line) for line in path.read_text().splitlines()]
+            self.assertEqual([item["run_id"] for item in records], [7, 8])
+
+    def test_snapshot_probe_and_sink_are_outside_the_sampler_lock(self) -> None:
+        supervisor = FakeSupervisor()
+        supervisor.snapshots.append(snapshot())
+        lock_checks: list[bool] = []
+        records: list[dict[str, Any]] = []
+        sampler: FrameRateSampler
+
+        def unlocked() -> None:
+            acquired = sampler._lock.acquire(blocking=False)
+            lock_checks.append(acquired)
+            if acquired:
+                sampler._lock.release()
+
+        supervisor.snapshot_hook = unlocked
+
+        def environment():
+            unlocked()
+            return {"temperature_c": 40.0, "throttle_flags": 0}
+
+        def sink(record):
+            unlocked()
+            records.append(record)
+
+        self.now = 100.0
+        sampler = FrameRateSampler(
+            supervisor,
+            clock=lambda: self.now,
+            wall_clock=lambda: 1_800_000_000,
+            environment_probe=environment,
+            period_sink=sink,
+        )
+        supervisor.replies.append(reply(100, 0))
+        sampler.sample_once()
+        sampler.stop()
+        self.assertTrue(lock_checks)
+        self.assertTrue(all(lock_checks))
+        self.assertEqual(len(records), 1)
+
+    def test_persistent_log_failure_is_not_relogged_each_revision(self) -> None:
+        supervisor = FakeSupervisor()
+        supervisor.snapshots.extend(
+            [snapshot(revision=1), snapshot(revision=2), snapshot(revision=3)]
+        )
+        environments = [
+            {"temperature_c": 40.0 + index, "throttle_flags": 0}
+            for index in range(4)
+        ]
+        logged: list[str] = []
+        sink_calls: list[int] = []
+
+        def failing_sink(record):
+            sink_calls.append(record["revision"])
+            raise OSError("state directory is read-only")
+
+        self.now = 100.0
+        sampler = FrameRateSampler(
+            supervisor,
+            clock=lambda: self.now,
+            wall_clock=lambda: 1_800_000_000 + self.now,
+            source_commit="a" * 40,
+            environment_probe=lambda: environments.pop(0),
+            period_sink=failing_sink,
+            log=logged.append,
+        )
+        for revision, at_ns in ((1, 100), (2, 102), (3, 104)):
+            self.sample(
+                sampler,
+                supervisor,
+                reply(at_ns, (at_ns - 100) * 60, revision=revision),
+            )
+        sampler.stop()
+
+        self.assertEqual(sink_calls, [1, 2, 3])
+        self.assertEqual(
+            logged,
+            ["frame-rate log write failed: OSError: state directory is read-only"],
+        )
+
+
+class FrameRateLogTests(unittest.TestCase):
+    def test_caps_to_newest_complete_records_and_sets_private_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "periods.jsonl"
+            store = FrameRateLog(path, cap_bytes=150)
+            for index in range(10):
+                store.append({"index": index, "padding": "x" * 18})
+            content = path.read_bytes()
+            records = [json.loads(line) for line in content.splitlines()]
+            self.assertLessEqual(len(content), 150)
+            self.assertEqual(records[-1]["index"], 9)
+            self.assertEqual(
+                [item["index"] for item in records],
+                list(range(records[0]["index"], 10)),
+            )
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+
+    def test_a_partial_tail_is_dropped_before_append(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "periods.jsonl"
+            path.write_bytes(b'{"old":1}\n{"partial":')
+            FrameRateLog(path, cap_bytes=200).append({"new": 2})
+            records = [json.loads(line) for line in path.read_bytes().splitlines()]
+            self.assertEqual(records, [{"old": 1}, {"new": 2}])
+
+
+class EnvironmentProbeTests(unittest.TestCase):
+    def test_parses_values_and_keeps_each_failure_null(self) -> None:
+        replies = [
+            SimpleNamespace(returncode=0, stdout="temp=47.2'C\n"),
+            SimpleNamespace(returncode=0, stdout="throttled=0x50005\n"),
+        ]
+        self.assertEqual(
+            read_pi_environment(run=lambda *a, **k: replies.pop(0)),
+            {"temperature_c": 47.2, "throttle_flags": 0x50005},
+        )
+
+        def unavailable(*_args, **_kwargs):
+            raise FileNotFoundError
+
+        self.assertEqual(
+            read_pi_environment(run=unavailable),
+            {"temperature_c": None, "throttle_flags": None},
+        )
 
 
 class SingleCallerTests(unittest.TestCase):
