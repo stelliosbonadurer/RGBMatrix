@@ -71,6 +71,12 @@ class RuntimeUnavailable(RuntimeTransportError):
     code = "unavailable"
 
 
+class RuntimeNotReady(RuntimeUnavailable):
+    """The child has not connected yet; nothing was sent (fft-live-fps D-013)."""
+
+    code = "not_ready"
+
+
 class RuntimeTimeout(RuntimeUnavailable):
     """A control request did not complete within its bounded timeout."""
 
@@ -446,6 +452,25 @@ class RuntimeControlServer:
     def connected(self) -> bool:
         with self._lock:
             return self._connection is not None
+
+    def ready(self) -> bool:
+        """Return whether a request can start without waiting to accept a client.
+
+        True when the child is connected or its connect is waiting in the listen
+        backlog. Never blocks, so a periodic caller can skip a request instead of
+        waiting through a child's startup (fft-live-fps D-013).
+        """
+
+        with self._lock:
+            if self._closed or self._listener is None:
+                return False
+            if self._connection is not None:
+                return True
+            try:
+                readable, _, _ = select.select([self._listener], [], [], 0)
+            except (OSError, ValueError):
+                return False
+            return bool(readable)
 
     def request(
         self,

@@ -29,6 +29,7 @@ from .bluetooth import (
 )
 from .boot_code import DEFAULT_CODE_FILE, ensure_boot_code
 from .controller_config import ControllerConfig, ControllerConfigError, load_controller_config
+from .frame_rate import FrameRateSampler
 from .matrix_settings import (
     DEFAULT_MATRIX_SETTINGS_FILE,
     MatrixSettingsError,
@@ -314,6 +315,7 @@ def build_handler(
     bluetooth: BluetoothController | None = None,
     matrix_settings: MatrixSettingsStore | None = None,
     program_files: ProgramFileStore | None = None,
+    frame_rate: FrameRateSampler | None = None,
     require_pairing: bool = True,
 ) -> type[BaseHTTPRequestHandler]:
     """Bind one supervisor and token policy to an HTTP handler class.
@@ -321,12 +323,25 @@ def build_handler(
     Without ``preset_store`` the preset routes answer 503. Without ``bluetooth``
     the Bluetooth status reports ``available: false`` and its actions answer 503.
     Without ``matrix_settings`` the matrix-settings routes answer 503, and
-    without ``program_files`` the program-file routes do.
+    without ``program_files`` the program-file routes do. ``frame_rate`` supplies
+    the status ``frame_rate`` field (fft-live-fps D-011); without it the field is
+    null.
     ``require_pairing=False`` opens visualization control to every request
     (web-control-refactor D-036); network administration still needs the token.
     """
 
     pairing = pairing_manager
+
+    def with_frame_rate(status: Any) -> Any:
+        """Add the live ``frame_rate`` field to a supervisor status reply."""
+
+        if not isinstance(status, dict):
+            return status
+        status = dict(status)
+        status["frame_rate"] = (
+            frame_rate.frame_rate(status) if frame_rate is not None else None
+        )
+        return status
 
     class ControlRequestHandler(BaseHTTPRequestHandler):
         server_version = "RGBMatrixControl/1"
@@ -367,7 +382,7 @@ def build_handler(
             elif path == "/api/v1/visualizations":
                 self._send_json(HTTPStatus.OK, {"visualizations": supervisor.list_visualizations()})
             elif path == "/api/v1/status":
-                self._send_json(HTTPStatus.OK, supervisor.status())
+                self._send_json(HTTPStatus.OK, with_frame_rate(supervisor.status()))
             elif path == MATRIX_SETTINGS_PATH:
                 # Public like the visualization list: the values aren't secret, and
                 # a page without control access can still show them (D-008).
@@ -599,7 +614,7 @@ def build_handler(
                     # smuggling surprises between future proxies and this server.
                     if self.headers.get("Content-Length", "0") != "0":
                         self._read_json_object()
-                    self._send_json(HTTPStatus.OK, supervisor.stop())
+                    self._send_json(HTTPStatus.OK, with_frame_rate(supervisor.stop()))
                 else:
                     self._send_error_json(HTTPStatus.NOT_FOUND, "endpoint not found")
             except ValidationError as exc:
@@ -1290,6 +1305,8 @@ def main() -> int:
         matrix_settings=matrix_settings.effective_values,
         program_files=program_files.launch_files,
     )
+    # The only runtime ``stats`` caller (fft-live-fps D-003/D-010).
+    frame_rate = FrameRateSampler(supervisor)
     # Nothing touches D-Bus until the first Bluetooth request; a missing binding or
     # bus only makes those routes report unavailable (M3 criterion 8).
     bluetooth = BluetoothController(DbusBluetoothBackend())
@@ -1311,6 +1328,7 @@ def main() -> int:
             bluetooth=bluetooth,
             matrix_settings=matrix_settings,
             program_files=program_files,
+            frame_rate=frame_rate,
             require_pairing=controller_config.require_pairing,
         ),
     )
@@ -1337,9 +1355,11 @@ def main() -> int:
                 # A display wiring/driver failure must not take the recovery UI off
                 # the network. Journald still records a concise actionable error.
                 print(f"Could not start the boot information display: {exc}")
+        frame_rate.start()
         print(f"RGB matrix control API listening on http://{args.host}:{args.port}")
         server.serve_forever(poll_interval=0.25)
     finally:
+        frame_rate.stop()
         server.server_close()
         supervisor.stop()
         try:

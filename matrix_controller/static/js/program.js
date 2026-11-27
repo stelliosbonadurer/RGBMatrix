@@ -19,6 +19,7 @@ import {
   fileUpdateAction,
   filesChangedSinceLaunch,
   flagVector,
+  frameRateLine,
   hasFileEditor,
   matrixChangedSinceLaunch,
   runKey,
@@ -49,6 +50,8 @@ const el = {
   description: $('program-description'),
   statusDot: $('status-dot'),
   statusText: $('status-text'),
+  frameRate: $('frame-rate'),
+  frameRateDetail: $('frame-rate-detail'),
   top: $('top-action'),
   changedBanner: $('changed-banner'),
   editor: $('program-editor'),
@@ -148,6 +151,19 @@ function mstOf(values) {
   return extension?.applyRules ? extension.applyRules(values, true).mst : false;
 }
 
+// fft-live-fps D-006: the line follows each status poll; the detail stays open
+// across polls once tapped and closes when the line hides.
+function renderFrameRate() {
+  const line = frameRateLine(status, programId);
+  el.frameRate.hidden = !line;
+  el.frameRate.textContent = line ? line.text : '';
+  el.frameRate.disabled = !line?.detail;
+  const open = Boolean(line?.detail) && el.frameRate.getAttribute('aria-expanded') === 'true';
+  if (!line?.detail) el.frameRate.setAttribute('aria-expanded', 'false');
+  el.frameRateDetail.textContent = open ? line.detail : '';
+  el.frameRateDetail.hidden = !open;
+}
+
 function render() {
   if (!program) return;
   // The reply reloads the draft (D-038, D-062), so edits can't be typed meanwhile.
@@ -217,6 +233,7 @@ function render() {
 
   setTone(el.statusDot, model.tone);
   el.statusText.textContent = model.statusText;
+  renderFrameRate();
   el.top.textContent = model.top.label;
   el.top.disabled = model.top.disabled;
   el.top.dataset.action = model.top.action || '';
@@ -605,6 +622,11 @@ function act(action) {
 el.top.addEventListener('click', () => act(el.top.dataset.action));
 el.bottom.addEventListener('click', () => act(el.bottom.dataset.action));
 el.discard.addEventListener('click', discardAll);
+el.frameRate.addEventListener('click', () => {
+  const open = el.frameRate.getAttribute('aria-expanded') === 'true';
+  el.frameRate.setAttribute('aria-expanded', String(!open));
+  renderFrameRate();
+});
 // D-048: the page-wide reset covers the options only.
 el.resetDefaults.addEventListener('click', () => writeDraft(defaultsOf(parameters)));
 el.showMatrixFlags.addEventListener('change', render);

@@ -326,6 +326,35 @@ export function buttonModel({status, programId, programName, otherName, dirty, m
   return {top, bottom, statusText, tone, running, active};
 }
 
+// Live frame-rate line under the program status (fft-live-fps D-006/D-008/D-011).
+// Null hides it: not this program running, no sample, or a sample older than
+// FRAME_RATE_MAX_AGE seconds. `detail` is the tap-to-expand text.
+export const FRAME_RATE_MAX_AGE = 6;
+
+export function frameRateLine(status, programId) {
+  const rate = status?.frame_rate;
+  if (!rate || status.state !== 'running' || status.visualization_id !== programId) return null;
+  if (rate.run_id !== status.run_id) return null;
+  if (typeof rate.age_seconds !== 'number' || rate.age_seconds > FRAME_RATE_MAX_AGE) return null;
+  if (rate.state !== 'live') return {text: 'Measuring…', detail: null};
+  const fps = value => (typeof value === 'number' ? value.toFixed(1) : '—');
+  const slowest = typeof rate.slowest_frame_ms === 'number' ? `${rate.slowest_frame_ms.toFixed(1)} ms` : '—';
+  const fresh = typeof rate.fresh_share === 'number' ? `${Math.round(rate.fresh_share * 100)}% fresh` : '— fresh';
+  const latestSlowest = typeof rate.latest_slowest_frame_ms === 'number'
+    ? `${rate.latest_slowest_frame_ms.toFixed(1)} ms`
+    : '—';
+  const span = typeof rate.window_seconds === 'number' ? `${Math.round(rate.window_seconds)} s` : '—';
+  return {
+    text: `${fps(rate.swap_fps)} fps · now ${fps(rate.latest_swap_fps)} · slowest ${slowest} · ${fresh}`,
+    detail: [
+      `Rendered ${fps(rate.swap_fps)} fps, fresh ${fps(rate.unique_content_fps)} fps, ` +
+        `analysis ${fps(rate.published_content_fps)} fps over the last ${span}.`,
+      `2 s samples ranged ${fps(rate.window_min_swap_fps)}–${fps(rate.window_max_swap_fps)} fps; ` +
+        `slowest frame in the latest reported window ${latestSlowest}.`,
+    ].join(' '),
+  };
+}
+
 // Home strip text for the current status.
 export function nowPlaying(status, nameOf) {
   if (!status) return {name: 'Checking the matrix…', detail: '', tone: 'unknown', activeId: null, canStop: false};

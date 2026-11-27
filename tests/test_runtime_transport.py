@@ -139,6 +139,29 @@ class RuntimeTransportTests(unittest.TestCase):
         replacement.close()
         thread.join(timeout=1)
 
+    def test_ready_reports_a_backlogged_client_without_waiting(self) -> None:
+        # fft-live-fps D-013: the client connected in setUp but nothing has
+        # accepted it yet, so ``connected`` is still false while ``ready`` is true.
+        deadline = time.monotonic() + 1
+        while not self.server.ready() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertTrue(self.server.ready())
+        self.assertFalse(self.server.connected)
+        self.assertEqual(self.server.request("snapshot", {}, timeout=1)["revision"], 4)
+        self.assertTrue(self.server.connected)
+        self.assertTrue(self.server.ready())
+        self.server.close()
+        self.assertFalse(self.server.ready())
+
+    def test_ready_is_false_without_a_client_and_returns_at_once(self) -> None:
+        unconnected = RuntimeControlServer("run-no-client", runtime_dir=self.directory.name)
+        try:
+            started = time.monotonic()
+            self.assertFalse(unconnected.ready())
+            self.assertLess(time.monotonic() - started, 0.05)
+        finally:
+            unconnected.close()
+
     def test_unconnected_request_times_out_and_large_frame_is_rejected(self) -> None:
         self.stop_event.set()
         self.server.close()

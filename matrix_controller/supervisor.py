@@ -18,6 +18,7 @@ from .runtime_transport import (
     MAX_LAUNCH_STRUCTURE_BYTES,
     PROGRAM_CONFIG_ENVIRONMENT,
     RuntimeControlServer,
+    RuntimeNotReady,
     RuntimeRunMismatch,
     RuntimeUnavailable,
 )
@@ -38,6 +39,8 @@ ProcessFactory = Callable[..., ManagedProcess]
 GroupSignaler = Callable[[int, int], None]
 ProcessGroupLookup = Callable[[int], int]
 Clock = Callable[[], float]
+# The runtime operation only the frame-rate sampler may send (fft-live-fps D-010).
+STATS_OPERATION = "stats"
 # ``{file name: (revision, document)}`` for one program's launch; document None
 # means the tracked default (web-control-refactor D-043, D-047).
 ProgramFilesProvider = Callable[[str], Mapping[str, tuple[Any, Any]]]
@@ -311,8 +314,49 @@ class VisualizationSupervisor:
         ``run_id`` is checked before touching the socket.  Callers should capture
         it from :meth:`status`/the :class:`LaunchResult` and include it on every
         request so a delayed phone request cannot mutate a replacement process.
+
+        ``stats`` is refused here: each ``stats`` call starts a new slowest-frame
+        window in the child, so only :meth:`runtime_stats` may send it
+        (fft-live-fps D-003/D-010).
         """
 
+        if operation == STATS_OPERATION:
+            raise ValueError("use runtime_stats() for the stats operation")
+        return self._runtime_request(operation, payload, run_id=run_id, timeout=timeout)
+
+    def runtime_stats(
+        self,
+        *,
+        run_id: int | str | None = None,
+        timeout: float | None = None,
+    ) -> Any:
+        """Request the child's frame counters; for the frame-rate sampler only.
+
+        Raises :class:`RuntimeNotReady` at once, without waiting to accept a
+        client, when the child has not connected yet (fft-live-fps D-013), so a
+        periodic caller never holds the supervisor lock through a child's startup.
+        """
+
+        # One lock hold (the lock is reentrant) so no other request can drop the
+        # connection between the readiness check and the send.
+        with self._lock:
+            self._reconcile_locked()
+            self._require_runtime_run_locked(run_id)
+            runtime_control = self._runtime_control
+            if runtime_control is None or not runtime_control.ready():
+                raise RuntimeNotReady("visualization runtime control is not ready")
+            return self._runtime_request(
+                STATS_OPERATION, {}, run_id=run_id, timeout=timeout
+            )
+
+    def _runtime_request(
+        self,
+        operation: str,
+        payload: Any,
+        *,
+        run_id: int | str | None,
+        timeout: float | None,
+    ) -> Any:
         with self._lock:
             self._reconcile_locked()
             self._require_runtime_run_locked(run_id)

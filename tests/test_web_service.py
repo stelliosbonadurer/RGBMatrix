@@ -513,6 +513,51 @@ class WebServiceTests(unittest.TestCase):
         self.assertEqual(body["state"], "idle")
         self.assertEqual(self.supervisor.stop_count, 1)
 
+    def test_status_carries_a_null_frame_rate_without_a_sampler(self) -> None:
+        status, body = self.request("/api/v1/status")
+        self.assertEqual(status, 200)
+        self.assertEqual(body, {"state": "idle", "visualization_id": None, "frame_rate": None})
+
+    def test_status_and_stop_carry_the_sampler_frame_rate(self) -> None:
+        # fft-live-fps D-011: the field comes from the sampler, per request.
+        class Sampler:
+            def __init__(self) -> None:
+                self.seen: list[dict] = []
+
+            def frame_rate(self, status):
+                self.seen.append(dict(status))
+                return {"state": "live", "swap_fps": 59.5, "age_seconds": len(self.seen)}
+
+        sampler = Sampler()
+        server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            build_handler(
+                self.supervisor,
+                api_token="secret-token",
+                pairing_manager=self.pairing,
+                frame_rate=sampler,
+            ),
+        )
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base_url, self.base_url = self.base_url, "http://%s:%d" % server.server_address
+        try:
+            _, first = self.request("/api/v1/status")
+            _, second = self.request("/api/v1/status")
+            _, stopped = self.request("/api/v1/stop", payload={}, token="secret-token")
+        finally:
+            self.base_url = base_url
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+        self.assertEqual(first["state"], "idle")
+        self.assertEqual(first["frame_rate"]["swap_fps"], 59.5)
+        self.assertEqual(
+            [first["frame_rate"]["age_seconds"], second["frame_rate"]["age_seconds"]], [1, 2]
+        )
+        self.assertEqual(stopped["frame_rate"]["age_seconds"], 3)
+        self.assertEqual(sampler.seen[0], {"state": "idle", "visualization_id": None})
+
     def test_boot_pairing_code_creates_control_only_session(self) -> None:
         status, paired = self.request(
             "/api/v1/pairing/exchange",

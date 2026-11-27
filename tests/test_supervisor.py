@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+import threading
+import time
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -15,6 +17,9 @@ from matrix_controller.runtime_transport import (
     LAUNCH_STRUCTURE_ENVIRONMENT,
     MAX_LAUNCH_STRUCTURE_BYTES,
     PROGRAM_CONFIG_ENVIRONMENT,
+    RuntimeControlClient,
+    RuntimeEndpoint,
+    RuntimeNotReady,
 )
 from matrix_controller.schema import ValidationError
 from matrix_controller.supervisor import VisualizationSupervisor
@@ -296,6 +301,60 @@ class SupervisorTests(unittest.TestCase):
         status = self.supervisor.status()
         self.assertEqual(status["state"], "failed")
         self.assertEqual(status["pid"], running.pid)
+
+
+    # fft-live-fps D-010/D-013: ``stats`` has one path, and it never waits.
+
+    def test_stats_cannot_go_through_the_generic_request(self) -> None:
+        self.supervisor.start("fft")
+        with self.assertRaisesRegex(ValueError, "runtime_stats"):
+            self.supervisor.runtime_request("stats", {})
+
+    def test_runtime_stats_refuses_at_once_before_the_child_connects(self) -> None:
+        running = self.supervisor.start("fft")
+        started = time.monotonic()
+        with self.assertRaises(RuntimeNotReady):
+            self.supervisor.runtime_stats(run_id=running.run_id, timeout=1.0)
+        self.assertLess(time.monotonic() - started, 0.1)
+
+    def test_runtime_stats_reaches_a_connected_child(self) -> None:
+        running = self.supervisor.start("fft")
+        if not self.supervisor.status()["runtime_control"]["available"]:
+            self.skipTest("Unix-domain sockets unavailable")
+        environment = self.factory.calls[0][1]["env"]
+        endpoint = RuntimeEndpoint(
+            Path(environment["RGB_MATRIX_RUNTIME_SOCKET"]),
+            environment["RGB_MATRIX_RUN_ID"],
+            environment["RGB_MATRIX_RUNTIME_TOKEN"],
+        )
+        operations: list[str] = []
+        stop = threading.Event()
+
+        def handler(operation: str, _payload: Any) -> dict[str, Any]:
+            operations.append(operation)
+            return {"swap_frames": 3}
+
+        thread = threading.Thread(
+            target=RuntimeControlClient(endpoint).serve,
+            args=(handler,),
+            kwargs={"stop_event": stop},
+            daemon=True,
+        )
+        thread.start()
+        try:
+            deadline = time.monotonic() + 1
+            result = None
+            while result is None and time.monotonic() < deadline:
+                try:
+                    result = self.supervisor.runtime_stats(run_id=running.run_id, timeout=1.0)
+                except RuntimeNotReady:
+                    time.sleep(0.01)
+            self.assertEqual(result, {"swap_frames": 3})
+            self.assertEqual(operations, ["stats"])
+        finally:
+            stop.set()
+            self.supervisor.stop()
+            thread.join(timeout=1)
 
 
 if __name__ == "__main__":

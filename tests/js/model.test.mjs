@@ -10,6 +10,8 @@ import {
   flagArguments,
   flagVector,
   formatArgv,
+  FRAME_RATE_MAX_AGE,
+  frameRateLine,
   humanize,
   matrixChangedSinceLaunch,
   matrixGroups,
@@ -207,4 +209,56 @@ test('matrix groups put the common settings first', () => {
   const {common, advanced} = matrixGroups(parameters, ['led_brightness', 'led_rows', 'led_missing']);
   assert.deepEqual(common.map(item => item.name), ['led_brightness', 'led_rows']);
   assert.deepEqual(advanced.map(item => item.name), ['led_cols', 'led_scan_mode']);
+});
+
+// fft-live-fps D-006/D-008/D-011: the live frame-rate line.
+const liveRate = {
+  state: 'live', run_id: 7, revision: 2, age_seconds: 0.8, window_seconds: 9.8,
+  swap_fps: 58.66, unique_content_fps: 43.1, published_content_fps: 43.34,
+  fresh_share: 0.7349, latest_swap_fps: 57.94,
+  window_min_swap_fps: 51.2, window_max_swap_fps: 60.06,
+  slowest_frame_ms: 31.44, latest_slowest_frame_ms: 18,
+};
+const runningFft = rate => ({state: 'running', visualization_id: 'fft', run_id: 7, frame_rate: rate});
+
+test('frame-rate line shows average, now, slowest, and fresh share', () => {
+  const line = frameRateLine(runningFft(liveRate), 'fft');
+  assert.equal(line.text, '58.7 fps · now 57.9 · slowest 31.4 ms · 73% fresh');
+  assert.equal(
+    line.detail,
+    'Rendered 58.7 fps, fresh 43.1 fps, analysis 43.3 fps over the last 10 s. ' +
+      '2 s samples ranged 51.2–60.1 fps; slowest frame in the latest reported window 18.0 ms.',
+  );
+});
+
+test('frame-rate line says measuring during settle and has no detail', () => {
+  const line = frameRateLine(runningFft({...liveRate, state: 'measuring', swap_fps: null}), 'fft');
+  assert.deepEqual(line, {text: 'Measuring…', detail: null});
+});
+
+test('frame-rate line shows a dash until a slowest value or fresh share exists', () => {
+  const line = frameRateLine(
+    runningFft({...liveRate, slowest_frame_ms: null, latest_slowest_frame_ms: null, fresh_share: null}),
+    'fft',
+  );
+  assert.equal(line.text, '58.7 fps · now 57.9 · slowest — · — fresh');
+  assert.match(line.detail, /latest reported window —\.$/);
+});
+
+test('frame-rate line hides when stale, stopped, another program, or another run', () => {
+  assert.equal(FRAME_RATE_MAX_AGE, 6);
+  assert.ok(frameRateLine(runningFft({...liveRate, age_seconds: 6}), 'fft'));
+  for (const status of [
+    null,
+    runningFft(null),
+    runningFft(undefined),
+    runningFft({...liveRate, age_seconds: 6.01}),
+    runningFft({...liveRate, age_seconds: null}),
+    {...runningFft(liveRate), state: 'stopping'},
+    {...runningFft(liveRate), visualization_id: 'sorts'},
+    {...runningFft(liveRate), run_id: 8},
+  ]) {
+    assert.equal(frameRateLine(status, 'fft'), null, JSON.stringify(status));
+  }
+  assert.equal(frameRateLine(runningFft(liveRate), 'sorts'), null);
 });
