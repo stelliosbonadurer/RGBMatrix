@@ -10,12 +10,15 @@
   <script type="module" src="/static/js/home.js"></script>
 </head>
 <body>
-  <header class="topbar">
+  <header class="topbar home-topbar">
     <a class="brand" href="/" aria-label="RGB Matrix home">
       <span class="pixel-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
       <span>RGB MATRIX</span>
     </a>
-    <a class="topbar-link" href="/setup">Wi-Fi setup</a>
+    <nav class="topbar-nav" aria-label="Site">
+      <a class="topbar-link" href="/telemetry">Telemetry</a>
+      <a class="topbar-link" href="/setup">Wi-Fi setup</a>
+    </nav>
   </header>
 
   <main class="page">

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090b12">
+  <title>Telemetry · RGB Matrix</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/app.css">
+  <script type="module" src="/static/js/telemetry.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="back-link" href="/">‹ Programs</a>
+    <a class="brand compact" href="/" aria-label="RGB Matrix home">
+      <span class="pixel-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    </a>
+  </header>
+
+  <main class="page">
+    <div id="message" class="message" role="status" aria-live="polite" hidden></div>
+
+    <section class="panel telemetry-head" aria-labelledby="telemetry-title">
+      <p class="eyebrow">Telemetry</p>
+      <h1 id="telemetry-title">Frame rate history</h1>
+      <p class="lede">Completed Music FFT settings periods, newest first.</p>
+      <div class="telemetry-actions">
+        <p id="history-status" class="meta">Loading completed periods…</p>
+        <button id="history-refresh" class="button secondary small" type="button">Refresh</button>
+      </div>
+    </section>
+
+    <div id="history-warning" class="banner" role="status" hidden></div>
+    <p id="history-empty" class="panel telemetry-empty" hidden>No completed frame-rate periods yet.</p>
+    <section id="history-list" class="telemetry-list" aria-label="Completed frame-rate periods" aria-busy="true"></section>
+  </main>
+
+  <footer class="footer"><span id="last-updated">Waiting for history</span></footer>
+</body>
+</html>

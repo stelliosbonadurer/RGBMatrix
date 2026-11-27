@@ -14,9 +14,12 @@ from types import SimpleNamespace
 from typing import Any
 
 from matrix_controller.frame_rate import (
+    FrameRateHistory,
+    FrameRateHistoryError,
     FrameRateLog,
     FrameRateSampler,
     FrameRateWindow,
+    MAX_FRAME_RATE_HISTORY_RECORDS,
     read_pi_environment,
 )
 from matrix_controller.runtime_transport import (
@@ -850,6 +853,153 @@ class FrameRateLogTests(unittest.TestCase):
             FrameRateLog(path, cap_bytes=200).append({"new": 2})
             records = [json.loads(line) for line in path.read_bytes().splitlines()]
             self.assertEqual(records, [{"old": 1}, {"new": 2}])
+
+
+def history_record(index: int = 1) -> dict[str, Any]:
+    return {
+        "version": 1,
+        "kind": "fft_frame_rate_period",
+        "run_id": index,
+        "revision": index + 10,
+        "observed_started_at": f"2026-11-27T12:00:{index:02d}.000Z",
+        "observed_ended_at": f"2026-11-27T12:01:{index:02d}.000Z",
+        "observed_duration_seconds": 60.0 + index,
+        "short": index % 2 == 0,
+        "settings": {"structure": {"private": "never public"}},
+        "summary": {
+            "visible_layer_count": index,
+            "distinct_projection_count": 1,
+            "output_backend": "direct",
+            "audio_source": "usb-mic",
+            "matrix_settings": {
+                "led_rows": 64,
+                "led_cols": 64,
+                "led_chain": 1,
+                "led_parallel": 1,
+                "led_pwm_bits": 11,
+                "led_pwm_lsb_nanoseconds": 130,
+                "led_slowdown_gpio": 2,
+                "led_brightness": 75,
+                "led_scan_mode": 1,
+            },
+            "source_commit": "a" * 40,
+            "future_private_summary": "never public",
+        },
+        "metrics": {
+            "measured_seconds": 55.0,
+            "mean_swap_fps": 90.0 + index,
+            "mean_unique_content_fps": 40.0,
+            "mean_published_content_fps": 50.0,
+            "rolling_swap_fps_min": 88.0,
+            "rolling_swap_fps_max": 94.0,
+            "slowest_frame_ms": 18.5,
+            "future_private_metric": 123,
+        },
+        "environment": {"private": True},
+        "snapshot_error": "private transport detail",
+        "future_private_record": "never public",
+    }
+
+
+class FrameRateHistoryTests(unittest.TestCase):
+    def test_returns_newest_first_with_a_strict_public_allowlist(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "periods.jsonl"
+            records = [history_record(index) for index in (1, 2, 3)]
+            path.write_text(
+                "".join(json.dumps(record) + "\n" for record in records),
+                encoding="utf-8",
+            )
+            result = FrameRateHistory(path).read(limit=2)
+
+        self.assertEqual(result["version"], 1)
+        self.assertEqual(result["ignored_records"], 0)
+        self.assertEqual(
+            [period["configuration"]["visible_layer_count"] for period in result["periods"]],
+            [3, 2],
+        )
+        self.assertEqual(
+            set(result["periods"][0]),
+            {
+                "observed_started_at",
+                "observed_ended_at",
+                "observed_duration_seconds",
+                "short",
+                "configuration",
+                "metrics",
+            },
+        )
+        self.assertEqual(
+            set(result["periods"][0]["configuration"]),
+            {
+                "output_backend",
+                "audio_source",
+                "visible_layer_count",
+                "distinct_projection_count",
+                "matrix_settings",
+                "source_commit",
+            },
+        )
+        encoded = json.dumps(result)
+        for private in (
+            "environment",
+            "snapshot_error",
+            "future_private",
+            "private transport detail",
+        ):
+            self.assertNotIn(private, encoded)
+
+    def test_missing_is_empty_and_bad_or_partial_records_are_counted_only(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "periods.jsonl"
+            self.assertEqual(
+                FrameRateHistory(path).read(),
+                {"version": 1, "periods": [], "ignored_records": 0},
+            )
+            unsupported = {**history_record(2), "version": 99}
+            path.write_bytes(
+                json.dumps(history_record(1)).encode()
+                + b"\n"
+                + json.dumps(unsupported).encode()
+                + b"\n{not json}\n{\"partial\":"
+            )
+            result = FrameRateHistory(path).read()
+
+        self.assertEqual(len(result["periods"]), 1)
+        self.assertEqual(result["ignored_records"], 3)
+        self.assertNotIn("not json", json.dumps(result))
+
+    def test_oversized_file_reads_only_the_bounded_tail(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "periods.jsonl"
+            latest = (json.dumps(history_record(7)) + "\n").encode()
+            prefix = b"x" * 400 + b"\n"
+            path.write_bytes(prefix + latest)
+            result = FrameRateHistory(path, cap_bytes=len(latest) + 20).read()
+
+        self.assertEqual(len(result["periods"]), 1)
+        self.assertEqual(result["periods"][0]["configuration"]["visible_layer_count"], 7)
+        self.assertEqual(result["ignored_records"], 1)
+
+    def test_invalid_public_fields_are_not_reflected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "periods.jsonl"
+            invalid = history_record(1)
+            invalid["summary"]["audio_source"] = "secret-" + "x" * 1000
+            path.write_text(json.dumps(invalid) + "\n", encoding="utf-8")
+            result = FrameRateHistory(path).read()
+        self.assertEqual(result, {"version": 1, "periods": [], "ignored_records": 1})
+        self.assertNotIn("secret", json.dumps(result))
+
+    def test_limits_and_real_read_errors_are_bounded(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            with self.assertRaises(FrameRateHistoryError) as caught:
+                FrameRateHistory(path).read()
+            self.assertEqual(str(caught.exception), "frame-rate history is unavailable")
+        for limit in (0, -1, True, MAX_FRAME_RATE_HISTORY_RECORDS + 1):
+            with self.subTest(limit=limit), self.assertRaises(ValueError):
+                FrameRateHistory("unused").read(limit=limit)
 
 
 class EnvironmentProbeTests(unittest.TestCase):

@@ -104,6 +104,8 @@ h1, h2, p { margin: 0; }
   padding: 8px 0;
 }
 
+.topbar-nav { display: flex; align-items: center; gap: 14px; }
+
 .back-link { color: var(--text); }
 .topbar-link:hover, .back-link:hover { color: var(--cyan); }
 
@@ -298,6 +300,7 @@ h1 {
 .badge[data-tone="running"] { border-color: rgb(101 245 165 / 50%); color: var(--green); }
 .badge[data-tone="starting"], .badge[data-tone="stopping"] { border-color: rgb(255 148 77 / 50%); color: var(--orange); }
 .badge[data-tone="failed"] { border-color: rgb(255 100 116 / 55%); color: var(--danger); }
+.badge.telemetry-short { border-color: rgb(255 148 77 / 50%); color: var(--orange); }
 
 /* ---- Buttons -------------------------------------------------------------- */
 
@@ -507,6 +510,50 @@ details.panel[open] > summary { margin-bottom: 12px; }
 .flags-panel { padding: 0 2px; }
 .flags-panel .flags { margin-top: 0; }
 
+/* ---- Telemetry history (fft-live-fps M5) -------------------------------- */
+
+.telemetry-head h1 { margin-top: 4px; }
+.telemetry-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.telemetry-actions .meta { flex: 1; min-width: 0; }
+.telemetry-list { display: grid; gap: 10px; min-width: 0; }
+.telemetry-empty { color: var(--muted); text-align: center; }
+.telemetry-card { display: grid; gap: 9px; }
+.telemetry-card-head { display: flex; align-items: center; gap: 8px; }
+.telemetry-card-head strong { flex: 1; min-width: 0; font-size: 16px; }
+.telemetry-range, .telemetry-detail, .telemetry-source {
+  color: var(--faint);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.telemetry-configuration { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.telemetry-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.telemetry-metric {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--bg);
+}
+.telemetry-metric strong {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.telemetry-metric span { color: var(--faint); font-size: 10px; }
+.telemetry-source { font-family: var(--mono); }
+
 .inline-toggle {
   display: inline-flex;
   align-items: center;
@@ -558,6 +605,10 @@ details.panel[open] > summary { margin-bottom: 12px; }
   .now-actions { width: 100%; }
   .status-row { flex-wrap: wrap; }
   .status-row .button { width: 100%; }
+  .topbar-nav { gap: 10px; }
+  .topbar-link { font-size: 13px; }
+  .home-topbar .brand > span:last-child { display: none; }
+  .telemetry-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

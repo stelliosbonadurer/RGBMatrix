@@ -29,6 +29,7 @@ state is bounded to endpoint counters, extrema, and the one structure document.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import subprocess
@@ -55,6 +56,9 @@ STATS_TIMEOUT_SECONDS = 0.5
 SHORT_PERIOD_SECONDS = 30.0
 LOG_CAP_BYTES = 1024 * 1024
 DEFAULT_FRAME_RATE_LOG_FILE = DEFAULT_STATE_DIRECTORY / "fft-frame-rate.jsonl"
+DEFAULT_FRAME_RATE_HISTORY_LIMIT = 50
+MAX_FRAME_RATE_HISTORY_RECORDS = 100
+_MAX_PUBLIC_HISTORY_NUMBER = 1_000_000_000_000
 
 _COUNTER_FIELDS = ("swap_frames", "unique_content_frames", "published_content_frames")
 _MATRIX_SUMMARY_FIELDS = (
@@ -298,6 +302,176 @@ class FrameRateLog:
                 return handle.read(1) == b"\n"
         except (FileNotFoundError, OSError):
             return False
+
+
+class FrameRateHistoryError(RuntimeError):
+    """The private period log could not be read."""
+
+
+def _history_number(value: Any) -> int | float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("history number is invalid")
+    try:
+        number = float(value)
+    except OverflowError as exc:
+        raise ValueError("history number is invalid") from exc
+    if not math.isfinite(number) or not 0 <= number <= _MAX_PUBLIC_HISTORY_NUMBER:
+        raise ValueError("history number is invalid")
+    return value
+
+
+def _history_count(value: Any) -> int | None:
+    if value is None:
+        return None
+    if not _plain_int(value) or not 0 <= value <= _MAX_PUBLIC_HISTORY_NUMBER:
+        raise ValueError("history count is invalid")
+    return value
+
+
+def _history_text(value: Any, *, limit: int, nullable: bool = False) -> str | None:
+    if value is None and nullable:
+        return None
+    if not isinstance(value, str) or not value or len(value) > limit:
+        raise ValueError("history text is invalid")
+    return value
+
+
+def _public_period(record: Any) -> dict[str, Any]:
+    """Construct the version-1 public projection without copying private fields."""
+
+    if not isinstance(record, Mapping):
+        raise ValueError("history record is not an object")
+    if type(record.get("version")) is not int or record.get("version") != 1:
+        raise ValueError("history record schema is unsupported")
+    if record.get("kind") != "fft_frame_rate_period":
+        raise ValueError("history record schema is unsupported")
+    short = record.get("short")
+    summary = record.get("summary")
+    metrics = record.get("metrics")
+    if type(short) is not bool or not isinstance(summary, Mapping) or not isinstance(
+        metrics, Mapping
+    ):
+        raise ValueError("history record schema is invalid")
+    matrix = summary.get("matrix_settings")
+    if not isinstance(matrix, Mapping):
+        raise ValueError("history matrix summary is invalid")
+
+    source_commit = _history_text(
+        summary.get("source_commit"), limit=64, nullable=True
+    )
+    if source_commit is not None and (
+        len(source_commit) not in (40, 64)
+        or any(character not in "0123456789abcdefABCDEF" for character in source_commit)
+    ):
+        raise ValueError("history source commit is invalid")
+
+    duration = _history_number(record.get("observed_duration_seconds"))
+    if duration is None:
+        raise ValueError("history duration is invalid")
+    return {
+        "observed_started_at": _history_text(
+            record.get("observed_started_at"), limit=64
+        ),
+        "observed_ended_at": _history_text(record.get("observed_ended_at"), limit=64),
+        "observed_duration_seconds": duration,
+        "short": short,
+        "configuration": {
+            "output_backend": _history_text(
+                summary.get("output_backend"), limit=64, nullable=True
+            ),
+            "audio_source": _history_text(
+                summary.get("audio_source"), limit=64, nullable=True
+            ),
+            "visible_layer_count": _history_count(
+                summary.get("visible_layer_count")
+            ),
+            "distinct_projection_count": _history_count(
+                summary.get("distinct_projection_count")
+            ),
+            "matrix_settings": {
+                name: _history_count(matrix.get(name)) for name in _MATRIX_SUMMARY_FIELDS
+            },
+            "source_commit": source_commit,
+        },
+        "metrics": {
+            name: _history_number(metrics.get(name))
+            for name in (
+                "measured_seconds",
+                "mean_swap_fps",
+                "mean_unique_content_fps",
+                "mean_published_content_fps",
+                "rolling_swap_fps_min",
+                "rolling_swap_fps_max",
+                "slowest_frame_ms",
+            )
+        },
+    }
+
+
+class FrameRateHistory:
+    """Read a bounded tail of the private log into a curated public response."""
+
+    def __init__(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        cap_bytes: int = LOG_CAP_BYTES,
+    ) -> None:
+        self.path = Path(path)
+        self.cap_bytes = int(cap_bytes)
+        if self.cap_bytes <= 0:
+            raise ValueError("frame-rate history cap must be positive")
+
+    def read(self, limit: int = DEFAULT_FRAME_RATE_HISTORY_LIMIT) -> dict[str, Any]:
+        if not _plain_int(limit) or not 1 <= limit <= MAX_FRAME_RATE_HISTORY_RECORDS:
+            raise ValueError("frame-rate history limit is out of range")
+        try:
+            with self.path.open("rb") as handle:
+                size = os.fstat(handle.fileno()).st_size
+                start = max(0, size - self.cap_bytes)
+                handle.seek(start)
+                encoded = handle.read(self.cap_bytes)
+        except FileNotFoundError:
+            return {"version": 1, "periods": [], "ignored_records": 0}
+        except OSError as exc:
+            raise FrameRateHistoryError("frame-rate history is unavailable") from exc
+
+        ignored = 0
+        if start:
+            boundary = encoded.find(b"\n")
+            if boundary < 0:
+                return {"version": 1, "periods": [], "ignored_records": 1}
+            encoded = encoded[boundary + 1 :]
+            ignored += 1
+
+        lines = encoded.split(b"\n")
+        if lines and lines[-1]:
+            ignored += 1
+        complete_lines = lines[:-1]
+        periods: deque[dict[str, Any]] = deque(maxlen=limit)
+        for line in complete_lines:
+            if not line:
+                ignored += 1
+                continue
+            try:
+                private = json.loads(line)
+                periods.append(_public_period(private))
+            except (
+                UnicodeDecodeError,
+                json.JSONDecodeError,
+                ValueError,
+                TypeError,
+                OverflowError,
+                RecursionError,
+            ):
+                ignored += 1
+        return {
+            "version": 1,
+            "periods": list(reversed(periods)),
+            "ignored_records": ignored,
+        }
 
 
 @dataclass

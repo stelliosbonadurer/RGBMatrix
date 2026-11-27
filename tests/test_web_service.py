@@ -20,6 +20,7 @@ from matrix_controller.bluetooth import (
     FakeBluetoothBackend,
 )
 from matrix_controller.matrix_settings import MatrixSettingsStore, config_matrix_values
+from matrix_controller.frame_rate import FrameRateHistoryError
 from matrix_controller.presets import MAX_PRESETS, PresetStore
 from matrix_controller.program_files import ProgramFileStore
 from matrix_controller.registry import build_default_registry
@@ -29,6 +30,7 @@ from matrix_controller.runtime_transport import (
     PROGRAM_CONFIG_ENVIRONMENT,
 )
 from matrix_controller.web_service import (
+    FRAME_RATE_HISTORY_PATH,
     MAX_RUNTIME_CHANGES,
     PAGE_CONTENT_SECURITY_POLICY,
     STATIC_ASSETS,
@@ -157,6 +159,31 @@ class FakeNetworkClient:
         return {}
 
 
+class FakeFrameRateHistory:
+    def __init__(self) -> None:
+        self.calls: list[int] = []
+        self.error: Exception | None = None
+
+    def read(self, limit=50):
+        self.calls.append(limit)
+        if self.error is not None:
+            raise self.error
+        return {
+            "version": 1,
+            "periods": [
+                {
+                    "observed_started_at": "2026-11-27T12:00:00.000Z",
+                    "observed_ended_at": "2026-11-27T12:01:00.000Z",
+                    "observed_duration_seconds": 60.0,
+                    "short": False,
+                    "configuration": {},
+                    "metrics": {},
+                }
+            ],
+            "ignored_records": 0,
+        }
+
+
 class WebServiceTests(unittest.TestCase):
     def test_loopback_address_detection_supports_ipv4_ipv6_and_mapped_ipv4(self) -> None:
         self.assertTrue(_is_loopback_address("127.0.0.1"))
@@ -168,6 +195,7 @@ class WebServiceTests(unittest.TestCase):
     def setUp(self) -> None:
         self.supervisor = FakeSupervisor()
         self.network = FakeNetworkClient()
+        self.history = FakeFrameRateHistory()
         self.pairing = PairingManager(
             "012345",
             token_factory=lambda: "temporary-session-token-with-128-bits",
@@ -179,6 +207,7 @@ class WebServiceTests(unittest.TestCase):
                 api_token="secret-token",
                 network_client=self.network,
                 pairing_manager=self.pairing,
+                frame_rate_history=self.history,
             ),
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -227,13 +256,14 @@ class WebServiceTests(unittest.TestCase):
             error.close()
             return error.code
 
-    def test_home_and_program_pages_are_served_with_the_page_policy(self) -> None:
+    def test_home_program_and_telemetry_pages_use_the_page_policy(self) -> None:
         status, headers, body = self.request_raw("/")
         self.assertEqual(status, 200)
         self.assertEqual(headers.get_content_type(), "text/html")
         self.assertIn('id="program-list"', body)
         self.assertIn('id="matrix-settings"', body)
         self.assertIn('src="/static/js/home.js"', body)
+        self.assertIn('href="/telemetry"', body)
         self.assertEqual(headers["Content-Security-Policy"], PAGE_CONTENT_SECURITY_POLICY)
 
         # The fake registry lists only fft (D-033: any registered ID, nothing else).
@@ -242,6 +272,13 @@ class WebServiceTests(unittest.TestCase):
         self.assertIn('id="bottom-action"', body)
         self.assertIn('id="top-action"', body)
         self.assertIn('src="/static/js/program.js"', body)
+        self.assertEqual(headers["Content-Security-Policy"], PAGE_CONTENT_SECURITY_POLICY)
+
+        status, headers, body = self.request_raw("/telemetry")
+        self.assertEqual(status, 200)
+        self.assertIn('id="history-list"', body)
+        self.assertIn('id="history-refresh"', body)
+        self.assertIn('src="/static/js/telemetry.js"', body)
         self.assertEqual(headers["Content-Security-Policy"], PAGE_CONTENT_SECURITY_POLICY)
 
     def test_unknown_programs_and_retired_pages_are_not_found(self) -> None:
@@ -259,6 +296,7 @@ class WebServiceTests(unittest.TestCase):
             "/static/home.html",
             "/static/js/../app.css",
             "/static/js/",
+            "/telemetry/",
             "/index.html",
         ):
             with self.subTest(path=path):
@@ -284,6 +322,49 @@ class WebServiceTests(unittest.TestCase):
         status, body = self.request("/api/v1/visualizations")
         self.assertEqual(status, 200)
         self.assertEqual(body["visualizations"][0]["id"], "fft")
+
+        status, history = self.request(FRAME_RATE_HISTORY_PATH)
+        self.assertEqual(status, 200)
+        self.assertEqual(history["version"], 1)
+        self.assertEqual(self.history.calls, [50])
+
+    def test_frame_rate_history_accepts_one_bounded_limit(self) -> None:
+        status, body = self.request(f"{FRAME_RATE_HISTORY_PATH}?limit=7")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(body["periods"]), 1)
+        self.assertEqual(self.history.calls, [7])
+
+        for query in (
+            "limit=0",
+            "limit=101",
+            "limit=1.5",
+            "limit=",
+            "limit=1&limit=2",
+            "other=1",
+            "limit=2&other=1",
+        ):
+            with self.subTest(query=query), self.assertRaises(
+                urllib.error.HTTPError
+            ) as caught:
+                self.request(f"{FRAME_RATE_HISTORY_PATH}?{query}")
+            self.assertEqual(caught.exception.code, 400)
+            self.assertEqual(
+                json.load(caught.exception),
+                {"error": "limit must be one integer from 1 through 100"},
+            )
+            caught.exception.close()
+        self.assertEqual(self.history.calls, [7])
+
+    def test_frame_rate_history_read_failure_is_generic(self) -> None:
+        self.history.error = FrameRateHistoryError("private path and parser detail")
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.request(FRAME_RATE_HISTORY_PATH)
+        self.assertEqual(caught.exception.code, 503)
+        self.assertEqual(
+            json.load(caught.exception),
+            {"error": "frame-rate history is unavailable"},
+        )
+        caught.exception.close()
 
     def test_run_requires_token_and_uses_structured_body(self) -> None:
         with self.assertRaises(urllib.error.HTTPError) as caught:

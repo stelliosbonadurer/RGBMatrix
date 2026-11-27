@@ -47,6 +47,8 @@ const presetPath = presetId => `/api/v1/presets/${encodeURIComponent(presetId)}`
 export const api = {
   visualizations: () => request('GET', '/api/v1/visualizations'),
   status: () => request('GET', '/api/v1/status'),
+  frameRatePeriods: (limit = 50) =>
+    request('GET', `/api/v1/telemetry/frame-rate-periods?limit=${encodeURIComponent(limit)}`),
   matrixSettings: () => request('GET', '/api/v1/matrix-settings'),
   saveMatrixSettings: (expectedRevision, values) =>
     request('PUT', '/api/v1/matrix-settings', {expected_revision: expectedRevision, values}),

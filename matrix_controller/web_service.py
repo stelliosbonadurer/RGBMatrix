@@ -17,7 +17,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from matrix_network import NetworkClient, NetworkClientError
 
@@ -30,7 +30,14 @@ from .bluetooth import (
 )
 from .boot_code import DEFAULT_CODE_FILE, ensure_boot_code
 from .controller_config import ControllerConfig, ControllerConfigError, load_controller_config
-from .frame_rate import DEFAULT_FRAME_RATE_LOG_FILE, FrameRateSampler
+from .frame_rate import (
+    DEFAULT_FRAME_RATE_HISTORY_LIMIT,
+    DEFAULT_FRAME_RATE_LOG_FILE,
+    MAX_FRAME_RATE_HISTORY_RECORDS,
+    FrameRateHistory,
+    FrameRateHistoryError,
+    FrameRateSampler,
+)
 from .matrix_settings import (
     DEFAULT_MATRIX_SETTINGS_FILE,
     MatrixSettingsError,
@@ -61,6 +68,7 @@ SOURCE_ROOT = Path(__file__).resolve().parent.parent
 PROGRAM_PAGE_PREFIX = "/programs/"
 MATRIX_SETTINGS_PATH = "/api/v1/matrix-settings"
 PROGRAM_FILES_PREFIX = "/api/v1/programs/"
+FRAME_RATE_HISTORY_PATH = "/api/v1/telemetry/frame-rate-periods"
 PAGE_CONTENT_SECURITY_POLICY = (
     "default-src 'self'; connect-src 'self'; script-src 'self'; "
     "style-src 'self'; img-src 'self' data:; object-src 'none'; "
@@ -75,6 +83,8 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/model.js": ("js/model.js", _JAVASCRIPT),
     "/static/js/ui.js": ("js/ui.js", _JAVASCRIPT),
     "/static/js/home.js": ("js/home.js", _JAVASCRIPT),
+    "/static/js/telemetry.js": ("js/telemetry.js", _JAVASCRIPT),
+    "/static/js/telemetry_model.js": ("js/telemetry_model.js", _JAVASCRIPT),
     "/static/js/program.js": ("js/program.js", _JAVASCRIPT),
     "/static/js/file_editor.js": ("js/file_editor.js", _JAVASCRIPT),
     "/static/js/fft_editor.js": ("js/fft_editor.js", _JAVASCRIPT),
@@ -115,6 +125,23 @@ def _is_loopback_address(address_text: str) -> bool:
         return True
     mapped = getattr(address, "ipv4_mapped", None)
     return mapped is not None and mapped.is_loopback
+
+
+def _frame_rate_history_limit(query: str) -> int:
+    """Parse the endpoint's one bounded query parameter without silent coercion."""
+
+    if not query:
+        return DEFAULT_FRAME_RATE_HISTORY_LIMIT
+    pairs = parse_qsl(query, keep_blank_values=True)
+    if len(pairs) != 1 or pairs[0][0] != "limit":
+        raise ValueError("query must contain exactly one limit")
+    raw = pairs[0][1]
+    if not raw.isascii() or not raw.isdigit():
+        raise ValueError("limit must be an integer")
+    limit = int(raw)
+    if not 1 <= limit <= MAX_FRAME_RATE_HISTORY_RECORDS:
+        raise ValueError("limit is out of range")
+    return limit
 
 
 def _unsupported_runtime_snapshot(supervisor: Any) -> dict[str, Any]:
@@ -318,6 +345,7 @@ def build_handler(
     matrix_settings: MatrixSettingsStore | None = None,
     program_files: ProgramFileStore | None = None,
     frame_rate: FrameRateSampler | None = None,
+    frame_rate_history: FrameRateHistory | None = None,
     require_pairing: bool = True,
 ) -> type[BaseHTTPRequestHandler]:
     """Bind one supervisor and token policy to an HTTP handler class.
@@ -327,7 +355,8 @@ def build_handler(
     Without ``matrix_settings`` the matrix-settings routes answer 503, and
     without ``program_files`` the program-file routes do. ``frame_rate`` supplies
     the status ``frame_rate`` field (fft-live-fps D-011); without it the field is
-    null.
+    null. ``frame_rate_history`` supplies the bounded read-only telemetry route;
+    without it that route answers 503.
     ``require_pairing=False`` opens visualization control to every request
     (web-control-refactor D-036); network administration still needs the token.
     """
@@ -349,9 +378,12 @@ def build_handler(
         server_version = "RGBMatrixControl/1"
 
         def do_GET(self) -> None:  # noqa: N802 - HTTP handler API name
-            path = urlsplit(self.path).path
+            request_target = urlsplit(self.path)
+            path = request_target.path
             if path == "/":
                 self._send_page("home.html")
+            elif path == "/telemetry":
+                self._send_page("telemetry.html")
             elif path.startswith(PROGRAM_PAGE_PREFIX):
                 # D-033: one shared page for every registered program. The ID is
                 # only compared with the registry; it never reaches a file path.
@@ -385,6 +417,30 @@ def build_handler(
                 self._send_json(HTTPStatus.OK, {"visualizations": supervisor.list_visualizations()})
             elif path == "/api/v1/status":
                 self._send_json(HTTPStatus.OK, with_frame_rate(supervisor.status()))
+            elif path == FRAME_RATE_HISTORY_PATH:
+                if frame_rate_history is None:
+                    self._send_error_json(
+                        HTTPStatus.SERVICE_UNAVAILABLE,
+                        "frame-rate history is unavailable",
+                    )
+                else:
+                    try:
+                        limit = _frame_rate_history_limit(request_target.query)
+                    except ValueError:
+                        self._send_error_json(
+                            HTTPStatus.BAD_REQUEST,
+                            f"limit must be one integer from 1 through {MAX_FRAME_RATE_HISTORY_RECORDS}",
+                        )
+                    else:
+                        try:
+                            history = frame_rate_history.read(limit=limit)
+                        except FrameRateHistoryError:
+                            self._send_error_json(
+                                HTTPStatus.SERVICE_UNAVAILABLE,
+                                "frame-rate history is unavailable",
+                            )
+                        else:
+                            self._send_json(HTTPStatus.OK, history)
             elif path == MATRIX_SETTINGS_PATH:
                 # Public like the visualization list: the values aren't secret, and
                 # a page without control access can still show them (D-008).
@@ -443,6 +499,7 @@ def build_handler(
                             "GET /programs/{visualization_id}",
                             "GET /api/v1/visualizations",
                             "GET /api/v1/status",
+                            f"GET {FRAME_RATE_HISTORY_PATH}",
                             "GET /api/v1/matrix-settings",
                             "GET /api/v1/programs/{visualization_id}/files/{name}",
                             "GET /api/v1/runtime",
@@ -1370,6 +1427,7 @@ def main() -> int:
             matrix_settings=matrix_settings,
             program_files=program_files,
             frame_rate=frame_rate,
+            frame_rate_history=FrameRateHistory(args.frame_rate_log_file),
             require_pairing=controller_config.require_pairing,
         ),
     )
