@@ -811,7 +811,7 @@ details.panel[open] > summary { margin-bottom: 12px; }
 .point-head { color: var(--faint); font-size: 12px; }
 .point-hint { color: var(--faint); font-family: var(--mono); font-size: 12px; text-align: center; }
 .point-error { grid-column: 1 / -1; }
-.point-actions { display: flex; gap: 8px; }
+.point-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .field-points.changed .field-label { color: var(--pink); }
 .point-row:not(.point-head) { margin-inline: -4px; padding: 3px 4px; border-radius: var(--radius-small); }
 .point-row.selected { background: rgb(255 148 77 / 12%); outline: 1px solid rgb(255 148 77 / 45%); }

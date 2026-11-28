@@ -8,7 +8,7 @@
 // last one draws on top and is the top row of the list (D-054).
 
 import {sameValue} from '../model.js';
-import {hzAt} from './fft_layout.js';
+import {FREQUENCY_SCALES, convertPoints, hzAt} from './fft_layout.js';
 
 export const id = 'fft';
 
@@ -184,6 +184,27 @@ export function nyquistIssue(maxFreq, context, label = 'Max Hz') {
 
 export function defaultSettings(descriptor) {
   return Object.fromEntries((descriptor?.fields || []).map(field => [field.name, copy(field.default)]));
+}
+
+// What "Restore default" puts in curve `field` (fft-frequency-projection D-008,
+// D-018): the default a new layer gets, in the layer's `scale`. Defaults are log
+// curves, so on another scale each point keeps its Hz through convertPoints over
+// `range` [minHz, maxHz] (D-014), and "reset, then switch" equals "switch, then
+// reset". A copy; null when the scale is unknown or needs a range it hasn't got.
+export function restoredPoints(field, scale, range) {
+  const points = copy(field?.default || []);
+  if (scale === 'log') return points;
+  if (!FREQUENCY_SCALES.includes(scale) || !(range?.[0] > 0 && range[1] > range[0])) return null;
+  return convertPoints(points, range[0], range[1], 'log', scale);
+}
+
+// Whether two point lists are the same points, in any order: each position and
+// its `field` value equal (D-035).
+export function samePoints(a, b, field = 'weight') {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  const [left, right] = [sortedPoints(a), sortedPoints(b)];
+  return left.every((point, index) =>
+    point.position === right[index].position && point[field] === right[index][field]);
 }
 
 // ---- Output backend lock (D-061) -------------------------------------------

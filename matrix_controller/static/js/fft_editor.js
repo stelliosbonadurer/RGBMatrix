@@ -278,6 +278,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const error = h('p', {className: 'field-error', role: 'alert', hidden: true});
     const add = h('button', {type: 'button', className: 'button secondary small'}, '+ Add point');
     const removeSelected = h('button', {type: 'button', className: 'button secondary small'}, 'Remove point');
+    const restore = h('button', {type: 'button', className: 'button secondary small',
+      title: `Put back the ${field.label || field.name} a new layer gets`}, 'Restore default');
     let entries = [];
     let range = null;
     let scale = 'log';
@@ -400,11 +402,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     removeSelected.addEventListener('click', () => {
       if (selectedId !== null) removeEntry(selectedId);
     });
+    restore.addEventListener('click', () => {
+      if (!disabledNow && !locked) restoreDefault(uid, field.name);
+    });
 
     const element = h('div', {className: 'field field-points', 'data-name': field.name},
       h('div', {className: 'field-head'}, h('span', {className: 'field-label'}, field.label || field.name), marker),
       table,
-      h('div', {className: 'point-actions'}, removeSelected, add),
+      h('div', {className: 'point-actions'}, removeSelected, add, restore),
       h('p', {className: 'field-help'}, field.help || ''),
       error);
 
@@ -475,6 +480,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       },
       setLocked(next) {
         locked = next;
+      },
+      // After setState and setLocked in a refresh (D-035).
+      setRestorable(enabled) {
+        restore.disabled = !enabled || disabledNow || locked;
       },
       focus(key) {
         const match = /\[(\d+)\](?:\.(\w+))?$/.exec(key || '');
@@ -1173,6 +1182,24 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     }
   }
 
+  // The points a curve's "Restore default" gives this row (D-008, D-018): the new
+  // layer default in the row's scale, over the range a scale switch converts over.
+  function restoreTarget(row, field) {
+    const scale = row.fields.get(fftLayout.GRAPH_FIELDS.scale)?.read().value ?? 'log';
+    return fft.restoredPoints(field, scale, conversionRange(row));
+  }
+
+  // A draft edit of that one curve only; Discard undoes it.
+  function restoreDefault(uid, name) {
+    const row = rows.get(uid);
+    const field = (row?.descriptor?.fields || []).find(item => item.name === name);
+    const list = row?.pointLists.get(name);
+    const points = field && list ? restoreTarget(row, field) : null;
+    if (!points) return;
+    list.write(points);
+    edited();
+  }
+
   // The layer's Frequency scale dropdown changed.
   function scaleEdited(uid) {
     const row = rows.get(uid);
@@ -1403,6 +1430,15 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       }
       row.scaleShown = layer.settings[fftLayout.GRAPH_FIELDS.scale];
       if (row.graph) row.graph.render(graphModel(row, layer, locked, draft.context));
+      // After the graph, so the range it converts over is this refresh's (D-035):
+      // enabled unless the curve is already the default; a list with errors isn't.
+      for (const [fieldName, list] of row.pointLists) {
+        const field = row.descriptor.fields.find(item => item.name === fieldName);
+        const target = restoreTarget(row, field);
+        const hasErrors = Object.keys(errors).some(key => key === fieldName || key.startsWith(`${fieldName}[`));
+        list.setRestorable(Boolean(target) &&
+          (hasErrors || !fft.samePoints(layer.settings[fieldName], target, list.valueName)));
+      }
       row.saver.refresh({valid: Object.keys(errors).length === 0 && !rowMessage});
     });
     updateMeter(draft);

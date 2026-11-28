@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 
 import {parseValue} from '../../matrix_controller/static/js/model.js';
 import * as fft from '../../matrix_controller/static/js/programs/fft.js';
+import {convertPoints} from '../../matrix_controller/static/js/programs/fft_layout.js';
 
 const catalog = JSON.parse(readFileSync(new URL('../../matrix_controller/static/fft_catalog.json', import.meta.url)));
 
@@ -366,4 +367,74 @@ test('row summaries and Hz formatting', () => {
   assert.equal(fft.formatHz(1234.5), '1.23 kHz');
   assert.equal(fft.sourceLabel('usb-mic'), 'USB mic');
   assert.equal(fft.sourceLabel('other'), 'other');
+});
+
+// ---- Restore default (fft-frequency-projection M7, D-008, D-018, D-035) ----------
+
+const curveField = name => fft.descriptorFor(catalog.structure, 'current-bars').fields.find(field => field.name === name);
+const logHz = (position, low, high) => low * (high / low) ** position;
+const linearHz = (position, low, high) => low + position * (high - low);
+
+test('a restored curve on a log layer is the new-layer default, as a copy (D-018)', () => {
+  for (const name of ['weight_points', 'floor_points']) {
+    const field = curveField(name);
+    const restored = fft.restoredPoints(field, 'log', null);
+    assert.deepEqual(restored, field.default);
+    assert.deepEqual(restored, fft.defaultSettings(fft.descriptorFor(catalog.structure, 'current-bars'))[name]);
+    restored[0].position = 0.5;
+    assert.equal(field.default[0].position, 0);
+  }
+});
+
+test('a restored curve on a linear layer keeps each default point at its Hz (D-018, D-014)', () => {
+  const field = curveField('weight_points');
+  const restored = fft.restoredPoints(field, 'linear', [100, 6300]);
+  assert.deepEqual(restored.map(point => point.position), [0, 0.00828, 0.03977, 0.1776, 1]); // D-028 rounding
+  assert.deepEqual(restored.map(point => point.weight), field.default.map(point => point.weight));
+  restored.forEach((point, index) => {
+    const wanted = logHz(field.default[index].position, 100, 6300);
+    assert.ok(Math.abs(linearHz(point.position, 100, 6300) - wanted) <= 0.0005 * wanted);
+  });
+  // The flat floor's one point sits at the range end, which no scale moves.
+  assert.deepEqual(fft.restoredPoints(curveField('floor_points'), 'linear', [100, 6300]), [{position: 0, offset_db: 0}]);
+});
+
+test('reset then switch equals switch then reset, both ways (D-018)', () => {
+  for (const name of ['weight_points', 'floor_points']) {
+    const field = curveField(name);
+    for (const range of [[100, 6300], [20, 500], [40, 16000]]) {
+      const onLinear = fft.restoredPoints(field, 'linear', range);
+      // Reset on log, then switch to linear == switch to linear, then reset.
+      assert.deepEqual(convertPoints(fft.restoredPoints(field, 'log', range), ...range, 'log', 'linear'), onLinear);
+      // Reset on linear, then switch to log == switch to log, then reset.
+      assert.deepEqual(convertPoints(onLinear, ...range, 'linear', 'log').map(point => point.position),
+        field.default.map(point => point.position));
+    }
+  }
+});
+
+test('a restored curve needs a known scale, and a range on linear', () => {
+  const field = curveField('weight_points');
+  assert.equal(fft.restoredPoints(field, 'linear', null), null);
+  assert.equal(fft.restoredPoints(field, 'linear', [6300, 100]), null);
+  assert.equal(fft.restoredPoints(field, 'linear', [0, 100]), null);
+  assert.equal(fft.restoredPoints(field, 'mel', [100, 6300]), null);
+  assert.deepEqual(fft.restoredPoints(field, 'log', [6300, 100]), field.default);
+});
+
+test('the reset button compares curves by their points, in any order (D-035)', () => {
+  const field = curveField('weight_points');
+  const restored = fft.restoredPoints(field, 'linear', [100, 6300]);
+  assert.ok(fft.samePoints(restored, fft.restoredPoints(field, 'linear', [100, 6300])));
+  assert.ok(fft.samePoints([...restored].reverse(), restored));
+  // The log default on a linear layer is not its restored default.
+  assert.ok(!fft.samePoints(field.default, restored));
+  assert.ok(!fft.samePoints(restored.map((point, index) => (index === 2 ? {...point, weight: 2.02} : point)), restored));
+  assert.ok(!fft.samePoints(restored.slice(1), restored));
+  // A typed list that doesn't parse is never the default.
+  assert.ok(!fft.samePoints(restored.map((point, index) => (index === 1 ? {...point, position: null} : point)), restored));
+  assert.ok(!fft.samePoints(null, restored));
+  const floor = [{position: 0, offset_db: 0}];
+  assert.ok(fft.samePoints([{position: 0, offset_db: 0}], floor, 'offset_db'));
+  assert.ok(!fft.samePoints([{position: 0, offset_db: -3}], floor, 'offset_db'));
 });
