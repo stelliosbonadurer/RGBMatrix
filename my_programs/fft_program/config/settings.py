@@ -177,9 +177,9 @@ def _sensitivity_from_json(data: dict) -> SensitivitySettings:
 class ScalingSettings:
     """Per-layer level: auto level and gain (fft-level-controls M2)."""
     auto_level: bool = True            # Off: divide by a fixed reference instead
-    headroom: float = 2.5              # Scale = level x headroom; higher = shorter bars
-    attack_seconds: float = 5.5        # Time constant for adapting to LOUDER audio
-    release_seconds: float = 2.75      # Time constant for adapting to QUIETER audio
+    headroom: float = 2.0              # Scale = level x headroom; higher = shorter bars
+    attack_seconds: float = 20.0       # Time constant for adapting to LOUDER audio
+    release_seconds: float = 10.0      # Time constant for adapting to QUIETER audio
     gain: float = 1.5                  # Multiplies bar height after scaling (2 = twice as tall)
     max_boost_db: float = 68.0         # Most auto level may raise quiet input, in dB re full scale
     response_curve: float = 1.0        # Height = ratio ** curve after gain; < 1 lifts quiet bars
@@ -188,8 +188,8 @@ class ScalingSettings:
 @dataclass
 class SmoothingSettings:
     """Bar smoothing configuration, as time constants (0 = instant)."""
-    rise_seconds: float = 0.023  # Seconds to rise toward a louder value
-    fall_seconds: float = 0.11   # Seconds to fall toward a quieter value
+    rise_seconds: float = 0.2    # Seconds to rise toward a louder value
+    fall_seconds: float = 0.2    # Seconds to fall toward a quieter value
     # Column spread, before rise/fall: each bar lifts neighbors within spread_radius
     # columns to its height x spread_falloff per column of distance (0 = off).
     spread_radius: int = 0

@@ -558,7 +558,11 @@ class StructuralExecutionTests(unittest.TestCase):
         settings, definition, capabilities, registry, _analyzer, _plan, _controller = _runtime(
             PILLOW_BULK_OUTPUT_PATH
         )
-        base = dict(definition.layers[0].settings)
+        base = {
+            **definition.layers[0].settings,
+            "smoothing_rise_seconds": 0.0,
+            "smoothing_fall_seconds": 0.0,
+        }
         short = replace(
             definition.layers[0], layer_id="short",
             settings={**base, "gain": 1.5},
@@ -598,7 +602,11 @@ class StructuralExecutionTests(unittest.TestCase):
 
     def test_direct_plan_clears_once_and_draws_layers_bottom_to_top(self) -> None:
         settings, definition, capabilities, registry, _analyzer, _plan, _controller = _runtime()
-        base = dict(definition.layers[0].settings)
+        base = {
+            **definition.layers[0].settings,
+            "smoothing_rise_seconds": 0.0,
+            "smoothing_fall_seconds": 0.0,
+        }
         ocean = replace(
             definition.layers[0], layer_id="ocean", settings={**base, "theme": "ocean"}
         )
@@ -652,7 +660,12 @@ class GainTests(unittest.TestCase):
         settings, definition, capabilities, registry, _analyzer, _plan, _ = _runtime(backend)
         layer = replace(
             definition.layers[0],
-            settings={**definition.layers[0].settings, **overrides},
+            settings={
+                **definition.layers[0].settings,
+                "smoothing_rise_seconds": 0.0,
+                "smoothing_fall_seconds": 0.0,
+                **overrides,
+            },
         )
         graph = compile_runtime_graph(replace(definition, layers=(layer,)), capabilities)
         width = 64 if backend == PILLOW_BULK_OUTPUT_PATH else 8

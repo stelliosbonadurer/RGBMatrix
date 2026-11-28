@@ -608,6 +608,35 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
         self.assertEqual(normalize_current_bars_settings(defaults, DIRECT_OUTPUT_PATH), defaults)
         self.assertEqual(defaults, current_bars_settings_from_runtime(Settings()))
 
+    def test_new_layers_use_the_requested_level_and_motion_defaults(self) -> None:
+        defaults = {
+            field["name"]: field["default"]
+            for field in current_bars_settings_descriptor()["fields"]
+        }
+        self.assertEqual(
+            {
+                name: defaults[name]
+                for name in (
+                    "gain",
+                    "response_curve",
+                    "auto_level_headroom",
+                    "auto_level_attack_seconds",
+                    "auto_level_release_seconds",
+                    "smoothing_rise_seconds",
+                    "smoothing_fall_seconds",
+                )
+            },
+            {
+                "gain": 1.5,
+                "response_curve": 1.0,
+                "auto_level_headroom": 2.0,
+                "auto_level_attack_seconds": 20.0,
+                "auto_level_release_seconds": 10.0,
+                "smoothing_rise_seconds": 0.2,
+                "smoothing_fall_seconds": 0.2,
+            },
+        )
+
     def test_every_field_has_a_known_group_and_a_label(self) -> None:
         # M5 slice 1 criterion 4 (D-053): the page draws headings and names from
         # the descriptor alone.

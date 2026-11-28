@@ -149,9 +149,9 @@ flicker with room noise while the bass stays clean.
 
 ```python
 auto_level: bool = True       # Off: divide by a fixed reference (0.3) instead
-headroom: float = 2.5         # Scale = level x headroom; higher = shorter bars
-attack_seconds: float = 5.5   # Time constant for adapting to louder audio
-release_seconds: float = 2.75 # Time constant for adapting to quieter audio
+headroom: float = 2.0         # Scale = level x headroom; higher = shorter bars
+attack_seconds: float = 20.0  # Time constant for adapting to louder audio
+release_seconds: float = 10.0 # Time constant for adapting to quieter audio
 gain: float = 1.5             # Multiplies bar height (2 = twice as tall)
 max_boost_db: float = 68.0    # Most auto level may raise quiet input, in dB
 response_curve: float = 1.0   # Height = level ** curve after gain; 1 is linear
@@ -177,8 +177,7 @@ default layer. Each layer carries its own copies in its structure settings
 `peak_hold_seconds`, `peak_fall_rate`), and the FFT page can copy any one of them to
 every layer. None of them splits a projection.
 
-The defaults approximate the retired rolling-RMS scaler at about 86 calls per
-second. The retired keys `use_fixed_scale`, `use_rolling_rms_scale`,
+The retired keys `use_fixed_scale`, `use_rolling_rms_scale`,
 `use_rolling_max_scale`, `fixed_scale_max`, `rolling_window_seconds`,
 `headroom_multiplier`, `attack_speed`, `decay_speed`, `min_scale`, and
 `initial_scale` make a settings file fail to load, because their per-call meanings
@@ -202,8 +201,8 @@ replace them with `gain = multiplier / sensitivity_scalar` for overflow layers, 
 ### SmoothingSettings
 
 ```python
-rise_seconds: float = 0.023  # Time constant toward a louder value (0 = instant)
-fall_seconds: float = 0.11   # Time constant toward a quieter value (0 = instant)
+rise_seconds: float = 0.2    # Time constant toward a louder value (0 = instant)
+fall_seconds: float = 0.2    # Time constant toward a quieter value (0 = instant)
 spread_radius: int = 0       # Columns to each side a bar lifts (0 = off)
 spread_falloff: float = 0.5  # Fraction of height kept per column of distance
 ```
@@ -276,7 +275,7 @@ Create a JSON file with your settings:
     "brightness_boost": 1.0
   },
   "scaling": {
-    "headroom": 2.5
+    "headroom": 2.0
   }
 }
 ```

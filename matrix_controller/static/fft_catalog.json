@@ -35,15 +35,15 @@
      "peak_fall_rate": 7.0,
      "gain": 1.5,
      "auto_level": true,
-     "auto_level_headroom": 2.5,
-     "auto_level_attack_seconds": 5.5,
-     "auto_level_release_seconds": 2.75,
+     "auto_level_headroom": 2.0,
+     "auto_level_attack_seconds": 20.0,
+     "auto_level_release_seconds": 10.0,
      "auto_level_max_boost_db": 68.0,
      "response_curve": 1.0,
      "spread_radius": 0,
      "spread_falloff": 0.5,
-     "smoothing_rise_seconds": 0.023,
-     "smoothing_fall_seconds": 0.11,
+     "smoothing_rise_seconds": 0.2,
+     "smoothing_fall_seconds": 0.2,
      "dynamic_cycle_speed": 0.06,
      "dynamic_frozen": false,
      "min_freq": 100.0,
@@ -318,7 +318,7 @@
         "type": "number",
         "min": 0.0,
         "max": 5.0,
-        "default": 0.023,
+        "default": 0.2,
         "help": "Time constant for bars rising toward a louder value, in seconds. Lower is snappier; 0 is instant."
        },
        {
@@ -328,7 +328,7 @@
         "type": "number",
         "min": 0.0,
         "max": 5.0,
-        "default": 0.11,
+        "default": 0.2,
         "help": "Time constant for bars falling toward a quieter value, in seconds. Higher leaves a longer tail; 0 is instant."
        },
        {
@@ -541,7 +541,7 @@
         "type": "number",
         "min": 1.0,
         "max": 10.0,
-        "default": 2.5,
+        "default": 2.0,
         "help": "Room above the recent loudness before a bar reaches full height. Higher gives shorter bars and fewer that fill the panel."
        },
        {
@@ -557,7 +557,7 @@
         "type": "number",
         "min": 0.01,
         "max": 30.0,
-        "default": 5.5,
+        "default": 20.0,
         "help": "Time constant for adapting to louder music, in seconds. Lower reins in a sudden loud passage sooner; higher lets it fill the panel longer."
        },
        {
@@ -573,7 +573,7 @@
         "type": "number",
         "min": 0.01,
         "max": 30.0,
-        "default": 2.75,
+        "default": 10.0,
         "help": "Time constant for adapting to quieter music, in seconds. Lower brings a quiet passage back up sooner; higher keeps it short longer."
        },
        {

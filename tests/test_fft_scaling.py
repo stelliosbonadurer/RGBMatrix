@@ -112,7 +112,14 @@ class TwoRateTests(unittest.TestCase):
             return loud if int(t * 2) % 2 == 0 else 0.0
 
         def run(rate):
-            scaler = _scaler(auto_level=False)
+            # Keep this test about peak timing. The requested 0.2 s bar fall can
+            # make a marker re-catch even the tallest bar at a rate-dependent call.
+            scaler = ScalingProcessor(
+                ScalingSettings(auto_level=False),
+                SmoothingSettings(rise_seconds=0.0, fall_seconds=0.0),
+                PeakSettings(),
+                WIDTH,
+            )
             return _run(rate, 6.0, scaler, bursts)
 
         slow, fast = run(40.0), run(160.0)
@@ -165,7 +172,7 @@ def _retired_scale(peaks: np.ndarray) -> np.ndarray:
 
 
 class DefaultsTests(unittest.TestCase):
-    def test_default_auto_level_tracks_the_retired_scaler_within_half(self) -> None:
+    def test_retired_tuning_tracks_the_retired_scaler_within_half(self) -> None:
         rate = 86.0
         rng = np.random.default_rng(0)
         levels = ((0.2, 20), (0.8, 15), (0.2, 15), (0.05, 10), (0.4, 10))
@@ -174,7 +181,9 @@ class DefaultsTests(unittest.TestCase):
             for level, seconds in levels
         ])
         reference = _retired_scale(peaks)
-        scaler = _scaler()
+        scaler = _scaler(
+            headroom=2.5, attack_seconds=5.5, release_seconds=2.75
+        )
         actual = np.empty(len(peaks))
         frame = np.zeros(WIDTH, dtype=np.float32)
         for i, peak in enumerate(peaks):
@@ -190,7 +199,7 @@ class DefaultsTests(unittest.TestCase):
         scaler = _scaler()
         scaler.process(SHAPE * 0.5, 100.0)
         self.assertAlmostEqual(scaler.envelope, 0.25, places=6)
-        self.assertAlmostEqual(scaler.scale, 0.5 * 2.5, places=6)
+        self.assertAlmostEqual(scaler.scale, 0.5 * 2.0, places=6)
 
     def test_first_call_is_one_nominal_step(self) -> None:
         scaler = _scaler(auto_level=False, gain=1.0)
@@ -199,8 +208,7 @@ class DefaultsTests(unittest.TestCase):
         np.testing.assert_allclose(
             scaler.smoothed_bars, SHAPE / FIXED_SCALE * rise, rtol=1e-5
         )
-        # The retired per-call rise was 0.4; the default converts it (D-025).
-        self.assertAlmostEqual(rise, 0.4, delta=0.01)
+        self.assertEqual(SmoothingSettings().rise_seconds, 0.2)
 
 
 class AutoLevelTests(unittest.TestCase):
@@ -217,10 +225,11 @@ class AutoLevelTests(unittest.TestCase):
         scaler.process(SHAPE * 0.1, 0.0)
         for step in range(1, 200):
             scaler.process(SHAPE * 0.8, step * 0.1)
-        self.assertGreater(scaler.envelope, 0.5)  # rose toward 0.64
+        expected = 0.64 + (0.01 - 0.64) * math.exp(-19.9 / 20.0)
+        self.assertAlmostEqual(scaler.envelope, expected, places=6)
         self.assertEqual(scaler.scale, FIXED_SCALE)
         scaler.scaling.auto_level = True
-        self.assertAlmostEqual(scaler.scale, math.sqrt(scaler.envelope) * 2.5)
+        self.assertAlmostEqual(scaler.scale, math.sqrt(scaler.envelope) * 2.0)
 
     def test_scale_never_drops_below_the_max_auto_boost_limit(self) -> None:
         scaler = _scaler()
@@ -232,14 +241,14 @@ class AutoLevelTests(unittest.TestCase):
         self.assertAlmostEqual(min_scale(40.0), 0.01)
         self.assertEqual(min_scale(0.0), 1.0)
         quiet = _scaler(max_boost_db=40.0)
-        quiet.process(SHAPE * 1e-4, 0.0)  # peak 1e-4: auto level wants 2.5e-4
+        quiet.process(SHAPE * 1e-4, 0.0)  # peak 1e-4: auto level wants 2e-4
         self.assertAlmostEqual(quiet.scale, 0.01)
         loud = _scaler(max_boost_db=40.0)
-        loud.process(SHAPE * 0.5, 0.0)  # peak 0.5: 1.25, above the limit
-        self.assertAlmostEqual(loud.scale, 0.5 * 2.5, places=6)
+        loud.process(SHAPE * 0.5, 0.0)  # peak 0.5: 1.0, above the limit
+        self.assertAlmostEqual(loud.scale, 0.5 * 2.0, places=6)
         # The limit follows the live setting, like the other level settings.
         quiet.scaling.max_boost_db = 80.0
-        self.assertAlmostEqual(quiet.scale, 1e-4 * 2.5, places=9)
+        self.assertAlmostEqual(quiet.scale, 1e-4 * 2.0, places=9)
 
 
 class RetiredUnitConversionTests(unittest.TestCase):

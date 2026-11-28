@@ -86,6 +86,20 @@ test('new layers get a free name from their type', () => {
   assert.equal(fft.freeName('current-bars', []), 'bars 1');
 });
 
+test('new layers use the requested level and motion defaults', () => {
+  const descriptor = fft.descriptorFor(catalog.structure, 'current-bars');
+  const settings = fft.defaultSettings(descriptor);
+  assert.deepEqual({
+    gain: settings.gain,
+    response: settings.response_curve,
+    headroom: settings.auto_level_headroom,
+    attack: settings.auto_level_attack_seconds,
+    release: settings.auto_level_release_seconds,
+    rise: settings.smoothing_rise_seconds,
+    fall: settings.smoothing_fall_seconds,
+  }, {gain: 1.5, response: 1, headroom: 2, attack: 20, release: 10, rise: 0.2, fall: 0.2});
+});
+
 test('the sent document is in draw order with trimmed names and no page handles', () => {
   const layers = [layer(' low '), layer('high', {}, {visible: false})];
   const document = fft.structureDocument('direct', layers);
