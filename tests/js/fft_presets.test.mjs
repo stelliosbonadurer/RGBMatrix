@@ -206,6 +206,23 @@ test('a layer saved before layer brightness fills 1.0 and keeps the rest (fft-fr
   assert.equal(kept.layers[0].settings.brightness, 0.35);
 });
 
+test('a layer saved before this project fills its scale, floor, and brightness, and nothing else (fft-frequency-projection M9)', () => {
+  const structure = catalog.structure;
+  const added = ['frequency_scale', 'floor_points', 'brightness'];
+  const old = Object.fromEntries(Object.entries(structure.layers[0].settings).filter(([name]) => !added.includes(name)));
+  const saved = {...structure.layers[0], settings: {...old, gain: 2.5, theme: 'forest'}};
+  const content = {source: 'usb-mic', backend: structure.output_backend, layers: [saved]};
+  const result = presets.reconcile(content, structure, {choices: ['usb-mic'], default: 'usb-mic'});
+  assert.deepEqual(result.changes.dropped, []);
+  const labels = new Map(fft.descriptorFor(structure, 'current-bars').fields.map(field => [field.name, field.label]));
+  assert.deepEqual([...result.changes.filled].sort(), added.map(name => labels.get(name)).sort());
+  const settings = result.layers[0].settings;
+  assert.equal(settings.frequency_scale, 'log');
+  assert.deepEqual(settings.floor_points, [{position: 0, offset_db: 0}]);
+  assert.equal(settings.brightness, 1);
+  for (const name of Object.keys(saved.settings)) assert.deepEqual(settings[name], saved.settings[name], name);
+});
+
 test('Default is the catalog layer, output, and source (D-070)', () => {
   const preset = presets.defaultPreset(catalog, 'usb-mic');
   assert.equal(preset.preset_id, presets.DEFAULT_ID);

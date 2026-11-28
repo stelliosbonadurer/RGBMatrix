@@ -53,7 +53,27 @@ max_freq: int = 14000       # Full range maximum Hz
 zoom_mode: bool = True      # Use zoom range instead
 zoom_min_freq: int = 100    # Zoom minimum Hz
 zoom_max_freq: int = 6300   # Zoom maximum Hz
+frequency_scale: str = 'log' # How bars divide the range: 'log' or 'linear'
 ```
+
+`frequency_scale` is the launch layer's scale; at runtime each layer has its own
+(the Frequency scale field on the FFT page). `log` (the default) gives each bar the
+same musical interval, so bass bars are narrow and treble bars wide. `linear` gives
+each bar the same number of Hz. The program never picks or switches the scale for
+you. A narrow log range can have bars with no FFT bin in them, because the bass bars
+are narrower than one bin. The FFT page's graph hatches those bars, and they stay
+dark. Linear spacing is the remedy: linear 20–500 Hz at 44.1 kHz, FFT 8192, and 64
+bars has no empty bars. Very narrow ranges are still too fine on either scale
+(linear 100–200 Hz leaves 45 empty). Column spread can lift an empty bar toward its
+neighbors, but there is no fill or overlap setting. The scale picks the layer's
+projection, like the range.
+
+When you switch a layer's scale on the FFT page, each weighting and floor point keeps
+its frequency in Hz and gets a new position on the new scale, so the curve stays over
+the same frequencies. The end points (positions 0 and 1) don't move. A settings file
+or saved preset without `frequency_scale` gets `log`, which is the old behavior. A
+`structure.set` document must list every layer setting, so the runtime refuses one
+without it; the FFT page fills it in before sending.
 
 **Tips:**
 
@@ -114,7 +134,7 @@ equivalent, so a settings file that still has it fails to load with a message na
 note names the dropped key.
 
 `weight_points` has 1–16 points. `position` runs from 0 (the layer's `min_freq`) to
-1 (its `max_freq`) on the same log scale as the bars, and `weight` (0–100) multiplies
+1 (its `max_freq`), spaced by the layer's `frequency_scale`, and `weight` (0–100) multiplies
 the bars there. Between points the weight is linear in position; beyond the first
 and last point it stays flat. Points are sorted by position, and two points can't
 share a position. Each bar takes the curve's value at its center, and the weights are
@@ -138,6 +158,19 @@ when a layer is compiled. On the FFT page the floor graph under Noise floor draw
 bar's floor in dBFS: drag the tab on the left to move `noise_floor_dbfs` and the
 points to shape the curve. For example, raise the treble end if wide treble bars
 flicker with room noise while the bass stays clean.
+
+While FFT runs, the floor graph also shows a live level meter for the open layer,
+in the same dBFS as the floor and measured before the floor is subtracted. Each bar
+gets a column for its recent mean and a tick for its recent peak. Play the room's
+quiet noise and draw the floor just above the columns. The meter shows only while the
+layer's range, scale, and aggregation in the draft match the running layer;
+otherwise a note says why. It polls only while a layer's floor graph is open, the
+run is live, and the page is visible.
+
+Each curve (weighting points and floor points) has a Restore default button. It
+puts back that one curve's default, the same as a new layer gets, on the layer's
+current scale, and leaves every other setting alone. It is greyed out when the curve
+already equals the default, and Discard undoes it like any other draft edit.
 
 **Tips:**
 
