@@ -69,6 +69,9 @@ PROGRAM_PAGE_PREFIX = "/programs/"
 MATRIX_SETTINGS_PATH = "/api/v1/matrix-settings"
 PROGRAM_FILES_PREFIX = "/api/v1/programs/"
 FRAME_RATE_HISTORY_PATH = "/api/v1/telemetry/frame-rate-periods"
+# One running layer's live levels for the FFT page's meter (fft-frequency-projection
+# D-016); polled about 4 Hz while a floor graph is open.
+RUNTIME_LEVELS_PATH = "/api/v1/runtime/levels"
 PAGE_CONTENT_SECURITY_POLICY = (
     "default-src 'self'; connect-src 'self'; script-src 'self'; "
     "style-src 'self'; img-src 'self' data:; object-src 'none'; "
@@ -142,6 +145,20 @@ def _frame_rate_history_limit(query: str) -> int:
     if not 1 <= limit <= MAX_FRAME_RATE_HISTORY_RECORDS:
         raise ValueError("limit is out of range")
     return limit
+
+
+def _levels_query(query: str) -> tuple[str, str]:
+    """Parse ``run_id`` and ``layer_id``, each exactly once and non-empty."""
+
+    pairs = parse_qsl(query, keep_blank_values=True)
+    names = [name for name, _value in pairs]
+    if sorted(names) != ["layer_id", "run_id"]:
+        raise ValueError("query must contain exactly one run_id and one layer_id")
+    values = dict(pairs)
+    for name in names:
+        if not values[name] or len(values[name]) > MAX_RUNTIME_PATH_LENGTH:
+            raise ValueError(f"{name} must be a non-empty string")
+    return values["run_id"], values["layer_id"]
 
 
 def _unsupported_runtime_snapshot(supervisor: Any) -> dict[str, Any]:
@@ -328,6 +345,7 @@ def _runtime_error_response(exc: Exception) -> tuple[HTTPStatus, str, str]:
             "protocol_error": HTTPStatus.BAD_REQUEST,
             "unsupported": HTTPStatus.NOT_IMPLEMENTED,
             "unavailable": HTTPStatus.SERVICE_UNAVAILABLE,
+            "not_ready": HTTPStatus.SERVICE_UNAVAILABLE,
             "busy": HTTPStatus.SERVICE_UNAVAILABLE,
             "timeout": HTTPStatus.GATEWAY_TIMEOUT,
         }.get(code, HTTPStatus.INTERNAL_SERVER_ERROR)
@@ -453,6 +471,11 @@ def build_handler(
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
                 else:
                     self._handle_runtime_snapshot()
+            elif path == RUNTIME_LEVELS_PATH:
+                if not self._is_control_authorized():
+                    self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
+                else:
+                    self._handle_runtime_levels(request_target.query)
             elif path == "/api/v1/presets" or path.startswith("/api/v1/presets/"):
                 preset_id = self._preset_id_from_path(path)
                 if path != "/api/v1/presets" and preset_id is None:
@@ -503,6 +526,7 @@ def build_handler(
                             "GET /api/v1/matrix-settings",
                             "GET /api/v1/programs/{visualization_id}/files/{name}",
                             "GET /api/v1/runtime",
+                            "GET /api/v1/runtime/levels",
                             "POST /api/v1/runtime/actions",
                             "GET /api/v1/presets",
                             "GET /api/v1/presets/{preset_id}",
@@ -914,6 +938,31 @@ def build_handler(
         def _handle_runtime_snapshot(self) -> None:
             try:
                 self._send_json(HTTPStatus.OK, _runtime_snapshot(supervisor))
+            except Exception as exc:
+                status, code, message = _runtime_error_response(exc)
+                body = {"error": message, "code": code}
+                if isinstance(getattr(exc, "path", None), str):
+                    body["path"] = exc.path
+                self._send_json(status, body)
+
+        def _handle_runtime_levels(self, query: str) -> None:
+            try:
+                run_id, layer_id = _levels_query(query)
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc), "code": "invalid_value"})
+                return
+            method = getattr(supervisor, "runtime_levels", None)
+            if method is None:
+                self._send_json(
+                    HTTPStatus.NOT_IMPLEMENTED,
+                    {"error": "active visualization has no level meter", "code": "unsupported"},
+                )
+                return
+            try:
+                result = method(layer_id, run_id=run_id)
+                if not isinstance(result, dict):
+                    raise RuntimeError("runtime levels must be a JSON object")
+                self._send_json(HTTPStatus.OK, result)
             except Exception as exc:
                 status, code, message = _runtime_error_response(exc)
                 body = {"error": message, "code": code}

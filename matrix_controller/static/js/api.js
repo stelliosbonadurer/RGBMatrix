@@ -66,6 +66,10 @@ export const api = {
   // snapshot, and structure.set.
   fftCatalog: () => request('GET', '/static/fft_catalog.json'),
   runtime: () => request('GET', '/api/v1/runtime'),
+  // One running layer's levels before the floor, in dBFS (fft-frequency-projection
+  // D-016). Each call starts a new window; the floor graph polls it at about 4 Hz.
+  runtimeLevels: (runId, layerId) =>
+    request('GET', `/api/v1/runtime/levels?run_id=${encodeURIComponent(runId)}&layer_id=${encodeURIComponent(layerId)}`),
   runtimeAction: (runId, expectedRevision, action, args) =>
     request('POST', '/api/v1/runtime/actions', {run_id: runId, expected_revision: expectedRevision, action, args}),
   // Music FFT presets saved on the Pi (D-063, D-071). Each change carries the

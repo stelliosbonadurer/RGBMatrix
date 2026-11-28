@@ -729,7 +729,87 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       row.chevron.setAttribute('aria-label', open ? 'Close layer' : 'Open layer');
       row.chevron.textContent = open ? '▾' : '▸';
     }
+    if (loaded) updateMeter();
   }
+
+  // ---- Level meter (fft-frequency-projection D-016, D-032) ------------------------
+  //
+  // One request at a time, METER_POLL_MS after the last answer, and only while the
+  // open row's floor graph is shown, the run is live, and the page is visible.
+  // `meterTarget` keeps its identity while nothing about the target changes, so a
+  // late answer for an old target is dropped.
+
+  let meterTarget = null; // {uid, graph, runId, layerId} being polled
+  let meterGraph = null; // the graph showing marks or a note
+  let meterTimer = 0;
+  let meterInFlight = false;
+
+  // What the meter should show now: null (nothing), or the open row with its
+  // D-032 state and, when live, what to poll.
+  function meterWanted(draft) {
+    if (!openUid || document.visibilityState !== 'visible' || !runLive()) return null;
+    const row = rows.get(openUid);
+    const floorField = row?.fields.get(fftLayout.GRAPH_FIELDS.floor);
+    if (!row?.graph || !floorField || floorField.element.hidden) return null;
+    const layer = draft.layers.find(item => item.uid === openUid);
+    const applied = baseline.layers.find(item => item.uid === openUid) || null;
+    if (!layer) return null;
+    return {
+      uid: openUid,
+      graph: row.graph,
+      state: fftLayout.meterState(applied?.settings || null, layer.settings),
+      runId: snapshot.run_id,
+      layerId: applied?.layer_id,
+    };
+  }
+
+  function stopMeter() {
+    meterTarget = null;
+    clearTimeout(meterTimer);
+    meterTimer = 0;
+  }
+
+  function updateMeter(draft = readDraft()) {
+    const want = meterWanted(draft);
+    if (meterGraph && meterGraph !== want?.graph) meterGraph.setMeter(null, '');
+    meterGraph = want?.graph || null;
+    if (!want || want.state !== 'live') {
+      stopMeter();
+      want?.graph.setMeter(null, fftLayout.METER_NOTES[want.state]);
+      return;
+    }
+    const same = meterTarget && meterTarget.uid === want.uid && meterTarget.graph === want.graph &&
+      String(meterTarget.runId) === String(want.runId) && meterTarget.layerId === want.layerId;
+    if (!same) {
+      stopMeter();
+      meterTarget = {uid: want.uid, graph: want.graph, runId: want.runId, layerId: want.layerId};
+      want.graph.setMeter(null, fftLayout.METER_NOTES.live);
+    }
+    if (!meterTimer && !meterInFlight) meterTimer = setTimeout(pollMeter, 0);
+  }
+
+  async function pollMeter() {
+    meterTimer = 0;
+    const target = meterTarget;
+    if (!target) return;
+    meterInFlight = true;
+    try {
+      const reply = await api.runtimeLevels(target.runId, target.layerId);
+      // The first reading after a pause arms the meter and has no frames yet.
+      if (meterTarget === target && reply?.frames > 0) target.graph.setMeter(reply.bars, fftLayout.METER_NOTES.live);
+    } catch (error) {
+      if (meterTarget === target) {
+        target.graph.setMeter(null, `Live levels are unavailable: ${error?.message || 'no answer'}.`);
+      }
+    } finally {
+      meterInFlight = false;
+    }
+    if (meterTarget && !meterTimer) meterTimer = setTimeout(pollMeter, fftLayout.METER_POLL_MS);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (loaded) updateMeter();
+  });
 
   function move(uid, delta, button) {
     order = fft.moveLayer(order, order.indexOf(uid), delta);
@@ -1325,6 +1405,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       if (row.graph) row.graph.render(graphModel(row, layer, locked, draft.context));
       row.saver.refresh({valid: Object.keys(errors).length === 0 && !rowMessage});
     });
+    updateMeter(draft);
     presetControls.refresh(draft);
     onChange();
   }
@@ -1381,6 +1462,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       if (loaded && contextText(binContextNow()) !== contextKey) refresh();
       else refreshAnalyzer();
       maybeLoadSnapshot(status);
+      // A run that stopped or changed ends the meter (D-016).
+      if (loaded) updateMeter();
     },
 
     // The stored matrix settings (program.js reads them each poll): the bar

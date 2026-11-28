@@ -51,6 +51,8 @@ try:
         Settings,
     )
     from core.audio import AudioProcessor, _LatestAnalysisTransport  # noqa: E402
+    from core.analysis_plan import raw_noise_floor  # noqa: E402
+    from core.level_meter import LEVEL_FLOOR_DBFS, LevelMeter, level_bars  # noqa: E402
     from core.interfaces import (  # noqa: E402
         AudioCapture,
         FrameRenderer,
@@ -1147,3 +1149,213 @@ class FloorCurveProjectionTests(unittest.TestCase):
         self.assertEqual(
             tuple(id(slot) for slot in processor._analysis_transport.slots), slots
         )
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.now = 100.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class LevelMeterTests(unittest.TestCase):
+    """The armed-on-read window (fft-frequency-projection D-016, M6 criterion 1)."""
+
+    def setUp(self) -> None:
+        self.clock = _Clock()
+        self.meter = LevelMeter(4, clock=self.clock)
+
+    def test_an_unarmed_meter_ignores_frames(self) -> None:
+        self.assertFalse(self.meter.armed)
+        self.meter.accumulate(np.ones(4, dtype=np.float32))
+        _peak, _total, count = self.meter.read()
+        self.assertEqual(count, 0)
+
+    def test_a_read_arms_and_the_next_read_returns_the_window(self) -> None:
+        self.meter.read()
+        self.assertTrue(self.meter.armed)
+        self.meter.accumulate(np.array([1, 4, 0, 2], dtype=np.float32))
+        self.meter.accumulate(np.array([3, 2, 0, 2], dtype=np.float32))
+        peak, total, count = self.meter.read()
+        self.assertEqual(count, 2)
+        np.testing.assert_array_equal(peak, [3, 4, 0, 2])
+        np.testing.assert_array_equal(total, [4, 6, 0, 4])
+        # The read started a new, empty window.
+        peak, total, count = self.meter.read()
+        self.assertEqual(count, 0)
+        np.testing.assert_array_equal(peak, np.zeros(4))
+        np.testing.assert_array_equal(total, np.zeros(4))
+
+    def test_without_a_read_for_two_seconds_it_disarms(self) -> None:
+        self.meter.read()
+        self.clock.now += 1.0
+        self.meter.accumulate(np.ones(4, dtype=np.float32))
+        self.clock.now += 1.5
+        self.meter.accumulate(np.ones(4, dtype=np.float32))
+        self.assertFalse(self.meter.armed)
+        # The stale window from before the deadline is discarded.
+        _peak, _total, count = self.meter.read()
+        self.assertEqual(count, 0)
+        self.assertTrue(self.meter.armed)
+
+    def test_a_late_read_discards_a_window_nothing_closed(self) -> None:
+        # No frames arrived to notice the deadline (no audio).
+        self.meter.read()
+        self.meter.accumulate(np.ones(4, dtype=np.float32))
+        self.clock.now += 5.0
+        self.assertTrue(self.meter.armed)
+        _peak, _total, count = self.meter.read()
+        self.assertEqual(count, 0)
+
+    def test_reads_return_copies_and_the_buffers_keep_identity(self) -> None:
+        buffers = (id(self.meter._peak), id(self.meter._sum))
+        self.meter.read()
+        self.meter.accumulate(np.ones(4, dtype=np.float32))
+        peak, total, _count = self.meter.read()
+        self.assertIsNot(peak, self.meter._peak)
+        self.assertIsNot(total, self.meter._sum)
+        self.assertEqual((id(self.meter._peak), id(self.meter._sum)), buffers)
+        self.assertEqual(self.meter._peak.dtype, np.float32)
+
+
+class LevelUnitsTests(unittest.TestCase):
+    """dBFS in the floor's units (M6 criterion 3)."""
+
+    SCALE = 2.0 / 256.0
+    BINS = (np.array([3]), np.array([], dtype=np.int64), np.array([4, 5]), np.array([6]))
+
+    def test_a_raw_floor_level_reads_its_dbfs(self) -> None:
+        for dbfs in (-65.0, -30.0, -100.0):
+            with self.subTest(dbfs=dbfs):
+                raw = np.float32(raw_noise_floor(dbfs, self.SCALE))
+                peak = np.array([raw, 0, raw, 0], dtype=np.float32)
+                bars = level_bars(peak, peak * 2, 2, self.BINS, self.SCALE)
+                self.assertEqual(bars[0], {"peak": dbfs, "mean": dbfs})
+
+    def test_empty_bars_are_null_and_silence_reads_the_bottom(self) -> None:
+        zeros = np.zeros(4, dtype=np.float32)
+        bars = level_bars(zeros, zeros, 3, self.BINS, self.SCALE)
+        self.assertIsNone(bars[1])
+        self.assertEqual(bars[0], {"peak": LEVEL_FLOOR_DBFS, "mean": LEVEL_FLOOR_DBFS})
+        self.assertEqual(LEVEL_FLOOR_DBFS, -120.0)
+
+    def test_mean_is_the_window_average_and_values_are_rounded(self) -> None:
+        peak = np.array([1.0 / self.SCALE, 0, 0, 0], dtype=np.float32)
+        total = np.array([0.5 / self.SCALE, 0, 0, 0], dtype=np.float32)
+        bars = level_bars(peak, total, 2, self.BINS, self.SCALE)
+        self.assertEqual(bars[0]["peak"], 0.0)
+        self.assertEqual(bars[0]["mean"], round(20 * np.log10(0.25), 1))
+
+    def test_a_window_without_frames_is_all_null(self) -> None:
+        ones = np.ones(4, dtype=np.float32)
+        self.assertEqual(level_bars(ones, ones, 0, self.BINS, self.SCALE), [None] * 4)
+
+
+class LevelMeterProjectionTests(unittest.TestCase):
+    """The meter in the hot path (M6 criterion 2) and the processor's read."""
+
+    @staticmethod
+    def _spectrum(processor: AudioProcessor) -> np.ndarray:
+        return FloorCurveProjectionTests._spectrum(processor)
+
+    def test_the_meter_sees_the_bars_before_the_floor(self) -> None:
+        for aggregation in ("mean", "band_energy", "max"):
+            with self.subTest(aggregation=aggregation):
+                processor = FloorCurveProjectionTests._processor(aggregation, "log")
+                plan = processor.active_plan
+                spectrum = self._spectrum(processor)
+                meter = LevelMeter(64)
+                meter.read()
+                destination = np.empty(64, dtype=np.float32)
+                AudioProcessor._project_into(spectrum, plan, destination, meter)
+                peak, total, count = meter.read()
+                self.assertEqual(count, 1)
+                unfloored = np.empty(64, dtype=np.float32)
+                FloorCurveProjectionTests._scalar_floor_projection(
+                    spectrum, replace(plan, bin_weights=np.ones(64, dtype=np.float32)),
+                    0.0, unfloored,
+                )
+                np.testing.assert_array_equal(peak, unfloored)
+                np.testing.assert_array_equal(total, unfloored)
+                # Some bars the floor removed still show their level.
+                self.assertTrue(np.any((destination == 0) & (peak > 0)))
+
+    def test_output_is_bitwise_identical_with_or_without_the_meter(self) -> None:
+        for aggregation in ("mean", "band_energy", "max"):
+            with self.subTest(aggregation=aggregation):
+                processor = FloorCurveProjectionTests._processor(aggregation, "linear")
+                plan = processor.active_plan
+                spectrum = self._spectrum(processor)
+                outputs = []
+                armed = LevelMeter(64)
+                armed.read()
+                for meter in (None, LevelMeter(64), armed):
+                    destination = np.empty(64, dtype=np.float32)
+                    AudioProcessor._project_into(spectrum, plan, destination, meter)
+                    outputs.append(destination.view(np.uint32).copy())
+                self.assertTrue(np.array_equal(outputs[0], outputs[1]))
+                self.assertTrue(np.array_equal(outputs[0], outputs[2]))
+
+    def test_an_armed_meter_retains_no_memory_per_frame(self) -> None:
+        import tracemalloc
+
+        processor = _aggregation_processor("mean")
+        plan = processor.active_plan
+        spectrum = self._spectrum(processor)
+        destination = np.zeros(64, dtype=np.float32)
+        meter = LevelMeter(64, arm_seconds=3600.0)
+        meter.read()
+        for _ in range(50):
+            AudioProcessor._project_into(spectrum, plan, destination, meter)
+        tracemalloc.start()
+        try:
+            before = tracemalloc.take_snapshot()
+            for _ in range(2000):
+                AudioProcessor._project_into(spectrum, plan, destination, meter)
+            after = tracemalloc.take_snapshot()
+        finally:
+            tracemalloc.stop()
+        grown = sum(stat.size_diff for stat in after.compare_to(before, "filename"))
+        self.assertLess(grown, 16 * 1024)
+
+    def test_the_worker_feeds_the_read_projection_only(self) -> None:
+        processor = _flat_processor(1.0, -40.0)
+        index, frequency = _one_bin_bar(processor)
+        view = processor.create_projection(processor.analysis_candidate)
+        token = view._token
+        record = processor._projection_records[token]
+        meters = [state.meter for state in processor._worker_state.projections]
+        self.assertIn(record.meter, meters)
+        self.assertEqual(processor.read_levels()["frames"], 0)  # arms the primary
+        self.assertEqual(view.read_levels()["frames"], 0)  # arms the view
+        samples = _sine(frequency, 10 ** (-30 / 20), 512, processor.sample_rate)
+        for _ in range(3):
+            processor._audio_callback(samples.reshape(-1, 1).astype(np.float32), 512, None, None)
+            processor._process_latest_samples_once()
+        levels = view.read_levels()
+        self.assertEqual(levels["frames"], 3)
+        self.assertEqual(len(levels["bars"]), 64)
+        self.assertAlmostEqual(levels["bars"][index]["peak"], -30.0, delta=0.2)
+        self.assertAlmostEqual(levels["bars"][index]["mean"], -30.0, delta=0.2)
+        empty = [i for i, bins in enumerate(processor.active_plan.bin_indices) if len(bins) == 0]
+        for i in empty:
+            self.assertIsNone(levels["bars"][i])
+        self.assertEqual(processor.read_levels()["frames"], 3)
+        # A projection that wasn't read stays unarmed and costs nothing.
+        other = processor.create_projection(
+            replace(processor.analysis_candidate, aggregation="max")
+        )
+        other_meter = processor._projection_records[other._token].meter
+        processor._audio_callback(samples.reshape(-1, 1).astype(np.float32), 512, None, None)
+        processor._process_latest_samples_once()
+        self.assertFalse(other_meter.armed)
+        self.assertEqual(other_meter._count, 0)
+
+    def test_the_meter_keeps_its_identity_across_worker_publishes(self) -> None:
+        processor = _aggregation_processor("mean")
+        token = processor._primary_projection_token
+        meter = processor._projection_records[token].meter
+        processor.create_projection(replace(processor.analysis_candidate, aggregation="max"))
+        self.assertIs(processor._worker_state.projections[0].meter, meter)
+        self.assertIs(processor._projection_records[token].meter, meter)

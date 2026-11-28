@@ -45,6 +45,11 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
   let model = null;
   let drag = null;
   let tipKey = null;
+  // The level meter (fft-frequency-projection D-016, D-033): the last reading's
+  // bars, or null, and the note under the floor graph. Set by the editor's poll.
+  let meter = {bars: null, note: ''};
+  let floorScale = null; // the floor graph's last scale and bar count, for redraws
+  let floorBars = 0;
 
   // ---- Elements -------------------------------------------------------------
 
@@ -73,10 +78,11 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
   const floorSvg = s('svg', {class: 'graph graph-floor', height: rules.FLOOR_GRAPH_HEIGHT,
     'aria-label': "Noise floor curve over the layer's bars"});
   const floorBase = s('g');
+  const floorMeter = s('g', {class: 'meter', 'aria-hidden': 'true'});
   const floorDots = s('g');
   const floorHits = s('g');
   const floorHit = hit('floor', 'circle', {kind: 'hit-floor', label: 'Noise floor'});
-  floorSvg.append(floorBase, floorDots, floorHits, floorHit);
+  floorSvg.append(floorBase, floorMeter, floorDots, floorHits, floorHit);
   const floorPointHits = new Map(); // floor point id -> hit circle
 
   const tip = () => h('div', {className: 'graph-tip', hidden: true});
@@ -86,6 +92,7 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
   const stripCaption = h('p', {className: 'graph-caption'});
   const detailCaption = h('p', {className: 'graph-caption'});
   const floorCaption = h('p', {className: 'graph-caption'});
+  const meterCaption = h('p', {className: 'graph-caption meter-note', hidden: true});
   const wraps = [stripWrap, detailWrap, floorWrap];
 
   // ---- Drawing ---------------------------------------------------------------
@@ -328,6 +335,8 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
   // left margin, and the points. Bars line up with the detail graph's.
   function drawFloor(layout) {
     const width = sizeSvg(floorSvg, floorWrap, rules.FLOOR_GRAPH_HEIGHT);
+    floorScale = null;
+    floorBars = 0;
     if (!width) return;
     const {minFreq, maxFreq, frequencyScale} = model;
     const scale = rules.floorGraphScale(width);
@@ -370,6 +379,9 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
       d: `M${fixed(bx - 7)} ${fixed(baseY - 8)}L${fixed(bx + 7)} ${fixed(baseY)}L${fixed(bx - 7)} ${fixed(baseY + 8)}Z`}));
     out.push(...frequencyLabels(scale, scale.bottom, rules.FLOOR_GRAPH_HEIGHT - 9));
     floorBase.replaceChildren(...out);
+    floorScale = scale;
+    floorBars = bars;
+    drawMeter();
     setHit(floorHit, {cx: fixed(bx), cy: fixed(baseY), r: 18, 'data-cx': fixed(bx), 'data-cy': fixed(baseY)},
       {valueText: `${base} dBFS`, disabled: model.disabled.floor, values: [base, ...rules.FLOOR_AXIS]});
 
@@ -394,6 +406,21 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
     floorCaption.textContent = "Each bar's floor is the noise floor (dashed) plus the curve's offset at the bar, " +
       'kept between -120 and -20 dBFS; the shaded part is subtracted before weighting. Drag the tab to move the ' +
       'noise floor, or a point to shape the curve (up to 30 dB either way).';
+  }
+
+  // The meter's marks over the floor cut (D-033), redrawn on each reading
+  // without redrawing the rest of the graph.
+  function drawMeter() {
+    meterCaption.textContent = meter.note;
+    meterCaption.hidden = !meter.note;
+    const marks = floorScale ? rules.meterMarks(meter.bars, floorScale, floorBars) : [];
+    const out = [];
+    for (const {column, tick} of marks) {
+      out.push(s('rect', {class: 'meter-mean', x: fixed(column.x), y: fixed(column.y),
+        width: column.width.toFixed(2), height: fixed(column.height)}));
+      out.push(s('line', {class: 'meter-peak', x1: fixed(tick.x1), y1: fixed(tick.y), x2: fixed(tick.x2), y2: fixed(tick.y)}));
+    }
+    floorMeter.replaceChildren(...out);
   }
 
   function draw() {
@@ -712,7 +739,7 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
     // The parts go in different places in the layer's Range & weighting group.
     strip: h('div', {className: 'graph-part'}, stripWrap, stripCaption),
     detail: h('div', {className: 'graph-part'}, detailWrap, detailCaption),
-    floor: h('div', {className: 'graph-part'}, floorWrap, floorCaption),
+    floor: h('div', {className: 'graph-part'}, floorWrap, floorCaption, meterCaption),
 
     // `next`: {minFreq, maxFreq, frequencyScale ('log' or 'linear'), floor,
     // points: [{id, position, weight}], floorPoints: [{id, position, offset_db}],
@@ -722,6 +749,13 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
       model = {...next, points: next.points.map(point => ({...point})),
         floorPoints: (next.floorPoints || []).map(point => ({...point}))};
       draw();
+    },
+
+    // The level meter (D-016): `bars` is a `levels` reading's bars ([{peak, mean}
+    // or null], dBFS) or null for no marks; `note` is the line under the graph.
+    setMeter(bars, note = '') {
+      meter = {bars: Array.isArray(bars) ? bars : null, note};
+      drawMeter();
     },
 
     // When the layer's row goes away (a reload or Remove).

@@ -41,6 +41,10 @@ ProcessGroupLookup = Callable[[int], int]
 Clock = Callable[[], float]
 # The runtime operation only the frame-rate sampler may send (fft-live-fps D-010).
 STATS_OPERATION = "stats"
+# One layer's live level window for the FFT page's meter (fft-frequency-projection
+# D-016). Each read starts a new window in the child.
+LEVELS_OPERATION = "levels"
+LEVELS_TIMEOUT_SECONDS = 0.5
 # ``{file name: (revision, document)}`` for one program's launch; document None
 # means the tracked default (web-control-refactor D-043, D-047).
 ProgramFilesProvider = Callable[[str], Mapping[str, tuple[Any, Any]]]
@@ -347,6 +351,33 @@ class VisualizationSupervisor:
                 raise RuntimeNotReady("visualization runtime control is not ready")
             return self._runtime_request(
                 STATS_OPERATION, {}, run_id=run_id, timeout=timeout
+            )
+
+    def runtime_levels(
+        self,
+        layer_id: str,
+        *,
+        run_id: int | str | None = None,
+        timeout: float | None = None,
+    ) -> Any:
+        """Request one running layer's level window (fft-frequency-projection D-016).
+
+        Like :meth:`runtime_stats`, raises :class:`RuntimeNotReady` at once while
+        the child hasn't connected, so a page polling at 4 Hz never holds the
+        supervisor lock through a child's startup.
+        """
+
+        with self._lock:
+            self._reconcile_locked()
+            self._require_runtime_run_locked(run_id)
+            runtime_control = self._runtime_control
+            if runtime_control is None or not runtime_control.ready():
+                raise RuntimeNotReady("visualization runtime control is not ready")
+            return self._runtime_request(
+                LEVELS_OPERATION,
+                {"layer_id": layer_id},
+                run_id=run_id,
+                timeout=LEVELS_TIMEOUT_SECONDS if timeout is None else timeout,
             )
 
     def _runtime_request(

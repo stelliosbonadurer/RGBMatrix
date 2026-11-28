@@ -20,6 +20,7 @@ from matrix_controller.runtime_transport import (
     RuntimeControlClient,
     RuntimeEndpoint,
     RuntimeNotReady,
+    RuntimeRunMismatch,
 )
 from matrix_controller.schema import ValidationError
 from matrix_controller.supervisor import VisualizationSupervisor
@@ -356,6 +357,59 @@ class SupervisorTests(unittest.TestCase):
             self.supervisor.stop()
             thread.join(timeout=1)
 
+
+    # fft-frequency-projection D-016: ``levels`` fails fast like ``stats``.
+
+    def test_runtime_levels_refuses_at_once_before_the_child_connects(self) -> None:
+        running = self.supervisor.start("fft")
+        started = time.monotonic()
+        with self.assertRaises(RuntimeNotReady):
+            self.supervisor.runtime_levels("bars", run_id=running.run_id, timeout=1.0)
+        self.assertLess(time.monotonic() - started, 0.1)
+
+    def test_runtime_levels_checks_the_run(self) -> None:
+        running = self.supervisor.start("fft")
+        with self.assertRaises(RuntimeRunMismatch):
+            self.supervisor.runtime_levels("bars", run_id=running.run_id + 1)
+
+    def test_runtime_levels_reaches_a_connected_child(self) -> None:
+        running = self.supervisor.start("fft")
+        if not self.supervisor.status()["runtime_control"]["available"]:
+            self.skipTest("Unix-domain sockets unavailable")
+        environment = self.factory.calls[0][1]["env"]
+        endpoint = RuntimeEndpoint(
+            Path(environment["RGB_MATRIX_RUNTIME_SOCKET"]),
+            environment["RGB_MATRIX_RUN_ID"],
+            environment["RGB_MATRIX_RUNTIME_TOKEN"],
+        )
+        requests: list[tuple[str, Any]] = []
+        stop = threading.Event()
+
+        def handler(operation: str, payload: Any) -> dict[str, Any]:
+            requests.append((operation, payload))
+            return {"layer_id": "bars", "frames": 2, "bars": [None]}
+
+        thread = threading.Thread(
+            target=RuntimeControlClient(endpoint).serve,
+            args=(handler,),
+            kwargs={"stop_event": stop},
+            daemon=True,
+        )
+        thread.start()
+        try:
+            deadline = time.monotonic() + 1
+            result = None
+            while result is None and time.monotonic() < deadline:
+                try:
+                    result = self.supervisor.runtime_levels("bars", run_id=running.run_id)
+                except RuntimeNotReady:
+                    time.sleep(0.01)
+            self.assertEqual(result, {"layer_id": "bars", "frames": 2, "bars": [None]})
+            self.assertEqual(requests, [("levels", {"layer_id": "bars"})])
+        finally:
+            stop.set()
+            self.supervisor.stop()
+            thread.join(timeout=1)
 
 if __name__ == "__main__":
     unittest.main()

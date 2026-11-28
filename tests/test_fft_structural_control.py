@@ -861,6 +861,57 @@ class StructuralCoordinatorTests(unittest.TestCase):
         self.assertTrue(self.bridge._pending.empty())
         self.assertEqual(coordinator.process_pending(max_items=4), 0)
 
+    # fft-frequency-projection D-016 (M6 criterion 4).
+
+    def test_levels_is_answered_without_queueing_render_work(self) -> None:
+        coordinator = self._coordinator()
+        layer_id = self.plan.layers[0].layer_id
+        window = {"frames": 2, "bars": [None, {"peak": -50.0, "mean": -60.0}]}
+        self.analyzer.read_levels = lambda: window
+        started = time.monotonic()
+        levels = coordinator.handle_runtime_operation("levels", {"layer_id": layer_id})
+        self.assertLess(time.monotonic() - started, 0.5)
+        self.assertEqual(levels, {"layer_id": layer_id, **window})
+        self.assertTrue(self.bridge._pending.empty())
+        self.assertEqual(coordinator.process_pending(max_items=4), 0)
+
+    def test_levels_refuses_a_missing_or_unknown_layer(self) -> None:
+        coordinator = self._coordinator()
+        self.analyzer.read_levels = lambda: {"frames": 0, "bars": []}
+        for payload in ({}, {"layer_id": ""}, {"layer_id": 3}, None, {"layer_id": "nope"}):
+            with self.subTest(payload=payload):
+                with self.assertRaises(RuntimeControlError) as caught:
+                    coordinator.handle_runtime_operation("levels", payload)
+                self.assertEqual(caught.exception.code, "invalid_value")
+                self.assertEqual(caught.exception.path, "layer_id")
+
+    def test_levels_reports_an_analyzer_without_a_meter_or_a_retired_one(self) -> None:
+        coordinator = self._coordinator()
+        layer_id = self.plan.layers[0].layer_id
+        with self.assertRaises(RuntimeControlError) as caught:
+            coordinator.handle_runtime_operation("levels", {"layer_id": layer_id})
+        self.assertEqual(caught.exception.code, "unsupported")
+
+        def retired():
+            raise RuntimeError("projection is no longer active")
+
+        self.analyzer.read_levels = retired
+        with self.assertRaises(RuntimeControlError) as caught:
+            coordinator.handle_runtime_operation("levels", {"layer_id": layer_id})
+        self.assertEqual(caught.exception.code, "unavailable")
+
+    def test_levels_reads_the_running_layers_own_projection(self) -> None:
+        coordinator = self._coordinator()
+        result = self._exchange(coordinator, _payload(self._two_ranges()))
+        self.assertNotIn("error", result)
+        self.assertEqual(len(self.analyzer.projections), 1)
+        high = self.analyzer.projections[0]
+        high.read_levels = lambda: {"frames": 5, "bars": []}
+        self.analyzer.read_levels = lambda: {"frames": 1, "bars": []}
+        self.assertEqual(
+            coordinator.handle_runtime_operation("levels", {"layer_id": "high"})["frames"], 5
+        )
+
     def test_success_returns_the_normalized_document_after_one_revision(self) -> None:
         coordinator = self._coordinator()
         document = self._two_ranges()

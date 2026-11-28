@@ -390,3 +390,44 @@ test('the hatching caption follows D-020', () => {
   assert.equal(rules.hatchCaption(45, 64, 5.383, 2),
     `${text} Spread can still light them on the panel from their neighbors.`);
 });
+
+test('the meter draws only for the running layout (fft-frequency-projection D-032)', () => {
+  const applied = {min_freq: 100, max_freq: 6300, frequency_scale: 'log', aggregation: 'mean',
+    noise_floor_dbfs: -65, floor_points: [{position: 0, offset_db: 0}], weight_points: []};
+  assert.equal(rules.meterState(null, applied), 'unsent');
+  assert.equal(rules.meterState(applied, {...applied}), 'live');
+  // Floor and weight edits never hide it: levels are taken before both.
+  assert.equal(rules.meterState(applied, {...applied, noise_floor_dbfs: -50,
+    floor_points: [{position: 0.5, offset_db: 10}], weight_points: [{position: 0, weight: 3}]}), 'live');
+  for (const [name, value] of [['min_freq', 120], ['max_freq', 5000], ['frequency_scale', 'linear'],
+    ['aggregation', 'max']]) {
+    assert.equal(rules.meterState(applied, {...applied, [name]: value}), 'changed', name);
+  }
+  assert.deepEqual([...rules.METER_FIELDS], ['min_freq', 'max_freq', 'frequency_scale', 'aggregation']);
+  assert.equal(rules.METER_POLL_MS, 250);
+  for (const state of ['live', 'changed', 'unsent']) assert.ok(rules.METER_NOTES[state]);
+});
+
+test('meter marks are a mean column and a peak tick per bar, held to the axis (D-033)', () => {
+  const scale = rules.floorGraphScale(400);
+  const count = 4;
+  const width = (scale.right - scale.left) / count;
+  const bars = [{peak: -40, mean: -60}, null, {peak: 0, mean: -150}, {peak: -70, mean: -70}];
+  const marks = rules.meterMarks(bars, scale, count);
+  assert.deepEqual(marks.map(mark => mark.index), [0, 2, 3]);
+  const [first, clamped] = marks;
+  assert.ok(Math.abs(first.column.width - width / 2) < 1e-9);
+  assert.ok(Math.abs(first.column.x - (scale.left + width / 4)) < 1e-9);
+  assert.equal(first.column.y, scale.y(-60));
+  assert.equal(first.column.y + first.column.height, scale.bottom);
+  assert.equal(first.tick.y, scale.y(-40));
+  assert.ok(first.tick.x1 >= scale.left && first.tick.x2 <= scale.left + width);
+  // Above -20 sits on the top edge; below -120 on the bottom.
+  assert.equal(clamped.tick.y, scale.top);
+  assert.equal(clamped.column.y, scale.bottom);
+  assert.equal(clamped.column.height, 0);
+  // A reading for another bar count, or none, draws nothing.
+  assert.deepEqual(rules.meterMarks(bars, scale, 5), []);
+  assert.deepEqual(rules.meterMarks(null, scale, 4), []);
+  assert.deepEqual(rules.meterMarks([], scale, 0), []);
+});

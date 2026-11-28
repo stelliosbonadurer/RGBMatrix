@@ -28,6 +28,9 @@ from matrix_controller.supervisor import VisualizationSupervisor
 from matrix_controller.runtime_transport import (
     MAX_LAUNCH_STRUCTURE_BYTES,
     PROGRAM_CONFIG_ENVIRONMENT,
+    RuntimeNotReady,
+    RuntimeRemoteError,
+    RuntimeRunMismatch,
 )
 from matrix_controller.web_service import (
     FRAME_RATE_HISTORY_PATH,
@@ -86,6 +89,7 @@ class FakeSupervisor:
         self.start_kwargs: list[dict] = []
         self.stop_count = 0
         self.runtime_commands: list[dict] = []
+        self.levels_requests: list[tuple] = []
         self.runtime = {
             "protocol_version": 1,
             "supported": True,
@@ -144,6 +148,14 @@ class FakeSupervisor:
         return self.runtime
 
     runtime_error: Exception | None = None
+
+    def runtime_levels(self, layer_id, *, run_id=None):
+        self.levels_requests.append((layer_id, run_id))
+        if self.levels_error is not None:
+            raise self.levels_error
+        return {"layer_id": layer_id, "frames": 3, "bars": [None, {"peak": -50.0, "mean": -61.5}]}
+
+    levels_error: Exception | None = None
 
 
 class FakeNetworkClient:
@@ -437,6 +449,56 @@ class WebServiceTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["visualization_id"], "fft")
         self.assertEqual(body["controls"][0]["path"], "visualizer.gradient")
+
+    # fft-frequency-projection D-016 (M6 criterion 6).
+
+    def test_runtime_levels_requires_control_authentication(self) -> None:
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.request("/api/v1/runtime/levels?run_id=1&layer_id=bars")
+        self.assertEqual(caught.exception.code, 401)
+        caught.exception.close()
+        self.assertEqual(self.supervisor.levels_requests, [])
+
+    def test_runtime_levels_relays_one_layer(self) -> None:
+        status, body = self.request(
+            "/api/v1/runtime/levels?run_id=1&layer_id=bass%20layer", token="secret-token"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["frames"], 3)
+        self.assertEqual(body["bars"], [None, {"peak": -50.0, "mean": -61.5}])
+        self.assertEqual(self.supervisor.levels_requests, [("bass layer", "1")])
+        _status, index = self.request("/api/v1")
+        self.assertIn("GET /api/v1/runtime/levels", index["endpoints"])
+
+    def test_runtime_levels_validates_its_query(self) -> None:
+        for query in (
+            "", "?run_id=1", "?layer_id=bars", "?run_id=&layer_id=bars",
+            "?run_id=1&layer_id=", "?run_id=1&layer_id=a&layer_id=b",
+            "?run_id=1&layer_id=bars&extra=1", f"?run_id=1&layer_id={'x' * 300}",
+        ):
+            with self.subTest(query=query):
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    self.request(f"/api/v1/runtime/levels{query}", token="secret-token")
+                self.assertEqual(caught.exception.code, 400)
+                caught.exception.close()
+        self.assertEqual(self.supervisor.levels_requests, [])
+
+    def test_runtime_levels_maps_runtime_errors(self) -> None:
+        cases = (
+            (RuntimeNotReady("visualization runtime control is not ready"), 503, "not_ready"),
+            (RuntimeRunMismatch("runtime request targets run 1, active run is 2"), 409, "stale_run"),
+            (RuntimeRemoteError("invalid_value", "no running layer 'x'", path="layer_id"), 400, "invalid_value"),
+        )
+        for error, code, name in cases:
+            with self.subTest(code=name):
+                self.supervisor.levels_error = error
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    self.request("/api/v1/runtime/levels?run_id=1&layer_id=x", token="secret-token")
+                self.assertEqual(caught.exception.code, code)
+                body = json.load(caught.exception)
+                caught.exception.close()
+                self.assertEqual(body["code"], name)
+        self.assertEqual(body["path"], "layer_id")
 
     def test_runtime_patch_route_is_gone(self) -> None:
         # D-051: the standard library's unsupported-method reply, and no listing.

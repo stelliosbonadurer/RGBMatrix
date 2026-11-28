@@ -1001,6 +1001,9 @@ details.panel[open] > summary { margin-bottom: 12px; }
 .floor-handle { fill: var(--orange); stroke: var(--bg); stroke-width: 2; }
 .point-dot.floor { fill: var(--orange); }
 .point-dot.floor.selected { fill: var(--pink); }
+/* The level meter over the floor cut (D-033): the mean as a column, the peak as a tick. */
+.meter-mean { fill: rgb(77 231 255 / 45%); }
+.meter-peak { stroke: var(--cyan); stroke-width: 2; }
 
 /* Thumb-sized targets. Only these take a touch, so the rest of a graph scrolls. */
 .graph-hit { fill: transparent; pointer-events: all; touch-action: none; outline: none; }

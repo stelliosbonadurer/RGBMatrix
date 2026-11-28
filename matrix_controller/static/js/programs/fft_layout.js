@@ -315,6 +315,53 @@ export function floorGraphScale(width) {
   };
 }
 
+// ---- Level meter (fft-frequency-projection D-016, D-032, D-033) -----------------
+//
+// The runtime reports each running layer's bars before the floor, in dBFS. The
+// page polls only while the floor graph is open (METER_POLL_MS).
+
+export const METER_POLL_MS = 250;
+// What decides which bins a bar covers and how they combine. Floor and weights
+// don't change a reading, so editing them never hides the meter.
+export const METER_FIELDS = Object.freeze(['min_freq', 'max_freq', 'frequency_scale', 'aggregation']);
+
+// D-032: the running layer's levels belong to the draft's bars only when both
+// have the same METER_FIELDS. `applied` is the row's running layer settings, or
+// null for a layer not yet sent. Returns 'live', 'unsent', or 'changed'.
+export function meterState(applied, draft) {
+  if (!applied) return 'unsent';
+  return METER_FIELDS.every(name => applied[name] === draft?.[name]) ? 'live' : 'changed';
+}
+
+export const METER_NOTES = Object.freeze({
+  live: 'Live levels before the floor: the column is each bar\'s mean since the last reading, the tick its peak. ' +
+    'A column above its step is noise the floor lets through.',
+  changed: 'Send the range, scale, and aggregation changes to see live levels for these bars.',
+  unsent: 'Send this layer to see its live levels.',
+});
+
+// D-033: per bar with a reading, a column half the bar wide from the bottom to
+// the mean and a full-width tick at the peak, both held to the axis by
+// `scale.y`. Nothing for empty (null) bars, or at all when the reading's bar
+// count isn't the graph's. `scale` is floorGraphScale's.
+export function meterMarks(bars, scale, count) {
+  if (!Array.isArray(bars) || !count || bars.length !== count) return [];
+  const width = (scale.right - scale.left) / count;
+  const columnWidth = Math.max(0.6, width / 2);
+  const marks = [];
+  bars.forEach((bar, index) => {
+    if (!bar || !Number.isFinite(bar.mean) || !Number.isFinite(bar.peak)) return;
+    const x0 = scale.left + index * width;
+    const mean = scale.y(bar.mean);
+    marks.push({
+      index,
+      column: {x: x0 + (width - columnWidth) / 2, y: mean, width: columnWidth, height: scale.bottom - mean},
+      tick: {x1: x0 + 0.5, x2: x0 + Math.max(1, width - 0.5), y: scale.y(bar.peak)},
+    });
+  });
+  return marks;
+}
+
 // ---- Range edits: drags and nudges ----------------------------------------------
 //
 // `range` is {minFreq, maxFreq, top}. `top` is the highest Max Hz a drag may set:

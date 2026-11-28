@@ -21,6 +21,7 @@ from core.analysis_plan import (
     StandardAnalysisPlan,
     compile_standard_analysis_plan,
 )
+from core.level_meter import LevelMeter, level_bars
 
 
 # What a capture dtype's samples are multiplied by to reach float32 in [-1, 1].
@@ -143,6 +144,8 @@ class _ProjectionRecord:
 
     candidate: StandardAnalysisCandidate
     transport: _LatestAnalysisTransport
+    # Lives as long as the projection, so its buffers keep identity (D-016).
+    meter: LevelMeter
     plan: Optional[StandardAnalysisPlan] = None
     epoch: int = 0
 
@@ -155,6 +158,7 @@ class _WorkerProjectionState:
     plan: StandardAnalysisPlan  # carries the per-bar floor (fft-frequency-projection D-030)
     transport: _LatestAnalysisTransport
     epoch: int
+    meter: Optional[LevelMeter] = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,6 +205,10 @@ class AudioProjection:
 
     def release_fft_magnitudes(self) -> None:
         self._owner._projection_record(self._token).transport.release_latest()
+
+    def read_levels(self) -> dict:
+        """This projection's level window; see :meth:`AudioProcessor.read_levels`."""
+        return self._owner._read_levels(self._token)
 
     @property
     def analysis_sequence(self) -> int:
@@ -297,6 +305,7 @@ class AudioProcessor:
             self._primary_projection_token: _ProjectionRecord(
                 candidate=self.analysis_candidate,
                 transport=_LatestAnalysisTransport(num_bins),
+                meter=LevelMeter(num_bins),
             )
         }
         # Kept as a compatibility alias for focused diagnostics and telemetry.
@@ -334,6 +343,7 @@ class AudioProcessor:
         record = _ProjectionRecord(
             candidate=candidate,
             transport=_LatestAnalysisTransport(candidate.num_bins),
+            meter=LevelMeter(candidate.num_bins),
         )
         self._projection_records[token] = record
         try:
@@ -452,6 +462,7 @@ class AudioProcessor:
                     plan=plan,
                     transport=record.transport,
                     epoch=record.epoch,
+                    meter=record.meter,
                 )
             )
         if not projections or window is None:
@@ -469,6 +480,7 @@ class AudioProcessor:
         samples: np.ndarray,
         plan: StandardAnalysisPlan,
         destination: np.ndarray,
+        meter: Optional[LevelMeter] = None,
     ) -> None:
         """Run the accepted standard FFT/projection directly into one fixed slot."""
         x = samples * plan.window
@@ -479,6 +491,7 @@ class AudioProcessor:
             magnitudes,
             plan,
             destination,
+            meter,
         )
 
     @staticmethod
@@ -486,6 +499,7 @@ class AudioProcessor:
         magnitudes: np.ndarray,
         plan: StandardAnalysisPlan,
         destination: np.ndarray,
+        meter: Optional[LevelMeter] = None,
     ) -> None:
         """Map one shared full spectrum into one configured 64-bin view.
 
@@ -494,6 +508,9 @@ class AudioProcessor:
         before weighting (D-005; fft-frequency-projection D-030); the weights also carry the method's full-scale normalization
         (D-031, D-037, D-038), so the result is in full-scale units. The method is
         chosen once per projection, not per bar.
+
+        An armed ``meter`` sees the aggregated bars before the floor, in the raw
+        units the floor is compiled into (fft-frequency-projection D-016).
         """
 
         destination.fill(0)
@@ -511,6 +528,8 @@ class AudioProcessor:
             for index, bin_indices in enumerate(plan.bin_indices):
                 if len(bin_indices) > 0:
                     destination[index] = np.max(magnitudes[bin_indices])
+        if meter is not None and meter.armed:
+            meter.accumulate(destination)
         np.subtract(destination, plan.bar_floor, out=destination)
         np.maximum(destination, 0, out=destination)
         np.multiply(destination, plan.bin_weights, out=destination)
@@ -548,6 +567,7 @@ class AudioProcessor:
                     samples,
                     projection.plan,
                     destination,
+                    projection.meter,
                 )
             else:
                 x = samples * state.window
@@ -557,6 +577,7 @@ class AudioProcessor:
                         spectrum,
                         projection.plan,
                         destination,
+                        projection.meter,
                     )
         except BaseException:
             for projection, _destination in claimed:
@@ -695,6 +716,26 @@ class AudioProcessor:
     def release_fft_magnitudes(self) -> None:
         """Release the standard result after render-thread scaling consumes it."""
         self._analysis_transport.release_latest()
+
+    def read_levels(self) -> dict:
+        """The primary projection's level window (fft-frequency-projection D-016).
+
+        Control listener thread only. Returns ``{"frames": n, "bars": [...]}`` with
+        each bar's pre-floor ``{peak, mean}`` in dBFS, or ``None`` for an empty
+        bar, and starts a new window. The read arms the meter for ``ARM_SECONDS``.
+        """
+        return self._read_levels(self._primary_projection_token)
+
+    def _read_levels(self, token: object) -> dict:
+        record = self._projection_record(token)
+        plan = record.plan
+        if plan is None:
+            raise RuntimeError("Call setup() before reading levels")
+        peak, total, count = record.meter.read()
+        return {
+            "frames": count,
+            "bars": level_bars(peak, total, count, plan.bin_indices, plan.spectrum_scale),
+        }
 
     @property
     def analysis_sequence(self) -> int:

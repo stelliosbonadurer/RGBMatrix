@@ -453,6 +453,38 @@ class StructuralRuntimeCoordinator:
             return compiled.plan, compiled.commit, compiled.rollback
         return compiled, (lambda: None), (lambda: None)
 
+    def _levels(self, payload: Any) -> dict[str, object]:
+        """One active layer's level window: ``{layer_id, frames, bars}``.
+
+        The layer is looked up in the plan the render thread is drawing; a layer
+        only staged, or already retired, isn't found. Layers that share a
+        projection share its meter, so each read starts that projection's window.
+        """
+
+        layer_id = payload.get("layer_id") if isinstance(payload, Mapping) else None
+        if not isinstance(layer_id, str) or not layer_id:
+            raise RuntimeControlError(
+                "invalid_value", "layer_id must be a non-empty string", path="layer_id"
+            )
+        for layer in self._active_plan.active.layers:
+            if layer.layer_id == layer_id:
+                break
+        else:
+            raise RuntimeControlError(
+                "invalid_value", f"no running layer {layer_id!r}", path="layer_id"
+            )
+        reader = getattr(layer.analyzer, "read_levels", None)
+        if not callable(reader):
+            raise RuntimeControlError(
+                "unsupported", "this layer's analyzer has no level meter"
+            )
+        try:
+            window = reader()
+        except RuntimeError as exc:
+            # The projection was retired between the lookup and the read.
+            raise RuntimeControlError("unavailable", str(exc)) from exc
+        return {"layer_id": layer_id, **window}
+
     def handle_runtime_operation(self, operation: str, payload: Any) -> Any:
         """Run structural compilation here; bridge ordinary work to rendering."""
 
@@ -460,6 +492,10 @@ class StructuralRuntimeCoordinator:
             # Counters only: answered here, never queued for the render thread
             # (fft-live-fps D-007).
             return self._controller.stats()
+        if operation == "levels":
+            # Read and reset one projection's meter here, off the render thread
+            # (fft-frequency-projection D-016).
+            return self._levels(payload)
         if operation != "command" or not isinstance(payload, Mapping):
             return self._bridge.handle(operation, payload)
         command = payload.get("command")
