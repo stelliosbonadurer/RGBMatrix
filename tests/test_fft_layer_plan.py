@@ -772,10 +772,13 @@ class CurveSpreadAggregationFieldTests(unittest.TestCase):
             current_bars_settings_from_runtime(settings)["aggregation"], "band_energy"
         )
 
-    def test_only_range_floor_aggregation_and_points_pick_a_projection(self) -> None:
+    def test_only_range_floor_aggregation_points_and_scale_pick_a_projection(self) -> None:
         self.assertEqual(
             CURRENT_BARS_PROJECTION_SETTING_NAMES,
-            ("min_freq", "max_freq", "noise_floor_dbfs", "aggregation", "weight_points"),
+            (
+                "min_freq", "max_freq", "noise_floor_dbfs", "aggregation",
+                "weight_points", "frequency_scale",
+            ),
         )
 
     def test_layer_settings_reach_the_scaler(self) -> None:
@@ -789,6 +792,71 @@ class CurveSpreadAggregationFieldTests(unittest.TestCase):
         self.assertEqual(settings.scaling.response_curve, 0.5)
         self.assertEqual(settings.smoothing.spread_radius, 3)
         self.assertEqual(settings.smoothing.spread_falloff, 0.7)
+
+
+class FrequencyScaleFieldTests(unittest.TestCase):
+    """fft-frequency-projection M2 criteria 1 and 6 (D-019, D-023)."""
+
+    def setUp(self) -> None:
+        self.descriptor_fields = current_bars_settings_descriptor()["fields"]
+        self.defaults = current_bars_settings_from_runtime(Settings())
+
+    def test_the_descriptor_offers_log_and_linear_after_max_hz(self) -> None:
+        names = [field["name"] for field in self.descriptor_fields]
+        self.assertEqual(names.index("frequency_scale"), names.index("max_freq") + 1)
+        field = self.descriptor_fields[names.index("frequency_scale")]
+        self.assertEqual(
+            (field["label"], field["group"], field["type"], field["choices"], field["default"]),
+            ("Frequency scale", "range", "choice", ["log", "linear"], "log"),
+        )
+        # The help explains the tradeoff and recommends neither scale (D-001).
+        self.assertIn("log:", field["help"])
+        self.assertIn("linear:", field["help"])
+        points = self.descriptor_fields[names.index("weight_points")]
+        position = next(item for item in points["item_fields"] if item["name"] == "position")
+        self.assertNotIn("log-spaced", position["help"])
+        self.assertIn("frequency scale", position["help"])
+
+    def test_the_launch_default_is_log_and_both_scales_validate(self) -> None:
+        self.assertEqual(Settings().frequency.frequency_scale, "log")
+        self.assertEqual(self.defaults["frequency_scale"], "log")
+        for scale in ("log", "linear"):
+            with self.subTest(scale=scale):
+                normalized = normalize_current_bars_settings(
+                    {**self.defaults, "frequency_scale": scale}, DIRECT_OUTPUT_PATH
+                )
+                self.assertEqual(normalized["frequency_scale"], scale)
+
+    def test_bad_values_fail_naming_the_field(self) -> None:
+        for bad in ("Log", "logarithmic", "", 1, None, True, ["log"]):
+            with self.subTest(value=bad):
+                with self.assertRaises(LayerSettingsError) as caught:
+                    normalize_current_bars_settings(
+                        {**self.defaults, "frequency_scale": bad}, DIRECT_OUTPUT_PATH
+                    )
+                self.assertEqual(caught.exception.field, "frequency_scale")
+
+    def test_a_document_without_the_scale_is_refused(self) -> None:
+        # The runtime stays strict; older documents get log on the page (D-014).
+        settings = dict(self.defaults)
+        del settings["frequency_scale"]
+        with self.assertRaisesRegex(LayerSettingsError, "missing.*frequency_scale"):
+            normalize_current_bars_settings(settings, DIRECT_OUTPUT_PATH)
+
+    def test_a_settings_file_scale_reaches_the_launch_layer_or_fails(self) -> None:
+        settings = Settings()
+        settings.frequency.frequency_scale = "linear"
+        layer = current_bars_settings_from_runtime(settings)
+        self.assertEqual(
+            normalize_current_bars_settings(layer, DIRECT_OUTPUT_PATH)["frequency_scale"],
+            "linear",
+        )
+        settings.frequency.frequency_scale = "mel"
+        with self.assertRaises(LayerSettingsError) as caught:
+            normalize_current_bars_settings(
+                current_bars_settings_from_runtime(settings), DIRECT_OUTPUT_PATH
+            )
+        self.assertEqual(caught.exception.field, "frequency_scale")
 
 
 if __name__ == "__main__":

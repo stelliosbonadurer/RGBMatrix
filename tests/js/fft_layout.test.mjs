@@ -14,11 +14,13 @@ const close = (actual, expected, tolerance, message) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${message}: ${actual} vs ${expected}`);
 
 test('projectionLayout matches the Python formula on every fixture case (criterion 1)', () => {
-  assert.ok(fixture.cases.length >= 4);
+  assert.ok(fixture.cases.length >= 7);
+  // Log cases carry no frequency_scale; undefined takes the 'log' default.
+  assert.ok(fixture.cases.some(entry => entry.input.frequency_scale === 'linear'));
   for (const item of fixture.cases) {
     const input = item.input;
     const layout = rules.projectionLayout(input.min_freq, input.max_freq, input.weight_points,
-      input.sample_rate, input.fft_size, input.num_bars);
+      input.sample_rate, input.fft_size, input.num_bars, input.frequency_scale);
     assert.equal(layout.edges.length, item.edges.length, input.name);
     layout.edges.forEach((edge, index) =>
       close(edge, item.edges[index], 1e-12 * item.edges[index], `${input.name} edge ${index}`));
@@ -37,12 +39,31 @@ test('the narrow fixture range has bars with no FFT bin', () => {
   assert.ok(rules.emptyBars(layout) > 0);
 });
 
+test('linear spacing follows D-019 and fills the bass range (fft-frequency-projection M2)', () => {
+  const item = fixture.cases.find(entry => entry.input.name === 'linear-bass-range-has-no-empty-bars');
+  const input = item.input;
+  const layout = rules.projectionLayout(input.min_freq, input.max_freq, input.weight_points,
+    input.sample_rate, input.fft_size, input.num_bars, 'linear');
+  assert.equal(rules.emptyBars(layout), 0);
+  const log = rules.projectionLayout(input.min_freq, input.max_freq, input.weight_points,
+    input.sample_rate, input.fft_size, input.num_bars, 'log');
+  assert.equal(rules.emptyBars(log), 17);
+  const width = (input.max_freq - input.min_freq) / input.num_bars;
+  layout.edges.slice(1).forEach((edge, index) =>
+    close(edge - layout.edges[index], width, 1e-9, `linear bar ${index} width`));
+  layout.positions.forEach((position, index) =>
+    close(position, (layout.centers[index] - input.min_freq) / (input.max_freq - input.min_freq), 1e-15,
+      `linear position ${index}`));
+  assert.deepEqual([...rules.FREQUENCY_SCALES], ['log', 'linear']);
+});
+
 test('projectionLayout refuses inputs that make no layout', () => {
   const points = [{position: 0, weight: 1}];
   assert.equal(rules.projectionLayout(500, 500, points, 44100, 8192, 64), null);
   assert.equal(rules.projectionLayout(0, 500, points, 44100, 8192, 64), null);
   assert.equal(rules.projectionLayout(100, 500, [], 44100, 8192, 64), null);
   assert.equal(rules.projectionLayout(100, 500, points, null, 8192, 64), null);
+  assert.equal(rules.projectionLayout(100, 500, points, 44100, 8192, 64, 'mel'), null);
 });
 
 test('binContext uses the snapshot while it is the current run, else assumes (criterion 2)', () => {

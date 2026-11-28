@@ -41,6 +41,13 @@ AGGREGATION_MAX = "max"
 AGGREGATIONS = (AGGREGATION_MEAN, AGGREGATION_BAND_ENERGY, AGGREGATION_MAX)
 AGGREGATION_DEFAULT = AGGREGATION_MEAN
 
+# How a layer's range is divided into bars (fft-frequency-projection D-019). The
+# user picks one; nothing chooses or switches it automatically (D-001).
+FREQUENCY_SCALE_LOG = "log"
+FREQUENCY_SCALE_LINEAR = "linear"
+FREQUENCY_SCALES = (FREQUENCY_SCALE_LOG, FREQUENCY_SCALE_LINEAR)
+FREQUENCY_SCALE_DEFAULT = FREQUENCY_SCALE_LOG
+
 
 class AnalysisPlanValidationError(ValueError):
     """Raised before an invalid standard-analysis candidate can be activated."""
@@ -88,6 +95,7 @@ class StandardAnalysisCandidate:
     max_freq: float
     weight_points: WeightPoints
     aggregation: str = AGGREGATION_DEFAULT
+    frequency_scale: str = FREQUENCY_SCALE_DEFAULT
 
     def __post_init__(self) -> None:
         _require_integer("schema_version", self.schema_version)
@@ -119,6 +127,13 @@ class StandardAnalysisCandidate:
             raise AnalysisPlanValidationError(
                 f"aggregation must be one of {', '.join(AGGREGATIONS)}"
             )
+        if (
+            not isinstance(self.frequency_scale, str)
+            or self.frequency_scale not in FREQUENCY_SCALES
+        ):
+            raise AnalysisPlanValidationError(
+                f"frequency_scale must be one of {', '.join(FREQUENCY_SCALES)}"
+            )
 
     @classmethod
     def from_settings(
@@ -138,6 +153,7 @@ class StandardAnalysisCandidate:
             max_freq=frequency_settings.active_max_freq,
             weight_points=canonical_weight_points(sensitivity_settings.weight_points),
             aggregation=sensitivity_settings.aggregation,
+            frequency_scale=frequency_settings.frequency_scale,
         )
 
 
@@ -206,11 +222,11 @@ def raw_noise_floor(noise_floor_dbfs: float, scale: float) -> float:
 class ProjectionLayout:
     """One layer's bar layout: the single formula the compiler and the page share.
 
-    ``edges`` has ``num_bars + 1`` log-spaced frequencies. Bar ``i`` covers the
-    FFT bins with frequency in ``[edges[i], edges[i + 1])``; a bar with no bins is
-    empty and always reads 0. ``weights[i]`` is the weighting curve evaluated at
-    the bar's center: the arithmetic midpoint of its edges, mapped to log
-    position.
+    ``edges`` has ``num_bars + 1`` frequencies spaced by the layer's frequency
+    scale (D-019). Bar ``i`` covers the FFT bins with frequency in
+    ``[edges[i], edges[i + 1])``; a bar with no bins is empty and always reads 0.
+    ``weights[i]`` is the weighting curve evaluated at the bar's center: the
+    arithmetic midpoint of its edges, mapped to a 0-1 position on the same scale.
     """
 
     edges: np.ndarray
@@ -226,7 +242,7 @@ def weight_curve(
     positions: np.ndarray,
     weight_points: object,
 ) -> np.ndarray:
-    """Evaluate the piecewise-linear weighting curve at log positions (D-020)."""
+    """Evaluate the piecewise-linear weighting curve at 0-1 positions (D-020)."""
 
     points = canonical_weight_points(weight_points)
     point_positions = np.array([position for position, _weight in points])
@@ -242,16 +258,27 @@ def projection_layout(
     sample_rate: int,
     fft_size: int,
     num_bars: int,
+    frequency_scale: str = FREQUENCY_SCALE_DEFAULT,
 ) -> ProjectionLayout:
     """Compute bar edges, FFT-bin membership, and weights for one projection.
 
-    This is the reference formula for ``structure.bin_layout`` (D-023). Bounds
-    are the caller's responsibility; :func:`compile_standard_analysis_plan`
-    validates them first.
+    This is the reference formula for ``structure.bin_layout`` (D-023). ``log``
+    spaces edges by ``logspace`` and maps a center ``c`` to
+    ``log10(c / min) / log10(max / min)``; ``linear`` uses ``linspace`` and
+    ``(c - min) / (max - min)`` (fft-frequency-projection D-019). Bounds are the
+    caller's responsibility; :func:`compile_standard_analysis_plan` validates them
+    first.
     """
 
     frequencies = np.fft.rfftfreq(fft_size, 1 / sample_rate)
-    edges = np.logspace(np.log10(min_freq), np.log10(max_freq), num_bars + 1)
+    if frequency_scale == FREQUENCY_SCALE_LINEAR:
+        edges = np.linspace(min_freq, max_freq, num_bars + 1)
+    elif frequency_scale == FREQUENCY_SCALE_LOG:
+        edges = np.logspace(np.log10(min_freq), np.log10(max_freq), num_bars + 1)
+    else:
+        raise AnalysisPlanValidationError(
+            f"frequency_scale must be one of {', '.join(FREQUENCY_SCALES)}"
+        )
     indices: list[np.ndarray] = []
     for index in range(num_bars):
         mask = (frequencies >= edges[index]) & (frequencies < edges[index + 1])
@@ -259,7 +286,10 @@ def projection_layout(
         bin_indices.flags.writeable = False
         indices.append(bin_indices)
     centers = (edges[:-1] + edges[1:]) / 2
-    positions = np.log10(centers / min_freq) / np.log10(max_freq / min_freq)
+    if frequency_scale == FREQUENCY_SCALE_LINEAR:
+        positions = (centers - min_freq) / (max_freq - min_freq)
+    else:
+        positions = np.log10(centers / min_freq) / np.log10(max_freq / min_freq)
     weights = weight_curve(positions, weight_points)
     edges.flags.writeable = False
     weights.flags.writeable = False
@@ -289,6 +319,7 @@ def compile_standard_analysis_plan(
         sample_rate,
         candidate.fft_size,
         candidate.num_bins,
+        candidate.frequency_scale,
     )
     window = np.hanning(candidate.block_size)
     window.flags.writeable = False
@@ -331,6 +362,10 @@ __all__ = [
     "AGGREGATION_MAX",
     "AGGREGATION_MEAN",
     "AnalysisPlanValidationError",
+    "FREQUENCY_SCALES",
+    "FREQUENCY_SCALE_DEFAULT",
+    "FREQUENCY_SCALE_LINEAR",
+    "FREQUENCY_SCALE_LOG",
     "NOISE_FLOOR_DBFS_DEFAULT",
     "NOISE_FLOOR_DBFS_MAX",
     "NOISE_FLOOR_DBFS_MIN",

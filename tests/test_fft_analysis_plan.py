@@ -229,6 +229,45 @@ GOLDEN_CASES = (
         "fft_size": 8192,
         "num_bars": 64,
     },
+    # Linear cases (fft-frequency-projection D-019, D-021). The log cases above
+    # carry no frequency_scale key, so their stored vectors stay byte-for-byte.
+    {
+        "name": "linear-bass-range-has-no-empty-bars",
+        "min_freq": 20.0,
+        "max_freq": 500.0,
+        "weight_points": [
+            {"position": 0.0, "weight": 1.0},
+            {"position": 0.5, "weight": 3.0},
+            {"position": 1.0, "weight": 2.0},
+        ],
+        "sample_rate": 44100,
+        "fft_size": 8192,
+        "num_bars": 64,
+        "frequency_scale": "linear",
+    },
+    {
+        "name": "linear-narrow-range-with-empty-bars",
+        "min_freq": 100.0,
+        "max_freq": 200.0,
+        "weight_points": [
+            {"position": 0.0, "weight": 1.0},
+            {"position": 1.0, "weight": 2.0},
+        ],
+        "sample_rate": 44100,
+        "fft_size": 8192,
+        "num_bars": 64,
+        "frequency_scale": "linear",
+    },
+    {
+        "name": "linear-default-range-and-points",
+        "min_freq": 100.0,
+        "max_freq": 6300.0,
+        "weight_points": legacy_weight_points(),
+        "sample_rate": 44100,
+        "fft_size": 8192,
+        "num_bars": 64,
+        "frequency_scale": "linear",
+    },
 )
 
 
@@ -242,6 +281,7 @@ def _golden_vectors() -> dict[str, object]:
             case["sample_rate"],
             case["fft_size"],
             case["num_bars"],
+            case.get("frequency_scale", "log"),
         )
         cases.append({
             "input": dict(case),
@@ -401,6 +441,89 @@ class ProjectionLayoutTests(unittest.TestCase):
                 np.testing.assert_allclose(actual["weights"], stored["weights"], rtol=1e-12)
         empty_case = fixture["cases"][1]
         self.assertIn(0, empty_case["bin_counts"])
+
+
+def _empty_bars(layout) -> int:
+    return sum(1 for count in layout.bin_counts if count == 0)
+
+
+class FrequencyScaleLayoutTests(unittest.TestCase):
+    """fft-frequency-projection M2 criteria 2-4 (D-019)."""
+
+    def test_linear_edges_positions_and_weights_follow_the_contract(self) -> None:
+        points = ((0.0, 1.0), (0.5, 3.0), (1.0, 2.0))
+        layout = projection_layout(100, 6300, points, 44_100, 8192, 64, "linear")
+
+        edges = np.linspace(100, 6300, 65)
+        np.testing.assert_array_equal(layout.edges, edges)
+        frequencies = np.fft.rfftfreq(8192, 1 / 44_100)
+        for index, indices in enumerate(layout.bin_indices):
+            expected = np.where(
+                (frequencies >= edges[index]) & (frequencies < edges[index + 1])
+            )[0]
+            np.testing.assert_array_equal(indices, expected)
+        centers = (edges[:-1] + edges[1:]) / 2
+        positions = (centers - 100) / (6300 - 100)
+        np.testing.assert_array_equal(
+            layout.weights, np.interp(positions, [0.0, 0.5, 1.0], [1.0, 3.0, 2.0])
+        )
+        self.assertFalse(layout.edges.flags.writeable)
+        self.assertFalse(layout.weights.flags.writeable)
+
+    def test_log_is_the_default_and_unchanged(self) -> None:
+        implicit = projection_layout(100, 6300, DEFAULT_WEIGHT_POINTS, 44_100, 8192, 64)
+        explicit = projection_layout(
+            100, 6300, DEFAULT_WEIGHT_POINTS, 44_100, 8192, 64, "log"
+        )
+        np.testing.assert_array_equal(implicit.edges, explicit.edges)
+        np.testing.assert_array_equal(implicit.weights, explicit.weights)
+        np.testing.assert_array_equal(
+            implicit.edges, np.logspace(np.log10(100), np.log10(6300), 65)
+        )
+
+    def test_empty_bar_counts_on_each_scale(self) -> None:
+        points = DEFAULT_WEIGHT_POINTS
+        cases = (
+            (20, 500, "linear", 0),
+            (20, 500, "log", 17),
+            (100, 200, "linear", 45),
+        )
+        for low, high, scale, empty in cases:
+            with self.subTest(range=(low, high), scale=scale):
+                layout = projection_layout(low, high, points, 44_100, 8192, 64, scale)
+                self.assertEqual(_empty_bars(layout), empty)
+
+    def test_an_unknown_scale_is_refused(self) -> None:
+        for bad in ("mel", "", None):
+            with self.subTest(scale=bad), self.assertRaises(AnalysisPlanValidationError):
+                projection_layout(100, 6300, DEFAULT_WEIGHT_POINTS, 44_100, 8192, 64, bad)
+
+    def test_candidate_validates_the_scale_and_the_plan_uses_it(self) -> None:
+        self.assertEqual(_candidate().frequency_scale, "log")
+        for bad in ("Log", "", None, 1):
+            with self.subTest(frequency_scale=bad):
+                with self.assertRaises(AnalysisPlanValidationError):
+                    _candidate(frequency_scale=bad)
+        plan = compile_standard_analysis_plan(
+            _candidate(frequency_scale="linear"), sample_rate=44_100
+        )
+        layout = projection_layout(
+            100, 6300, DEFAULT_WEIGHT_POINTS, 44_100, 8192, 64, "linear"
+        )
+        for actual, expected in zip(plan.bin_indices, layout.bin_indices):
+            np.testing.assert_array_equal(actual, expected)
+        np.testing.assert_array_equal(
+            plan.bin_weights,
+            (layout.weights * plan.spectrum_scale).astype(np.float32),
+        )
+
+    def test_from_settings_reads_the_launch_scale(self) -> None:
+        settings = Settings()
+        settings.frequency.frequency_scale = "linear"
+        candidate = StandardAnalysisCandidate.from_settings(
+            settings.audio, settings.frequency, settings.sensitivity, 64
+        )
+        self.assertEqual(candidate.frequency_scale, "linear")
 
 
 

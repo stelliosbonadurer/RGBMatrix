@@ -881,7 +881,8 @@ class StructuralCoordinatorTests(unittest.TestCase):
                 "sample_rate": analyzer_settings["sample_rate"],
                 "fft_size": analyzer_settings["fft_size"],
                 "num_bars": self.runtime_width,
-                "spacing": "log",
+                # Each layer's own frequency_scale picks the edges (D-022).
+                "spacing": "frequency_scale",
                 "bar_center": "arithmetic-midpoint",
                 "bar_bins": "half-open",
                 "weight_curve": "piecewise-linear-position",
@@ -890,6 +891,24 @@ class StructuralCoordinatorTests(unittest.TestCase):
         self.assertEqual(len(self.owner.active.layers), 2)
         self.assertEqual(self.registry.projection_count, 2)
         json.dumps(snapshot)
+
+    def test_layers_that_differ_only_in_scale_get_their_own_projections(self) -> None:
+        # fft-frequency-projection M2 criteria 4 and 5 (D-019, D-022).
+        coordinator = self._coordinator()
+        document = _document([
+            _layer({**self.base, "frequency_scale": "log"}),
+            _layer({**self.base, "frequency_scale": "linear"}, layer_id="linear"),
+            _layer({**self.base, "frequency_scale": "linear"}, layer_id="linear-2"),
+        ])
+        result = self._exchange(coordinator, _payload(document))
+        self.assertNotIn("error", result)
+        structure = result["value"]["structure"]
+        self.assertEqual(
+            [layer["settings"]["frequency_scale"] for layer in structure["layers"]],
+            ["log", "linear", "linear"],
+        )
+        self.assertEqual(structure["bin_layout"]["spacing"], "frequency_scale")
+        self.assertEqual(self.registry.projection_count, 2)
 
     def test_surviving_layers_keep_level_bars_and_peaks_across_an_update(self) -> None:
         # fft-level-controls D-007, D-028: state carries over by layer ID when the

@@ -417,6 +417,7 @@ class RealAnalyzerRegistryBehaviorTests(unittest.TestCase):
             "noise_floor_dbfs": -120.0,
             "aggregation": "mean",
             "weight_points": legacy_weight_points(),
+            "frequency_scale": "log",
         }
         high_settings = {
             **low_settings,
@@ -438,6 +439,16 @@ class RealAnalyzerRegistryBehaviorTests(unittest.TestCase):
         )
         self.assertIsNot(low, reweighted)
         self.assertIs(low, reordered)
+        # The scale moves every edge and weight, so it splits a projection
+        # (fft-frequency-projection D-019); the same linear settings share one.
+        linear = registry.resolve_projection(
+            plan.analyzers[0], {**low_settings, "frequency_scale": "linear"}
+        )
+        linear_alias = registry.resolve_projection(
+            plan.analyzers[0], {**low_settings, "frequency_scale": "linear"}
+        )
+        self.assertIsNot(low, linear)
+        self.assertIs(linear, linear_alias)
         primary_alias = registry.resolve_projection(
             plan.analyzers[0],
             {
@@ -446,6 +457,7 @@ class RealAnalyzerRegistryBehaviorTests(unittest.TestCase):
                 "noise_floor_dbfs": sensitivity.noise_floor_dbfs,
                 "aggregation": sensitivity.aggregation,
                 "weight_points": legacy_weight_points(),
+                "frequency_scale": frequency.frequency_scale,
             },
         )
         self.assertIs(primary_alias, processor)
@@ -464,7 +476,10 @@ class RealAnalyzerRegistryBehaviorTests(unittest.TestCase):
         low.release_fft_magnitudes()
         high_result = high.get_fft_magnitudes().copy()
         high.release_fft_magnitudes()
+        linear_result = linear.get_fft_magnitudes().copy()
+        linear.release_fft_magnitudes()
         self.assertFalse(np.array_equal(low_result, high_result))
+        self.assertFalse(np.array_equal(low_result, linear_result))
         registry.stop()
 
     def test_multiple_projection_views_open_one_input_stream(self) -> None:
@@ -490,6 +505,7 @@ class RealAnalyzerRegistryBehaviorTests(unittest.TestCase):
                 "noise_floor_dbfs": -120.0,
                 "aggregation": "mean",
                 "weight_points": legacy_weight_points(),
+                "frequency_scale": "linear",
             },
         )
 
@@ -530,6 +546,7 @@ class RealAnalyzerRegistryBehaviorTests(unittest.TestCase):
         low = {
             "min_freq": 80.0, "max_freq": 1950.0, "noise_floor_dbfs": -65.0,
             "aggregation": "mean", "weight_points": legacy_weight_points(),
+            "frequency_scale": "log",
         }
         high = {**low, "min_freq": 2000.0, "max_freq": 6300.0}
 

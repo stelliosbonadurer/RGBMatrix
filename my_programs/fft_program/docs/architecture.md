@@ -80,7 +80,7 @@ for band energy (Parseval). The method is chosen once per projection in
 `_project_into`, not per bar. The bar then has the noise floor taken off (set in dBFS
 and converted to raw units with the same constant once per published state), is
 clipped at 0, and is multiplied by its weight: the floor comes off before weighting.
-Range, floor, aggregation, and weighting points are the projection settings
+Range, frequency scale, floor, aggregation, and weighting points are the projection settings
 (`CURRENT_BARS_PROJECTION_SETTING_NAMES`). Auto level, gain, max auto boost, the
 response curve, and column spread act later, per layer, in `core/scaling.py`; they
 never split a projection.

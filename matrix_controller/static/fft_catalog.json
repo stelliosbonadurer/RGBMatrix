@@ -71,7 +71,8 @@
        "position": 1.0,
        "weight": 10.0
       }
-     ]
+     ],
+     "frequency_scale": "log"
     }
    }
   ],
@@ -83,7 +84,7 @@
    "sample_rate": 44100,
    "fft_size": 8192,
    "num_bars": 64,
-   "spacing": "log",
+   "spacing": "frequency_scale",
    "bar_center": "arithmetic-midpoint",
    "bar_bins": "half-open",
    "weight_curve": "piecewise-linear-position"
@@ -376,6 +377,18 @@
         "help": "Highest frequency in Hz shown by the rightmost bar; at most half the sample rate."
        },
        {
+        "name": "frequency_scale",
+        "label": "Frequency scale",
+        "group": "range",
+        "type": "choice",
+        "choices": [
+         "log",
+         "linear"
+        ],
+        "default": "log",
+        "help": "How the bars divide the range. log: each bar covers the same musical interval, so bass bars are narrow and treble bars wide. linear: each bar covers the same number of Hz. Weighting points are placed along this scale."
+       },
+       {
         "name": "noise_floor_dbfs",
         "label": "Noise floor (dBFS)",
         "group": "range",
@@ -412,7 +425,7 @@
           "type": "number",
           "min": 0.0,
           "max": 1.0,
-          "help": "Place along the layer's range: 0 is min_freq, 1 is max_freq, log-spaced."
+          "help": "Place along the layer's range: 0 is min_freq, 1 is max_freq, spaced by the layer's frequency scale."
          },
          {
           "name": "weight",

@@ -38,6 +38,11 @@ class FrequencySettings:
     min_freq: int = 60       # Lower bound for full range
     max_freq: int = 14000    # Upper bound for full range
     zoom_mode: bool = True   # True = use zoom frequencies
+    # How the range is divided into bars: 'log' (equal musical intervals) or
+    # 'linear' (equal Hz). The launch layer's default; each layer then has its own
+    # (fft-frequency-projection D-019, D-023). Validated against
+    # core.analysis_plan.FREQUENCY_SCALES.
+    frequency_scale: str = 'log'
     
     # Zoom presets: list of (min, max) tuples - cycle with r/R
     zoom_presets: list = field(default_factory=lambda: [

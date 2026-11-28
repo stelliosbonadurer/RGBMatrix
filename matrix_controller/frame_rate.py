@@ -78,6 +78,7 @@ _PROJECTION_FIELDS = (
     "noise_floor_dbfs",
     "aggregation",
     "weight_points",
+    "frequency_scale",
 )
 _TEMPERATURE_PATTERN = re.compile(r"temp=([-+]?[0-9]+(?:\.[0-9]+)?)")
 

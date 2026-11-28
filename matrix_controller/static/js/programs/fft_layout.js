@@ -6,7 +6,8 @@
 // logspace, and rfftfreq, half-open bar membership, arithmetic bar centers, and
 // np.interp over the points sorted by position.
 
-// The fields a layer's bars are computed from (structure.bin_layout's inputs).
+// Fields the graph edits directly. A layer's bars are also computed from its
+// frequency_scale (structure.bin_layout's spacing rule), which the graph reads in M3.
 export const GRAPH_FIELDS = Object.freeze({
   min: 'min_freq',
   max: 'max_freq',
@@ -48,14 +49,23 @@ export function interp(x, xp, fp) {
 
 export const byPosition = points => [...points].sort((a, b) => a.position - b.position);
 
+// A layer's frequency_scale values (fft-frequency-projection D-019).
+export const FREQUENCY_SCALES = Object.freeze(['log', 'linear']);
+
 // Bar edges, FFT bins per bar, bar centers, their 0–1 positions, and weights.
-// Null when the inputs can't make a layout (an invalid range or no points).
-export function projectionLayout(minFreq, maxFreq, weightPoints, sampleRate, fftSize, numBars) {
+// `scale` spaces the edges and positions: log (logspace, log10(c/min)/log10(max/min))
+// or linear (linspace, (c − min)/(max − min)). Null when the inputs can't make a
+// layout (an invalid range or scale, or no points).
+export function projectionLayout(minFreq, maxFreq, weightPoints, sampleRate, fftSize, numBars, scale = 'log') {
   if (!(minFreq > 0 && maxFreq > minFreq && sampleRate > 0 && fftSize > 0 && numBars > 0)) return null;
   if (!Array.isArray(weightPoints) || weightPoints.length === 0) return null;
+  if (!FREQUENCY_SCALES.includes(scale)) return null;
+  const linear = scale === 'linear';
   const binHz = 1 / (fftSize * (1 / sampleRate));
   const bins = Math.floor(fftSize / 2) + 1;
-  const edges = linspace(Math.log10(minFreq), Math.log10(maxFreq), numBars + 1).map(exponent => 10 ** exponent);
+  const edges = linear
+    ? linspace(minFreq, maxFreq, numBars + 1)
+    : linspace(Math.log10(minFreq), Math.log10(maxFreq), numBars + 1).map(exponent => 10 ** exponent);
   // One pass: frequencies and edges both increase, so bar i holds the bins in
   // [edges[i], edges[i + 1]) exactly as numpy's masks do.
   const binCounts = new Array(numBars).fill(0);
@@ -70,13 +80,13 @@ export function projectionLayout(minFreq, maxFreq, weightPoints, sampleRate, fft
   const points = byPosition(weightPoints);
   const xp = points.map(point => point.position);
   const fp = points.map(point => point.weight);
-  const span = Math.log10(maxFreq / minFreq);
+  const span = linear ? maxFreq - minFreq : Math.log10(maxFreq / minFreq);
   const centers = [];
   const positions = [];
   const weights = [];
   for (let index = 0; index < numBars; index += 1) {
     const center = (edges[index] + edges[index + 1]) / 2;
-    const position = Math.log10(center / minFreq) / span;
+    const position = linear ? (center - minFreq) / span : Math.log10(center / minFreq) / span;
     centers.push(center);
     positions.push(position);
     weights.push(interp(position, xp, fp));

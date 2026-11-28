@@ -20,6 +20,8 @@ from core.analysis_plan import (
     AGGREGATIONS,
     AGGREGATION_DEFAULT,
     DEFAULT_WEIGHT_POINTS,
+    FREQUENCY_SCALES,
+    FREQUENCY_SCALE_DEFAULT,
     NOISE_FLOOR_DBFS_DEFAULT,
     NOISE_FLOOR_DBFS_MAX,
     NOISE_FLOOR_DBFS_MIN,
@@ -122,15 +124,18 @@ CURRENT_BARS_SETTING_NAMES = frozenset({
     "noise_floor_dbfs",
     "aggregation",
     "weight_points",
+    "frequency_scale",
 })
-# The settings that pick a layer's projection (D-012, D-017); every other setting
-# is presentation and never splits a shared projection.
+# The settings that pick a layer's projection (D-012, D-017;
+# fft-frequency-projection D-019); every other setting is presentation and never
+# splits a shared projection.
 CURRENT_BARS_PROJECTION_SETTING_NAMES = (
     "min_freq",
     "max_freq",
     "noise_floor_dbfs",
     "aggregation",
     "weight_points",
+    "frequency_scale",
 )
 
 
@@ -551,6 +556,8 @@ def current_bars_settings_from_runtime(
         "noise_floor_dbfs": float(settings.sensitivity.noise_floor_dbfs),
         "aggregation": str(settings.sensitivity.aggregation),
         "weight_points": weight_points_document(settings.sensitivity.weight_points),
+        # Not cast: a settings file's non-string scale must fail validation.
+        "frequency_scale": settings.frequency.frequency_scale,
     }
 
 
@@ -651,6 +658,10 @@ def current_bars_settings_descriptor() -> dict[str, object]:
             {"name": "max_freq", "label": "Max Hz", "group": "range",
              "type": "number", "min": 1.0, "max": 24000.0, "default": 6300.0,
              "help": "Highest frequency in Hz shown by the rightmost bar; at most half the sample rate."},
+            {"name": "frequency_scale", "label": "Frequency scale", "group": "range",
+             "type": "choice", "choices": list(FREQUENCY_SCALES),
+             "default": FREQUENCY_SCALE_DEFAULT,
+             "help": "How the bars divide the range. log: each bar covers the same musical interval, so bass bars are narrow and treble bars wide. linear: each bar covers the same number of Hz. Weighting points are placed along this scale."},
             {"name": "noise_floor_dbfs", "label": "Noise floor (dBFS)", "group": "range",
              "type": "number", "min": NOISE_FLOOR_DBFS_MIN, "max": NOISE_FLOOR_DBFS_MAX,
              "default": NOISE_FLOOR_DBFS_DEFAULT,
@@ -664,7 +675,7 @@ def current_bars_settings_descriptor() -> dict[str, object]:
              "item_fields": [
                  {"name": "position", "label": "Position", "type": "number",
                   "min": WEIGHT_POSITION_MIN, "max": WEIGHT_POSITION_MAX,
-                  "help": "Place along the layer's range: 0 is min_freq, 1 is max_freq, log-spaced."},
+                  "help": "Place along the layer's range: 0 is min_freq, 1 is max_freq, spaced by the layer's frequency scale."},
                  {"name": "weight", "label": "Weight", "type": "number", "min": WEIGHT_MIN, "max": WEIGHT_MAX,
                   "help": "Multiplier for the bars at this position."},
              ],
@@ -830,6 +841,14 @@ def normalize_current_bars_settings(
         raise LayerSettingsError(
             "aggregation must be one of " + ", ".join(AGGREGATIONS),
             field="aggregation",
+        )
+    if (
+        not isinstance(normalized["frequency_scale"], str)
+        or normalized["frequency_scale"] not in FREQUENCY_SCALES
+    ):
+        raise LayerSettingsError(
+            "frequency_scale must be one of " + ", ".join(FREQUENCY_SCALES),
+            field="frequency_scale",
         )
     try:
         normalized["weight_points"] = weight_points_document(

@@ -83,8 +83,11 @@ def snapshot(
         "noise_floor_dbfs": -72.0,
         "aggregation": "max",
         "weight_points": [[0.0, 1.0], [1.0, 1.0]],
+        "frequency_scale": "log",
     }
-    alternate = {**projection, "max_freq": 4_000.0}
+    # Differs only in scale, which still splits a projection
+    # (fft-frequency-projection D-019), so the distinct count is 2.
+    alternate = {**projection, "frequency_scale": "linear"}
     return {
         "protocol_version": 1,
         "run_id": run_id,

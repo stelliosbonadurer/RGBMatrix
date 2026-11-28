@@ -71,6 +71,7 @@ _PROJECTION_SETTING_NAMES = (
     "noise_floor_dbfs",
     "aggregation",
     "weight_points",
+    "frequency_scale",
 )
 
 
@@ -110,6 +111,7 @@ def _projection_candidate(
             max_freq=settings["max_freq"],  # type: ignore[arg-type]
             weight_points=canonical_weight_points(settings["weight_points"]),
             aggregation=settings["aggregation"],  # type: ignore[arg-type]
+            frequency_scale=settings["frequency_scale"],  # type: ignore[arg-type]
         ),
         float(settings["noise_floor_dbfs"]),
     )
@@ -169,6 +171,7 @@ def standard_analyzer_definition(
             "weight_points": weight_points_document(
                 sensitivity_settings.weight_points
             ),
+            "frequency_scale": frequency_settings.frequency_scale,
         },
     )
 
@@ -279,6 +282,9 @@ class AnalyzerRegistry:
             # Lists are unhashable; the canonical tuple also makes key equality
             # independent of the order points arrived in.
             canonical_weight_points(settings["weight_points"]),
+            # The scale moves every bar edge and weight (fft-frequency-projection
+            # D-019), so layers on different scales never share a projection.
+            settings["frequency_scale"],
         )
 
     def _validate_shared_pipeline(
