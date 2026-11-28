@@ -252,8 +252,18 @@ them fails to load.
 
 ```python
 theme: str = 'ocean'          # Theme name
-brightness_boost: float = 1.0 # Overall brightness multiplier
+brightness_boost: float = 1.0 # The launch layer's brightness, 0.1 to 1.0
 ```
+
+Each layer has its own `brightness`, 0.1 to 1.0 (default 1.0), shown on the FFT page
+as "Layer brightness (%)" from 10 to 100 % in 5 % steps. It scales the layer's colors
+when its theme is built, peaks and shadows included, and doesn't change bar height or
+how layers share a bar mapping. At 1.0 the colors are the theme's own; the panel-wide
+`--led-brightness` still applies on top. It dims only: `brightness_boost` sets the
+launch layer's value, and a settings file with a value above 1.0 fails to launch
+rather than being clamped. A preset saved without `brightness` loads at 1.0. The
+`pillow-bulk` backend fixes it at 1.0, because it paints every layer from one color
+table.
 
 ## Using a JSON Settings File
 

@@ -107,7 +107,10 @@ class ColorSettings:
     """Color theme configuration."""
     # Available themes: themes.list_themes() (see docs/themes.md)
     theme: str = 'ocean'
-    brightness_boost: float = 1.0  # Overall brightness multiplier
+    # The launch layer's brightness: scales its colors, peaks included, 0.1 to 1.0
+    # (fft-frequency-projection D-017, D-037). Each layer then has its own
+    # `brightness`; a value above 1 fails validation rather than clamping.
+    brightness_boost: float = 1.0
 
 
 @dataclass

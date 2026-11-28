@@ -193,6 +193,58 @@ class BuiltinPaletteThemeTests(unittest.TestCase):
         self.assertEqual(boosted, tuple(min(255, int(c * 1.3)) for c in plain))
 
 
+class LayerBrightnessThemeTests(unittest.TestCase):
+    """fft-frequency-projection M8 criteria 4 and 5 (D-009, D-017)."""
+
+    HEIGHTS = (0.0, 0.3, 0.6, 1.0)
+    COLUMNS = (0.0, 0.5, 1.0)
+    BAR_COLORS = ((0, 0, 0), (10, 20, 30), (128, 64, 200), (255, 255, 255))
+
+    def test_every_peak_mode_is_unchanged_at_full_brightness(self) -> None:
+        for name in list_themes():
+            theme = _frozen(get_theme(name, brightness_boost=1.0))
+            for bar in self.BAR_COLORS:
+                with self.subTest(theme=name, bar=bar):
+                    self.assertEqual(theme.get_peak_color("white", bar, 0.5), (255, 255, 255))
+                    self.assertEqual(theme.get_peak_color("bar", bar, 0.5), bar)
+                    self.assertEqual(
+                        theme.get_peak_color("contrast", bar, 0.5),
+                        tuple(255 - channel for channel in bar),
+                    )
+                    self.assertEqual(
+                        theme.get_peak_color("peak", bar, 0.5), theme.get_color(1.0, 0.5)
+                    )
+
+    def test_dimming_scales_every_theme_kind_and_peak_mode(self) -> None:
+        for name in list_themes():
+            full = _frozen(get_theme(name, brightness_boost=1.0))
+            for brightness in (0.1, 0.5, 0.75):
+                theme = _frozen(get_theme(name, brightness_boost=brightness))
+                white = int(255 * brightness)
+                with self.subTest(theme=name, brightness=brightness):
+                    for height in self.HEIGHTS:
+                        for column in self.COLUMNS:
+                            expected = tuple(
+                                int(channel * brightness)
+                                for channel in full.get_color(height, column)
+                            )
+                            self.assertEqual(theme.get_color(height, column), expected)
+                            for layer in (0, 1, 2, 3):
+                                color = theme.get_overflow_color(layer, height, column, 0, height)
+                                self.assertLessEqual(max(color), white)
+                    bar = theme.get_color(0.6, 0.5)
+                    self.assertEqual(theme.get_peak_color("white", bar, 0.5), (white,) * 3)
+                    self.assertEqual(theme.get_peak_color("bar", bar, 0.5), bar)
+                    self.assertEqual(
+                        theme.get_peak_color("contrast", bar, 0.5),
+                        tuple(white - channel for channel in bar),
+                    )
+                    self.assertEqual(
+                        theme.get_peak_color("peak", bar, 0.5), theme.get_color(1.0, 0.5)
+                    )
+                    self.assertLessEqual(max(theme.get_peak_color("peak", bar, 0.5)), white)
+
+
 class ColorStopThemeTests(unittest.TestCase):
     def test_lookups_return_prebuilt_colors_without_allocation(self) -> None:
         for name in VICE_THEMES:

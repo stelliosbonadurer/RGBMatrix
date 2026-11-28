@@ -78,7 +78,8 @@
        "position": 0.0,
        "offset_db": 0.0
       }
-     ]
+     ],
+     "brightness": 1.0
     }
    }
   ],
@@ -169,6 +170,21 @@
         ],
         "default": "ocean",
         "help": "Color theme for this layer's bars."
+       },
+       {
+        "name": "brightness",
+        "label": "Layer brightness",
+        "group": "look",
+        "type": "number",
+        "min": 0.1,
+        "max": 1.0,
+        "default": 1.0,
+        "display": {
+         "scale": 100,
+         "unit": "%",
+         "step": 5
+        },
+        "help": "Scales this layer's colors, peaks included. It doesn't change bar height. 100 % is the theme's own colors; the panel's LED brightness still applies on top."
        },
        {
         "name": "gradient",
@@ -603,7 +619,8 @@
         "shadow_enabled": false,
         "peak_enabled": false,
         "dynamic_cycle_speed": 0.06,
-        "dynamic_frozen": false
+        "dynamic_frozen": false,
+        "brightness": 1.0
        }
       }
      }

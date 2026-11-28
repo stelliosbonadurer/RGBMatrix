@@ -1000,6 +1000,48 @@ class StructuralCoordinatorTests(unittest.TestCase):
         )
         self.assertEqual(self.registry.projection_count, 2)
 
+    def test_layers_that_differ_only_in_brightness_share_one_projection(self) -> None:
+        # fft-frequency-projection M8 criterion 2 (D-009): brightness is presentation.
+        coordinator = self._coordinator()
+        document = _document([
+            _layer(self.base),
+            _layer({**self.base, "brightness": 0.5}, layer_id="dim"),
+            _layer({**self.base, "brightness": 0.1}, layer_id="dimmest"),
+        ])
+        result = self._exchange(coordinator, _payload(document))
+        self.assertNotIn("error", result)
+        structure = result["value"]["structure"]
+        self.assertEqual(
+            [layer["settings"]["brightness"] for layer in structure["layers"]],
+            [1.0, 0.5, 0.1],
+        )
+        self.assertEqual(self.registry.projection_count, 1)
+        self.assertEqual(
+            [
+                layer.presentation_state.visualizer.theme.brightness_boost
+                for layer in self.owner.active.layers
+            ],
+            [1.0, 0.5, 0.1],
+        )
+
+    def test_a_brightness_only_update_keeps_the_layer_state(self) -> None:
+        # fft-frequency-projection M8 criterion 2: state carries over by layer ID.
+        for _frame in range(6):
+            self.assertIsNotNone(self.owner.begin_frame().prepare_frame())
+        old = self.plan.layers[0].presentation_state.scaler
+        before = (old.envelope, old.last_time, old.smoothed_bars.copy(), old.peak_heights.copy())
+        coordinator = self._coordinator()
+        result = self._exchange(
+            coordinator, _payload(_document([_layer({**self.base, "brightness": 0.25})]))
+        )
+        self.assertNotIn("error", result)
+        kept = self.owner.active.layers[0].presentation_state
+        self.assertEqual(kept.visualizer.theme.brightness_boost, 0.25)
+        self.assertEqual((kept.scaler.envelope, kept.scaler.last_time), before[:2])
+        np.testing.assert_array_equal(kept.scaler.smoothed_bars, before[2])
+        np.testing.assert_array_equal(kept.scaler.peak_heights, before[3])
+        self.assertEqual(self.registry.projection_count, 1)
+
     def test_surviving_layers_keep_level_bars_and_peaks_across_an_update(self) -> None:
         # fft-level-controls D-007, D-028: state carries over by layer ID when the
         # render thread promotes the new plan, even with changed settings.

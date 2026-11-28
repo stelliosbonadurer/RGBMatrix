@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import math
 import inspect
 from pathlib import Path
 import sys
@@ -958,6 +959,169 @@ class FloorPointsFieldTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             current_bars_settings_from_runtime(settings)
 
+
+
+class LayerBrightnessFieldTests(unittest.TestCase):
+    """fft-frequency-projection M8 criteria 1-3 and 5-6 (D-009, D-017, D-036, D-037)."""
+
+    def setUp(self) -> None:
+        self.descriptor_fields = current_bars_settings_descriptor()["fields"]
+        self.defaults = current_bars_settings_from_runtime(Settings())
+
+    def test_the_descriptor_offers_brightness_after_the_theme(self) -> None:
+        names = [field["name"] for field in self.descriptor_fields]
+        self.assertEqual(names.index("brightness"), names.index("theme") + 1)
+        field = self.descriptor_fields[names.index("brightness")]
+        self.assertEqual(
+            (field["label"], field["group"], field["type"], field["min"], field["max"],
+             field["default"], field["display"]),
+            ("Layer brightness", "look", "number", 0.1, 1.0, 1.0,
+             {"scale": 100, "unit": "%", "step": 5}),
+        )
+        self.assertEqual(
+            field["help"],
+            "Scales this layer's colors, peaks included. It doesn't change bar height. "
+            "100 % is the theme's own colors; the panel's LED brightness still applies on top.",
+        )
+
+    def test_the_launch_default_is_full_and_the_range_validates(self) -> None:
+        self.assertEqual(Settings().color.brightness_boost, 1.0)
+        self.assertEqual(self.defaults["brightness"], 1.0)
+        self.assertEqual(len(self.defaults), 31)
+        for value in (0.1, 0.37, 0.55, 1.0, 1):
+            with self.subTest(value=value):
+                normalized = normalize_current_bars_settings(
+                    {**self.defaults, "brightness": value}, DIRECT_OUTPUT_PATH
+                )
+                self.assertEqual(normalized["brightness"], float(value))
+                self.assertIsInstance(normalized["brightness"], float)
+
+    def test_bad_values_fail_naming_the_field(self) -> None:
+        for bad in (0, 0.0, 0.09, 1.01, 1.2, -1, True, False, "1", None, [1.0],
+                    math.nan, math.inf):
+            with self.subTest(value=bad):
+                with self.assertRaises(LayerSettingsError) as caught:
+                    normalize_current_bars_settings(
+                        {**self.defaults, "brightness": bad}, DIRECT_OUTPUT_PATH
+                    )
+                self.assertEqual(caught.exception.field, "brightness")
+
+    def test_a_document_without_brightness_is_refused(self) -> None:
+        # The runtime stays strict; older documents get 1.0 on the page.
+        settings = dict(self.defaults)
+        del settings["brightness"]
+        with self.assertRaisesRegex(LayerSettingsError, "missing.*brightness"):
+            normalize_current_bars_settings(settings, DIRECT_OUTPUT_PATH)
+
+    def test_a_settings_file_brightness_reaches_the_launch_layer_or_fails(self) -> None:
+        # D-037: the launch layer reads color.brightness_boost uncast; a boost
+        # above 1 is refused rather than clamped.
+        settings = Settings()
+        settings.color.brightness_boost = 0.5
+        layer = current_bars_settings_from_runtime(settings)
+        self.assertEqual(
+            normalize_current_bars_settings(layer, DIRECT_OUTPUT_PATH)["brightness"], 0.5
+        )
+        settings.color.brightness_boost = 1.2
+        with self.assertRaises(LayerSettingsError) as caught:
+            normalize_current_bars_settings(
+                current_bars_settings_from_runtime(settings), DIRECT_OUTPUT_PATH
+            )
+        self.assertEqual(caught.exception.field, "brightness")
+
+    def test_brightness_is_presentation_not_projection(self) -> None:
+        self.assertNotIn("brightness", CURRENT_BARS_PROJECTION_SETTING_NAMES)
+
+    def test_the_layer_theme_is_built_at_the_layer_brightness(self) -> None:
+        from core.layer_plan import _presentation_objects
+
+        base = Settings()
+        normalized = normalize_current_bars_settings(
+            {**self.defaults, "brightness": 0.4}, DIRECT_OUTPUT_PATH
+        )
+        _settings, visualizer = _presentation_objects(normalized, base, 8, 8)
+        self.assertEqual(visualizer.theme.brightness_boost, 0.4)
+        # The launch-wide value no longer reaches a layer's theme.
+        base.color.brightness_boost = 0.7
+        _settings, visualizer = _presentation_objects(normalized, base, 8, 8)
+        self.assertEqual(visualizer.theme.brightness_boost, 0.4)
+
+
+class LayerBrightnessSceneTests(unittest.TestCase):
+    """fft-frequency-projection M8 criteria 4 and 5: the rendered layer is dimmed."""
+
+    def _direct_scene(self, brightness: float, *, shadow: bool, mode: str):
+        width = height = 8
+        settings = _direct_settings()
+        settings.shadow.enabled = shadow
+        settings.peak.color_mode = mode
+        settings.color.brightness_boost = brightness
+        raw_frames = (
+            np.linspace(0.0, 1.4, width, dtype=np.float32),
+            np.linspace(0.9, 0.0, width, dtype=np.float32),
+            np.zeros(width, dtype=np.float32),
+        )
+        analyzer = RecordingAnalyzer(raw_frames[0])
+        plan = _current_plan(settings, analyzer, DIRECT_OUTPUT_PATH, width, height)
+
+        legacy_settings = copy.deepcopy(settings)
+        legacy = BarsUnifiedVisualizer(width, height, legacy_settings)
+        legacy.set_theme(get_theme("ocean", brightness_boost=brightness))
+        legacy.overflow_mode = True
+        legacy_scaler = _scaler(legacy_settings, width)
+        clock = _StepClock()
+
+        frames = []
+        for raw in raw_frames:
+            analyzer.result = raw
+            planned = PixelCanvas(width, height)
+            plan.prepare_frame()
+            plan.draw_frame(planned)
+            expected = PixelCanvas(width, height)
+            _normalized, smoothed, peaks = legacy_scaler.process(raw, clock())
+            legacy.draw(expected, smoothed, None)
+            draw_peaks(expected, peaks, legacy.theme, legacy_settings, height)
+            frames.append((planned.pixels, expected.pixels))
+        return frames
+
+    def test_direct_bars_shadows_and_peaks_are_dimmed_and_full_is_unchanged(self) -> None:
+        for mode in ("white", "bar", "contrast", "peak"):
+            for shadow in (False, True):
+                with self.subTest(mode=mode, shadow=shadow):
+                    half = self._direct_scene(0.5, shadow=shadow, mode=mode)
+                    full = self._direct_scene(1.0, shadow=shadow, mode=mode)
+                    for planned, expected in half + full:
+                        np.testing.assert_array_equal(planned, expected)
+                    for planned, _expected in half:
+                        self.assertLessEqual(int(planned.max()), int(255 * 0.5))
+                    self.assertGreater(max(int(planned.max()) for planned, _ in half), 0)
+                    self.assertGreater(
+                        max(int(planned.max()) for planned, _ in full), int(255 * 0.5)
+                    )
+
+    def test_pillow_bulk_fixes_brightness_at_full(self) -> None:
+        # D-038: pillow-bulk paints every layer from one table compiled from the
+        # first layer's theme, so brightness is a backend constraint there.
+        descriptor = current_bars_settings_descriptor()
+        self.assertEqual(
+            descriptor["backend_constraints"][PILLOW_BULK_OUTPUT_PATH]["brightness"], 1.0
+        )
+        bulk = current_bars_settings_from_runtime(_bulk_settings())
+        bulk.update(descriptor["backend_constraints"][PILLOW_BULK_OUTPUT_PATH])
+        self.assertEqual(
+            normalize_current_bars_settings(bulk, PILLOW_BULK_OUTPUT_PATH)["brightness"], 1.0
+        )
+        with self.assertRaises(LayerSettingsError) as caught:
+            normalize_current_bars_settings(
+                {**bulk, "brightness": 0.5}, PILLOW_BULK_OUTPUT_PATH
+            )
+        self.assertEqual(caught.exception.field, "brightness")
+        self.assertEqual(
+            normalize_current_bars_settings(
+                {**bulk, "brightness": 0.5}, DIRECT_OUTPUT_PATH
+            )["brightness"],
+            0.5,
+        )
 
 if __name__ == "__main__":
     unittest.main()

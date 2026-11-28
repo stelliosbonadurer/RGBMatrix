@@ -115,7 +115,8 @@ max), and `weight_points` (see
 with the floor in dBFS. Level settings, including max auto boost and the response
 curve (see [configuration](configuration.md#scalingsettings)), and column spread (see
 [configuration](configuration.md#smoothingsettings)) are per layer and never split a
-projection. Per layer, bars go through auto level, gain, the response curve, column
+projection, and so is `brightness`, which dims the layer's colors, peaks included
+(see [configuration](configuration.md#colorsettings)). Per layer, bars go through auto level, gain, the response curve, column
 spread, then rise/fall smoothing and peaks.
 Equivalent projection settings share one projected
 result; different ranges are projected from the same microphone block and the same

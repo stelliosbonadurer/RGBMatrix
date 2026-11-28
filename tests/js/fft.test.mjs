@@ -438,3 +438,76 @@ test('the reset button compares curves by their points, in any order (D-035)', (
   assert.ok(fft.samePoints([{position: 0, offset_db: 0}], floor, 'offset_db'));
   assert.ok(!fft.samePoints([{position: 0, offset_db: -3}], floor, 'offset_db'));
 });
+
+// ---- Layer brightness in percent (fft-frequency-projection D-017, D-036) ------
+
+const brightnessField = () => fft.descriptorFor(catalog.structure, 'current-bars').fields
+  .find(field => field.name === 'brightness');
+
+test('the brightness field is a Look field shown in percent, default 100', () => {
+  const field = brightnessField();
+  assert.equal(field.group, 'look');
+  assert.deepEqual([field.min, field.max, field.default], [0.1, 1, 1]);
+  assert.deepEqual(field.display, {scale: 100, unit: '%', step: 5});
+  const parameter = fft.displayParameter(field);
+  assert.equal(parameter.label, 'Layer brightness (%)');
+  assert.equal(parameter.type, 'int');
+  assert.deepEqual([parameter.minimum, parameter.maximum, parameter.default], [10, 100, 100]);
+  assert.equal(fft.defaultSettings(fft.descriptorFor(catalog.structure, 'current-bars')).brightness, 1);
+  assert.equal(catalog.structure.layers[0].settings.brightness, 1);
+});
+
+test('brightness shows as a whole percent and reads back as the stored value', () => {
+  const field = brightnessField();
+  for (const [stored, shown] of [[1, 100], [0.1, 10], [0.55, 55], [0.15, 15], [0.35, 35], [0.37, 37]]) {
+    assert.equal(fft.toDisplay(field, stored), shown);
+  }
+  for (let percent = 10; percent <= 100; percent += 5) {
+    const result = fft.readDisplay(field, String(percent));
+    assert.equal(result.error, null, `${percent}`);
+    assert.equal(result.value, percent / 100);
+    assert.equal(fft.toDisplay(field, result.value), percent);
+  }
+  assert.deepEqual(fft.readDisplay(field, ' 75 '), {value: 0.75, error: null});
+  // A field without a display hint is unchanged.
+  const gain = fft.descriptorFor(catalog.structure, 'current-bars').fields.find(f => f.name === 'gain');
+  assert.deepEqual(fft.displayParameter(gain), fft.settingParameter(gain));
+  assert.equal(fft.toDisplay(gain, 1.5), 1.5);
+});
+
+test('brightness off the 5 % step, out of range, or not a whole number is an error', () => {
+  const field = brightnessField();
+  const cases = [
+    ['37', /multiple of 5/],
+    ['5', /at least 10/],
+    ['0', /at least 10/],
+    ['105', /at most 100/],
+    ['55.5', /whole number/],
+    ['0.5', /whole number/],
+    ['', /whole number/],
+    ['abc', /whole number/],
+  ];
+  for (const [raw, message] of cases) {
+    const result = fft.readDisplay(field, raw);
+    assert.match(result.error || '', message, raw);
+    assert.match(result.error, /^Layer brightness \(%\)/, raw);
+  }
+  // The stored value still tracks the typed number, so the change marker works.
+  assert.equal(fft.readDisplay(field, '37').value, 0.37);
+});
+
+test('brightness is presentation: it never changes the bar mapping', () => {
+  const settings = catalog.structure.layers[0].settings;
+  assert.equal(fft.mappingKey({...settings, brightness: 0.2}), fft.mappingKey(settings));
+});
+
+test('pillow-bulk fixes brightness at 100 % and a switch back restores it (D-038)', () => {
+  const descriptor = fft.descriptorFor(catalog.structure, 'current-bars');
+  assert.ok(fft.lockedNames(descriptor, 'pillow-bulk').has('brightness'));
+  assert.ok(!fft.lockedNames(descriptor, 'direct').has('brightness'));
+  const settings = {...catalog.structure.layers[0].settings, brightness: 0.4};
+  const {settings: locked, replaced} = fft.lockLayer(settings, descriptor, 'pillow-bulk');
+  assert.equal(locked.brightness, 1);
+  assert.equal(replaced.brightness, 0.4);
+  assert.equal(fft.toDisplay(brightnessField(), locked.brightness), 100);
+});

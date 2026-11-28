@@ -54,7 +54,8 @@ Common issues and their solutions.
 **Solutions:**
 
 1. **Increase brightness:** `--led-brightness=100`
-2. **Increase brightness_boost** in settings
+2. **Check each layer's brightness** on the FFT page: Layer brightness at 100 % is
+   the theme's own colors, and lower values dim the layer
 3. **Check power supply** - insufficient power causes dimming
 4. **Reduce PWM bits** for faster refresh: `--led-pwm-bits=7`
 

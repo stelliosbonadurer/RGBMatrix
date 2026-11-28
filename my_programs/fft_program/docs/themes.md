@@ -40,7 +40,7 @@ Each layer's `theme` setting picks its theme: the Theme field on the FFT page, o
 {
   "color": {
     "theme": "vice_city",
-    "brightness_boost": 1.2
+    "brightness_boost": 0.8
   }
 }
 ```
@@ -53,6 +53,10 @@ class ColorSettings:
     theme: str = 'ocean'  # Change default here
     brightness_boost: float = 1.0
 ```
+
+`brightness_boost` is the launch layer's brightness, 0.1 to 1.0; each layer then has
+its own `brightness` (Layer brightness on the FFT page). It dims a theme's colors,
+peaks included, and can't brighten them past the theme's own.
 
 ## Creating a Custom Theme
 

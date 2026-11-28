@@ -7,7 +7,7 @@
 // own handle and is never sent. Layers are kept in document (draw) order: the
 // last one draws on top and is the top row of the list (D-054).
 
-import {sameValue} from '../model.js';
+import {parseValue, sameValue} from '../model.js';
 import {FREQUENCY_SCALES, convertPoints, hzAt} from './fft_layout.js';
 
 export const id = 'fft';
@@ -132,6 +132,47 @@ export function settingParameter(field) {
     description: field.help || '',
     default: field.default,
   };
+}
+
+// A number field with `display: {scale, unit, step}` is shown and typed in display
+// units: the stored value times `scale`, in whole multiples of `step` (layer
+// brightness 0.55 as 55 %, fft-frequency-projection D-036). The page sends the typed
+// value divided by `scale`; the runtime checks only the stored range, so a stored
+// value off the step (0.37 from an API caller) shows as 37 and reads as an error
+// until it is edited.
+export const toDisplay = (field, value) => {
+  const scale = field?.display?.scale;
+  if (!scale || typeof value !== 'number' || !Number.isFinite(value)) return value;
+  return Number((value * scale).toPrecision(12));
+};
+
+// The ParameterSpec the page draws a display field with: whole numbers in display
+// units, the unit in the label ("Layer brightness (%)").
+export function displayParameter(field) {
+  const parameter = settingParameter(field);
+  if (!field?.display) return parameter;
+  return {
+    ...parameter,
+    label: `${field.label || field.name} (${field.display.unit})`,
+    type: 'int',
+    minimum: toDisplay(field, field.min),
+    maximum: toDisplay(field, field.max),
+    default: toDisplay(field, field.default),
+  };
+}
+
+// The typed text of a display field as {value, error}, `value` in stored units.
+export function readDisplay(field, raw) {
+  const parameter = displayParameter(field);
+  const {value, error} = parseValue(parameter, raw);
+  const scale = field?.display?.scale || 1;
+  const stored = Number.isFinite(value) ? value / scale : value;
+  if (error) return {value: stored, error};
+  const step = field?.display?.step;
+  if (step && value % step !== 0) {
+    return {value: stored, error: `${parameter.label} must be a multiple of ${step}.`};
+  }
+  return {value: stored, error: null};
 }
 
 // The descriptor's fields under its groups, in the groups' order. A field whose

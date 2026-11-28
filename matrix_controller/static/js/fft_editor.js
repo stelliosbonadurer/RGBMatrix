@@ -258,6 +258,17 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
   // ---- Rows ---------------------------------------------------------------------
 
+  // A number field shown in display units (layer brightness in %, D-036): the
+  // shared field draws and parses the displayed number; read and write convert.
+  function createDisplayField(field, value, options) {
+    const control = createField(fft.displayParameter(field), fft.toDisplay(field, value), options);
+    return {
+      ...control,
+      read: () => fft.readDisplay(field, control.input.value),
+      write: next => control.write(fft.toDisplay(field, next)),
+    };
+  }
+
   // A points list (D-021, D-060): the weighting points, or the floor points with
   // an offset in place of the weight (fft-frequency-projection D-031). Each entry
   // keeps an `id` for its life, so the graph's handles and the selection follow it
@@ -547,7 +558,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           pointLists.set(field.name, points);
         } else {
           const onInput = field.name === fftLayout.GRAPH_FIELDS.scale ? () => scaleEdited(uid) : edited;
-          const control = createField(fft.settingParameter(field), layer.settings?.[field.name], {onInput});
+          const control = field.display
+            ? createDisplayField(field, layer.settings?.[field.name], {onInput})
+            : createField(fft.settingParameter(field), layer.settings?.[field.name], {onInput});
           fields.set(field.name, control);
           addCopyButton(control.element, field);
           container.append(control.element);

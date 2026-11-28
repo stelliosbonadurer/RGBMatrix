@@ -101,6 +101,9 @@ RISE_SECONDS_DEFAULT = 0.2
 FALL_SECONDS_DEFAULT = 0.2
 PEAK_HOLD_SECONDS_MAX, PEAK_HOLD_SECONDS_DEFAULT = 10.0, 0.09
 PEAK_FALL_RATE_MAX, PEAK_FALL_RATE_DEFAULT = 50.0, 7.0
+# Per-layer brightness scales the theme's colors, peaks included; dim only
+# (fft-frequency-projection D-009, D-017).
+BRIGHTNESS_MIN, BRIGHTNESS_MAX, BRIGHTNESS_DEFAULT = 0.1, 1.0, 1.0
 CURRENT_BARS_SETTING_NAMES = frozenset({
     "theme",
     "gradient",
@@ -132,6 +135,7 @@ CURRENT_BARS_SETTING_NAMES = frozenset({
     "weight_points",
     "frequency_scale",
     "floor_points",
+    "brightness",
 })
 # The settings that pick a layer's projection (D-012, D-017;
 # fft-frequency-projection D-019); every other setting is presentation and never
@@ -567,6 +571,9 @@ def current_bars_settings_from_runtime(
         # Not cast: a settings file's non-string scale must fail validation.
         "frequency_scale": settings.frequency.frequency_scale,
         "floor_points": floor_points_document(settings.sensitivity.floor_points),
+        # Not cast: a settings file's brightness_boost above 1 must fail
+        # validation, not clamp (fft-frequency-projection D-037).
+        "brightness": settings.color.brightness_boost,
     }
 
 
@@ -604,6 +611,13 @@ def current_bars_settings_descriptor() -> dict[str, object]:
             {"name": "theme", "label": "Theme", "group": "look",
              "type": "choice", "choices": list_themes(), "default": "ocean",
              "help": "Color theme for this layer's bars."},
+            {"name": "brightness", "label": "Layer brightness", "group": "look",
+             "type": "number", "min": BRIGHTNESS_MIN, "max": BRIGHTNESS_MAX,
+             "default": BRIGHTNESS_DEFAULT,
+             # The page shows and takes a percent in 5 % steps
+             # (fft-frequency-projection D-036); the runtime checks the range only.
+             "display": {"scale": 100, "unit": "%", "step": 5},
+             "help": "Scales this layer's colors, peaks included. It doesn't change bar height. 100 % is the theme's own colors; the panel's LED brightness still applies on top."},
             {"name": "gradient", "label": "Gradient", "group": "look",
              "type": "boolean", "default": False,
              "help": "On: each pixel gets its own color along the bar. Off: one color per bar."},
@@ -751,6 +765,9 @@ def current_bars_settings_descriptor() -> dict[str, object]:
                 "peak_enabled": False,
                 "dynamic_cycle_speed": 0.06,
                 "dynamic_frozen": False,
+                # One shared color table is compiled from the first layer's theme,
+                # so per-layer brightness can't apply (fft-frequency-projection D-038).
+                "brightness": BRIGHTNESS_DEFAULT,
             }
         },
     }
@@ -850,6 +867,9 @@ def normalize_current_bars_settings(
     for name in ("smoothing_rise_seconds", "smoothing_fall_seconds"):
         normalized[name] = _number(normalized, name, 0.0, SMOOTHING_SECONDS_MAX)
     normalized["dynamic_cycle_speed"] = _number(normalized, "dynamic_cycle_speed", 0.0, 5.0)
+    normalized["brightness"] = _number(
+        normalized, "brightness", BRIGHTNESS_MIN, BRIGHTNESS_MAX
+    )
     normalized["min_freq"] = _number(normalized, "min_freq", 1.0, 24000.0)
     normalized["max_freq"] = _number(normalized, "max_freq", 1.0, 24000.0)
     if normalized["max_freq"] <= normalized["min_freq"]:
@@ -1029,9 +1049,11 @@ def _presentation_objects(
     visualizer.overflow_mode = normalized["overflow"]
     visualizer.bars_enabled = normalized["bars"]
     visualizer.full_mode = normalized["full"]
+    # The layer's brightness replaces the launch-wide boost
+    # (fft-frequency-projection D-017).
     theme = get_theme(
         str(normalized["theme"]),
-        brightness_boost=settings.color.brightness_boost,
+        brightness_boost=normalized["brightness"],
     )
     if hasattr(theme, "cycle_speed"):
         theme.cycle_speed = normalized["dynamic_cycle_speed"]

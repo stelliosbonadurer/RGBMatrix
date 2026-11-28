@@ -188,6 +188,24 @@ test('a layer saved before curve, spread, and aggregation fills their defaults a
   assert.match(presets.reconcileNote('Warm bass', result.changes), /Response curve/);
 });
 
+test('a layer saved before layer brightness fills 1.0 and keeps the rest (fft-frequency-projection D-009)', () => {
+  const structure = catalog.structure;
+  const {brightness: _brightness, ...old} = structure.layers[0].settings;
+  const saved = {...structure.layers[0], settings: {...old, gain: 2, theme: 'warm'}};
+  const content = {source: 'usb-mic', backend: structure.output_backend, layers: [saved]};
+  const result = presets.reconcile(content, structure, {choices: ['usb-mic'], default: 'usb-mic'});
+  assert.deepEqual(result.changes.dropped, []);
+  assert.deepEqual(result.changes.filled, ['Layer brightness']);
+  const settings = result.layers[0].settings;
+  assert.equal(settings.brightness, 1);
+  assert.deepEqual({...settings, brightness: undefined}, {...saved.settings, brightness: undefined});
+  // A complete saved layer keeps its own brightness.
+  const dim = {...structure.layers[0], settings: {...structure.layers[0].settings, brightness: 0.35}};
+  const kept = presets.reconcile({...content, layers: [dim]}, structure, {choices: ['usb-mic'], default: 'usb-mic'});
+  assert.deepEqual(kept.changes.filled, []);
+  assert.equal(kept.layers[0].settings.brightness, 0.35);
+});
+
 test('Default is the catalog layer, output, and source (D-070)', () => {
   const preset = presets.defaultPreset(catalog, 'usb-mic');
   assert.equal(preset.preset_id, presets.DEFAULT_ID);

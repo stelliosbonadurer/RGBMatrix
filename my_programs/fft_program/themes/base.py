@@ -100,17 +100,25 @@ class BaseTheme(ABC):
         Returns:
             Tuple of (r, g, b) values 0-255
         """
+        # White and contrast scale with the brightness, as the theme's own colors
+        # do (fft-frequency-projection D-017): white is 255*b and contrast is
+        # 255*b minus the (already scaled) bar color, both exact at 1.0.
+        white = min(255, int(255 * self.brightness_boost))
         if mode == 'white':
-            return (255, 255, 255)
+            return (white, white, white)
         elif mode == 'bar':
             return bar_color
         elif mode == 'contrast':
-            return (255 - bar_color[0], 255 - bar_color[1], 255 - bar_color[2])
+            return (
+                max(0, white - bar_color[0]),
+                max(0, white - bar_color[1]),
+                max(0, white - bar_color[2]),
+            )
         elif mode == 'peak':
             # Use the color for max height (ratio = 1.0)
             return self.get_color(1.0, column_ratio)
         else:
-            return (255, 255, 255)
+            return (white, white, white)
     
     def _apply_brightness(self, r: int, g: int, b: int) -> Tuple[int, int, int]:
         """Apply brightness boost and clamp to valid range."""
