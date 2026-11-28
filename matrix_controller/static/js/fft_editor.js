@@ -276,6 +276,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const removeSelected = h('button', {type: 'button', className: 'button secondary small'}, 'Remove point');
     let entries = [];
     let range = null;
+    let scale = 'log';
     let locked = false;
     let disabledNow = false;
     let serial = 0;
@@ -424,8 +425,20 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         if (values.position !== undefined) item.position.value = String(values.position);
         if (values.weight !== undefined) item.weight.value = String(values.weight);
       },
-      setRange(minHz, maxHz) {
+      setRange(minHz, maxHz, nextScale = 'log') {
         range = Number.isFinite(minHz) && Number.isFinite(maxHz) && minHz > 0 && maxHz > minHz ? [minHz, maxHz] : null;
+        scale = fftLayout.FREQUENCY_SCALES.includes(nextScale) ? nextScale : 'log';
+      },
+      // A scale switch (D-014): each typed position that parses in bounds keeps its
+      // Hz; the others stay as typed.
+      convert(minHz, maxHz, from, to) {
+        const usable = entries.map(item => ({id: item.id, position: parsed(item).position}))
+          .filter(point => !point.position.error)
+          .map(point => ({id: point.id, position: point.position.value}));
+        for (const point of fftLayout.convertPoints(usable, minHz, maxHz, from, to)) {
+          const item = entries.find(other => other.id === point.id);
+          if (item) item.position.value = String(point.position);
+        }
       },
       // `errors` holds this field's keys: the list, and `name[i].position`.
       setState({changed, errors, disabled}) {
@@ -446,7 +459,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           item.element.classList.toggle('selected', item.id === selectedId);
           const position = value[index].position;
           item.hint.textContent = range && Number.isFinite(position) && position >= 0 && position <= 1
-            ? fft.formatHz(fft.positionHz(range[0], range[1], position))
+            ? fft.formatHz(fft.positionHz(range[0], range[1], position, scale))
             : '';
           for (const control of [item.position, item.weight, item.remove]) control.disabled = disabled || locked;
           item.remove.disabled = item.remove.disabled || entries.length <= minItems;
@@ -518,7 +531,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           addCopyButton(points.element, field);
           container.append(points.element);
         } else {
-          const control = createField(fft.settingParameter(field), layer.settings?.[field.name], {onInput: edited});
+          const onInput = field.name === fftLayout.GRAPH_FIELDS.scale ? () => scaleEdited(uid) : edited;
+          const control = createField(fft.settingParameter(field), layer.settings?.[field.name], {onInput});
           fields.set(field.name, control);
           addCopyButton(control.element, field);
           container.append(control.element);
@@ -540,6 +554,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       uid, layer_type: layer.layer_type, analyzer_id: layer.analyzer_id, descriptor, extraSettings,
       element, handle, title, unsent, visibleInput, chevron, summary, up, down, remove, body, layerError,
       copyNote, nameField, fields, copyButtons, points, groups, graph, saver, graphGood: null,
+      // The scale at the last refresh: what a scale switch converts from (D-014).
+      scaleShown: layer.settings?.[fftLayout.GRAPH_FIELDS.scale],
     };
     title.addEventListener('click', () => setOpen(openUid === uid ? null : uid));
     chevron.addEventListener('click', () => setOpen(openUid === uid ? null : uid));
@@ -559,6 +575,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const names = fftLayout.GRAPH_FIELDS;
     const min = fields.get(names.min);
     const max = fields.get(names.max);
+    const scale = fields.get(names.scale);
     const floor = fields.get(names.floor);
     if (!min || !max || !floor || points?.element.dataset.name !== names.points) return null;
     const changed = () => {
@@ -586,7 +603,13 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     min.element.before(graph.strip);
     graph.strip.after(pair);
     pair.append(min.element, max.element);
-    pair.after(graph.detail);
+    // The scale sits between the range and the detail view it spaces.
+    if (scale) {
+      pair.after(scale.element);
+      scale.element.after(graph.detail);
+    } else {
+      pair.after(graph.detail);
+    }
     floor.input.after(graph.floor);
     return graph;
   }
@@ -604,6 +627,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     row.graphGood ||= {
       minFreq: specs.get(names.min)?.default,
       maxFreq: specs.get(names.max)?.default,
+      frequencyScale: specs.get(names.scale)?.default ?? 'log',
       floor: specs.get(names.floor)?.default ?? fftLayout.FLOOR_AXIS[0],
       points: new Map(),
     };
@@ -621,6 +645,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       good.maxFreq = maxFreq;
     }
     if (inBounds(names.floor, settings[names.floor])) good.floor = settings[names.floor];
+    // Never null or unknown, so the layout always has a scale (M2 parked item).
+    if (fftLayout.FREQUENCY_SCALES.includes(settings[names.scale])) good.frequencyScale = settings[names.scale];
     const points = [];
     for (const point of row.points.graphPoints()) {
       if (point.valid) good.points.set(point.id, {position: point.position, weight: point.weight});
@@ -630,8 +656,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     return {
       minFreq: good.minFreq,
       maxFreq: good.maxFreq,
+      frequencyScale: good.frequencyScale,
       floor: good.floor,
       points,
+      spreadRadius: Number.isFinite(settings.spread_radius) ? settings.spread_radius : 0,
       selectedId: row.points.selected(),
       maxHz: specs.get(names.max)?.max ?? Infinity,
       context,
@@ -1013,6 +1041,41 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     refresh();
   }
 
+  // The range a scale switch converts points over: the one the graph draws (the
+  // last valid), else the typed one when it is valid. Null when there is none.
+  function conversionRange(row) {
+    if (row.graphGood) return [row.graphGood.minFreq, row.graphGood.maxFreq];
+    const names = fftLayout.GRAPH_FIELDS;
+    const minHz = row.fields.get(names.min)?.read().value;
+    const maxHz = row.fields.get(names.max)?.read().value;
+    return Number.isFinite(minHz) && Number.isFinite(maxHz) && minHz > 0 && maxHz > minHz ? [minHz, maxHz] : null;
+  }
+
+  // Rewrites a row's weight points from scale `from` to `to`, keeping their Hz
+  // (D-014, D-028), and the graph's last valid copies of them.
+  function convertRowPoints(row, from, to) {
+    const scales = fftLayout.FREQUENCY_SCALES;
+    if (!row?.points || from === to || !scales.includes(from) || !scales.includes(to)) return;
+    const range = conversionRange(row);
+    if (!range) return;
+    row.points.convert(range[0], range[1], from, to);
+    const good = row.graphGood?.points;
+    if (good) {
+      const cached = [...good].map(([id, point]) => ({id, ...point}));
+      for (const point of fftLayout.convertPoints(cached, range[0], range[1], from, to)) {
+        good.set(point.id, {position: point.position, weight: point.weight});
+      }
+    }
+  }
+
+  // The layer's Frequency scale dropdown changed.
+  function scaleEdited(uid) {
+    const row = rows.get(uid);
+    const next = row?.fields.get(fftLayout.GRAPH_FIELDS.scale)?.read().value;
+    if (row) convertRowPoints(row, row.scaleShown, next);
+    edited();
+  }
+
   // Apply to all (D-018, D-029): a draft edit, so nothing is sent until submit and
   // the receiving layers show unsent. A field with an error isn't copied.
   function copyToAll(uid, name) {
@@ -1023,8 +1086,13 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     for (const change of changes) {
       const row = rows.get(change.uid);
       const field = (row?.descriptor?.fields || []).find(item => item.name === name);
-      if (field?.type === 'points') row.points.write(change.to);
-      else row?.fields.get(name)?.write(change.to);
+      if (field?.type === 'points') {
+        row.points.write(change.to);
+        continue;
+      }
+      // A copied scale converts the receiving layer's points like a switch (D-029).
+      if (name === fftLayout.GRAPH_FIELDS.scale) convertRowPoints(row, change.from, change.to);
+      row?.fields.get(name)?.write(change.to);
     }
     const source = rows.get(uid);
     const label = (source?.descriptor?.fields || []).find(item => item.name === name)?.label || name;
@@ -1204,7 +1272,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         }
         const changed = Boolean(base) && !sameJson(base.settings?.[field.name], layer.settings[field.name]);
         if (field.type === 'points') {
-          row.points.setRange(layer.settings.min_freq, layer.settings.max_freq);
+          row.points.setRange(layer.settings.min_freq, layer.settings.max_freq, layer.settings.frequency_scale);
           row.points.setLocked(locked.has(field.name));
           row.points.setState({changed, errors: fieldErrors, disabled: busy});
           row.points.element.hidden = !shown;
@@ -1227,6 +1295,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         group.heading.hidden = !group.fields.some(fieldName => shownByName[fieldName]);
         group.heading.nextElementSibling.hidden = group.heading.hidden;
       }
+      row.scaleShown = layer.settings[fftLayout.GRAPH_FIELDS.scale];
       if (row.graph) row.graph.render(graphModel(row, layer, locked, draft.context));
       row.saver.refresh({valid: Object.keys(errors).length === 0 && !rowMessage});
     });

@@ -8,6 +8,7 @@
 // last one draws on top and is the top row of the list (D-054).
 
 import {sameValue} from '../model.js';
+import {hzAt} from './fft_layout.js';
 
 export const id = 'fft';
 
@@ -305,7 +306,8 @@ export function duplicatePositions(positions) {
   return duplicates;
 }
 
-export const positionHz = (minHz, maxHz, position) => minHz * (maxHz / minHz) ** position;
+// The frequency at a weight point's position under the layer's scale (D-019).
+export const positionHz = (minHz, maxHz, position, scale = 'log') => hzAt(position, minHz, maxHz, scale);
 
 // ---- Unsent changes (D-052) -------------------------------------------------
 

@@ -162,10 +162,11 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
   function drawDetail() {
     const width = sizeSvg(detailSvg, detailWrap, rules.DETAIL_HEIGHT);
     if (!width) return;
-    const {minFreq, maxFreq, points, context} = model;
+    const {minFreq, maxFreq, points, context, frequencyScale} = model;
     const scale = rules.detailScale(width);
     const sorted = rules.byPosition(points);
-    const layout = rules.projectionLayout(minFreq, maxFreq, sorted, context.sampleRate, context.fftSize, context.numBars);
+    const layout = rules.projectionLayout(minFreq, maxFreq, sorted, context.sampleRate, context.fftSize, context.numBars,
+      frequencyScale);
     const out = [
       s('rect', {class: 'off-row', x: scale.left, y: scale.offTop, width: scale.right - scale.left,
         height: scale.offBottom - scale.offTop, rx: 4}),
@@ -209,14 +210,16 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
       }
       out.push(s('path', {class: 'curve', d}));
     }
-    // Frequency labels: the range ends, then 1-2-5 values with room between them.
+    // Frequency labels: the range ends, then values with room between them: 1-2-5
+    // values on log, multiples of one 1-2-5 step on linear (D-027).
     const used = [scale.left, scale.right];
     out.push(s('text', {class: 'axis strong', x: scale.left, y: 203, 'text-anchor': 'start'}, formatHz(minFreq)));
     out.push(s('text', {class: 'axis strong', x: scale.right, y: 203, 'text-anchor': 'end'}, formatHz(maxFreq)));
-    const span = Math.log10(maxFreq / minFreq);
-    for (const frequency of rules.NICE_HZ) {
+    const ticks = frequencyScale === 'linear'
+      ? rules.linearTicks(minFreq, maxFreq, scale.right - scale.left) : rules.NICE_HZ;
+    for (const frequency of ticks) {
       if (frequency <= minFreq || frequency >= maxFreq) continue;
-      const x = scale.x(Math.log10(frequency / minFreq) / span);
+      const x = scale.x(rules.positionAt(frequency, minFreq, maxFreq, frequencyScale));
       if (used.some(other => Math.abs(other - x) < 62)) continue;
       used.push(x);
       out.push(s('line', {class: 'grid-line minor', x1: fixed(x), y1: scale.offBottom, x2: fixed(x), y2: scale.offBottom + 5}));
@@ -243,7 +246,8 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
       seen.add(point.id);
       element.setAttribute('aria-label', `Point ${index + 1}`);
       setHit(element, {cx, cy, r: 22, 'data-cx': cx, 'data-cy': cy}, {
-        valueText: `position ${point.position}, about ${formatHz(positionHz(minFreq, maxFreq, point.position))}, weight ${point.weight}`,
+        valueText: `position ${point.position}, about ${formatHz(positionHz(minFreq, maxFreq, point.position, frequencyScale))}, ` +
+          `weight ${point.weight}`,
         disabled,
         values: [point.position, model.positionRange[0], model.positionRange[1]],
       });
@@ -269,11 +273,8 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
     if (layout) {
       parts.push(`${count} bars${context.assumed.has('num_bars') ? ' (assumed until launch)' : ''}, ` +
         'each drawn at its weight; the curve is linear between points and flat beyond the first and last.');
-      const empty = rules.emptyBars(layout);
-      if (empty) {
-        parts.push(`${empty} of ${count} bars are hatched: narrower than one ${layout.binHz.toFixed(1)} Hz FFT bin, ` +
-          'so they always read 0.');
-      }
+      const hatched = rules.hatchCaption(rules.emptyBars(layout), count, layout.binHz, model.spreadRadius);
+      if (hatched) parts.push(hatched);
     } else {
       parts.push('The curve is linear between points and flat beyond the first and last.');
     }
@@ -320,7 +321,10 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
     if (key === 'floor') return `Noise floor ${model.floor} dBFS`;
     const point = model.points.find(item => `pt:${item.id}` === key);
     if (!point) return '';
-    return `${point.position.toFixed(3)} · ≈ ${formatHz(positionHz(model.minFreq, model.maxFreq, point.position))} · ` +
+    const frequency = positionHz(model.minFreq, model.maxFreq, point.position, model.frequencyScale);
+    // Drags set 3 decimals; a scale switch may set up to 6 (D-028).
+    const position = rules.round3(point.position) === point.position ? point.position.toFixed(3) : String(point.position);
+    return `${position} · ≈ ${formatHz(frequency)} · ` +
       `weight ${point.weight}`;
   }
 
@@ -579,9 +583,9 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
     detail: h('div', {className: 'graph-part'}, detailWrap, detailCaption),
     floor: floorWrap,
 
-    // `next`: {minFreq, maxFreq, floor, points: [{id, position, weight}],
-    // selectedId, context (binContext), disabled: {range, floor, points},
-    // positionRange: [low, high]}.
+    // `next`: {minFreq, maxFreq, frequencyScale ('log' or 'linear'), floor,
+    // points: [{id, position, weight}], spreadRadius, selectedId, context
+    // (binContext), disabled: {range, floor, points}, positionRange: [low, high]}.
     render(next) {
       model = {...next, points: next.points.map(point => ({...point}))};
       draw();

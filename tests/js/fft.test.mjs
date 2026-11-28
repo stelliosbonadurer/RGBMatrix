@@ -219,6 +219,8 @@ test('weighting points: curve, add, duplicates (D-021, D-060)', () => {
   assert.equal(third.weight, Number(fft.curveWeight(catalogPoints, 0.8).toPrecision(3)));
   assert.deepEqual([...fft.duplicatePositions([0, 0.5, 0, NaN, 0.5])], [2, 4]);
   assert.equal(Math.round(fft.positionHz(100, 6400, 0.5)), 800);
+  assert.equal(Math.round(fft.positionHz(100, 6400, 0.5, 'log')), 800);
+  assert.equal(fft.positionHz(100, 6400, 0.5, 'linear'), 3250); // fft-frequency-projection D-019
 });
 
 test('point bounds come from the descriptor', () => {

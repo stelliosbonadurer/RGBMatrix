@@ -6,11 +6,12 @@
 // logspace, and rfftfreq, half-open bar membership, arithmetic bar centers, and
 // np.interp over the points sorted by position.
 
-// Fields the graph edits directly. A layer's bars are also computed from its
-// frequency_scale (structure.bin_layout's spacing rule), which the graph reads in M3.
+// The fields the graph draws from. It edits all but `scale` directly; the scale
+// (structure.bin_layout's spacing rule) is the layer's own dropdown.
 export const GRAPH_FIELDS = Object.freeze({
   min: 'min_freq',
   max: 'max_freq',
+  scale: 'frequency_scale',
   floor: 'noise_floor_dbfs',
   points: 'weight_points',
 });
@@ -95,6 +96,107 @@ export function projectionLayout(minFreq, maxFreq, weightPoints, sampleRate, fft
 }
 
 export const emptyBars = layout => (layout ? layout.binCounts.filter(count => count === 0).length : 0);
+
+// The detail caption's hatching sentence (fft-frequency-projection D-020); '' with
+// no empty bar. The spread sentence only when spread can light them.
+export function hatchCaption(empty, bars, binHz, spreadRadius = 0) {
+  if (!(empty > 0)) return '';
+  const text = `${empty} of ${bars} bars are hatched: each is narrower than the ${binHz.toFixed(1)} Hz ` +
+    'spacing between FFT bins, so it holds no bin and measures nothing.';
+  return spreadRadius > 0 ? `${text} Spread can still light them on the panel from their neighbors.` : text;
+}
+
+// ---- Positions and Hz under a scale (D-019) -------------------------------------
+
+// The frequency at 0–1 position `position` of minFreq–maxFreq. NaN for an unknown scale.
+export function hzAt(position, minFreq, maxFreq, scale = 'log') {
+  if (scale === 'linear') return minFreq + position * (maxFreq - minFreq);
+  if (scale === 'log') return minFreq * (maxFreq / minFreq) ** position;
+  return NaN;
+}
+
+// The 0–1 position of `frequency` in minFreq–maxFreq. NaN for an unknown scale.
+export function positionAt(frequency, minFreq, maxFreq, scale = 'log') {
+  if (scale === 'linear') return (frequency - minFreq) / (maxFreq - minFreq);
+  if (scale === 'log') return Math.log10(frequency / minFreq) / Math.log10(maxFreq / minFreq);
+  return NaN;
+}
+
+const CONVERT_TOLERANCE = 0.0005; // a converted point stays within 0.05 % of its Hz (D-028)
+const roundTo = (value, places) => Number(value.toFixed(places));
+
+// Weight points moved from scale `from` to scale `to` keeping each point's Hz
+// (D-014): position → Hz under `from`, Hz → position under `to`. Each position
+// takes the fewest decimals, 3 to 6, within CONVERT_TOLERANCE of its Hz (D-028);
+// 0 and 1 stay exact. Points the rounding would leave out of order or tied get 6
+// decimals, then the exact value. Points that share a position get the same new
+// one, so a duplicate stays a duplicate (the draft already flags it). A position
+// that isn't a number in 0–1 is kept as it is, and every other field of a point is
+// kept. New objects; the input is unchanged.
+export function convertPoints(points, minFreq, maxFreq, from, to) {
+  const copies = points.map(point => ({...point}));
+  const known = FREQUENCY_SCALES.includes(from) && FREQUENCY_SCALES.includes(to);
+  if (from === to || !known || !(minFreq > 0 && maxFreq > minFreq)) return copies;
+  const usable = point => Number.isFinite(point.position) && point.position >= 0 && point.position <= 1;
+  const byPosition = new Map(); // one entry per distinct position
+  for (const point of copies) {
+    if (!usable(point)) continue;
+    const {position} = point;
+    if (byPosition.has(position)) {
+      byPosition.get(position).points.push(point);
+      continue;
+    }
+    let exact = position;
+    let rounded = position;
+    if (position > 0 && position < 1) {
+      const frequency = hzAt(position, minFreq, maxFreq, from);
+      exact = clamp(positionAt(frequency, minFreq, maxFreq, to), 0, 1);
+      rounded = roundTo(exact, 6);
+      for (let places = 3; places < 6; places += 1) {
+        const candidate = roundTo(exact, places);
+        if (Math.abs(hzAt(candidate, minFreq, maxFreq, to) - frequency) <= CONVERT_TOLERANCE * frequency) {
+          rounded = candidate;
+          break;
+        }
+      }
+    }
+    byPosition.set(position, {points: [point], original: position, exact, rounded});
+  }
+  // The conversion is strictly increasing, so the original order is the target order.
+  const moved = [...byPosition.values()].sort((a, b) => a.original - b.original);
+  for (const fallback of [item => roundTo(item.exact, 6), item => item.exact]) {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let index = 1; index < moved.length; index += 1) {
+        const [low, high] = [moved[index - 1], moved[index]];
+        if (high.rounded > low.rounded) continue;
+        for (const item of [low, high]) {
+          const next = item.original === 0 || item.original === 1 ? item.original : fallback(item);
+          if (next !== item.rounded) {
+            item.rounded = next;
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+  for (const item of moved) for (const point of item.points) point.position = item.rounded;
+  return copies;
+}
+
+// Ticks for a linear detail axis `pixels` wide (D-027): the multiples, strictly
+// inside the range, of the smallest 1-2-5 step at least `gap` px apart.
+export function linearTicks(minFreq, maxFreq, pixels, gap = 62) {
+  const pxPerHz = pixels / (maxFreq - minFreq);
+  const step = NICE_HZ.find(value => value > 0 && value * pxPerHz >= gap);
+  if (!step) return [];
+  const ticks = [];
+  for (let value = Math.floor(minFreq / step + 1) * step; value < maxFreq; value += step) {
+    if (value > minFreq) ticks.push(value);
+  }
+  return ticks;
+}
 
 // ---- What the graph is drawn from (D-049; plan criterion 2) ---------------------
 

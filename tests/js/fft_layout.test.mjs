@@ -230,3 +230,104 @@ test('axis ticks are 1-2-5 steps', () => {
   assert.equal(rules.NICE_HZ.at(-1), 50000);
   assert.deepEqual([20, 500, 1000, 20000].map(rules.hzTick), ['20', '500', '1k', '20k']);
 });
+
+// ---- fft-frequency-projection M3: the scale-aware graph and editor ---------------
+
+const scaleOf = input => input.frequency_scale ?? 'log';
+
+test('Hz and positions follow the Python layout on every fixture case (M3 criterion 1)', () => {
+  for (const item of fixture.cases) {
+    const input = item.input;
+    const scale = scaleOf(input);
+    const xp = item.canonical_weight_points.map(point => point.position);
+    const fp = item.canonical_weight_points.map(point => point.weight);
+    for (let index = 0; index < item.edges.length - 1; index += 1) {
+      const center = (item.edges[index] + item.edges[index + 1]) / 2; // Python's center
+      const position = rules.positionAt(center, input.min_freq, input.max_freq, scale);
+      // Python's weight at Python's position pins the position.
+      close(rules.interp(position, xp, fp), item.weights[index], 1e-12, `${input.name} weight ${index}`);
+      close(rules.hzAt(position, input.min_freq, input.max_freq, scale), center, 1e-9 * center,
+        `${input.name} Hz ${index}`);
+    }
+  }
+  assert.ok(Number.isNaN(rules.hzAt(0.5, 100, 200, 'mel')));
+  assert.ok(Number.isNaN(rules.positionAt(150, 100, 200, null)));
+  assert.equal(rules.GRAPH_FIELDS.scale, 'frequency_scale');
+});
+
+const withIds = positions => positions.map((position, index) => ({id: index + 1, position, weight: index + 0.5}));
+const positionsOf = points => points.map(point => point.position);
+
+test('a scale switch keeps each point\'s Hz with the fewest decimals (D-014, D-028)', () => {
+  const points = withIds([0, 0.1, 0.3, 0.6, 1]);
+  const linear = rules.convertPoints(points, 100, 6300, 'log', 'linear');
+  assert.deepEqual(positionsOf(linear), [0, 0.00828, 0.03977, 0.1776, 1]);
+  assert.deepEqual(linear.map(point => [point.id, point.weight]), points.map(point => [point.id, point.weight]));
+  assert.deepEqual(positionsOf(points), [0, 0.1, 0.3, 0.6, 1], 'the input is unchanged');
+  assert.deepEqual(positionsOf(rules.convertPoints(linear, 100, 6300, 'linear', 'log')), [0, 0.1, 0.3, 0.6, 1]);
+  linear.forEach((point, index) => {
+    const before = rules.hzAt(points[index].position, 100, 6300, 'log');
+    close(rules.hzAt(point.position, 100, 6300, 'linear'), before, 0.0005 * before, `point ${index} Hz`);
+  });
+  // 3 decimals would put this point on 0, a duplicate the runtime refuses.
+  assert.deepEqual(positionsOf(rules.convertPoints(withIds([0, 0.01, 1]), 20, 20000, 'log', 'linear')),
+    [0, 0.000072, 1]);
+  assert.deepEqual(positionsOf(rules.convertPoints(points, 100, 6300, 'log', 'log')), positionsOf(points));
+});
+
+test('converted points stay in order and leave unusable positions alone', () => {
+  // Both points round to 0.03065 at 5 decimals and tie at 6, so they keep their exact values.
+  const close2 = rules.convertPoints(withIds([0.5, 0.5000001]), 20, 20000, 'log', 'linear');
+  assert.ok(close2[1].position > close2[0].position);
+  assert.notEqual(close2[0].position, 0.03065);
+  const odd = rules.convertPoints([{id: 1, position: Number.NaN, weight: 1}, {id: 2, position: 1.5, weight: 1},
+    {id: 3, position: 0.5, weight: 1}], 100, 6300, 'log', 'linear');
+  assert.ok(Number.isNaN(odd[0].position));
+  assert.equal(odd[1].position, 1.5);
+  assert.ok(odd[2].position > 0 && odd[2].position < 0.5);
+  // A duplicate stays a duplicate, also where the order guard steps in (review finding 1).
+  assert.deepEqual(positionsOf(rules.convertPoints(withIds([0, 0.3, 0.3, 1]), 100, 6300, 'log', 'linear')),
+    [0, 0.03977, 0.03977, 1]);
+  const tight = positionsOf(rules.convertPoints(withIds([0, 0.000096, 0.000096, 1]), 1182.35, 59981, 'log', 'linear'));
+  assert.equal(tight[1], tight[2]);
+  assert.ok(tight[1] > 0 && tight[1] < 1);
+  assert.deepEqual(positionsOf(rules.convertPoints(withIds([0.2]), 100, 6300, 'log', 'mel')), [0.2]);
+  assert.deepEqual(positionsOf(rules.convertPoints(withIds([0.2]), 100, 100, 'log', 'linear')), [0.2]);
+  // Deterministic sweep: strictly increasing, within 0.05 % of the Hz, and back again.
+  let seed = 7;
+  const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let trial = 0; trial < 400; trial += 1) {
+    const low = [20, 50, 100, 200][trial % 4];
+    const high = low * [1.5, 5, 63, 1000][Math.floor(trial / 4) % 4];
+    const [from, to] = trial % 2 ? ['linear', 'log'] : ['log', 'linear'];
+    const start = [...new Set([0, 1, ...Array.from({length: 6}, () => Math.round(next() * 1000) / 1000)])]
+      .sort((a, b) => a - b);
+    const moved = rules.convertPoints(withIds(start), low, high, from, to);
+    moved.slice(1).forEach((point, index) => assert.ok(point.position > moved[index].position, `trial ${trial}`));
+    moved.forEach((point, index) => {
+      const frequency = rules.hzAt(start[index], low, high, from);
+      close(rules.hzAt(point.position, low, high, to), frequency, 0.0005 * frequency, `trial ${trial} point ${index}`);
+    });
+    // Back again: the same position, or at most one 0.001 step from it (D-028).
+    const back = positionsOf(rules.convertPoints(moved, low, high, to, from));
+    back.forEach((position, index) => close(position, start[index], 0.001 + 1e-12, `trial ${trial} back ${index}`));
+  }
+});
+
+test('linear detail ticks are multiples of one 1-2-5 step (D-027)', () => {
+  // The graph also drops 6k: it is within 62 px of the 6.3k end label.
+  assert.deepEqual(rules.linearTicks(100, 6300, 448), [1000, 2000, 3000, 4000, 5000, 6000]);
+  assert.deepEqual(rules.linearTicks(20, 500, 448), [100, 200, 300, 400]);
+  assert.deepEqual(rules.linearTicks(100, 105, 448), [101, 102, 103, 104]);
+  assert.deepEqual(rules.linearTicks(1000, 1001, 30), []);
+});
+
+test('the hatching caption follows D-020', () => {
+  assert.equal(rules.hatchCaption(0, 64, 5.383), '');
+  const text = '45 of 64 bars are hatched: each is narrower than the 5.4 Hz spacing between FFT bins, ' +
+    'so it holds no bin and measures nothing.';
+  assert.equal(rules.hatchCaption(45, 64, 5.383), text);
+  assert.equal(rules.hatchCaption(45, 64, 5.383, 0), text);
+  assert.equal(rules.hatchCaption(45, 64, 5.383, 2),
+    `${text} Spread can still light them on the panel from their neighbors.`);
+});
