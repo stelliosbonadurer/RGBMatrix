@@ -74,11 +74,14 @@ weight_points: list = [    # Frequency weighting curve
     {"position": 0.6, "weight": 4.888},
     {"position": 1.0, "weight": 10.0},
 ]
+floor_points: list = [     # Noise floor curve: dB offsets from noise_floor_dbfs
+    {"position": 0.0, "offset_db": 0.0},
+]
 ```
 
 These are the startup values for the default layer and the analyzer. At runtime each
-layer carries its own `noise_floor_dbfs`, `aggregation`, and `weight_points` in its
-structure settings. These pick the layer's projection: layers that differ in any of
+layer carries its own `noise_floor_dbfs`, `floor_points`, `aggregation`, and
+`weight_points` in its structure settings. These pick the layer's projection: layers that differ in any of
 them (or in range) each cost one projection of the shared spectrum.
 
 Bars are measured in full-scale units, where a full-scale sine reads 1.0 (0 dBFS), so
@@ -123,6 +126,18 @@ that still has `low_freq_weight` or `high_freq_weight` is converted the same way
 sampling that curve at positions 0, 0.1, 0.3, 0.6, and 1, with a printed note. If
 the file also has `weight_points`, those win and the old keys are ignored. The removed
 `silence_threshold` setting is dropped with a note.
+
+`floor_points` shapes the floor per bar. It has 1–16 points with the same position
+rules as `weight_points`, each with an `offset_db` from −30 to +30. A bar's floor is
+`noise_floor_dbfs` plus the curve's offset at the bar's position, linear between
+points and flat beyond the first and last, kept between −120 and −20 dBFS. Positions
+are spaced by the layer's frequency scale, like the weighting points. The default, one
+point at 0 dB, is a flat floor at `noise_floor_dbfs`, so a settings file or saved
+preset without `floor_points` behaves as before. The per-bar floor is computed once
+when a layer is compiled. On the FFT page the floor graph under Noise floor draws each
+bar's floor in dBFS: drag the tab on the left to move `noise_floor_dbfs` and the
+points to shape the curve. For example, raise the treble end if wide treble bars
+flicker with room noise while the bass stays clean.
 
 **Tips:**
 

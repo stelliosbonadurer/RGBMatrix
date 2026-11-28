@@ -13,14 +13,20 @@ export const GRAPH_FIELDS = Object.freeze({
   max: 'max_freq',
   scale: 'frequency_scale',
   floor: 'noise_floor_dbfs',
+  floorPoints: 'floor_points',
   points: 'weight_points',
 });
+
+// The point lists positioned along a layer's range, and each one's value field.
+// Both convert on a scale switch (fft-frequency-projection D-014).
+export const POINT_FIELDS = Object.freeze({weight_points: 'weight', floor_points: 'offset_db'});
 
 export const STRIP_LOW_HZ = 20; // the strip's left end (D-058)
 export const RANGE_RATIO = 1.05; // the narrowest range a drag makes
 export const WEIGHT_AXIS = Object.freeze([0.1, 100]); // log, plus an "off" row (D-059)
 export const FLOOR_AXIS = Object.freeze([-120, -20]); // dBFS, linear (fft-level-controls D-034)
 export const FLOOR_TICKS = Object.freeze([-120, -100, -80, -60, -40, -20]);
+export const FLOOR_OFFSET = Object.freeze([-30, 30]); // a floor point's dB offset (D-015)
 
 // ---- Rounding (D-060) --------------------------------------------------------
 
@@ -93,6 +99,17 @@ export function projectionLayout(minFreq, maxFreq, weightPoints, sampleRate, fft
     weights.push(interp(position, xp, fp));
   }
   return {edges, binCounts, centers, positions, weights, binHz};
+}
+
+// Each 0–1 position's noise floor in dBFS (core.analysis_plan.floor_curve_dbfs,
+// D-015): `base` plus the offset curve, linear between points and flat beyond the
+// ends, clamped to FLOOR_AXIS. No points is a flat floor at `base`.
+export function floorCurve(positions, base, floorPoints) {
+  const points = byPosition(Array.isArray(floorPoints) ? floorPoints : []);
+  const xp = points.map(point => point.position);
+  const fp = points.map(point => point.offset_db);
+  return positions.map(position =>
+    clamp(base + (points.length ? interp(position, xp, fp) : 0), FLOOR_AXIS[0], FLOOR_AXIS[1]));
 }
 
 export const emptyBars = layout => (layout ? layout.binCounts.filter(count => count === 0).length : 0);
@@ -281,15 +298,20 @@ export function detailScale(width) {
   };
 }
 
-// The floor lane: dBFS on a linear axis, quietest at the left.
-export function floorScale(width) {
-  const left = 24;
-  const right = width - 24;
+// The floor graph (D-031): the detail graph's x (its bar columns line up), and
+// dBFS on a linear y, quietest at the bottom. `baseX` is the noise floor's tab in
+// the left margin, clear of a point at position 0.
+export const FLOOR_GRAPH_HEIGHT = 150;
+
+export function floorGraphScale(width) {
+  const {left, right, x, p} = detailScale(width);
+  const top = 10;
+  const bottom = 122;
   const [a, b] = FLOOR_AXIS;
   return {
-    left, right, y: 18,
-    x: value => left + (clamp(value, a, b) - a) / (b - a) * (right - left),
-    v: x => a + (clamp(x, left, right) - left) / (right - left) * (b - a),
+    left, right, top, bottom, x, p, baseX: left - 18,
+    y: value => bottom - (clamp(value, a, b) - a) / (b - a) * (bottom - top),
+    db: y => a + (bottom - clamp(y, top, bottom)) / (bottom - top) * (b - a),
   };
 }
 
@@ -355,13 +377,44 @@ export function nudgeRange(key, up, big, range) {
 
 // ---- Floor edits ------------------------------------------------------------------
 
-// A drag sets whole dB.
-export const dragFloor = (x, scale) => Math.round(scale.v(x)) || 0;
+// The noise floor's tab: a drag sets whole dB on the axis.
+export const dragBase = (y, scale) => Math.round(scale.db(y)) || 0;
 
 // 1 dB, or 5 dB with Shift, kept inside the axis.
-export function nudgeFloor(value, up, big) {
+export function nudgeBase(value, up, big) {
   const step = (up ? 1 : -1) * (big ? 5 : 1);
   return clamp(Math.round((value + step) * 10) / 10, FLOOR_AXIS[0], FLOOR_AXIS[1]);
+}
+
+// The offsets a drag or nudge may set over `base`: whole dB within FLOOR_OFFSET
+// that keep the point's floor on the axis. A typed offset may lie outside them.
+export function offsetBounds(base) {
+  return {
+    low: Math.max(FLOOR_OFFSET[0], Math.ceil(FLOOR_AXIS[0] - base)),
+    high: Math.min(FLOOR_OFFSET[1], Math.floor(FLOOR_AXIS[1] - base)),
+  };
+}
+
+// A dragged floor point: its position as a weight point's, its height `db` (dBFS)
+// as a whole-dB offset over `base`.
+export function dragFloorPoint(position, db, base, bounds, current = position) {
+  const {low, high} = offsetBounds(base);
+  return {position: holdPosition(position, bounds, current), offset_db: clamp(Math.round(db - base), low, high) || 0};
+}
+
+// ←/→ move by 0.01 (0.1 with Shift); ↑/↓ change the offset by 1 dB (5 with Shift),
+// inside offsetBounds. Null for other keys.
+export function nudgeFloorPoint(point, key, big, bounds, base) {
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    const step = (big ? 0.1 : 0.01) * (key === 'ArrowRight' ? 1 : -1);
+    return {position: holdPosition(point.position + step, bounds, point.position), offset_db: point.offset_db};
+  }
+  if (key === 'ArrowUp' || key === 'ArrowDown') {
+    const {low, high} = offsetBounds(base);
+    const step = (key === 'ArrowUp' ? 1 : -1) * (big ? 5 : 1);
+    return {position: point.position, offset_db: clamp(Math.round((point.offset_db + step) * 10) / 10, low, high) || 0};
+  }
+  return null;
 }
 
 // ---- Point edits ------------------------------------------------------------------

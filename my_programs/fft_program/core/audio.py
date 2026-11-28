@@ -20,7 +20,6 @@ from core.analysis_plan import (
     StandardAnalysisCandidate,
     StandardAnalysisPlan,
     compile_standard_analysis_plan,
-    raw_noise_floor,
 )
 
 
@@ -143,7 +142,6 @@ class _ProjectionRecord:
     """Mutable control-plane owner for one fixed projection transport."""
 
     candidate: StandardAnalysisCandidate
-    noise_floor_dbfs: float
     transport: _LatestAnalysisTransport
     plan: Optional[StandardAnalysisPlan] = None
     epoch: int = 0
@@ -154,8 +152,7 @@ class _WorkerProjectionState:
     """One immutable projection snapshot consumed by the worker."""
 
     token: object
-    plan: StandardAnalysisPlan
-    noise_floor: float  # raw magnitude units, from the dBFS setting (D-031)
+    plan: StandardAnalysisPlan  # carries the per-bar floor (fft-frequency-projection D-030)
     transport: _LatestAnalysisTransport
     epoch: int
 
@@ -172,11 +169,6 @@ class _WorkerAnalysisState:
     def plan(self) -> StandardAnalysisPlan:
         """Compatibility view of the primary projection plan."""
         return self.projections[0].plan
-
-    @property
-    def noise_floor(self) -> float:
-        """Compatibility view of the primary projection's raw noise floor."""
-        return self.projections[0].noise_floor
 
     @property
     def epoch(self) -> int:
@@ -304,7 +296,6 @@ class AudioProcessor:
         self._projection_records: dict[object, _ProjectionRecord] = {
             self._primary_projection_token: _ProjectionRecord(
                 candidate=self.analysis_candidate,
-                noise_floor_dbfs=float(sensitivity_settings.noise_floor_dbfs),
                 transport=_LatestAnalysisTransport(num_bins),
             )
         }
@@ -330,7 +321,6 @@ class AudioProcessor:
     def create_projection(
         self,
         candidate: StandardAnalysisCandidate,
-        noise_floor_dbfs: float,
     ) -> AudioProjection:
         """Create one projection without opening another capture stream."""
         if self._transform_key(candidate) != self._transform_key(
@@ -343,7 +333,6 @@ class AudioProcessor:
         token = object()
         record = _ProjectionRecord(
             candidate=candidate,
-            noise_floor_dbfs=float(noise_floor_dbfs),
             transport=_LatestAnalysisTransport(candidate.num_bins),
         )
         self._projection_records[token] = record
@@ -410,7 +399,6 @@ class AudioProcessor:
         plan = self.compile_analysis_candidate(candidate)
         primary = self._projection_record(self._primary_projection_token)
         primary.candidate = candidate
-        primary.noise_floor_dbfs = float(self.sensitivity_settings.noise_floor_dbfs)
         primary.plan = plan
         self.active_plan = plan
         changed_tokens = {self._primary_projection_token}
@@ -462,9 +450,6 @@ class AudioProcessor:
                 _WorkerProjectionState(
                     token=token,
                     plan=plan,
-                    noise_floor=raw_noise_floor(
-                        record.noise_floor_dbfs, plan.spectrum_scale
-                    ),
                     transport=record.transport,
                     epoch=record.epoch,
                 )
@@ -483,7 +468,6 @@ class AudioProcessor:
     def _analyze_into(
         samples: np.ndarray,
         plan: StandardAnalysisPlan,
-        noise_floor: float,
         destination: np.ndarray,
     ) -> None:
         """Run the accepted standard FFT/projection directly into one fixed slot."""
@@ -494,7 +478,6 @@ class AudioProcessor:
         AudioProcessor._project_into(
             magnitudes,
             plan,
-            noise_floor,
             destination,
         )
 
@@ -502,14 +485,13 @@ class AudioProcessor:
     def _project_into(
         magnitudes: np.ndarray,
         plan: StandardAnalysisPlan,
-        noise_floor: float,
         destination: np.ndarray,
     ) -> None:
         """Map one shared full spectrum into one configured 64-bin view.
 
         Each bar combines its bins by the plan's aggregation: mean, band energy
-        ``sqrt(Σ|X|²)``, or max (D-012). The floor is subtracted before weighting
-        (D-005); the weights also carry the method's full-scale normalization
+        ``sqrt(Σ|X|²)``, or max (D-012). The plan's per-bar floor is subtracted
+        before weighting (D-005; fft-frequency-projection D-030); the weights also carry the method's full-scale normalization
         (D-031, D-037, D-038), so the result is in full-scale units. The method is
         chosen once per projection, not per bar.
         """
@@ -529,7 +511,7 @@ class AudioProcessor:
             for index, bin_indices in enumerate(plan.bin_indices):
                 if len(bin_indices) > 0:
                     destination[index] = np.max(magnitudes[bin_indices])
-        np.subtract(destination, noise_floor, out=destination)
+        np.subtract(destination, plan.bar_floor, out=destination)
         np.maximum(destination, 0, out=destination)
         np.multiply(destination, plan.bin_weights, out=destination)
 
@@ -565,7 +547,6 @@ class AudioProcessor:
                 self._analyze_into(
                     samples,
                     projection.plan,
-                    projection.noise_floor,
                     destination,
                 )
             else:
@@ -575,7 +556,6 @@ class AudioProcessor:
                     self._project_into(
                         spectrum,
                         projection.plan,
-                        projection.noise_floor,
                         destination,
                     )
         except BaseException:

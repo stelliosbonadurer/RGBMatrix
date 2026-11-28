@@ -188,7 +188,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const warnings = {};
     for (const field of row.descriptor?.fields || []) {
       if (field.type === 'points') {
-        const result = row.points.read();
+        const result = row.pointLists.get(field.name).read();
         settings[field.name] = result.value;
         Object.assign(errors, result.errors);
       } else {
@@ -258,19 +258,23 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
   // ---- Rows ---------------------------------------------------------------------
 
-  // The weighting points list (D-021, D-060). Each entry keeps an `id` for its
-  // life, so the graph's handles and the selection follow it through re-sorts.
+  // A points list (D-021, D-060): the weighting points, or the floor points with
+  // an offset in place of the weight (fft-frequency-projection D-031). Each entry
+  // keeps an `id` for its life, so the graph's handles and the selection follow it
+  // through re-sorts. Points are {position, [valueName]}.
   function createPointsEditor(field, uid) {
     const items = Object.fromEntries((field.item_fields || []).map(item => [item.name, item]));
+    const valueName = fftLayout.POINT_FIELDS[field.name] ||
+      (field.item_fields || []).find(item => item.name !== 'position')?.name || 'weight';
     const positionSpec = fft.settingParameter(items.position || {name: 'position', type: 'number'});
-    const weightSpec = fft.settingParameter(items.weight || {name: 'weight', type: 'number'});
+    const valueSpec = fft.settingParameter(items[valueName] || {name: valueName, type: 'number'});
     const minItems = field.min_items ?? 1;
     const maxItems = field.max_items ?? Infinity;
     const marker = h('span', {className: 'changed-marker', title: 'Unsent change', hidden: true}, '●');
     const table = h('div', {className: 'points-list'});
     const head = h('div', {className: 'point-row point-head', 'aria-hidden': 'true'},
       h('span', {}, positionSpec.label || 'Position'), h('span', {}, '≈'),
-      h('span', {}, weightSpec.label || 'Weight'), h('span', {}));
+      h('span', {}, valueSpec.label || valueName), h('span', {}));
     const error = h('p', {className: 'field-error', role: 'alert', hidden: true});
     const add = h('button', {type: 'button', className: 'button secondary small'}, '+ Add point');
     const removeSelected = h('button', {type: 'button', className: 'button secondary small'}, 'Remove point');
@@ -284,16 +288,16 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
     function entry(point) {
       const position = h('input', {type: 'text', inputMode: 'decimal', autocomplete: 'off', spellcheck: 'false'});
-      const weight = h('input', {type: 'text', inputMode: 'decimal', autocomplete: 'off', spellcheck: 'false'});
+      const value = h('input', {type: 'text', inputMode: 'decimal', autocomplete: 'off', spellcheck: 'false'});
       position.value = String(point.position);
-      weight.value = String(point.weight);
+      value.value = String(point[valueName]);
       const hint = h('span', {className: 'point-hint'});
       const remove = h('button', {type: 'button', className: 'icon-button'}, '✕');
       const message = h('p', {className: 'field-error point-error', role: 'alert', hidden: true});
-      const item = {id: ++serial, position, weight, hint, remove, message,
-        element: h('div', {className: 'point-row'}, position, hint, weight, remove, message)};
+      const item = {id: ++serial, position, value, hint, remove, message,
+        element: h('div', {className: 'point-row'}, position, hint, value, remove, message)};
       position.addEventListener('input', edited);
-      weight.addEventListener('input', edited);
+      value.addEventListener('input', edited);
       remove.addEventListener('click', () => removeEntry(item.id));
       item.element.addEventListener('focusin', () => select(item.id));
       return item;
@@ -302,7 +306,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     function relabel() {
       entries.forEach((item, index) => {
         item.position.setAttribute('aria-label', `Point ${index + 1} ${positionSpec.label || 'position'}`);
-        item.weight.setAttribute('aria-label', `Point ${index + 1} ${weightSpec.label || 'weight'}`);
+        item.value.setAttribute('aria-label', `Point ${index + 1} ${valueSpec.label || valueName}`);
         item.remove.setAttribute('aria-label', `Remove point ${index + 1}`);
       });
     }
@@ -319,17 +323,17 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     }
 
     function parsed(item) {
-      return {position: parseValue(positionSpec, item.position.value), weight: parseValue(weightSpec, item.weight.value)};
+      return {position: parseValue(positionSpec, item.position.value), value: parseValue(valueSpec, item.value.value)};
     }
 
     function read() {
       const value = [];
       const errors = {};
       entries.forEach((item, index) => {
-        const {position, weight} = parsed(item);
-        value.push({position: position.value, weight: weight.value});
+        const {position, value: number} = parsed(item);
+        value.push({position: position.value, [valueName]: number.value});
         if (position.error) errors[`${field.name}[${index}].position`] = position.error;
-        if (weight.error) errors[`${field.name}[${index}].weight`] = weight.error;
+        if (number.error) errors[`${field.name}[${index}].${valueName}`] = number.error;
       });
       for (const index of fft.duplicatePositions(value.map(point => point.position))) {
         errors[`${field.name}[${index}].position`] ||= 'Two points can\'t share a position.';
@@ -386,7 +390,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     add.addEventListener('click', () => {
       const {value, errors} = read();
       if (Object.keys(errors).length || entries.length >= maxItems) return;
-      const {points, index} = fft.addPoint(value, positionSpec.minimum ?? 0, positionSpec.maximum ?? 1);
+      const {points, index} = fft.addPoint(value, positionSpec.minimum ?? 0, positionSpec.maximum ?? 1, valueName);
       const item = entry(points[index]);
       entries.push(item);
       if (!sortEntries()) place();
@@ -406,6 +410,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
     return {
       element,
+      valueName,
       read,
       write,
       select,
@@ -415,15 +420,15 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       // Each entry's typed values for the graph, and whether both parse in bounds.
       graphPoints() {
         return entries.map(item => {
-          const {position, weight} = parsed(item);
-          return {id: item.id, position: position.value, weight: weight.value, valid: !position.error && !weight.error};
+          const {position, value} = parsed(item);
+          return {id: item.id, position: position.value, [valueName]: value.value, valid: !position.error && !value.error};
         });
       },
       setPoint(id, values) {
         const item = entries.find(other => other.id === id);
         if (!item) return;
         if (values.position !== undefined) item.position.value = String(values.position);
-        if (values.weight !== undefined) item.weight.value = String(values.weight);
+        if (values[valueName] !== undefined) item.value.value = String(values[valueName]);
       },
       setRange(minHz, maxHz, nextScale = 'log') {
         range = Number.isFinite(minHz) && Number.isFinite(maxHz) && minHz > 0 && maxHz > minHz ? [minHz, maxHz] : null;
@@ -450,18 +455,18 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         const {value} = read();
         entries.forEach((item, index) => {
           const positionError = errors[`${field.name}[${index}].position`];
-          const weightError = errors[`${field.name}[${index}].weight`];
-          const text = [positionError, weightError].filter(Boolean).join(' ');
+          const valueError = errors[`${field.name}[${index}].${valueName}`];
+          const text = [positionError, valueError].filter(Boolean).join(' ');
           item.message.textContent = text;
           item.message.hidden = !text;
           item.position.setAttribute('aria-invalid', String(Boolean(positionError)));
-          item.weight.setAttribute('aria-invalid', String(Boolean(weightError)));
+          item.value.setAttribute('aria-invalid', String(Boolean(valueError)));
           item.element.classList.toggle('selected', item.id === selectedId);
           const position = value[index].position;
           item.hint.textContent = range && Number.isFinite(position) && position >= 0 && position <= 1
             ? fft.formatHz(fft.positionHz(range[0], range[1], position, scale))
             : '';
-          for (const control of [item.position, item.weight, item.remove]) control.disabled = disabled || locked;
+          for (const control of [item.position, item.value, item.remove]) control.disabled = disabled || locked;
           item.remove.disabled = item.remove.disabled || entries.length <= minItems;
         });
         add.disabled = disabled || locked || entries.length >= maxItems ||
@@ -472,9 +477,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         locked = next;
       },
       focus(key) {
-        const match = /\[(\d+)\](?:\.(position|weight))?$/.exec(key || '');
+        const match = /\[(\d+)\](?:\.(\w+))?$/.exec(key || '');
         const item = match ? entries[Number(match[1])] : entries[0];
-        (match?.[2] === 'weight' ? item?.weight : item?.position)?.focus();
+        (match?.[2] === valueName ? item?.value : item?.position)?.focus();
       },
     };
   }
@@ -509,7 +514,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     );
     const fields = new Map();
     const copyButtons = new Map(); // field name -> its apply-to-all button (D-018)
-    let points = null;
+    const pointLists = new Map(); // points field name -> its list editor
     const groups = [];
     const body = h('div', {className: 'layer-body', id: bodyId, hidden: true},
       h('div', {className: 'fields'}, nameField.element), layerError);
@@ -526,10 +531,11 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       const heading = h('h3', {className: 'subsection-title'}, group.label);
       for (const field of group.fields) {
         if (field.type === 'points') {
-          points = createPointsEditor(field, uid);
+          const points = createPointsEditor(field, uid);
           points.write(layer.settings?.[field.name]);
           addCopyButton(points.element, field);
           container.append(points.element);
+          pointLists.set(field.name, points);
         } else {
           const onInput = field.name === fftLayout.GRAPH_FIELDS.scale ? () => scaleEdited(uid) : edited;
           const control = createField(fft.settingParameter(field), layer.settings?.[field.name], {onInput});
@@ -541,7 +547,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       groups.push({heading, fields: group.fields.map(field => field.name)});
       body.append(heading, container);
     }
-    const graph = attachGraph(fields, points);
+    const graph = attachGraph(fields, pointLists);
     const saver = presetControls.layerSaver(uid); // D-070
     body.append(saver.element);
 
@@ -553,7 +559,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const row = {
       uid, layer_type: layer.layer_type, analyzer_id: layer.analyzer_id, descriptor, extraSettings,
       element, handle, title, unsent, visibleInput, chevron, summary, up, down, remove, body, layerError,
-      copyNote, nameField, fields, copyButtons, points, groups, graph, saver, graphGood: null,
+      copyNote, nameField, fields, copyButtons, pointLists, groups, graph, saver, graphGood: null,
       // The scale at the last refresh: what a scale switch converts from (D-014).
       scaleShown: layer.settings?.[fftLayout.GRAPH_FIELDS.scale],
     };
@@ -568,16 +574,21 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     return row;
   }
 
-  // The layer graph (D-058–D-060), when the descriptor has the four fields the
-  // bars are computed from. It sits among those fields: the strip above Min and
-  // Max Hz (side by side), the detail graph below them, the lane in Noise floor.
-  function attachGraph(fields, points) {
+  // The layer graph (D-058–D-060), when the descriptor has the fields the bars are
+  // computed from. It sits among those fields: the strip above Min and Max Hz
+  // (side by side), the detail graph below them, and the floor graph in Noise
+  // floor, which the floor points list follows (fft-frequency-projection D-031).
+  // Point callbacks name their list: 'weight' or 'floor'.
+  function attachGraph(fields, pointLists) {
     const names = fftLayout.GRAPH_FIELDS;
     const min = fields.get(names.min);
     const max = fields.get(names.max);
     const scale = fields.get(names.scale);
     const floor = fields.get(names.floor);
-    if (!min || !max || !floor || points?.element.dataset.name !== names.points) return null;
+    const points = pointLists.get(names.points);
+    const floorPoints = pointLists.get(names.floorPoints) || null;
+    if (!min || !max || !floor || !points) return null;
+    const listOf = kind => (kind === 'floor' ? floorPoints : points);
     const changed = () => {
       serverError = null;
       scheduleRefresh();
@@ -592,12 +603,12 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         floor.write(value);
         changed();
       },
-      onPoint(id, values) {
-        points.setPoint(id, values);
+      onPoint(kind, id, values) {
+        listOf(kind)?.setPoint(id, values);
         changed();
       },
-      onSelect: id => points.select(id),
-      onRemove: id => points.remove(id),
+      onSelect: (kind, id) => listOf(kind)?.select(id),
+      onRemove: (kind, id) => listOf(kind)?.remove(id),
     });
     const pair = h('div', {className: 'field-pair'});
     min.element.before(graph.strip);
@@ -629,7 +640,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       maxFreq: specs.get(names.max)?.default,
       frequencyScale: specs.get(names.scale)?.default ?? 'log',
       floor: specs.get(names.floor)?.default ?? fftLayout.FLOOR_AXIS[0],
-      points: new Map(),
+      lists: new Map([...row.pointLists.keys()].map(name => [name, new Map()])), // name -> id -> point
     };
     const good = row.graphGood;
     // Each end follows its field while the other one is invalid, as long as the
@@ -647,28 +658,40 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     if (inBounds(names.floor, settings[names.floor])) good.floor = settings[names.floor];
     // Never null or unknown, so the layout always has a scale (M2 parked item).
     if (fftLayout.FREQUENCY_SCALES.includes(settings[names.scale])) good.frequencyScale = settings[names.scale];
-    const points = [];
-    for (const point of row.points.graphPoints()) {
-      if (point.valid) good.points.set(point.id, {position: point.position, weight: point.weight});
-      const shown = good.points.get(point.id);
-      if (shown) points.push({id: point.id, ...shown});
-    }
+    // Each list's typed points, or a point's last valid values while it is invalid.
+    const shownPoints = name => {
+      const list = row.pointLists.get(name);
+      const cache = good.lists.get(name);
+      if (!list || !cache) return [];
+      const shown = [];
+      for (const point of list.graphPoints()) {
+        if (point.valid) cache.set(point.id, {position: point.position, [list.valueName]: point[list.valueName]});
+        const value = cache.get(point.id);
+        if (value) shown.push({id: point.id, ...value});
+      }
+      return shown;
+    };
+    const weightList = row.pointLists.get(names.points);
+    const floorList = row.pointLists.get(names.floorPoints);
     return {
       minFreq: good.minFreq,
       maxFreq: good.maxFreq,
       frequencyScale: good.frequencyScale,
       floor: good.floor,
-      points,
+      points: shownPoints(names.points),
+      floorPoints: shownPoints(names.floorPoints),
       spreadRadius: Number.isFinite(settings.spread_radius) ? settings.spread_radius : 0,
-      selectedId: row.points.selected(),
+      selectedId: weightList.selected(),
+      floorSelectedId: floorList?.selected() ?? null,
       maxHz: specs.get(names.max)?.max ?? Infinity,
       context,
       disabled: {
         range: busy || locked.has(names.min) || locked.has(names.max),
         floor: busy || locked.has(names.floor),
         points: busy || locked.has(names.points),
+        floorPoints: busy || !floorList || locked.has(names.floorPoints),
       },
-      positionRange: row.points.positionRange,
+      positionRange: weightList.positionRange,
     };
   }
 
@@ -1025,9 +1048,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     if (control) {
       control.element.scrollIntoView({block: 'center'});
       control.input.focus({preventScroll: true});
-    } else if (row?.points && fieldName === row.points.element.dataset.name) {
-      row.points.element.scrollIntoView({block: 'center'});
-      row.points.focus(serverError.key);
+    } else if (row?.pointLists.has(fieldName)) {
+      const list = row.pointLists.get(fieldName);
+      list.element.scrollIntoView({block: 'center'});
+      list.focus(serverError.key);
     } else {
       row?.element.scrollIntoView({block: 'center'});
     }
@@ -1051,19 +1075,20 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     return Number.isFinite(minHz) && Number.isFinite(maxHz) && minHz > 0 && maxHz > minHz ? [minHz, maxHz] : null;
   }
 
-  // Rewrites a row's weight points from scale `from` to `to`, keeping their Hz
-  // (D-014, D-028), and the graph's last valid copies of them.
+  // Rewrites a row's weight and floor points from scale `from` to `to`, keeping
+  // their Hz (D-014, D-028), and the graph's last valid copies of them.
   function convertRowPoints(row, from, to) {
     const scales = fftLayout.FREQUENCY_SCALES;
-    if (!row?.points || from === to || !scales.includes(from) || !scales.includes(to)) return;
+    if (!row?.pointLists.size || from === to || !scales.includes(from) || !scales.includes(to)) return;
     const range = conversionRange(row);
     if (!range) return;
-    row.points.convert(range[0], range[1], from, to);
-    const good = row.graphGood?.points;
-    if (good) {
+    for (const [name, list] of row.pointLists) {
+      list.convert(range[0], range[1], from, to);
+      const good = row.graphGood?.lists?.get(name);
+      if (!good) continue;
       const cached = [...good].map(([id, point]) => ({id, ...point}));
-      for (const point of fftLayout.convertPoints(cached, range[0], range[1], from, to)) {
-        good.set(point.id, {position: point.position, weight: point.weight});
+      for (const {id, ...point} of fftLayout.convertPoints(cached, range[0], range[1], from, to)) {
+        good.set(id, point);
       }
     }
   }
@@ -1087,7 +1112,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       const row = rows.get(change.uid);
       const field = (row?.descriptor?.fields || []).find(item => item.name === name);
       if (field?.type === 'points') {
-        row.points.write(change.to);
+        row.pointLists.get(name)?.write(change.to);
         continue;
       }
       // A copied scale converts the receiving layer's points like a switch (D-029).
@@ -1272,10 +1297,11 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         }
         const changed = Boolean(base) && !sameJson(base.settings?.[field.name], layer.settings[field.name]);
         if (field.type === 'points') {
-          row.points.setRange(layer.settings.min_freq, layer.settings.max_freq, layer.settings.frequency_scale);
-          row.points.setLocked(locked.has(field.name));
-          row.points.setState({changed, errors: fieldErrors, disabled: busy});
-          row.points.element.hidden = !shown;
+          const list = row.pointLists.get(field.name);
+          list.setRange(layer.settings.min_freq, layer.settings.max_freq, layer.settings.frequency_scale);
+          list.setLocked(locked.has(field.name));
+          list.setState({changed, errors: fieldErrors, disabled: busy});
+          list.element.hidden = !shown;
           continue;
         }
         const control = row.fields.get(field.name);

@@ -109,7 +109,8 @@ fft_program/
 
 The modular runtime supports multiple ordered instances of the standard bars layer.
 Every layer's complete settings include `min_freq`, `max_freq`, `noise_floor_dbfs`,
-`aggregation` (mean, band energy, or max), and `weight_points` (see
+`floor_points` (the floor's per-bar shape), `aggregation` (mean, band energy, or
+max), and `weight_points` (see
 [configuration](configuration.md#sensitivitysettings)); bars are in full-scale units,
 with the floor in dBFS. Level settings, including max auto boost and the response
 curve (see [configuration](configuration.md#scalingsettings)), and column spread (see

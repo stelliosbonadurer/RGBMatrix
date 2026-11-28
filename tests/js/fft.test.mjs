@@ -40,7 +40,7 @@ test('the catalog has the shape the page reads', () => {
   const descriptor = fft.descriptorFor(structure, 'current-bars');
   const groups = fft.settingGroups(descriptor);
   assert.deepEqual(groups.map(group => group.label), ['Range & weighting', 'Level', 'Look', 'Peaks', 'Motion', 'Dynamic theme']);
-  assert.deepEqual(groups[0].fields.map(field => field.label), ['Min Hz', 'Max Hz', 'Frequency scale', 'Noise floor (dBFS)', 'Bar aggregation', 'Weighting points']);
+  assert.deepEqual(groups[0].fields.map(field => field.label), ['Min Hz', 'Max Hz', 'Frequency scale', 'Noise floor (dBFS)', 'Floor points', 'Bar aggregation', 'Weighting points']);
   assert.deepEqual(groups[1].fields.map(field => field.label), ['Gain', 'Response curve', 'Auto level', 'Headroom', 'Attack (s)', 'Release (s)', 'Max auto boost (dB)']);
   assert.deepEqual(groups[2].fields.map(field => field.label).slice(-2), ['Spread (columns)', 'Spread falloff']);
   // The default layer is every descriptor default.
@@ -274,7 +274,7 @@ test('aggregation splits a bar mapping; response curve and spread do not (fft-le
   const energy = {...settings, aggregation: 'band_energy'};
   const loudest = {...settings, aggregation: 'max'};
   assert.equal(fft.mappingCount([{settings}, {settings: energy}, {settings: loudest}]), 3);
-  assert.match(fft.costNote([{settings}, {settings: energy}]), /same range, scale, floor, aggregation, and points/);
+  assert.match(fft.costNote([{settings}, {settings: energy}]), /same range, scale, noise floor and floor points, aggregation, and weighting points/);
 });
 
 test('frequency scale splits a bar mapping; a missing scale is log (fft-frequency-projection D-019, D-014)', () => {
@@ -284,6 +284,30 @@ test('frequency scale splits a bar mapping; a missing scale is log (fft-frequenc
   const {frequency_scale: _scale, ...older} = settings;
   assert.equal(fft.mappingCount([{settings}, {settings: linear}]), 2);
   assert.equal(fft.mappingCount([{settings}, {settings: older}]), 1);
+});
+
+test('floor points split a bar mapping; missing ones are flat (fft-frequency-projection D-015)', () => {
+  const settings = {min_freq: 100, max_freq: 6300, noise_floor_dbfs: -65, aggregation: 'mean',
+    weight_points: [{position: 0, weight: 1}], frequency_scale: 'log',
+    floor_points: [{position: 0, offset_db: 0}]};
+  const shaped = {...settings, floor_points: [{position: 1, offset_db: 6}, {position: 0, offset_db: -6}]};
+  const reordered = {...settings, floor_points: [...shaped.floor_points].reverse()};
+  const {floor_points: _floor, ...older} = settings;
+  assert.equal(fft.mappingCount([{settings}, {settings: shaped}]), 2);
+  assert.equal(fft.mappingCount([{settings: shaped}, {settings: reordered}]), 1);
+  assert.equal(fft.mappingCount([{settings}, {settings: older}]), 1);
+  // Moving the single flat point is still a different curve to the runtime.
+  assert.equal(fft.mappingCount([{settings}, {settings: {...settings, floor_points: [{position: 0.5, offset_db: 0}]}}]), 2);
+});
+
+test('a new floor point lands in the widest gap on the offset curve at 0.1 dB (D-031)', () => {
+  const points = [{position: 0, offset_db: -6}, {position: 1, offset_db: 6.25}];
+  const {points: next, index} = fft.addPoint(points, 0, 1, 'offset_db');
+  assert.deepEqual(next[index], {position: 0.5, offset_db: 0.1});
+  assert.deepEqual(Object.keys(next[index]), ['position', 'offset_db']);
+  const flat = fft.addPoint([{position: 0, offset_db: 0}], 0, 1, 'offset_db');
+  assert.deepEqual(flat.points[flat.index], {position: 0.5, offset_db: 0});
+  assert.equal(fft.curveValue([], 0.5, 'offset_db', 0), 0);
 });
 
 test('spread falloff shows only while spread is on (fft-level-controls D-039)', () => {

@@ -14,9 +14,16 @@ from typing import Any
 import numpy as np  # type: ignore
 
 from config.weighting import (
+    DEFAULT_FLOOR_POINTS,
     DEFAULT_HIGH_FREQ_WEIGHT,
     DEFAULT_LOW_FREQ_WEIGHT,
     DEFAULT_WEIGHT_POINTS,
+    FLOOR_OFFSET_DB_MAX,
+    FLOOR_OFFSET_DB_MIN,
+    MAX_FLOOR_POINTS,
+    MIN_FLOOR_POINTS,
+    FloorPoints,
+    FloorPointsError,
     MAX_WEIGHT_POINTS,
     MIN_WEIGHT_POINTS,
     WEIGHT_MAX,
@@ -25,7 +32,9 @@ from config.weighting import (
     WEIGHT_POSITION_MIN,
     WeightPoints,
     WeightPointsError,
+    canonical_floor_points,
     canonical_weight_points,
+    floor_points_document,
     legacy_weight_points,
     weight_points_document,
 )
@@ -47,6 +56,14 @@ FREQUENCY_SCALE_LOG = "log"
 FREQUENCY_SCALE_LINEAR = "linear"
 FREQUENCY_SCALES = (FREQUENCY_SCALE_LOG, FREQUENCY_SCALE_LINEAR)
 FREQUENCY_SCALE_DEFAULT = FREQUENCY_SCALE_LOG
+
+# The noise floor's bounds and default, in dBFS (D-017, D-030, D-033). -65 was kept
+# after the fft-level-controls M5 in-room check (D-048), not measured. Each bar's
+# floor, base plus its floor-curve offset, is clamped to the same bounds
+# (fft-frequency-projection D-015).
+NOISE_FLOOR_DBFS_MIN = -120.0
+NOISE_FLOOR_DBFS_MAX = -20.0
+NOISE_FLOOR_DBFS_DEFAULT = -65.0
 
 
 class AnalysisPlanValidationError(ValueError):
@@ -96,6 +113,9 @@ class StandardAnalysisCandidate:
     weight_points: WeightPoints
     aggregation: str = AGGREGATION_DEFAULT
     frequency_scale: str = FREQUENCY_SCALE_DEFAULT
+    # The floor is part of the projection (fft-frequency-projection D-030).
+    noise_floor_dbfs: float = NOISE_FLOOR_DBFS_DEFAULT
+    floor_points: FloorPoints = DEFAULT_FLOOR_POINTS
 
     def __post_init__(self) -> None:
         _require_integer("schema_version", self.schema_version)
@@ -134,6 +154,21 @@ class StandardAnalysisCandidate:
             raise AnalysisPlanValidationError(
                 f"frequency_scale must be one of {', '.join(FREQUENCY_SCALES)}"
             )
+        _require_finite_number(
+            "noise_floor_dbfs",
+            self.noise_floor_dbfs,
+            minimum=NOISE_FLOOR_DBFS_MIN,
+            maximum=NOISE_FLOOR_DBFS_MAX,
+        )
+        try:
+            canonical_floor = canonical_floor_points(self.floor_points)
+        except FloorPointsError as exc:
+            raise AnalysisPlanValidationError(str(exc)) from exc
+        if canonical_floor != self.floor_points:
+            raise AnalysisPlanValidationError(
+                "floor_points must be canonical (position, offset_db) tuples "
+                "sorted by position"
+            )
 
     @classmethod
     def from_settings(
@@ -154,6 +189,8 @@ class StandardAnalysisCandidate:
             weight_points=canonical_weight_points(sensitivity_settings.weight_points),
             aggregation=sensitivity_settings.aggregation,
             frequency_scale=frequency_settings.frequency_scale,
+            noise_floor_dbfs=float(sensitivity_settings.noise_floor_dbfs),
+            floor_points=canonical_floor_points(sensitivity_settings.floor_points),
         )
 
 
@@ -164,22 +201,19 @@ class StandardAnalysisPlan:
     ``bin_weights`` is the weighting curve times ``spectrum_scale``, so one multiply
     both weights and normalizes a bar (D-017, D-031). ``spectrum_scale`` turns the
     ``aggregation`` method's raw reading of a bar into full-scale units, where a
-    full-scale sine reads 1.0 (:func:`aggregation_scale`).
+    full-scale sine reads 1.0 (:func:`aggregation_scale`). ``bar_floor`` is each
+    bar's noise floor in the same raw units, subtracted before the weights
+    (fft-frequency-projection D-015, D-030).
     """
 
     fft_size: int
     window: np.ndarray
     bin_indices: tuple[np.ndarray, ...]
     bin_weights: np.ndarray
+    bar_floor: np.ndarray
     spectrum_scale: float = 1.0
     aggregation: str = AGGREGATION_DEFAULT
 
-
-# The noise floor's bounds and default, in dBFS (D-017, D-030, D-033). -65 was kept
-# after the fft-level-controls M5 in-room check (D-048), not measured.
-NOISE_FLOOR_DBFS_MIN = -120.0
-NOISE_FLOOR_DBFS_MAX = -20.0
-NOISE_FLOOR_DBFS_DEFAULT = -65.0
 
 
 def spectrum_scale(window: np.ndarray) -> float:
@@ -226,12 +260,14 @@ class ProjectionLayout:
     scale (D-019). Bar ``i`` covers the FFT bins with frequency in
     ``[edges[i], edges[i + 1])``; a bar with no bins is empty and always reads 0.
     ``weights[i]`` is the weighting curve evaluated at the bar's center: the
-    arithmetic midpoint of its edges, mapped to a 0-1 position on the same scale.
+    arithmetic midpoint of its edges, mapped to the 0-1 position ``positions[i]``
+    on the same scale. The floor curve is evaluated at the same positions.
     """
 
     edges: np.ndarray
     bin_indices: tuple[np.ndarray, ...]
     weights: np.ndarray
+    positions: np.ndarray
 
     @property
     def bin_counts(self) -> tuple[int, ...]:
@@ -249,6 +285,26 @@ def weight_curve(
     point_weights = np.array([weight for _position, weight in points])
     # np.interp is linear between points and holds the end values beyond them.
     return np.interp(positions, point_positions, point_weights)
+
+
+def floor_curve_dbfs(
+    positions: np.ndarray,
+    noise_floor_dbfs: float,
+    floor_points: object,
+) -> np.ndarray:
+    """Each position's noise floor in dBFS (fft-frequency-projection D-015).
+
+    The base plus the offset curve (linear between points, flat beyond the ends),
+    clamped to the noise floor's bounds.
+    """
+
+    points = canonical_floor_points(floor_points)
+    point_positions = np.array([position for position, _offset in points])
+    point_offsets = np.array([offset for _position, offset in points])
+    offsets = np.interp(positions, point_positions, point_offsets)
+    return np.clip(
+        float(noise_floor_dbfs) + offsets, NOISE_FLOOR_DBFS_MIN, NOISE_FLOOR_DBFS_MAX
+    )
 
 
 def projection_layout(
@@ -293,10 +349,12 @@ def projection_layout(
     weights = weight_curve(positions, weight_points)
     edges.flags.writeable = False
     weights.flags.writeable = False
+    positions.flags.writeable = False
     return ProjectionLayout(
         edges=edges,
         bin_indices=tuple(indices),
         weights=weights,
+        positions=positions,
     )
 
 
@@ -328,12 +386,23 @@ def compile_standard_analysis_plan(
     # matches the transport slots, so the hot-path multiply needs no cast.
     weights = (layout.weights * scale).astype(np.float32)
     weights.flags.writeable = False
+    # Built once here and read by every frame (D-030). Each bar goes through the
+    # scalar raw_noise_floor, so a flat curve is exactly today's single floor.
+    floor_dbfs = floor_curve_dbfs(
+        layout.positions, candidate.noise_floor_dbfs, candidate.floor_points
+    )
+    bar_floor = np.array(
+        [raw_noise_floor(value, scale) for value in floor_dbfs.tolist()],
+        dtype=np.float32,
+    )
+    bar_floor.flags.writeable = False
 
     return StandardAnalysisPlan(
         fft_size=candidate.fft_size,
         window=window,
         bin_indices=layout.bin_indices,
         bin_weights=weights,
+        bar_floor=bar_floor,
         spectrum_scale=scale,
         aggregation=candidate.aggregation,
     )
@@ -341,10 +410,17 @@ def compile_standard_analysis_plan(
 
 __all__ = [
     # Re-exported from config.weighting so FFT code has one import point.
+    "DEFAULT_FLOOR_POINTS",
     "DEFAULT_HIGH_FREQ_WEIGHT",
     "DEFAULT_LOW_FREQ_WEIGHT",
     "DEFAULT_WEIGHT_POINTS",
+    "FLOOR_OFFSET_DB_MAX",
+    "FLOOR_OFFSET_DB_MIN",
+    "FloorPoints",
+    "FloorPointsError",
+    "MAX_FLOOR_POINTS",
     "MAX_WEIGHT_POINTS",
+    "MIN_FLOOR_POINTS",
     "MIN_WEIGHT_POINTS",
     "WEIGHT_MAX",
     "WEIGHT_MIN",
@@ -352,7 +428,9 @@ __all__ = [
     "WEIGHT_POSITION_MIN",
     "WeightPoints",
     "WeightPointsError",
+    "canonical_floor_points",
     "canonical_weight_points",
+    "floor_points_document",
     "legacy_weight_points",
     "weight_points_document",
     # Defined here.
@@ -376,6 +454,7 @@ __all__ = [
     "aggregation_scale",
     "band_energy_scale",
     "compile_standard_analysis_plan",
+    "floor_curve_dbfs",
     "projection_layout",
     "raw_noise_floor",
     "spectrum_scale",

@@ -501,7 +501,7 @@ class WebServiceTests(unittest.TestCase):
 
     @staticmethod
     def _largest_structure_document() -> dict:
-        """8 layers with 64-character IDs, every setting, and 16 weight points.
+        """8 layers with 64-character IDs, every setting, and 16 weight and floor points.
 
         The keys come from the generated FFT catalog's default layer, so the
         fixture follows the real settings; values are lengthened to their longest
@@ -531,6 +531,10 @@ class WebServiceTests(unittest.TestCase):
             {"position": index / 15 + 1e-13, "weight": 99.12345678901234}
             for index in range(15)
         ] + [{"position": 1.0, "weight": 0.123456789012345}]
+        settings["floor_points"] = [
+            {"position": index / 15 + 1e-13, "offset_db": -29.12345678901234}
+            for index in range(15)
+        ] + [{"position": 1.0, "offset_db": 29.123456789012345}]
         return {
             "output_backend": "pillow-bulk",
             "layers": [
@@ -546,11 +550,11 @@ class WebServiceTests(unittest.TestCase):
     def test_largest_weighted_structure_fits_the_web_and_launch_bounds(self) -> None:
         # web-control-refactor M2 AC 8: weight_points[k].weight sits at depth 6
         # of _bounded_runtime_value's 8, and 16 points stay under the 32-item cap.
-        # fft-level-controls M4: a layer's settings (29 keys since
-        # fft-frequency-projection M2) stay under the 32-field cap on every object.
+        # fft-level-controls M4: a layer's settings (30 keys since
+        # fft-frequency-projection M5) stay under the 32-field cap on every object.
         document = self._largest_structure_document()
         settings = document["layers"][0]["settings"]
-        self.assertEqual(len(settings), 29)
+        self.assertEqual(len(settings), 30)
         self.assertLessEqual(len(settings), MAX_RUNTIME_CHANGES)
         encoded = json.dumps(document, separators=(",", ":"), allow_nan=False)
         self.assertLessEqual(len(encoded.encode("utf-8")), MAX_LAUNCH_STRUCTURE_BYTES)

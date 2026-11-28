@@ -607,7 +607,7 @@ class MagnitudeAnalyzerBehaviorTests(unittest.TestCase):
         candidate = replace(processor.analysis_candidate, max_freq=22_051)
 
         with self.assertRaisesRegex(ValueError, "Nyquist"):
-            processor.create_projection(candidate, 0.3)
+            processor.create_projection(candidate)
 
         self.assertIs(processor.active_plan, active_plan)
         self.assertIs(processor._worker_state, worker_state)
@@ -1014,12 +1014,12 @@ class AggregationTests(unittest.TestCase):
                 spectrum = np.abs(np.fft.rfft(samples * plan.window, n=plan.fft_size))
                 destination = np.zeros(64, dtype=np.float32)
                 for _ in range(50):
-                    AudioProcessor._project_into(spectrum, plan, 1e-4, destination)
+                    AudioProcessor._project_into(spectrum, plan, destination)
                 tracemalloc.start()
                 try:
                     before = tracemalloc.take_snapshot()
                     for _ in range(2000):
-                        AudioProcessor._project_into(spectrum, plan, 1e-4, destination)
+                        AudioProcessor._project_into(spectrum, plan, destination)
                     after = tracemalloc.take_snapshot()
                 finally:
                     tracemalloc.stop()
@@ -1028,8 +1028,10 @@ class AggregationTests(unittest.TestCase):
 
     def test_a_projection_with_another_method_shares_the_one_rfft(self) -> None:
         processor = _aggregation_processor("mean")
-        candidate = replace(processor.analysis_candidate, aggregation="max")
-        view = processor.create_projection(candidate, -120.0)
+        candidate = replace(
+            processor.analysis_candidate, aggregation="max", noise_floor_dbfs=-120.0
+        )
+        view = processor.create_projection(candidate)
         frequency = _centre_bin_frequency(processor, self.WIDE)
         samples = _sine(frequency, 1.0, 512, processor.sample_rate)
         primary = _bars(processor, samples)
@@ -1037,3 +1039,111 @@ class AggregationTests(unittest.TestCase):
         view.release_fft_magnitudes()
         self.assertAlmostEqual(float(loudest[self.WIDE]), 1.0, delta=0.01)
         self.assertLess(float(primary[self.WIDE]), 0.5)  # the mean of a wide bar
+
+
+class FloorCurveProjectionTests(unittest.TestCase):
+    """The per-bar floor in the hot path (fft-frequency-projection D-015, D-030)."""
+
+    @staticmethod
+    def _processor(aggregation: str, scale: str, floor_points=None) -> AudioProcessor:
+        sensitivity = SensitivitySettings(aggregation=aggregation)
+        if floor_points is not None:
+            sensitivity.floor_points = floor_points
+        processor = AudioProcessor(
+            AudioSettings(), FrequencySettings(frequency_scale=scale), sensitivity, 64
+        )
+        processor.setup()
+        return processor
+
+    @staticmethod
+    def _scalar_floor_projection(magnitudes, plan, floor, destination) -> None:
+        # The baseline (bd5c1f1) projection: one floor value for every bar.
+        destination.fill(0)
+        for index, bins in enumerate(plan.bin_indices):
+            if len(bins) == 0:
+                continue
+            values = magnitudes[bins]
+            if plan.aggregation == "mean":
+                destination[index] = np.mean(values)
+            elif plan.aggregation == "band_energy":
+                destination[index] = np.sqrt(np.dot(values, values))
+            else:
+                destination[index] = np.max(values)
+        np.subtract(destination, floor, out=destination)
+        np.maximum(destination, 0, out=destination)
+        np.multiply(destination, plan.bin_weights, out=destination)
+
+    @staticmethod
+    def _spectrum(processor: AudioProcessor) -> np.ndarray:
+        rng = np.random.default_rng(11)
+        noise = rng.standard_normal(512) * 10 ** (-60 / 20)
+        tone = _sine(1000.0, 10 ** (-30 / 20), 512, processor.sample_rate)
+        samples = (noise + tone).astype(np.float32)
+        plan = processor.active_plan
+        return np.abs(np.fft.rfft(samples * plan.window, n=plan.fft_size))
+
+    def test_the_flat_default_matches_the_scalar_floor_bit_for_bit(self) -> None:
+        for scale in ("log", "linear"):
+            for aggregation in ("mean", "band_energy", "max"):
+                with self.subTest(scale=scale, aggregation=aggregation):
+                    processor = self._processor(aggregation, scale)
+                    plan = processor.active_plan
+                    spectrum = self._spectrum(processor)
+                    scalar = 10.0 ** (-65.0 / 20.0) / plan.spectrum_scale
+                    expected = np.empty(64, dtype=np.float32)
+                    self._scalar_floor_projection(spectrum, plan, scalar, expected)
+                    actual = np.empty(64, dtype=np.float32)
+                    AudioProcessor._project_into(spectrum, plan, actual)
+                    self.assertTrue(
+                        np.array_equal(actual.view(np.uint32), expected.view(np.uint32))
+                    )
+                    # The noise is partly under the floor, so the floor matters.
+                    self.assertTrue(np.any(actual == 0))
+                    self.assertTrue(np.any(actual > 0))
+
+    def test_a_shaped_floor_is_subtracted_per_bar_before_the_weights(self) -> None:
+        raised = [
+            {"position": 0.0, "offset_db": 0.0},
+            {"position": 0.5, "offset_db": 0.0},
+            {"position": 0.6, "offset_db": 30.0},
+            {"position": 1.0, "offset_db": 30.0},
+        ]
+        flat = self._processor("max", "log")
+        shaped = self._processor("max", "log", raised)
+        spectrum = self._spectrum(flat)
+        plan = shaped.active_plan
+        expected = np.empty(64, dtype=np.float32)
+        self._scalar_floor_projection(spectrum, plan, plan.bar_floor, expected)
+        actual = np.empty(64, dtype=np.float32)
+        AudioProcessor._project_into(spectrum, plan, actual)
+        np.testing.assert_array_equal(actual, expected)
+        baseline = np.empty(64, dtype=np.float32)
+        AudioProcessor._project_into(spectrum, flat.active_plan, baseline)
+        # Below position 0.5 nothing changes; the raised treble loses bars.
+        low = plan.bar_floor == flat.active_plan.bar_floor
+        self.assertTrue(np.any(low) and not np.all(low))
+        np.testing.assert_array_equal(actual[low], baseline[low])
+        self.assertGreater(
+            int(np.count_nonzero(baseline[~low])), int(np.count_nonzero(actual[~low]))
+        )
+
+    def test_frames_reuse_the_compiled_floor_and_the_slots(self) -> None:
+        processor = self._processor("mean", "linear", [
+            {"position": 0.0, "offset_db": -10.0},
+            {"position": 1.0, "offset_db": 10.0},
+        ])
+        state = processor._worker_state
+        floor = processor.active_plan.bar_floor
+        self.assertIs(state.projections[0].plan.bar_floor, floor)
+        slots = tuple(id(slot) for slot in processor._analysis_transport.slots)
+        samples = _sine(440.0, 0.5, 512, processor.sample_rate)
+        for _ in range(3):
+            processor._audio_callback(samples.reshape(-1, 1), 512, None, None)
+            processor._process_latest_samples_once()
+            processor.get_fft_magnitudes()
+            processor.release_fft_magnitudes()
+        self.assertIs(processor._worker_state, state)
+        self.assertIs(processor.active_plan.bar_floor, floor)
+        self.assertEqual(
+            tuple(id(slot) for slot in processor._analysis_transport.slots), slots
+        )

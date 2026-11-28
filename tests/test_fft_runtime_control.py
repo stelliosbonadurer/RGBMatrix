@@ -258,6 +258,24 @@ class SettingsFileTests(unittest.TestCase):
             self._load({"aggregation": "median"})
         self.assertIn("sensitivity.aggregation", str(caught.exception))
 
+    def test_floor_points_load_sorted_and_invalid_ones_fail(self) -> None:
+        # fft-frequency-projection M5 criterion 1 (D-015).
+        settings, _output = self._load({})
+        self.assertEqual(
+            settings.sensitivity.floor_points, [{"position": 0.0, "offset_db": 0.0}]
+        )
+        settings, _output = self._load({"floor_points": [
+            {"position": 1, "offset_db": 4},
+            {"position": 0, "offset_db": -4},
+        ]})
+        self.assertEqual(
+            settings.sensitivity.floor_points,
+            [{"position": 0.0, "offset_db": -4.0}, {"position": 1.0, "offset_db": 4.0}],
+        )
+        with self.assertRaises(ValueError) as caught:
+            self._load({"floor_points": [{"position": 0, "offset_db": 40}]})
+        self.assertIn("floor_points[0].offset_db", str(caught.exception))
+
     def test_silence_threshold_is_dropped_with_a_note(self) -> None:
         settings, output = self._load({"silence_threshold": 0.1, "noise_floor_dbfs": -40.0})
         self.assertEqual(settings.sensitivity.noise_floor_dbfs, -40.0)

@@ -145,10 +145,9 @@ class RecordingRuntime:
             raise RuntimeError("no result lease")
         self.leased = False
 
-    def create_projection(self, candidate, noise_floor_dbfs):
+    def create_projection(self, candidate):
         projection = RecordingRuntime()
         projection.candidate = candidate
-        projection.noise_floor_dbfs = noise_floor_dbfs
         self.projections.append(projection)
         return projection
 
@@ -363,8 +362,7 @@ class RealAnalyzerRegistryBehaviorTests(unittest.TestCase):
         expected = np.empty(64, dtype=np.float32)
         processor._analyze_into(
             samples,
-            processor.active_plan,
-            processor._worker_state.noise_floor,  # raw units, from the dBFS setting
+            processor.active_plan,  # carries the per-bar floor (D-030)
             expected,
         )
 
@@ -418,6 +416,7 @@ class RealAnalyzerRegistryBehaviorTests(unittest.TestCase):
             "aggregation": "mean",
             "weight_points": legacy_weight_points(),
             "frequency_scale": "log",
+            "floor_points": [{"position": 0.0, "offset_db": 0.0}],
         }
         high_settings = {
             **low_settings,
@@ -449,6 +448,27 @@ class RealAnalyzerRegistryBehaviorTests(unittest.TestCase):
         )
         self.assertIsNot(low, linear)
         self.assertIs(linear, linear_alias)
+        # The floor curve changes each bar's floor (D-015, D-030): a different
+        # curve splits, the same points in another order share, and the
+        # compiled floor follows the curve.
+        shaped_points = [
+            {"position": 1.0, "offset_db": 6.0},
+            {"position": 0.0, "offset_db": -6.0},
+        ]
+        shaped = registry.resolve_projection(
+            plan.analyzers[0], {**low_settings, "floor_points": shaped_points}
+        )
+        shaped_alias = registry.resolve_projection(
+            plan.analyzers[0],
+            {**low_settings, "floor_points": list(reversed(shaped_points))},
+        )
+        self.assertIsNot(low, shaped)
+        self.assertIs(shaped, shaped_alias)
+        shaped_floor = processor._projection_records[shaped._token].plan.bar_floor
+        low_floor = processor._projection_records[low._token].plan.bar_floor
+        # -120 - 6 dB clamps to the -120 bound; the raised end does not.
+        self.assertEqual(float(shaped_floor[0]), float(low_floor[0]))
+        self.assertGreater(float(shaped_floor[-1]), float(low_floor[-1]))
         primary_alias = registry.resolve_projection(
             plan.analyzers[0],
             {
@@ -458,6 +478,7 @@ class RealAnalyzerRegistryBehaviorTests(unittest.TestCase):
                 "aggregation": sensitivity.aggregation,
                 "weight_points": legacy_weight_points(),
                 "frequency_scale": frequency.frequency_scale,
+                "floor_points": [{"position": 0.0, "offset_db": 0.0}],
             },
         )
         self.assertIs(primary_alias, processor)
@@ -506,6 +527,7 @@ class RealAnalyzerRegistryBehaviorTests(unittest.TestCase):
                 "aggregation": "mean",
                 "weight_points": legacy_weight_points(),
                 "frequency_scale": "linear",
+                "floor_points": [{"position": 0.0, "offset_db": 0.0}],
             },
         )
 
@@ -547,6 +569,7 @@ class RealAnalyzerRegistryBehaviorTests(unittest.TestCase):
             "min_freq": 80.0, "max_freq": 1950.0, "noise_floor_dbfs": -65.0,
             "aggregation": "mean", "weight_points": legacy_weight_points(),
             "frequency_scale": "log",
+            "floor_points": [{"position": 0.0, "offset_db": 0.0}],
         }
         high = {**low, "min_freq": 2000.0, "max_freq": 6300.0}
 

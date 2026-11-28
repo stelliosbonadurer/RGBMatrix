@@ -14,7 +14,9 @@ from typing import Any, Protocol, TypeAlias
 
 from core.analysis_plan import (
     StandardAnalysisCandidate,
+    canonical_floor_points,
     canonical_weight_points,
+    floor_points_document,
     weight_points_document,
 )
 from core.runtime_graph import (
@@ -72,6 +74,7 @@ _PROJECTION_SETTING_NAMES = (
     "aggregation",
     "weight_points",
     "frequency_scale",
+    "floor_points",
 )
 
 
@@ -100,20 +103,20 @@ def _transform_key(settings: Mapping[str, object]) -> tuple[object, ...]:
 def _projection_candidate(
     definition: CompiledAnalyzerDefinition,
     settings: Mapping[str, object],
-) -> tuple[StandardAnalysisCandidate, float]:
-    return (
-        StandardAnalysisCandidate(
-            schema_version=1,
-            block_size=settings["block_size"],  # type: ignore[arg-type]
-            fft_size=settings["fft_size"],  # type: ignore[arg-type]
-            num_bins=definition.result_shape[0],
-            min_freq=settings["min_freq"],  # type: ignore[arg-type]
-            max_freq=settings["max_freq"],  # type: ignore[arg-type]
-            weight_points=canonical_weight_points(settings["weight_points"]),
-            aggregation=settings["aggregation"],  # type: ignore[arg-type]
-            frequency_scale=settings["frequency_scale"],  # type: ignore[arg-type]
-        ),
-        float(settings["noise_floor_dbfs"]),
+) -> StandardAnalysisCandidate:
+    return StandardAnalysisCandidate(
+        schema_version=1,
+        block_size=settings["block_size"],  # type: ignore[arg-type]
+        fft_size=settings["fft_size"],  # type: ignore[arg-type]
+        num_bins=definition.result_shape[0],
+        min_freq=settings["min_freq"],  # type: ignore[arg-type]
+        max_freq=settings["max_freq"],  # type: ignore[arg-type]
+        weight_points=canonical_weight_points(settings["weight_points"]),
+        aggregation=settings["aggregation"],  # type: ignore[arg-type]
+        frequency_scale=settings["frequency_scale"],  # type: ignore[arg-type]
+        # The floor is compiled into the plan (fft-frequency-projection D-030).
+        noise_floor_dbfs=float(settings["noise_floor_dbfs"]),  # type: ignore[arg-type]
+        floor_points=canonical_floor_points(settings["floor_points"]),
     )
 
 
@@ -172,6 +175,7 @@ def standard_analyzer_definition(
                 sensitivity_settings.weight_points
             ),
             "frequency_scale": frequency_settings.frequency_scale,
+            "floor_points": floor_points_document(sensitivity_settings.floor_points),
         },
     )
 
@@ -285,6 +289,9 @@ class AnalyzerRegistry:
             # The scale moves every bar edge and weight (fft-frequency-projection
             # D-019), so layers on different scales never share a projection.
             settings["frequency_scale"],
+            # The floor curve changes each bar's floor (D-015), canonical like the
+            # weight points.
+            canonical_floor_points(settings["floor_points"]),
         )
 
     def _validate_shared_pipeline(
@@ -375,13 +382,13 @@ class AnalyzerRegistry:
         runtime = self._projection_runtimes.get(key)
         prepared = self._projection_prepared
         if runtime is None:
-            candidate, noise_floor_dbfs = _projection_candidate(definition, settings)
+            candidate = _projection_candidate(definition, settings)
             creator = getattr(self._owner, "create_projection", None)
             if not callable(creator):
                 raise AnalyzerRegistryError(
                     "analyzer runtime does not support per-layer projections"
                 )
-            runtime = creator(candidate, noise_floor_dbfs)
+            runtime = creator(candidate)
             self._validate_runtime(runtime, definition)
             self._projection_runtimes[key] = runtime
             if prepared is not None:

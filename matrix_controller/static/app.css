@@ -993,9 +993,14 @@ details.panel[open] > summary { margin-bottom: 12px; }
 .point-dot { fill: var(--pink); stroke: var(--bg); stroke-width: 2; }
 .point-dot.selected { fill: var(--orange); }
 .point-ring { fill: none; stroke: var(--orange); stroke-width: 2; }
-.floor-track { stroke: var(--line-strong); stroke-width: 4; stroke-linecap: round; }
-.floor-fill { stroke: var(--orange); stroke-width: 4; stroke-linecap: round; opacity: .55; }
+/* The floor graph (fft-frequency-projection D-031): each bar's floor and the part it cuts away. */
+.floor-cut { fill: rgb(255 148 77 / 14%); }
+.floor-step { stroke: var(--orange); stroke-width: 2; }
+.floor-base { stroke: var(--orange); stroke-width: 1; stroke-dasharray: 4 4; opacity: .6; }
+.floor-curve { fill: none; stroke: var(--orange); stroke-width: 1.5; stroke-linejoin: round; opacity: .8; }
 .floor-handle { fill: var(--orange); stroke: var(--bg); stroke-width: 2; }
+.point-dot.floor { fill: var(--orange); }
+.point-dot.floor.selected { fill: var(--pink); }
 
 /* Thumb-sized targets. Only these take a touch, so the rest of a graph scrolls. */
 .graph-hit { fill: transparent; pointer-events: all; touch-action: none; outline: none; }

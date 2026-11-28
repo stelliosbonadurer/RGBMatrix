@@ -79,6 +79,7 @@ _PROJECTION_FIELDS = (
     "aggregation",
     "weight_points",
     "frequency_scale",
+    "floor_points",
 )
 _TEMPERATURE_PATTERN = re.compile(r"temp=([-+]?[0-9]+(?:\.[0-9]+)?)")
 

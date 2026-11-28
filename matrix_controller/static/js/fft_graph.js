@@ -1,5 +1,6 @@
 // The Music FFT layer graph (web-control-refactor M5 slice 2, D-058–D-060): one
-// layer's range strip, detail graph, and floor lane. The number fields stay the
+// layer's range strip, detail graph, and floor graph (fft-frequency-projection
+// D-031, which replaced the one-handle floor lane). The number fields stay the
 // source of truth (fft_editor.js): a drag or a key calls back with new values,
 // the editor writes them into the fields, and its refresh redraws the graph from
 // them. Rules and scales are in programs/fft_layout.js.
@@ -13,7 +14,6 @@ import {h} from './ui.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const STRIP_HEIGHT = 56;
-const FLOOR_HEIGHT = 46;
 const PICK_RADIUS = 26; // the nearest handle within this many px wins a press
 const DRAG_THRESHOLD = 3; // px of travel before a press edits; a tap only selects
 let graphCounter = 0;
@@ -34,8 +34,10 @@ function hit(key, shape, attributes) {
     'aria-label': attributes.label});
 }
 
-// Callbacks: onRange({min_freq?, max_freq?}), onFloor(value), onPoint(id, {position,
-// weight}), onSelect(id or null), onRemove(id).
+// Callbacks: onRange({min_freq?, max_freq?}), onFloor(value), onPoint(kind, id,
+// {position, weight} or {position, offset_db}), onSelect(kind, id or null),
+// onRemove(kind, id). `kind` is 'weight' (the detail graph's points) or 'floor'
+// (the floor graph's).
 export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}) {
   const number = ++graphCounter;
   const hatchId = `fft-hatch-${number}`;
@@ -68,10 +70,14 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
   detailSvg.append(defs, detailBase, detailDots, detailHits);
   const pointHits = new Map(); // point id -> hit circle
 
-  const floorSvg = s('svg', {class: 'graph graph-floor', height: FLOOR_HEIGHT, 'aria-label': 'Noise floor'});
+  const floorSvg = s('svg', {class: 'graph graph-floor', height: rules.FLOOR_GRAPH_HEIGHT,
+    'aria-label': "Noise floor curve over the layer's bars"});
   const floorBase = s('g');
+  const floorDots = s('g');
+  const floorHits = s('g');
   const floorHit = hit('floor', 'circle', {kind: 'hit-floor', label: 'Noise floor'});
-  floorSvg.append(floorBase, floorHit);
+  floorSvg.append(floorBase, floorDots, floorHits, floorHit);
+  const floorPointHits = new Map(); // floor point id -> hit circle
 
   const tip = () => h('div', {className: 'graph-tip', hidden: true});
   const stripWrap = h('div', {className: 'graph-wrap'}, stripSvg, tip());
@@ -79,6 +85,7 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
   const floorWrap = h('div', {className: 'graph-wrap'}, floorSvg, tip());
   const stripCaption = h('p', {className: 'graph-caption'});
   const detailCaption = h('p', {className: 'graph-caption'});
+  const floorCaption = h('p', {className: 'graph-caption'});
   const wraps = [stripWrap, detailWrap, floorWrap];
 
   // ---- Drawing ---------------------------------------------------------------
@@ -159,14 +166,77 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
       : 'Drag an end, or drag the band to slide the range.';
   }
 
-  function drawDetail() {
+  // The layer's bars: edges, bins, positions, and weights (null without a layout).
+  function currentLayout() {
+    const {minFreq, maxFreq, points, context, frequencyScale} = model;
+    return rules.projectionLayout(minFreq, maxFreq, rules.byPosition(points), context.sampleRate, context.fftSize,
+      context.numBars, frequencyScale);
+  }
+
+  // Frequency labels under a graph with the detail graph's x: the range ends, then
+  // values with room between them: 1-2-5 values on log, multiples of one 1-2-5
+  // step on linear (D-027). Ticks hang from `lineTop`; labels sit at `labelY`.
+  function frequencyLabels(scale, lineTop, labelY) {
+    const {minFreq, maxFreq, frequencyScale} = model;
+    const out = [];
+    const used = [scale.left, scale.right];
+    out.push(s('text', {class: 'axis strong', x: scale.left, y: labelY, 'text-anchor': 'start'}, formatHz(minFreq)));
+    out.push(s('text', {class: 'axis strong', x: scale.right, y: labelY, 'text-anchor': 'end'}, formatHz(maxFreq)));
+    const ticks = frequencyScale === 'linear'
+      ? rules.linearTicks(minFreq, maxFreq, scale.right - scale.left) : rules.NICE_HZ;
+    for (const frequency of ticks) {
+      if (frequency <= minFreq || frequency >= maxFreq) continue;
+      const x = scale.x(rules.positionAt(frequency, minFreq, maxFreq, frequencyScale));
+      if (used.some(other => Math.abs(other - x) < 62)) continue;
+      used.push(x);
+      out.push(s('line', {class: 'grid-line minor', x1: fixed(x), y1: lineTop, x2: fixed(x), y2: lineTop + 5}));
+      out.push(s('text', {class: 'axis', x: fixed(x), y: labelY, 'text-anchor': 'middle'}, rules.hzTick(frequency)));
+    }
+    return out;
+  }
+
+  // Thumb-sized handles for one point list, kept in `hits` (id -> element) inside
+  // `group` and in position order for Tab. `keyOf(id)` names a handle.
+  function syncPointHits({sorted, hits, group, keyOf, label, place, valueText, disabled}) {
+    const seen = new Set();
+    sorted.forEach((point, index) => {
+      const {cx, cy} = place(point);
+      let element = hits.get(point.id);
+      if (!element) {
+        element = hit(keyOf(point.id), 'circle', {kind: 'hit-point', label: ''});
+        hits.set(point.id, element);
+        group.append(element);
+      }
+      seen.add(point.id);
+      element.setAttribute('aria-label', `${label} ${index + 1}`);
+      setHit(element, {cx, cy, r: 22, 'data-cx': cx, 'data-cy': cy}, {
+        valueText: valueText(point),
+        disabled,
+        values: [point.position, model.positionRange[0], model.positionRange[1]],
+      });
+    });
+    for (const [id, element] of hits) {
+      if (seen.has(id)) continue;
+      element.remove();
+      hits.delete(id);
+      if (tipKey === keyOf(id)) tipKey = null;
+    }
+    // Tab order follows position. Moving a focused node blurs it, so only reorder
+    // when the order changed (drags and nudges keep it) and restore focus after.
+    const wanted = sorted.map(point => hits.get(point.id));
+    if (wanted.some((element, index) => group.children[index] !== element)) {
+      const focused = document.activeElement;
+      group.append(...wanted);
+      if (wanted.includes(focused)) focused.focus({preventScroll: true});
+    }
+  }
+
+  function drawDetail(layout) {
     const width = sizeSvg(detailSvg, detailWrap, rules.DETAIL_HEIGHT);
     if (!width) return;
     const {minFreq, maxFreq, points, context, frequencyScale} = model;
     const scale = rules.detailScale(width);
     const sorted = rules.byPosition(points);
-    const layout = rules.projectionLayout(minFreq, maxFreq, sorted, context.sampleRate, context.fftSize, context.numBars,
-      frequencyScale);
     const out = [
       s('rect', {class: 'off-row', x: scale.left, y: scale.offTop, width: scale.right - scale.left,
         height: scale.offBottom - scale.offTop, rx: 4}),
@@ -210,62 +280,24 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
       }
       out.push(s('path', {class: 'curve', d}));
     }
-    // Frequency labels: the range ends, then values with room between them: 1-2-5
-    // values on log, multiples of one 1-2-5 step on linear (D-027).
-    const used = [scale.left, scale.right];
-    out.push(s('text', {class: 'axis strong', x: scale.left, y: 203, 'text-anchor': 'start'}, formatHz(minFreq)));
-    out.push(s('text', {class: 'axis strong', x: scale.right, y: 203, 'text-anchor': 'end'}, formatHz(maxFreq)));
-    const ticks = frequencyScale === 'linear'
-      ? rules.linearTicks(minFreq, maxFreq, scale.right - scale.left) : rules.NICE_HZ;
-    for (const frequency of ticks) {
-      if (frequency <= minFreq || frequency >= maxFreq) continue;
-      const x = scale.x(rules.positionAt(frequency, minFreq, maxFreq, frequencyScale));
-      if (used.some(other => Math.abs(other - x) < 62)) continue;
-      used.push(x);
-      out.push(s('line', {class: 'grid-line minor', x1: fixed(x), y1: scale.offBottom, x2: fixed(x), y2: scale.offBottom + 5}));
-      out.push(s('text', {class: 'axis', x: fixed(x), y: 203, 'text-anchor': 'middle'}, rules.hzTick(frequency)));
-    }
+    out.push(...frequencyLabels(scale, scale.offBottom, 203));
     detailBase.replaceChildren(...out);
 
     // Points: dots (and the selected ring) under persistent, thumb-sized targets.
     const dots = [];
-    const disabled = model.disabled.points;
-    const seen = new Set();
-    sorted.forEach((point, index) => {
-      const cx = fixed(scale.x(point.position));
-      const cy = fixed(scale.y(point.weight));
+    const place = point => ({cx: fixed(scale.x(point.position)), cy: fixed(scale.y(point.weight))});
+    for (const point of sorted) {
+      const {cx, cy} = place(point);
       const selected = point.id === model.selectedId;
       if (selected) dots.push(s('circle', {class: 'point-ring', cx, cy, r: 11}));
       dots.push(s('circle', {class: `point-dot${selected ? ' selected' : ''}`, cx, cy, r: selected ? 7 : 6}));
-      let element = pointHits.get(point.id);
-      if (!element) {
-        element = hit(`pt:${point.id}`, 'circle', {kind: 'hit-point', label: ''});
-        pointHits.set(point.id, element);
-        detailHits.append(element);
-      }
-      seen.add(point.id);
-      element.setAttribute('aria-label', `Point ${index + 1}`);
-      setHit(element, {cx, cy, r: 22, 'data-cx': cx, 'data-cy': cy}, {
-        valueText: `position ${point.position}, about ${formatHz(positionHz(minFreq, maxFreq, point.position, frequencyScale))}, ` +
-          `weight ${point.weight}`,
-        disabled,
-        values: [point.position, model.positionRange[0], model.positionRange[1]],
-      });
+    }
+    syncPointHits({
+      sorted, hits: pointHits, group: detailHits, keyOf: id => `pt:${id}`, label: 'Point', place,
+      valueText: point => `position ${point.position}, about ` +
+        `${formatHz(positionHz(minFreq, maxFreq, point.position, frequencyScale))}, weight ${point.weight}`,
+      disabled: model.disabled.points,
     });
-    for (const [id, element] of pointHits) {
-      if (seen.has(id)) continue;
-      element.remove();
-      pointHits.delete(id);
-      if (tipKey === `pt:${id}`) tipKey = null;
-    }
-    // Tab order follows position. Moving a focused node blurs it, so only reorder
-    // when the order changed (drags and nudges keep it) and restore focus after.
-    const wanted = sorted.map(point => pointHits.get(point.id));
-    if (wanted.some((element, index) => detailHits.children[index] !== element)) {
-      const focused = document.activeElement;
-      detailHits.append(...wanted);
-      if (wanted.includes(focused)) focused.focus({preventScroll: true});
-    }
     detailDots.replaceChildren(...dots);
 
     const parts = [];
@@ -281,33 +313,95 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
     detailCaption.textContent = parts.join(' ');
   }
 
-  function drawFloor() {
-    const width = sizeSvg(floorSvg, floorWrap, FLOOR_HEIGHT);
+  // A floor point's floor in dBFS, and whether the axis clamp holds it (D-015).
+  function pointFloor(point) {
+    const sum = model.floor + point.offset_db;
+    const value = rules.clamp(sum, rules.FLOOR_AXIS[0], rules.FLOOR_AXIS[1]);
+    return {value, clamped: value !== sum};
+  }
+
+  const dbText = value => String(Number(value.toFixed(1)));
+  const offsetText = value => `${value > 0 ? '+' : ''}${dbText(value)} dB`;
+
+  // The floor graph (D-031): each bar's floor as a step over the part it cuts
+  // away, the curve through the points, the dashed noise floor with its tab in the
+  // left margin, and the points. Bars line up with the detail graph's.
+  function drawFloor(layout) {
+    const width = sizeSvg(floorSvg, floorWrap, rules.FLOOR_GRAPH_HEIGHT);
     if (!width) return;
-    const scale = rules.floorScale(width);
-    const value = model.floor;
-    const hx = scale.x(value);
-    // The fill is the part of the level range the floor cuts away.
-    const out = [
-      s('line', {class: 'floor-track', x1: scale.left, y1: scale.y, x2: scale.right, y2: scale.y}),
-      s('line', {class: 'floor-fill', x1: scale.left, y1: scale.y, x2: fixed(hx), y2: scale.y}),
-    ];
+    const {minFreq, maxFreq, frequencyScale} = model;
+    const scale = rules.floorGraphScale(width);
+    const base = model.floor;
+    const sorted = rules.byPosition(model.floorPoints);
+    const out = [];
     for (const tick of rules.FLOOR_TICKS) {
-      const x = fixed(scale.x(tick));
-      out.push(s('line', {class: 'grid-line', x1: x, y1: scale.y + 6, x2: x, y2: scale.y + 10}));
-      out.push(s('text', {class: 'axis', x, y: 42, 'text-anchor': 'middle'}, String(tick)));
+      const y = fixed(scale.y(tick));
+      out.push(s('line', {class: 'grid-line minor', x1: scale.left, y1: y, x2: scale.right, y2: y}));
+      // Inside the plot, so the margin is free for the noise floor's tab.
+      out.push(s('text', {class: 'axis', x: scale.left + 3, y: fixed(scale.y(tick) + (tick === rules.FLOOR_AXIS[1] ? 11 : -3)),
+        'text-anchor': 'start'}, String(tick)));
     }
-    out.push(s('circle', {class: 'floor-handle', cx: fixed(hx), cy: scale.y, r: 8}));
+    const bars = layout ? layout.positions.length : 0;
+    const barWidth = bars ? (scale.right - scale.left) / bars : 0;
+    const floors = layout ? rules.floorCurve(layout.positions, base, sorted) : [];
+    for (let index = 0; index < bars; index += 1) {
+      const x0 = scale.left + index * barWidth + 0.5;
+      const x = x0.toFixed(2);
+      const w = Math.max(0.6, barWidth - 1).toFixed(2);
+      if (layout.binCounts[index] === 0) {
+        out.push(s('rect', {class: 'bar-empty', fill: `url(#${hatchId})`, x, y: scale.top, width: w,
+          height: scale.bottom - scale.top}));
+        continue;
+      }
+      const y = scale.y(floors[index]);
+      out.push(s('rect', {class: 'floor-cut', x, y: fixed(y), width: w, height: fixed(scale.bottom - y)}));
+      out.push(s('line', {class: 'floor-step', x1: x, y1: fixed(y), x2: (x0 + Number(w)).toFixed(2), y2: fixed(y)}));
+    }
+    const baseY = scale.y(base);
+    out.push(s('line', {class: 'floor-base', x1: scale.left, y1: fixed(baseY), x2: scale.right, y2: fixed(baseY)}));
+    const samples = Math.max(64, Math.round((scale.right - scale.left) / 2));
+    const positions = Array.from({length: samples + 1}, (_unused, k) => k / samples);
+    const curve = rules.floorCurve(positions, base, sorted);
+    out.push(s('path', {class: 'floor-curve',
+      d: positions.map((position, k) => `${k ? 'L' : 'M'}${fixed(scale.x(position))} ${fixed(scale.y(curve[k]))}`).join('')}));
+    // The tab points at the axis, at the noise floor.
+    const bx = scale.baseX;
+    out.push(s('path', {class: 'floor-handle',
+      d: `M${fixed(bx - 7)} ${fixed(baseY - 8)}L${fixed(bx + 7)} ${fixed(baseY)}L${fixed(bx - 7)} ${fixed(baseY + 8)}Z`}));
+    out.push(...frequencyLabels(scale, scale.bottom, rules.FLOOR_GRAPH_HEIGHT - 9));
     floorBase.replaceChildren(...out);
-    setHit(floorHit, {cx: fixed(hx), cy: scale.y, r: 22, 'data-cx': fixed(hx), 'data-cy': scale.y},
-      {valueText: `${value} dBFS`, disabled: model.disabled.floor, values: [value, ...rules.FLOOR_AXIS]});
+    setHit(floorHit, {cx: fixed(bx), cy: fixed(baseY), r: 18, 'data-cx': fixed(bx), 'data-cy': fixed(baseY)},
+      {valueText: `${base} dBFS`, disabled: model.disabled.floor, values: [base, ...rules.FLOOR_AXIS]});
+
+    const dots = [];
+    const place = point => ({cx: fixed(scale.x(point.position)), cy: fixed(scale.y(pointFloor(point).value))});
+    for (const point of sorted) {
+      const {cx, cy} = place(point);
+      const selected = point.id === model.floorSelectedId;
+      if (selected) dots.push(s('circle', {class: 'point-ring', cx, cy, r: 11}));
+      dots.push(s('circle', {class: `point-dot floor${selected ? ' selected' : ''}`, cx, cy, r: selected ? 7 : 6}));
+    }
+    syncPointHits({
+      sorted, hits: floorPointHits, group: floorHits, keyOf: id => `fp:${id}`, label: 'Floor point', place,
+      valueText: point => {
+        const {value, clamped} = pointFloor(point);
+        return `position ${point.position}, about ${formatHz(positionHz(minFreq, maxFreq, point.position, frequencyScale))}, ` +
+          `offset ${offsetText(point.offset_db)}, floor ${dbText(value)} dBFS${clamped ? ', clamped' : ''}`;
+      },
+      disabled: model.disabled.floorPoints,
+    });
+    floorDots.replaceChildren(...dots);
+    floorCaption.textContent = "Each bar's floor is the noise floor (dashed) plus the curve's offset at the bar, " +
+      'kept between -120 and -20 dBFS; the shaded part is subtracted before weighting. Drag the tab to move the ' +
+      'noise floor, or a point to shape the curve (up to 30 dB either way).';
   }
 
   function draw() {
     if (!model) return;
+    const layout = currentLayout();
     drawStrip();
-    drawDetail();
-    drawFloor();
+    drawDetail(layout);
+    drawFloor(layout);
     refreshTip();
   }
 
@@ -319,13 +413,23 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
     if (key === 'max') return `Max ${formatHz(model.maxFreq)}`;
     if (key === 'band') return `${formatHz(model.minFreq)} – ${formatHz(model.maxFreq)}`;
     if (key === 'floor') return `Noise floor ${model.floor} dBFS`;
+    const floorPoint = model.floorPoints.find(item => `fp:${item.id}` === key);
+    if (floorPoint) {
+      const {value, clamped} = pointFloor(floorPoint);
+      const frequency = positionHz(model.minFreq, model.maxFreq, floorPoint.position, model.frequencyScale);
+      return `${positionText(floorPoint.position)} · ≈ ${formatHz(frequency)} · ${offsetText(floorPoint.offset_db)} · ` +
+        `${dbText(value)} dBFS${clamped ? ' (clamped)' : ''}`;
+    }
     const point = model.points.find(item => `pt:${item.id}` === key);
     if (!point) return '';
     const frequency = positionHz(model.minFreq, model.maxFreq, point.position, model.frequencyScale);
-    // Drags set 3 decimals; a scale switch may set up to 6 (D-028).
-    const position = rules.round3(point.position) === point.position ? point.position.toFixed(3) : String(point.position);
-    return `${position} · ≈ ${formatHz(frequency)} · ` +
+    return `${positionText(point.position)} · ≈ ${formatHz(frequency)} · ` +
       `weight ${point.weight}`;
+  }
+
+  // Drags set 3 decimals; a scale switch may set up to 6 (D-028).
+  function positionText(position) {
+    return rules.round3(position) === position ? position.toFixed(3) : String(position);
   }
 
   function showTip(key) {
@@ -385,6 +489,11 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
 
   const pointId = key => Number(String(key).slice(3));
   const isPoint = key => String(key).startsWith('pt:');
+  const isFloorPoint = key => String(key).startsWith('fp:');
+  // Which list a point handle belongs to, for the editor's callbacks.
+  const kindOf = key => (isFloorPoint(key) ? 'floor' : 'weight');
+  const isAnyPoint = key => isPoint(key) || isFloorPoint(key);
+  const selectedOf = key => (isFloorPoint(key) ? model.floorSelectedId : model.selectedId);
 
   function rangeNow() {
     return {minFreq: model.minFreq, maxFreq: model.maxFreq, top: topHz()};
@@ -406,7 +515,14 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
     const point = model.points.find(item => item.id === id);
     if (!point) return;
     Object.assign(point, values);
-    onPoint(id, values);
+    onPoint('weight', id, values);
+  }
+
+  function applyFloorPoint(id, values) {
+    const point = model.floorPoints.find(item => item.id === id);
+    if (!point) return;
+    Object.assign(point, values);
+    onPoint('floor', id, values);
   }
 
   // A press edits only after DRAG_THRESHOLD px of travel, and then by the
@@ -438,7 +554,14 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
       applyRange(rules.slideRange((point.x - drag.startX) / drag.pxPerDecade,
         {minFreq: drag.startMin, maxFreq: drag.startMax, top: topHz()}));
     } else if (key === 'floor') {
-      applyFloor(rules.dragFloor(x, rules.floorScale(width)));
+      applyFloor(rules.dragBase(y, rules.floorGraphScale(width)));
+    } else if (isFloorPoint(key)) {
+      const id = pointId(key);
+      const current = model.floorPoints.find(item => item.id === id);
+      if (!current) return;
+      const scale = rules.floorGraphScale(width);
+      const bounds = rules.pointBounds(model.floorPoints, id, model.positionRange[0], model.positionRange[1]);
+      applyFloorPoint(id, rules.dragFloorPoint(scale.p(x), scale.db(y), model.floor, bounds, current.position));
     } else if (isPoint(key)) {
       const id = pointId(key);
       const current = model.points.find(item => item.id === id);
@@ -452,6 +575,7 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
   function disabledKey(key) {
     if (!model) return true;
     if (key === 'floor') return model.disabled.floor;
+    if (isFloorPoint(key)) return model.disabled.floorPoints;
     if (isPoint(key)) return model.disabled.points;
     return model.disabled.range;
   }
@@ -480,7 +604,7 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
       svg.setPointerCapture(event.pointerId);
       svg.classList.add('dragging');
       element.focus({preventScroll: true});
-      if (isPoint(key) && model.selectedId !== pointId(key)) onSelect(pointId(key));
+      if (isAnyPoint(key) && selectedOf(key) !== pointId(key)) onSelect(kindOf(key), pointId(key));
       showTip(key);
     });
     svg.addEventListener('pointermove', event => {
@@ -524,7 +648,7 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
     svg.addEventListener('focusin', event => {
       const key = event.target.dataset?.key;
       if (!key) return;
-      if (isPoint(key) && model?.selectedId !== pointId(key)) onSelect(pointId(key));
+      if (model && isAnyPoint(key) && selectedOf(key) !== pointId(key)) onSelect(kindOf(key), pointId(key));
       showTip(key);
     });
     svg.addEventListener('focusout', () => {
@@ -542,32 +666,39 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
   // Arrow keys nudge (Shift for more); Delete removes a point; Esc deselects.
   function handleKey(key, event) {
     if (event.key === 'Escape') {
-      onSelect(null);
+      onSelect(kindOf(key), null);
       event.target.blur();
       return true;
     }
-    if (isPoint(key)) {
+    if (isAnyPoint(key)) {
       const id = pointId(key);
+      const floorList = isFloorPoint(key);
+      const points = floorList ? model.floorPoints : model.points;
+      const hits = floorList ? floorPointHits : pointHits;
       if (event.key === 'Delete' || event.key === 'Backspace') {
-        const sorted = rules.byPosition(model.points);
+        const sorted = rules.byPosition(points);
         const index = sorted.findIndex(item => item.id === id);
         const neighbor = sorted[index + 1] || sorted[index - 1];
-        onRemove(id); // the editor redraws at once
+        onRemove(kindOf(key), id); // the editor redraws at once
         // The removed handle held focus; keep the keyboard on the graph.
-        if (!pointHits.has(id) && neighbor) pointHits.get(neighbor.id)?.focus({preventScroll: true});
+        if (!hits.has(id) && neighbor) hits.get(neighbor.id)?.focus({preventScroll: true});
         return true;
       }
-      const point = model.points.find(item => item.id === id);
-      const bounds = rules.pointBounds(model.points, id, model.positionRange[0], model.positionRange[1]);
-      const next = point && rules.nudgePoint(point, event.key, event.shiftKey, bounds);
+      const point = points.find(item => item.id === id);
+      const bounds = rules.pointBounds(points, id, model.positionRange[0], model.positionRange[1]);
+      if (!point) return false;
+      const next = floorList
+        ? rules.nudgeFloorPoint(point, event.key, event.shiftKey, bounds, model.floor)
+        : rules.nudgePoint(point, event.key, event.shiftKey, bounds);
       if (!next) return false;
-      applyPoint(id, next);
+      if (floorList) applyFloorPoint(id, next);
+      else applyPoint(id, next);
       return true;
     }
     const up = event.key === 'ArrowUp' || event.key === 'ArrowRight';
     const down = event.key === 'ArrowDown' || event.key === 'ArrowLeft';
     if (!up && !down) return false;
-    if (key === 'floor') applyFloor(rules.nudgeFloor(model.floor, up, event.shiftKey));
+    if (key === 'floor') applyFloor(rules.nudgeBase(model.floor, up, event.shiftKey));
     else applyRange(rules.nudgeRange(key, up, event.shiftKey, rangeNow()));
     return true;
   }
@@ -581,13 +712,15 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
     // The parts go in different places in the layer's Range & weighting group.
     strip: h('div', {className: 'graph-part'}, stripWrap, stripCaption),
     detail: h('div', {className: 'graph-part'}, detailWrap, detailCaption),
-    floor: floorWrap,
+    floor: h('div', {className: 'graph-part'}, floorWrap, floorCaption),
 
     // `next`: {minFreq, maxFreq, frequencyScale ('log' or 'linear'), floor,
-    // points: [{id, position, weight}], spreadRadius, selectedId, context
-    // (binContext), disabled: {range, floor, points}, positionRange: [low, high]}.
+    // points: [{id, position, weight}], floorPoints: [{id, position, offset_db}],
+    // spreadRadius, selectedId, floorSelectedId, context (binContext),
+    // disabled: {range, floor, points, floorPoints}, positionRange: [low, high]}.
     render(next) {
-      model = {...next, points: next.points.map(point => ({...point}))};
+      model = {...next, points: next.points.map(point => ({...point})),
+        floorPoints: (next.floorPoints || []).map(point => ({...point}))};
       draw();
     },
 

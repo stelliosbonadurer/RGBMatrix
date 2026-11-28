@@ -104,13 +104,17 @@ test('the scales invert', () => {
   assert.equal(detail.y(0.05), detail.logBottom);
   close(detail.p(detail.x(0.37)), 0.37, 1e-12, 'position');
 
-  // The floor lane is linear dBFS (fft-level-controls D-034).
-  const floor = rules.floorScale(400);
-  for (const value of [-120, -65, -42.5, -20]) close(floor.v(floor.x(value)), value, 1e-9, 'floor');
-  assert.equal(floor.x(-120), floor.left);
-  assert.equal(floor.x(-20), floor.right);
-  assert.equal(floor.x(-200), floor.left); // clamped to the axis
-  close(floor.x(-70), (floor.left + floor.right) / 2, 1e-9, 'floor midpoint');
+  // The floor graph: the detail graph's x, linear dBFS on y (D-031).
+  const floor = rules.floorGraphScale(400);
+  assert.deepEqual([floor.left, floor.right], [detail.left, detail.right]);
+  for (const position of [0, 0.37, 1]) assert.equal(floor.x(position), detail.x(position));
+  for (const value of [-120, -65, -42.5, -20]) close(floor.db(floor.y(value)), value, 1e-9, 'floor');
+  assert.equal(floor.y(-120), floor.bottom);
+  assert.equal(floor.y(-20), floor.top);
+  assert.equal(floor.y(-200), floor.bottom); // clamped to the axis
+  close(floor.y(-70), (floor.top + floor.bottom) / 2, 1e-9, 'floor midpoint');
+  // The noise floor's tab sits in the margin, out of reach of a point at 0.
+  assert.ok(floor.baseX > 0 && floor.left - floor.baseX >= 16);
 });
 
 test('range ends drag within 20 Hz to Nyquist at 3 significant figures (criterion 3)', () => {
@@ -163,17 +167,72 @@ test('arrow keys nudge range ends by a semitone, or an octave with Shift', () =>
   assert.deepEqual(rules.nudgeRange('other', true, true, range), {});
 });
 
-test('the floor drags and nudges on its own scale (criterion 5)', () => {
+test('the noise floor tab drags and nudges on the floor axis (criterion 5, D-031)', () => {
   // Whole dB on a drag; 1 dB, or 5 with Shift, on a nudge; inside -120 to -20.
-  const floor = rules.floorScale(400);
-  assert.equal(rules.dragFloor(floor.left - 50, floor), -120);
-  assert.equal(rules.dragFloor(floor.right + 50, floor), -20);
-  assert.equal(rules.dragFloor(floor.x(-64.6), floor), -65);
-  assert.equal(rules.nudgeFloor(-65, true, false), -64);
-  assert.equal(rules.nudgeFloor(-65, false, true), -70);
-  assert.equal(rules.nudgeFloor(-22, true, true), -20);
-  assert.equal(rules.nudgeFloor(-119.5, false, false), -120);
+  const floor = rules.floorGraphScale(400);
+  assert.equal(rules.dragBase(floor.bottom + 50, floor), -120);
+  assert.equal(rules.dragBase(floor.top - 50, floor), -20);
+  assert.equal(rules.dragBase(floor.y(-64.6), floor), -65);
+  assert.equal(rules.nudgeBase(-65, true, false), -64);
+  assert.equal(rules.nudgeBase(-65, false, true), -70);
+  assert.equal(rules.nudgeBase(-22, true, true), -20);
+  assert.equal(rules.nudgeBase(-119.5, false, false), -120);
   assert.equal(rules.GRAPH_FIELDS.floor, 'noise_floor_dbfs');
+  assert.equal(rules.GRAPH_FIELDS.floorPoints, 'floor_points');
+  assert.deepEqual({...rules.POINT_FIELDS}, {weight_points: 'weight', floor_points: 'offset_db'});
+});
+
+test('floorCurve matches the Python floor on every fixture floor case (M5 criterion 6)', () => {
+  assert.equal(fixture.floor_cases.length, 4);
+  for (const item of fixture.floor_cases) {
+    const input = item.input;
+    const layout = rules.projectionLayout(input.min_freq, input.max_freq, [{position: 0, weight: 1}],
+      input.sample_rate, input.fft_size, input.num_bars, input.frequency_scale);
+    const floors = rules.floorCurve(layout.positions, input.noise_floor_dbfs, input.floor_points);
+    assert.equal(floors.length, item.floor_dbfs.length, input.name);
+    floors.forEach((value, index) => close(value, item.floor_dbfs[index], 1e-9, `${input.name} bar ${index}`));
+  }
+  // Both clamps and a flat floor are exercised.
+  const all = fixture.floor_cases.flatMap(item => item.floor_dbfs);
+  assert.ok(all.includes(-20) && all.includes(-120));
+  // No points is flat at the base, like one point at 0 dB.
+  assert.deepEqual(rules.floorCurve([0, 0.5, 1], -65, []), [-65, -65, -65]);
+  assert.deepEqual(rules.floorCurve([0, 0.5, 1], -65, [{position: 0.3, offset_db: 0}]), [-65, -65, -65]);
+});
+
+test('floor points drag and nudge in whole dB within 30 dB and the axis (criterion 8, D-031)', () => {
+  assert.deepEqual(rules.offsetBounds(-65), {low: -30, high: 30});
+  assert.deepEqual(rules.offsetBounds(-30), {low: -30, high: 10});
+  assert.deepEqual(rules.offsetBounds(-110), {low: -10, high: 30});
+  assert.deepEqual(rules.offsetBounds(-65.5), {low: -30, high: 30});
+  assert.deepEqual(rules.offsetBounds(-25.5), {low: -30, high: 5});
+  const points = [{id: 1, position: 0, offset_db: 0}, {id: 2, position: 0.5, offset_db: 3}];
+  const bounds = rules.pointBounds(points, 2);
+  assert.deepEqual(rules.dragFloorPoint(0.6666, -58.6, -65, bounds), {position: 0.667, offset_db: 6});
+  assert.deepEqual(rules.dragFloorPoint(0.5, -10, -65, bounds), {position: 0.5, offset_db: 30});
+  assert.deepEqual(rules.dragFloorPoint(0.5, -10, -30, bounds), {position: 0.5, offset_db: 10});
+  assert.deepEqual(rules.dragFloorPoint(0.5, -200, -110, bounds), {position: 0.5, offset_db: -10});
+  assert.deepEqual(rules.dragFloorPoint(0.0, -65.2, -65, bounds), {position: 0.001, offset_db: 0});
+  const point = points[1];
+  assert.deepEqual(rules.nudgeFloorPoint(point, 'ArrowUp', false, bounds, -65), {position: 0.5, offset_db: 4});
+  assert.deepEqual(rules.nudgeFloorPoint(point, 'ArrowDown', true, bounds, -65), {position: 0.5, offset_db: -2});
+  assert.deepEqual(rules.nudgeFloorPoint(point, 'ArrowUp', true, bounds, -25), {position: 0.5, offset_db: 5});
+  assert.deepEqual(rules.nudgeFloorPoint(point, 'ArrowRight', false, bounds, -65), {position: 0.51, offset_db: 3});
+  assert.deepEqual(rules.nudgeFloorPoint(point, 'ArrowLeft', true, bounds, -65), {position: 0.4, offset_db: 3});
+  assert.equal(rules.nudgeFloorPoint(point, 'Enter', false, bounds, -65), null);
+  // A typed offset of +0.5 nudges in 1 dB steps from where it is.
+  assert.deepEqual(rules.nudgeFloorPoint({position: 0.2, offset_db: 0.5}, 'ArrowDown', false, bounds, -65),
+    {position: 0.2, offset_db: -0.5});
+});
+
+test('a scale switch converts floor points like weight points (M5 criterion 9, D-014)', () => {
+  const floor = [{position: 0, offset_db: 6}, {position: 0.3, offset_db: -4}, {position: 1, offset_db: 2}];
+  const weights = [{position: 0, weight: 1}, {position: 0.3, weight: 2}, {position: 1, weight: 3}];
+  const convertedFloor = rules.convertPoints(floor, 100, 6300, 'log', 'linear');
+  const convertedWeights = rules.convertPoints(weights, 100, 6300, 'log', 'linear');
+  assert.deepEqual(convertedFloor.map(point => point.position), convertedWeights.map(point => point.position));
+  assert.deepEqual(convertedFloor.map(point => point.offset_db), [6, -4, 2]);
+  assert.deepEqual(floor[1], {position: 0.3, offset_db: -4}); // the input is unchanged
 });
 
 test('a dragged point stays between its neighbors (criterion 6)', () => {

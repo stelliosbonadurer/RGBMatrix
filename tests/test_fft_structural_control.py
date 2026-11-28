@@ -103,7 +103,7 @@ class _Analyzer:
     def release_fft_magnitudes(self):
         self.release_calls += 1
 
-    def create_projection(self, candidate, _noise_floor_dbfs):
+    def create_projection(self, candidate):
         # Mirror AudioProcessor: the sample-rate check fails only here.
         if candidate.max_freq > NYQUIST:
             raise ValueError(
@@ -886,6 +886,7 @@ class StructuralCoordinatorTests(unittest.TestCase):
                 "bar_center": "arithmetic-midpoint",
                 "bar_bins": "half-open",
                 "weight_curve": "piecewise-linear-position",
+                "floor_curve": "piecewise-linear-position-offset-clamped",
             },
         )
         self.assertEqual(len(self.owner.active.layers), 2)
@@ -908,6 +909,31 @@ class StructuralCoordinatorTests(unittest.TestCase):
             ["log", "linear", "linear"],
         )
         self.assertEqual(structure["bin_layout"]["spacing"], "frequency_scale")
+        self.assertEqual(self.registry.projection_count, 2)
+
+    def test_layers_that_differ_only_in_floor_points_get_their_own_projections(self) -> None:
+        # fft-frequency-projection M5 criterion 5 (D-015, D-030).
+        coordinator = self._coordinator()
+        shaped = [
+            {"position": 1.0, "offset_db": 6.0},
+            {"position": 0.0, "offset_db": -6.0},
+        ]
+        document = _document([
+            _layer(self.base),
+            _layer({**self.base, "floor_points": shaped}, layer_id="shaped"),
+            _layer({**self.base, "floor_points": list(reversed(shaped))}, layer_id="shaped-2"),
+        ])
+        result = self._exchange(coordinator, _payload(document))
+        self.assertNotIn("error", result)
+        structure = result["value"]["structure"]
+        self.assertEqual(
+            [layer["settings"]["floor_points"] for layer in structure["layers"]],
+            [self.base["floor_points"], list(reversed(shaped)), list(reversed(shaped))],
+        )
+        self.assertEqual(
+            structure["bin_layout"]["floor_curve"],
+            "piecewise-linear-position-offset-clamped",
+        )
         self.assertEqual(self.registry.projection_count, 2)
 
     def test_surviving_layers_keep_level_bars_and_peaks_across_an_update(self) -> None:

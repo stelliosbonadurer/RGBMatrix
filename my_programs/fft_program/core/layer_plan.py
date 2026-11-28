@@ -19,19 +19,26 @@ import numpy as np  # type: ignore
 from core.analysis_plan import (
     AGGREGATIONS,
     AGGREGATION_DEFAULT,
+    DEFAULT_FLOOR_POINTS,
     DEFAULT_WEIGHT_POINTS,
+    FLOOR_OFFSET_DB_MAX,
+    FLOOR_OFFSET_DB_MIN,
     FREQUENCY_SCALES,
     FREQUENCY_SCALE_DEFAULT,
     NOISE_FLOOR_DBFS_DEFAULT,
     NOISE_FLOOR_DBFS_MAX,
     NOISE_FLOOR_DBFS_MIN,
+    MAX_FLOOR_POINTS,
     MAX_WEIGHT_POINTS,
+    MIN_FLOOR_POINTS,
     MIN_WEIGHT_POINTS,
     WEIGHT_MAX,
     WEIGHT_MIN,
     WEIGHT_POSITION_MAX,
     WEIGHT_POSITION_MIN,
+    FloorPointsError,
     WeightPointsError,
+    floor_points_document,
     weight_points_document,
 )
 from core.analyzer_registry import (
@@ -125,6 +132,7 @@ CURRENT_BARS_SETTING_NAMES = frozenset({
     "aggregation",
     "weight_points",
     "frequency_scale",
+    "floor_points",
 })
 # The settings that pick a layer's projection (D-012, D-017;
 # fft-frequency-projection D-019); every other setting is presentation and never
@@ -136,6 +144,7 @@ CURRENT_BARS_PROJECTION_SETTING_NAMES = (
     "aggregation",
     "weight_points",
     "frequency_scale",
+    "floor_points",
 )
 
 
@@ -558,6 +567,7 @@ def current_bars_settings_from_runtime(
         "weight_points": weight_points_document(settings.sensitivity.weight_points),
         # Not cast: a settings file's non-string scale must fail validation.
         "frequency_scale": settings.frequency.frequency_scale,
+        "floor_points": floor_points_document(settings.sensitivity.floor_points),
     }
 
 
@@ -661,11 +671,27 @@ def current_bars_settings_descriptor() -> dict[str, object]:
             {"name": "frequency_scale", "label": "Frequency scale", "group": "range",
              "type": "choice", "choices": list(FREQUENCY_SCALES),
              "default": FREQUENCY_SCALE_DEFAULT,
-             "help": "How the bars divide the range. log: each bar covers the same musical interval, so bass bars are narrow and treble bars wide. linear: each bar covers the same number of Hz. Weighting points are placed along this scale."},
+             "help": "How the bars divide the range. log: each bar covers the same musical interval, so bass bars are narrow and treble bars wide. linear: each bar covers the same number of Hz. Weighting and floor points are placed along this scale."},
             {"name": "noise_floor_dbfs", "label": "Noise floor (dBFS)", "group": "range",
              "type": "number", "min": NOISE_FLOOR_DBFS_MIN, "max": NOISE_FLOOR_DBFS_MAX,
              "default": NOISE_FLOOR_DBFS_DEFAULT,
-             "help": "Level subtracted from every bar before weighting, in dB below full scale. Raise it (toward -20) if bars move with no audio; lower it (toward -120) to show quieter sound."},
+             "help": "Level subtracted from every bar before weighting, in dB below full scale. Raise it (toward -20) if bars move with no audio; lower it (toward -120) to show quieter sound. The floor points below shape it per bar."},
+            {"name": "floor_points", "label": "Floor points", "group": "range",
+             "type": "points",
+             "min_items": MIN_FLOOR_POINTS, "max_items": MAX_FLOOR_POINTS,
+             "item_fields": [
+                 {"name": "position", "label": "Position", "type": "number",
+                  "min": WEIGHT_POSITION_MIN, "max": WEIGHT_POSITION_MAX,
+                  "help": "Place along the layer's range: 0 is min_freq, 1 is max_freq, spaced by the layer's frequency scale."},
+                 {"name": "offset_db", "label": "Offset (dB)", "type": "number",
+                  "min": FLOOR_OFFSET_DB_MIN, "max": FLOOR_OFFSET_DB_MAX,
+                  "help": "Added to the noise floor for the bars at this position, in dB."},
+             ],
+             "default": [
+                 {"position": position, "offset_db": offset}
+                 for position, offset in DEFAULT_FLOOR_POINTS
+             ],
+             "help": "Noise floor curve: each bar's floor is the noise floor plus the offset at its position, linear between points and flat beyond the first and last, kept between -120 and -20 dBFS. One point at 0 dB is a flat floor. Points are sorted by position, and two points can't share one."},
             {"name": "aggregation", "label": "Bar aggregation", "group": "range",
              "type": "choice", "choices": list(AGGREGATIONS), "default": AGGREGATION_DEFAULT,
              "help": "How the FFT bins in one bar combine: mean (their average), band_energy (their total energy, so wide treble bars read higher), or max (the loudest bin). Each reads a full-scale tone as 0 dBFS in a bar that holds the tone."},
@@ -855,6 +881,10 @@ def normalize_current_bars_settings(
             normalized["weight_points"]
         )
     except WeightPointsError as exc:
+        raise LayerSettingsError(str(exc), field=exc.field) from exc
+    try:
+        normalized["floor_points"] = floor_points_document(normalized["floor_points"])
+    except FloorPointsError as exc:
         raise LayerSettingsError(str(exc), field=exc.field) from exc
 
     if output_backend == PILLOW_BULK_OUTPUT_PATH:

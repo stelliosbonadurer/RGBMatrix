@@ -84,10 +84,13 @@ def snapshot(
         "aggregation": "max",
         "weight_points": [[0.0, 1.0], [1.0, 1.0]],
         "frequency_scale": "log",
+        "floor_points": [{"position": 0.0, "offset_db": 0.0}],
     }
     # Differs only in scale, which still splits a projection
-    # (fft-frequency-projection D-019), so the distinct count is 2.
+    # (fft-frequency-projection D-019); "four" differs only in its floor curve
+    # (D-015), so the distinct count is 3.
     alternate = {**projection, "frequency_scale": "linear"}
+    shaped = {**projection, "floor_points": [{"position": 0.5, "offset_db": 6.0}]}
     return {
         "protocol_version": 1,
         "run_id": run_id,
@@ -118,6 +121,13 @@ def snapshot(
                     "analyzer_id": "main-audio",
                     "visible": True,
                     "settings": alternate,
+                },
+                {
+                    "layer_id": "four",
+                    "layer_type": "current-bars",
+                    "analyzer_id": "main-audio",
+                    "visible": False,
+                    "settings": shaped,
                 },
             ],
             "capabilities": {"large": "not part of structure.set"},
@@ -616,7 +626,7 @@ class PeriodLogTests(unittest.TestCase):
             first["summary"],
             {
                 "visible_layer_count": 2,
-                "distinct_projection_count": 2,
+                "distinct_projection_count": 3,
                 "output_backend": "direct",
                 "audio_source": "usb-mic",
                 "matrix_settings": {

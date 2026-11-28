@@ -199,10 +199,13 @@ BIN_LAYOUT_RULES = {
     # graph recomputes a draft layer's bars from these and the layer's own
     # min_freq, max_freq, weight_points, and frequency_scale. Spacing names the
     # layer field that picks log or linear edges (fft-frequency-projection D-022).
+    # Each bar's floor is noise_floor_dbfs plus the floor_points offset curve at the
+    # bar's position, clamped to the floor's bounds (D-015).
     "spacing": "frequency_scale",
     "bar_center": "arithmetic-midpoint",
     "bar_bins": "half-open",
     "weight_curve": "piecewise-linear-position",
+    "floor_curve": "piecewise-linear-position-offset-clamped",
 }
 
 

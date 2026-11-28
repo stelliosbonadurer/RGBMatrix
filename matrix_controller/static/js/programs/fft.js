@@ -256,31 +256,37 @@ export function applyToAll(layers, fromUid, name, descriptorOf, backend) {
 
 export const sortedPoints = points => [...points].sort((a, b) => a.position - b.position);
 
-// Linear between points, flat beyond the first and last (config/weighting.py).
-export function curveWeight(points, position) {
+// Linear between points, flat beyond the first and last (config/weighting.py), for
+// the point field `field`; `empty` with no points.
+export function curveValue(points, position, field = 'weight', empty = 1) {
   const sorted = sortedPoints(points);
-  if (!sorted.length) return 1;
-  if (position <= sorted[0].position) return sorted[0].weight;
+  if (!sorted.length) return empty;
+  if (position <= sorted[0].position) return sorted[0][field];
   const last = sorted.at(-1);
-  if (position >= last.position) return last.weight;
+  if (position >= last.position) return last[field];
   for (let index = 1; index < sorted.length; index += 1) {
     const right = sorted[index];
     if (position <= right.position) {
       const left = sorted[index - 1];
       const span = right.position - left.position;
-      if (span === 0) return right.weight;
-      return left.weight + (right.weight - left.weight) * ((position - left.position) / span);
+      if (span === 0) return right[field];
+      return left[field] + (right[field] - left[field]) * ((position - left.position) / span);
     }
   }
-  return last.weight;
+  return last[field];
 }
+
+export const curveWeight = (points, position) => curveValue(points, position, 'weight', 1);
 
 const roundPosition = value => Math.round(value * 1000) / 1000;
 const roundWeight = value => (value === 0 ? 0 : Number(value.toPrecision(3)));
+const roundOffset = value => Math.round(value * 10) / 10 || 0;
 
 // A new point in the middle of the widest gap (the range ends count), on the
-// current curve (D-060). Returns the sorted points and the new point's index.
-export function addPoint(points, minimum = 0, maximum = 1) {
+// current curve (D-060). `field` is the point's value: `weight` (3 significant
+// figures) or a floor point's `offset_db` (0.1 dB). Returns the sorted points and
+// the new point's index.
+export function addPoint(points, minimum = 0, maximum = 1, field = 'weight') {
   const sorted = sortedPoints(points);
   const edges = [minimum, ...sorted.map(point => point.position), maximum];
   let best = 0;
@@ -288,7 +294,9 @@ export function addPoint(points, minimum = 0, maximum = 1) {
     if (edges[index + 1] - edges[index] > edges[best + 1] - edges[best]) best = index;
   }
   const position = roundPosition((edges[best] + edges[best + 1]) / 2);
-  const point = {position, weight: roundWeight(curveWeight(sorted, position))};
+  const point = field === 'weight'
+    ? {position, weight: roundWeight(curveWeight(sorted, position))}
+    : {position, [field]: roundOffset(curveValue(sorted, position, field, 0))};
   const next = sortedPoints([...sorted, point]);
   return {points: next, index: next.indexOf(point)};
 }
@@ -358,15 +366,20 @@ export function draftChanges(baseline, draft) {
 
 // ---- Bar mappings and their cost (D-066) -----------------------------------
 
-// Layers with the same range, scale, floor, aggregation, and points share one
-// bucketing of the spectrum (core/analyzer_registry.py); hidden layers count too.
-// Every other setting, such as the response curve and spread, is per layer and
-// free. A missing scale is log, as reconcile fills it (fft-frequency-projection D-014).
+// Layers with the same range, scale, noise floor and floor points, aggregation,
+// and weighting points share one bucketing of the spectrum
+// (core/analyzer_registry.py); hidden layers count too. Every other setting, such
+// as the response curve and spread, is per layer and free. A missing scale is log
+// and missing floor points are flat, as reconcile fills them
+// (fft-frequency-projection D-014, D-015).
+const FLAT_FLOOR = Object.freeze([Object.freeze({position: 0, offset_db: 0})]);
+
 export function mappingKey(settings) {
   const points = sortedPoints(settings?.weight_points || []).map(point => [point.position, point.weight]);
+  const floor = sortedPoints(settings?.floor_points || FLAT_FLOOR).map(point => [point.position, point.offset_db]);
   return JSON.stringify([
     settings?.min_freq, settings?.max_freq, settings?.noise_floor_dbfs, settings?.aggregation, points,
-    settings?.frequency_scale ?? 'log',
+    settings?.frequency_scale ?? 'log', floor,
   ]);
 }
 
@@ -378,7 +391,8 @@ export function costNote(layers) {
   const count = mappingCount(layers);
   if (count <= 1) return '';
   return `${layers.length} layers use ${count} different bar mappings of the one spectrum. ` +
-    'Layers with the same range, scale, floor, aggregation, and points share one. Each extra one costs frame rate; ' +
+    'Layers with the same range, scale, noise floor and floor points, aggregation, and weighting points share one. ' +
+    'Each extra one costs frame rate; ' +
     'two were measured at about 35% missed refreshes.';
 }
 

@@ -154,6 +154,20 @@ test('a layer saved with the raw noise floor drops it and fills the dBFS floor a
   assert.match(presets.reconcileNote('Warm bass', result.changes), /noise_floor/);
 });
 
+test('a layer saved before floor points fills the flat floor and nothing else (fft-frequency-projection M5 criterion 10)', () => {
+  const structure = catalog.structure;
+  const current = structure.layers[0].settings;
+  const {floor_points: _floor, ...old} = current;
+  const saved = {...structure.layers[0], settings: {...old, noise_floor_dbfs: -58, frequency_scale: 'linear'}};
+  const content = {source: 'usb-mic', backend: structure.output_backend, layers: [saved]};
+  const result = presets.reconcile(content, structure, {choices: ['usb-mic'], default: 'usb-mic'});
+  assert.deepEqual(result.changes.dropped, []);
+  assert.deepEqual(result.changes.filled, ['Floor points']);
+  const settings = result.layers[0].settings;
+  assert.deepEqual(settings.floor_points, [{position: 0, offset_db: 0}]);
+  assert.deepEqual({...settings, floor_points: undefined}, {...saved.settings, floor_points: undefined});
+});
+
 test('a layer saved before curve, spread, and aggregation fills their defaults and names them (fft-level-controls D-040)', () => {
   const structure = catalog.structure;
   const current = structure.layers[0].settings;

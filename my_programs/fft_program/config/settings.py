@@ -9,6 +9,8 @@ from typing import Tuple, Literal
 from config.weighting import (
     DEFAULT_HIGH_FREQ_WEIGHT,
     DEFAULT_LOW_FREQ_WEIGHT,
+    default_floor_points,
+    floor_points_document,
     legacy_weight_points,
     weight_points_document,
 )
@@ -122,6 +124,10 @@ class SensitivitySettings:
     # Linear between points, flat beyond the ends. The default approximates the
     # retired low_freq_weight=0.45 / high_freq_weight=10.0 curve.
     weight_points: list = field(default_factory=legacy_weight_points)
+    # Noise floor curve (fft-frequency-projection D-015): {"position": 0-1 along the
+    # range, "offset_db": -30 to +30} added to noise_floor_dbfs per bar, linear
+    # between points and flat beyond the ends. The default is flat at the base.
+    floor_points: list = field(default_factory=default_floor_points)
 
 
 _LEGACY_WEIGHT_KEYS = ("low_freq_weight", "high_freq_weight")
@@ -158,6 +164,8 @@ def _sensitivity_from_json(data: dict) -> SensitivitySettings:
             "Settings note: converted retired "
             f"{', '.join(sorted(legacy))} to sensitivity.weight_points"
         )
+    if "floor_points" in data:
+        data["floor_points"] = floor_points_document(data["floor_points"])
     if "aggregation" in data and data["aggregation"] not in _AGGREGATIONS:
         raise ValueError(
             "sensitivity.aggregation must be one of " + ", ".join(_AGGREGATIONS)

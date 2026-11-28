@@ -72,7 +72,13 @@
        "weight": 10.0
       }
      ],
-     "frequency_scale": "log"
+     "frequency_scale": "log",
+     "floor_points": [
+      {
+       "position": 0.0,
+       "offset_db": 0.0
+      }
+     ]
     }
    }
   ],
@@ -87,7 +93,8 @@
    "spacing": "frequency_scale",
    "bar_center": "arithmetic-midpoint",
    "bar_bins": "half-open",
-   "weight_curve": "piecewise-linear-position"
+   "weight_curve": "piecewise-linear-position",
+   "floor_curve": "piecewise-linear-position-offset-clamped"
   },
   "capabilities": {
    "analyzer_types": [
@@ -386,7 +393,7 @@
          "linear"
         ],
         "default": "log",
-        "help": "How the bars divide the range. log: each bar covers the same musical interval, so bass bars are narrow and treble bars wide. linear: each bar covers the same number of Hz. Weighting points are placed along this scale."
+        "help": "How the bars divide the range. log: each bar covers the same musical interval, so bass bars are narrow and treble bars wide. linear: each bar covers the same number of Hz. Weighting and floor points are placed along this scale."
        },
        {
         "name": "noise_floor_dbfs",
@@ -396,7 +403,40 @@
         "min": -120.0,
         "max": -20.0,
         "default": -65.0,
-        "help": "Level subtracted from every bar before weighting, in dB below full scale. Raise it (toward -20) if bars move with no audio; lower it (toward -120) to show quieter sound."
+        "help": "Level subtracted from every bar before weighting, in dB below full scale. Raise it (toward -20) if bars move with no audio; lower it (toward -120) to show quieter sound. The floor points below shape it per bar."
+       },
+       {
+        "name": "floor_points",
+        "label": "Floor points",
+        "group": "range",
+        "type": "points",
+        "min_items": 1,
+        "max_items": 16,
+        "item_fields": [
+         {
+          "name": "position",
+          "label": "Position",
+          "type": "number",
+          "min": 0.0,
+          "max": 1.0,
+          "help": "Place along the layer's range: 0 is min_freq, 1 is max_freq, spaced by the layer's frequency scale."
+         },
+         {
+          "name": "offset_db",
+          "label": "Offset (dB)",
+          "type": "number",
+          "min": -30.0,
+          "max": 30.0,
+          "help": "Added to the noise floor for the bars at this position, in dB."
+         }
+        ],
+        "default": [
+         {
+          "position": 0.0,
+          "offset_db": 0.0
+         }
+        ],
+        "help": "Noise floor curve: each bar's floor is the noise floor plus the offset at its position, linear between points and flat beyond the first and last, kept between -120 and -20 dBFS. One point at 0 dB is a flat floor. Points are sorted by position, and two points can't share one."
        },
        {
         "name": "aggregation",

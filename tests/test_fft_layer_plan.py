@@ -777,7 +777,7 @@ class CurveSpreadAggregationFieldTests(unittest.TestCase):
             CURRENT_BARS_PROJECTION_SETTING_NAMES,
             (
                 "min_freq", "max_freq", "noise_floor_dbfs", "aggregation",
-                "weight_points", "frequency_scale",
+                "weight_points", "frequency_scale", "floor_points",
             ),
         )
 
@@ -857,6 +857,77 @@ class FrequencyScaleFieldTests(unittest.TestCase):
                 current_bars_settings_from_runtime(settings), DIRECT_OUTPUT_PATH
             )
         self.assertEqual(caught.exception.field, "frequency_scale")
+
+
+
+class FloorPointsFieldTests(unittest.TestCase):
+    """fft-frequency-projection M5 criteria 1 and 7 (D-015)."""
+
+    def setUp(self) -> None:
+        self.descriptor_fields = current_bars_settings_descriptor()["fields"]
+        self.defaults = current_bars_settings_from_runtime(Settings())
+
+    def test_the_descriptor_offers_floor_points_after_the_noise_floor(self) -> None:
+        names = [field["name"] for field in self.descriptor_fields]
+        self.assertEqual(names.index("floor_points"), names.index("noise_floor_dbfs") + 1)
+        field = self.descriptor_fields[names.index("floor_points")]
+        self.assertEqual(
+            (field["label"], field["group"], field["type"], field["min_items"],
+             field["max_items"], field["default"]),
+            ("Floor points", "range", "points", 1, 16,
+             [{"position": 0.0, "offset_db": 0.0}]),
+        )
+        items = {item["name"]: item for item in field["item_fields"]}
+        self.assertEqual(set(items), {"position", "offset_db"})
+        self.assertEqual((items["offset_db"]["min"], items["offset_db"]["max"]), (-30.0, 30.0))
+        self.assertEqual((items["position"]["min"], items["position"]["max"]), (0.0, 1.0))
+        self.assertIn("-120 and -20 dBFS", field["help"])
+
+    def test_the_launch_default_is_flat_and_points_are_sorted(self) -> None:
+        self.assertEqual(self.defaults["floor_points"], [{"position": 0.0, "offset_db": 0.0}])
+        normalized = normalize_current_bars_settings(
+            {**self.defaults, "floor_points": [
+                {"position": 1, "offset_db": 5},
+                {"position": 0, "offset_db": -5},
+            ]},
+            DIRECT_OUTPUT_PATH,
+        )
+        self.assertEqual(
+            normalized["floor_points"],
+            [{"position": 0.0, "offset_db": -5.0}, {"position": 1.0, "offset_db": 5.0}],
+        )
+
+    def test_bad_points_fail_naming_the_field(self) -> None:
+        cases = (
+            ([], "floor_points"),
+            ([{"position": 0.0, "offset_db": 31}], "floor_points[0].offset_db"),
+            ([{"position": 0.0, "weight": 1}], "floor_points[0]"),
+            ([{"position": 0.2, "offset_db": 0}, {"position": 0.2, "offset_db": 1}],
+             "floor_points[1].position"),
+        )
+        for value, field in cases:
+            with self.subTest(value=value):
+                with self.assertRaises(LayerSettingsError) as caught:
+                    normalize_current_bars_settings(
+                        {**self.defaults, "floor_points": value}, DIRECT_OUTPUT_PATH
+                    )
+                self.assertEqual(caught.exception.field, field)
+
+    def test_a_document_without_floor_points_is_refused(self) -> None:
+        # The runtime stays strict; older documents get the flat default on the page.
+        settings = dict(self.defaults)
+        del settings["floor_points"]
+        with self.assertRaisesRegex(LayerSettingsError, "missing.*floor_points"):
+            normalize_current_bars_settings(settings, DIRECT_OUTPUT_PATH)
+
+    def test_a_settings_file_floor_reaches_the_launch_layer(self) -> None:
+        settings = Settings()
+        settings.sensitivity.floor_points = [{"position": 0.5, "offset_db": 3}]
+        layer = current_bars_settings_from_runtime(settings)
+        self.assertEqual(layer["floor_points"], [{"position": 0.5, "offset_db": 3.0}])
+        settings.sensitivity.floor_points = [{"position": 0.5, "offset_db": 99}]
+        with self.assertRaises(ValueError):
+            current_bars_settings_from_runtime(settings)
 
 
 if __name__ == "__main__":
