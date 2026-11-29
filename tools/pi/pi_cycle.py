@@ -3,7 +3,7 @@
 
     python3 tools/pi/pi_cycle.py status
     python3 tools/pi/pi_cycle.py deploy <sha>
-    python3 tools/pi/pi_cycle.py check <sha> [--modes direct,pillow-bulk,direct]
+    python3 tools/pi/pi_cycle.py check <sha> [--modes direct]
                                               [--duration 30] [--settle 5]
                                               [--max-samples 100000]
     python3 tools/pi/pi_cycle.py restore <ref>
@@ -289,7 +289,7 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     check.add_argument("sha", help="Must equal the Pi's detached HEAD.")
-    check.add_argument("--modes", type=_modes, default="direct,pillow-bulk,direct",
+    check.add_argument("--modes", type=_modes, default="direct",
                        help="Comma list of RGBMATRIX_FFT_OUTPUT_PATH values, run in order.")
     check.add_argument("--duration", type=_positive_float, default=30.0,
                        help="Measured seconds per run.")

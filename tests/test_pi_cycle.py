@@ -972,7 +972,7 @@ class MacCommandTests(unittest.TestCase):
         code, output = self.main(["check", HEAD[:7], "--duration", "10"], popen)
         self.assertEqual(code, 1)
         self.assertTrue(popen.calls[0][0][-1].endswith(
-            f"check {HEAD} --modes direct,pillow-bulk,direct --settle 5 "
+            f"check {HEAD} --modes direct --settle 5 "
             "--duration 10 --max-samples 100000"))
         self.assertIn("| table |", output)
         self.assertIn("Evidence (on the Pi): /home/u/rgb-matrix-evidence/x", output)
@@ -983,7 +983,7 @@ class MacCommandTests(unittest.TestCase):
         code, _ = self.main(["check", HEAD[:7], "--run-plan", plan], popen)
         self.assertEqual(code, 0)
         self.assertTrue(popen.calls[0][0][-1].endswith(
-            f"check {HEAD} --modes direct,pillow-bulk,direct --settle 5 "
+            f"check {HEAD} --modes direct --settle 5 "
             f"--duration 30 --max-samples 100000 --run-plan {plan}"
         ))
 
