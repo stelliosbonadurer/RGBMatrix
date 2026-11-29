@@ -17,3 +17,6 @@ __pycache__/
 # context directories private; the tracked root AGENTS.md only points agents there.
 /docs_agents/
 /docs_overview/
+
+# Local scratch image, not project documentation.
+/docs_external/image.png
