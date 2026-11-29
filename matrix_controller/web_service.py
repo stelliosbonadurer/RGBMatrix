@@ -1469,7 +1469,6 @@ def main() -> int:
             ),
             preset_store=PresetStore(
                 args.preset_file,
-                validate_parameters=registry.get("fft").validate_parameters,
                 validate_structure=validate_launch_structure,
             ),
             bluetooth=bluetooth,

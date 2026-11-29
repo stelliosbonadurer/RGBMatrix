@@ -21,7 +21,7 @@ class AudioSettings:
     """Audio input configuration."""
     #device: int = 0  # USB PnP Sound Device (sounddevice index 0)
     device: str = 'iMM-6C'  # Use device name instead of index
-    block_size: int = 512   # Actual audio samples per callback (~23ms at 44kHz)
+    block_size: int = 512   # Real audio samples per callback and Hann window (~11.6 ms at 44.1 kHz)
     fft_size: int = 8192    # Zero-pad to this size for better freq resolution
     channel: int = 0
     sleep_delay: float = 0.005  # Delay between frames (lower = smoother but more CPU)

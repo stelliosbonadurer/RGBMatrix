@@ -983,7 +983,6 @@ class PresetApiTests(unittest.TestCase):
         self.fft = build_default_registry().get("fft")
         self.store = PresetStore(
             self.preset_path,
-            validate_parameters=self.fft.validate_parameters,
             validate_structure=validate_launch_structure,
         )
         self.supervisor = FakeSupervisor()
@@ -1023,11 +1022,7 @@ class PresetApiTests(unittest.TestCase):
             caught.exception.close()
 
     def preset_payload(self, name: str = "Warm bass") -> dict:
-        return {
-            "name": name,
-            "parameters": {"audio_source": "bluetooth"},
-            "structure": self._structure_document(),
-        }
+        return {"name": name, "structure": self._structure_document()}
 
     def test_paired_session_saves_loads_launches_edits_and_deletes(self) -> None:
         status, created = self.request(
@@ -1047,20 +1042,23 @@ class PresetApiTests(unittest.TestCase):
 
         status, loaded = self.request(f"/api/v1/presets/{preset_id}", token=self.session)
         self.assertEqual(status, 200)
-        self.assertEqual(loaded["parameters"], {"audio_source": "bluetooth"})
+        # fft-analysis-window D-004: a preset carries no launch parameters.
+        self.assertNotIn("parameters", loaded)
+        self.assertNotIn("parameters", created)
 
-        # The loaded pair goes to launch unchanged.
+        # The loaded structure goes to launch unchanged, beside the page's own
+        # analyzer settings.
         status, _ = self.request(
             "/api/v1/run",
             payload={
                 "visualization_id": "fft",
-                "parameters": loaded["parameters"],
+                "parameters": {"audio_source": "bluetooth"},
                 "structure": loaded["structure"],
             },
             token=self.session,
         )
         self.assertEqual(status, 200)
-        self.assertEqual(self.supervisor.started[-1], ("fft", loaded["parameters"]))
+        self.assertEqual(self.supervisor.started[-1], ("fft", {"audio_source": "bluetooth"}))
         self.assertEqual(self.supervisor.start_kwargs[-1], {"structure": loaded["structure"]})
 
         # D-071: an optional description, returned by get and list.
@@ -1119,8 +1117,14 @@ class PresetApiTests(unittest.TestCase):
         cases = {
             "duplicate name": (dict(self.preset_payload("WARM BASS")), 409, "name_conflict"),
             "empty name": (dict(self.preset_payload(" ")), 400, "invalid_preset"),
-            "unknown parameter": (
-                dict(self.preset_payload("x"), parameters={"zoom": 2}),
+            # fft-analysis-window D-004: any parameters field is refused.
+            "parameters": (
+                dict(self.preset_payload("x"), parameters={"audio_source": "usb-mic"}),
+                400,
+                "invalid_preset",
+            ),
+            "empty parameters": (
+                dict(self.preset_payload("x"), parameters={}),
                 400,
                 "invalid_preset",
             ),
@@ -1615,7 +1619,6 @@ class OpenAccessTests(unittest.TestCase):
                 pairing_manager=PairingManager("012345"),
                 preset_store=PresetStore(
                     state / "fft-presets.json",
-                    validate_parameters=registry.get("fft").validate_parameters,
                     validate_structure=validate_launch_structure,
                 ),
                 bluetooth=BluetoothController(FakeBluetoothBackend([]), timer_factory=None),
@@ -1708,7 +1711,7 @@ class OpenAccessTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
 
-    def test_launch_parameters_refuse_matrix_settings_by_name(self) -> None:
+    def test_launches_refuse_matrix_settings_and_presets_refuse_parameters(self) -> None:
         status, body = self.error(
             "/api/v1/run", payload={"visualization_id": "sorts", "parameters": {"led_rows": 32}}
         )
@@ -1723,8 +1726,9 @@ class OpenAccessTests(unittest.TestCase):
                 "structure": WebServiceTests._structure_document(),
             },
         )
+        # fft-analysis-window D-004: a preset refuses any parameters, these included.
         self.assertEqual((status, body["code"]), (400, "invalid_preset"))
-        self.assertIn("led_brightness", body["error"])
+        self.assertIn("parameters", body["error"])
 
     def test_saved_matrix_settings_apply_at_the_next_launch(self) -> None:
         self.save_matrix(led_brightness=40)
@@ -1742,12 +1746,29 @@ class OpenAccessTests(unittest.TestCase):
         argv = self.factory.calls[-1]
         self.assertEqual(argv[argv.index("--led-brightness") + 1], "70")
 
-    def test_fft_launch_options_are_only_the_audio_source(self) -> None:
+    def test_fft_launch_options_are_only_the_analyzer_settings(self) -> None:
         # M5 slice 1 criterion 2 (D-050): theme, gradient, and overflow live in each
         # layer's settings, so /run refuses them by name and nothing is launched.
+        # fft-analysis-window D-001 adds the analysis window.
         _, body = self.request("/api/v1/visualizations")
         fft = next(item for item in body["visualizations"] if item["id"] == "fft")
-        self.assertEqual([parameter["name"] for parameter in fft["parameters"]], ["audio_source"])
+        self.assertEqual(
+            [parameter["name"] for parameter in fft["parameters"]],
+            ["audio_source", "analysis_window"],
+        )
+        window = fft["parameters"][1]
+        self.assertEqual(
+            (window["type"], window["default"], window["choices"], window["cli_flag"]),
+            ("int", 512, [512, 1024, 2048, 4096, 8192], "--analysis-window"),
+        )
+        for value in (1000, "2048", True):
+            with self.subTest(analysis_window=value):
+                status, error = self.error(
+                    "/api/v1/run",
+                    payload={"visualization_id": "fft", "parameters": {"analysis_window": value}},
+                )
+                self.assertEqual(status, 400)
+                self.assertIn("analysis_window", error["error"])
         for name, value in (("theme", "warm"), ("gradient", True), ("overflow", False)):
             with self.subTest(name=name):
                 status, error = self.error(

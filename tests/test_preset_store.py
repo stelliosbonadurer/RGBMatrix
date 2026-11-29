@@ -1,7 +1,8 @@
-"""Preset store tests (web-control-refactor D-024, D-025, D-071; M3 criteria 2-4).
+"""Preset store tests (web-control-refactor D-024, D-025, D-071; M3 criteria 2-4;
+fft-analysis-window D-004, D-012).
 
-The store gets the real FFT ``validate_parameters`` and the web layer's real
-launch-structure bounds, so these tests exercise the same rules as launch.
+The store gets the web layer's real launch-structure bounds, so these tests
+exercise the same rules as launch. Presets hold no launch parameters.
 """
 
 from __future__ import annotations
@@ -22,7 +23,6 @@ from matrix_controller.presets import (
     PresetError,
     PresetStore,
 )
-from matrix_controller.registry import build_default_registry
 from matrix_controller.runtime_transport import MAX_LAUNCH_STRUCTURE_BYTES
 from matrix_controller.web_service import validate_launch_structure
 
@@ -51,7 +51,6 @@ class PresetStoreTests(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
         self.path = Path(self.directory.name) / "state" / "fft-presets.json"
-        self.fft = build_default_registry().get("fft")
         self.ids = iter(f"{index:016x}" for index in range(1, 1000))
         self.store = self._store()
 
@@ -61,13 +60,12 @@ class PresetStoreTests(unittest.TestCase):
     def _store(self) -> PresetStore:
         return PresetStore(
             self.path,
-            validate_parameters=self.fft.validate_parameters,
             validate_structure=validate_launch_structure,
             id_factory=lambda: next(self.ids),
         )
 
     def _create(self, name: str = "Warm bass", **extra) -> dict:
-        payload = {"name": name, "parameters": {"audio_source": "bluetooth"}, "structure": structure_document()}
+        payload = {"name": name, "structure": structure_document()}
         payload.update(extra)
         return self.store.create(payload)
 
@@ -104,8 +102,10 @@ class PresetStoreTests(unittest.TestCase):
         )
         loaded = self.store.get(preset_id)
         self.assertEqual(loaded, created)
-        # The loaded pair is exactly what launch accepts.
-        self.fft.validate_parameters(loaded["parameters"])
+        self.assertEqual(
+            set(loaded), {"preset_id", "name", "description", "revision", "structure"}
+        )
+        # The loaded structure is exactly what launch accepts.
         self.assertEqual(validate_launch_structure(loaded["structure"]), loaded["structure"])
 
         replaced = self.store.replace(
@@ -113,12 +113,11 @@ class PresetStoreTests(unittest.TestCase):
             {
                 "expected_revision": 1,
                 "name": "warm BASS",  # its own name in another case is allowed
-                "parameters": {"audio_source": "bluetooth"},
                 "structure": structure_document("other"),
             },
         )
         self.assertEqual(replaced["revision"], 2)
-        self.assertEqual(replaced["parameters"], {"audio_source": "bluetooth"})
+        self.assertNotIn("parameters", replaced)
         self.assertEqual(replaced["structure"]["layers"][0]["layer_id"], "other")
         self.assertEqual(self.store.get(preset_id), replaced)
 
@@ -179,21 +178,89 @@ class PresetStoreTests(unittest.TestCase):
                 )
         self.assertEqual(self.path.read_bytes(), before)
 
-    def test_only_supplied_parameters_are_stored(self) -> None:
-        created = self.store.create(
-            {"name": "Defaults", "structure": structure_document()}
-        )
-        self.assertEqual(created["parameters"], {})
-        created = self._create("Two", parameters={"audio_source": "bluetooth"})
-        self.assertEqual(created["parameters"], {"audio_source": "bluetooth"})
-
-    def test_matrix_settings_are_not_preset_parameters(self) -> None:
-        # web-control-refactor D-035: presets hold FFT launch options only.
-        with self.assertRaises(PresetError) as caught:
-            self._create("Bright", parameters={"led_brightness": 60})
-        self.assertEqual(caught.exception.code, "invalid_preset")
-        self.assertIn("led_brightness", str(caught.exception))
+    def test_requests_with_parameters_are_refused(self) -> None:
+        # fft-analysis-window D-004: presets hold no analyzer settings, so any
+        # parameters field is refused, even an empty one, with nothing written.
+        cases = {
+            "audio source": {"audio_source": "bluetooth"},
+            "analysis window": {"analysis_window": 2048},
+            "matrix setting": {"led_brightness": 60},
+            "empty": {},
+            "not an object": [],
+        }
+        for label, parameters in cases.items():
+            with self.subTest(label):
+                error = self.assertPresetError(
+                    "invalid_preset",
+                    HTTPStatus.BAD_REQUEST,
+                    lambda: self._create("Rejected", parameters=parameters),
+                )
+                self.assertIn("parameters", str(error))
         self.assertFalse(self.path.exists())
+        created = self._create("Kept")
+        before = self.path.read_bytes()
+        for label, parameters in cases.items():
+            with self.subTest(f"replace {label}"):
+                self.assertPresetError(
+                    "invalid_preset",
+                    HTTPStatus.BAD_REQUEST,
+                    self.store.replace,
+                    created["preset_id"],
+                    {
+                        "expected_revision": 1,
+                        "name": "Kept",
+                        "parameters": parameters,
+                        "structure": structure_document(),
+                    },
+                )
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_records_store_empty_parameters_and_responses_omit_them(self) -> None:
+        # D-012: earlier versions require the stored field, so it is written empty.
+        created = self._create("Plain")
+        self.assertEqual(json.loads(self.path.read_text())["presets"][0]["parameters"], {})
+        replaced = self.store.replace(
+            created["preset_id"],
+            {"expected_revision": 1, "name": "Plain", "structure": structure_document("b")},
+        )
+        stored = json.loads(self.path.read_text())
+        self.assertEqual(stored["version"], 1)
+        self.assertEqual(stored["presets"][0]["parameters"], {})
+        for reply in (created, replaced, self.store.get(created["preset_id"])):
+            self.assertNotIn("parameters", reply)
+
+    def test_stored_parameters_load_are_ignored_and_dropped_on_replace(self) -> None:
+        # D-004/D-010: a preset saved before decoupling still loads, silently
+        # without its source, and its next replace drops the stored values.
+        legacy = {
+            "preset_id": "a" * 16,
+            "name": "Bluetooth era",
+            "revision": 3,
+            "parameters": {"audio_source": "bluetooth"},
+            "structure": structure_document(),
+        }
+        other = dict(legacy, preset_id="b" * 16, name="Untouched")
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text(json.dumps({"version": 1, "presets": [legacy, other]}))
+
+        loaded = self.store.get("a" * 16)
+        self.assertNotIn("parameters", loaded)
+        self.assertEqual(loaded["structure"], legacy["structure"])
+        self.assertEqual(loaded["revision"], 3)
+        self.assertEqual(
+            [entry["name"] for entry in self.store.list()["presets"]],
+            ["Bluetooth era", "Untouched"],
+        )
+
+        replaced = self.store.replace(
+            "a" * 16,
+            {"expected_revision": 3, "name": "Bluetooth era", "structure": structure_document()},
+        )
+        self.assertNotIn("parameters", replaced)
+        stored = json.loads(self.path.read_text())["presets"]
+        self.assertEqual(stored[0]["parameters"], {})
+        # Only the replaced preset is rewritten; no bulk migration.
+        self.assertEqual(stored[1], other)
 
     def test_store_survives_a_new_instance_with_mode_0600(self) -> None:
         created = self._create()
@@ -254,11 +321,7 @@ class PresetStoreTests(unittest.TestCase):
             "control character": {"name": "bad\x07name", "structure": structure},
             "delete character": {"name": "bad\x7fname", "structure": structure},
             "name not a string": {"name": 7, "structure": structure},
-            "unknown parameter": {"name": "x", "parameters": {"zoom": 1}, "structure": structure},
-            "invalid parameter": {"name": "x", "parameters": {"audio_source": "fire"}, "structure": structure},
-            # D-050: a retired FFT launch option is refused like any unknown one.
-            "retired parameter": {"name": "x", "parameters": {"theme": "ocean"}, "structure": structure},
-            "parameters not an object": {"name": "x", "parameters": [], "structure": structure},
+            "parameters": {"name": "x", "parameters": {"audio_source": "usb-mic"}, "structure": structure},
             "structure not an object": {"name": "x", "structure": ["layers"]},
             "structure missing": {"name": "x"},
             "structure too deep": {"name": "x", "structure": too_deep},
@@ -391,7 +454,6 @@ class PresetStoreTests(unittest.TestCase):
         # Permissive validators, so the value reaches the encoder.
         store = PresetStore(
             self.path,
-            validate_parameters=dict,
             validate_structure=dict,
             id_factory=lambda: next(self.ids),
         )
@@ -408,7 +470,7 @@ class PresetStoreTests(unittest.TestCase):
                     HTTPStatus.BAD_REQUEST,
                     store.replace,
                     created["preset_id"],
-                    {"expected_revision": 1, "name": "First", "parameters": {"gain": value}, "structure": {}},
+                    {"expected_revision": 1, "name": "First", "structure": {"gain": value}},
                 )
                 self.assertEqual(self.path.read_bytes(), before)
                 self.assertEqual(sorted(p.name for p in self.path.parent.iterdir()), [self.path.name])
@@ -432,7 +494,6 @@ class PresetStoreTests(unittest.TestCase):
         ids = iter(["not-hex", "0" * 16, "0" * 16, "1" * 16])
         store = PresetStore(
             self.path,
-            validate_parameters=self.fft.validate_parameters,
             validate_structure=validate_launch_structure,
             id_factory=lambda: next(ids),
         )
@@ -440,7 +501,6 @@ class PresetStoreTests(unittest.TestCase):
         self.assertEqual(store.create({"name": "b", "structure": {}})["preset_id"], "1" * 16)
         default_ids = PresetStore(
             Path(self.directory.name) / "other.json",
-            validate_parameters=self.fft.validate_parameters,
             validate_structure=validate_launch_structure,
         )
         self.assertRegex(

@@ -1,15 +1,21 @@
 """FFT presets saved on the Pi (web-control-refactor D-008, D-024, D-025, D-071).
 
-A preset is a name, an optional description, and the two things ``POST /api/v1/run``
-accepts for FFT: launch ``parameters`` and a layer ``structure``. The store is one versioned JSON file in
-the controller's state directory. Every operation re-reads the file under one lock,
-and every change replaces the file atomically. A file that can't be read as this
-version is reported and never rewritten, so a downgrade or a hand edit can't lose
-presets silently.
+A preset is a name, an optional description, and a layer ``structure`` (its layers
+and output backend). It holds no analyzer settings (fft-analysis-window D-004): the
+audio source and analysis window are launch parameters a preset neither saves nor
+applies. The store is one versioned JSON file in the controller's state directory.
+Every operation re-reads the file under one lock, and every change replaces the file
+atomically. A file that can't be read as this version is reported and never
+rewritten, so a downgrade or a hand edit can't lose presets silently.
 
-The store doesn't import FFT code. The caller supplies the two validators: the FFT
-spec's ``validate_parameters`` and the web layer's launch-structure bounds. Layer
-contents are checked only at launch, by the child (D-016 ``launch_error``).
+Each stored record still has a ``parameters`` object, written empty, because earlier
+versions require the field (fft-analysis-window D-012). A record written before D-004
+may hold values there; they load, are never returned, and are dropped by the next
+replace.
+
+The store doesn't import FFT code. The caller supplies the web layer's
+launch-structure bounds. Layer contents are checked only at launch, by the child
+(D-016 ``launch_error``).
 """
 
 from __future__ import annotations
@@ -34,12 +40,12 @@ MAX_PRESET_NAME_LENGTH = 64
 MAX_PRESET_DESCRIPTION_LENGTH = 200
 DEFAULT_PRESET_FILE = DEFAULT_STATE_DIRECTORY / "fft-presets.json"
 _PRESET_ID_PATTERN = re.compile(r"[0-9a-f]{16}")
+# ``parameters`` is stored, always empty when written (D-012), and never returned.
 _PRESET_FIELDS = frozenset({"preset_id", "name", "revision", "parameters", "structure"})
 # D-071: stored only when not empty, so a store without descriptions keeps exactly
 # the fields earlier versions require and still loads there.
 _OPTIONAL_PRESET_FIELDS = frozenset({"description"})
 
-ParameterValidator = Callable[[Mapping[str, Any]], Mapping[str, Any]]
 StructureValidator = Callable[[Any], Mapping[str, Any]]
 
 
@@ -125,22 +131,29 @@ def _record(
     name: str,
     description: str,
     revision: int,
-    parameters: dict[str, Any],
     structure: dict[str, Any],
 ) -> dict[str, Any]:
-    """A preset as stored: ``description`` only when there is one."""
+    """A preset as stored: ``description`` only when there is one, and an empty
+    ``parameters`` so earlier versions still load the file (D-012)."""
 
     preset: dict[str, Any] = {"preset_id": preset_id, "name": name}
     if description:
         preset["description"] = description
-    preset.update(revision=revision, parameters=parameters, structure=structure)
+    preset.update(revision=revision, parameters={}, structure=structure)
     return preset
 
 
 def _public(preset: Mapping[str, Any]) -> dict[str, Any]:
-    """A stored preset as the API returns it: ``description`` always present."""
+    """A stored preset as the API returns it: ``description`` always present and
+    no ``parameters`` (D-004, D-012)."""
 
-    return {**preset, "description": preset.get("description", "")}
+    return {
+        "preset_id": preset["preset_id"],
+        "name": preset["name"],
+        "description": preset.get("description", ""),
+        "revision": preset["revision"],
+        "structure": preset["structure"],
+    }
 
 
 def _revision(value: Any, *, label: str) -> int:
@@ -156,12 +169,10 @@ class PresetStore:
         self,
         path: str | os.PathLike[str] = DEFAULT_PRESET_FILE,
         *,
-        validate_parameters: ParameterValidator,
         validate_structure: StructureValidator,
         id_factory: Callable[[], str] | None = None,
     ):
         self.path = Path(path)
-        self._validate_parameters = validate_parameters
         self._validate_structure = validate_structure
         self._id_factory = id_factory or (lambda: secrets.token_hex(8))
         self._lock = threading.Lock()
@@ -201,7 +212,7 @@ class PresetStore:
     def create(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         with self._lock:
             presets = self._load_locked()
-            name, description, parameters, structure = self._content(payload, allowed=set())
+            name, description, structure = self._content(payload, allowed=set())
             self._require_unique_name(presets, name, exclude=None)
             if len(presets) >= MAX_PRESETS:
                 raise PresetError(
@@ -210,27 +221,27 @@ class PresetStore:
                     status=HTTPStatus.BAD_REQUEST,
                 )
             preset_id = self._new_id_locked(presets)
-            preset = _record(preset_id, name, description, 1, parameters, structure)
+            preset = _record(preset_id, name, description, 1, structure)
             self._write_locked([*presets, preset])
             return _public(preset)
 
     def replace(self, preset_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
         with self._lock:
             presets = self._load_locked()
-            name, description, parameters, structure = self._content(
+            name, description, structure = self._content(
                 payload, allowed={"expected_revision"}
             )
             expected = _revision(payload.get("expected_revision"), label="expected_revision")
             index = self._index_locked(presets, preset_id)
             self._require_revision(presets[index], expected)
             self._require_unique_name(presets, name, exclude=preset_id)
-            # A replace is whole: leaving out the description clears it.
+            # A replace is whole: leaving out the description clears it, and any
+            # pre-D-004 stored parameters are dropped.
             preset = _record(
                 preset_id,
                 name,
                 description,
                 presets[index]["revision"] + 1,
-                parameters,
                 structure,
             )
             updated = list(presets)
@@ -251,12 +262,18 @@ class PresetStore:
 
     def _content(
         self, payload: Mapping[str, Any], *, allowed: set[str]
-    ) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+    ) -> tuple[str, str, dict[str, Any]]:
         """Validate the client-supplied content of a create or replace."""
 
         if not isinstance(payload, Mapping):
             raise _invalid("request body must be a JSON object")
-        unknown = set(payload) - {"name", "description", "parameters", "structure", *allowed}
+        if "parameters" in payload:
+            # D-004: analyzer settings belong to the launch, not to a preset.
+            raise _invalid(
+                "presets don't hold launch parameters; leave out parameters "
+                "(the audio source and analysis window are set at launch)"
+            )
+        unknown = set(payload) - {"name", "description", "structure", *allowed}
         if unknown:
             raise _invalid(f"unknown preset fields: {', '.join(sorted(unknown))}")
         missing = {"name", "structure", *allowed} - set(payload)
@@ -264,18 +281,11 @@ class PresetStore:
             raise _invalid(f"missing preset fields: {', '.join(sorted(missing))}")
         name = normalize_preset_name(payload["name"])
         description = normalize_preset_description(payload.get("description", ""))
-        supplied = payload.get("parameters", {})
-        if not isinstance(supplied, Mapping):
-            raise _invalid("parameters must be a JSON object")
         try:
-            normalized = self._validate_parameters(supplied)
             structure = self._validate_structure(payload["structure"])
         except ValueError as exc:  # ValidationError is a ValueError
             raise _invalid(str(exc)) from exc
-        # D-025: validate the full launch set, keep only what the user chose, so a
-        # preset doesn't pin today's defaults.
-        parameters = {key: normalized[key] for key in supplied}
-        return name, description, parameters, dict(structure)
+        return name, description, dict(structure)
 
     @staticmethod
     def _index_locked(presets: list[dict[str, Any]], preset_id: Any) -> int:

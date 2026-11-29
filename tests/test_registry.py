@@ -8,7 +8,7 @@ import unittest
 
 from matrix_controller.definitions import application_parameters
 from matrix_controller.registry import build_default_registry
-from matrix_controller.schema import ValidationError
+from matrix_controller.schema import ParameterSpec, ValidationError
 
 
 class RegistryTests(unittest.TestCase):
@@ -93,13 +93,15 @@ class RegistryTests(unittest.TestCase):
         first["audio_source"] = "bluetooth"
         self.assertEqual(second["audio_source"], "usb-mic")
 
-    def test_audio_source_is_the_only_fft_launch_option(self) -> None:
+    def test_analyzer_settings_are_the_only_fft_launch_options(self) -> None:
         # D-050: each layer's theme, gradient, and overflow live in the layer
-        # structure. main.py's flags come from the same specs.
+        # structure. main.py's flags come from the same specs. fft-analysis-window
+        # D-001 adds the analysis window.
         fft = self.registry.get("fft")
-        self.assertEqual([parameter.name for parameter in fft.parameters], ["audio_source"])
+        expected = ["audio_source", "analysis_window"]
+        self.assertEqual([parameter.name for parameter in fft.parameters], expected)
         self.assertEqual(
-            [parameter.name for parameter in application_parameters("fft")], ["audio_source"]
+            [parameter.name for parameter in application_parameters("fft")], expected
         )
         for name in ("theme", "gradient", "overflow"):
             with self.subTest(name=name), self.assertRaisesRegex(
@@ -118,6 +120,69 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(argv[index + 1], "bluetooth")
         with self.assertRaises(ValidationError):
             fft.validate_parameters({"audio_source": "phone-name"})
+
+    def test_fft_analysis_window_is_an_integer_choice_defaulting_to_512(self) -> None:
+        # fft-analysis-window D-001, D-002.
+        fft = self.registry.get("fft")
+        window = fft.parameter("analysis_window")
+        self.assertEqual((window.kind, window.default), ("int", 512))
+        self.assertEqual(window.choices, (512, 1024, 2048, 4096, 8192))
+        self.assertEqual(fft.validate_parameters({})["analysis_window"], 512)
+        for value in window.choices:
+            with self.subTest(value=value):
+                values = fft.validate_parameters({"analysis_window": value})
+                argv = fft.build_argv("/fixed/python", values)
+                self.assertEqual(argv[argv.index("--analysis-window") + 1], str(value))
+        argv = fft.build_argv("/fixed/python", {})
+        self.assertEqual(argv[argv.index("--analysis-window") + 1], "512")
+        for value in (1000, 256, 16384, 0, -512, "512", True, 512.0, None):
+            with self.subTest(value=value), self.assertRaisesRegex(
+                ValidationError, "analysis_window"
+            ):
+                fft.validate_parameters({"analysis_window": value})
+        public = window.as_public_dict()
+        self.assertEqual(public["type"], "int")
+        self.assertEqual(public["choices"], [512, 1024, 2048, 4096, 8192])
+        self.assertNotIn("maximum_length", public)
+
+    def test_fft_analysis_window_direct_cli_uses_the_same_choices(self) -> None:
+        # D-009: the child's flag defaults to "not given"; a given value is checked
+        # against the managed choices.
+        window = next(
+            parameter for parameter in application_parameters("fft")
+            if parameter.name == "analysis_window"
+        )
+        parser = argparse.ArgumentParser(exit_on_error=False)
+        window.add_to_argparse(parser, argument_default=None)
+        self.assertIsNone(parser.parse_args([]).analysis_window)
+        self.assertEqual(parser.parse_args(["--analysis-window", "2048"]).analysis_window, 2048)
+        for raw in ("1000", "2048.0", "big"):
+            with self.subTest(raw=raw), self.assertRaises(argparse.ArgumentError):
+                parser.parse_args(["--analysis-window", raw])
+
+    def test_configured_analysis_window_default_must_be_a_choice(self) -> None:
+        configured = build_default_registry(parameter_defaults={"fft": {"analysis_window": 2048}})
+        self.assertEqual(configured.get("fft").validate_parameters({})["analysis_window"], 2048)
+        with self.assertRaisesRegex(ValidationError, "analysis_window"):
+            build_default_registry(parameter_defaults={"fft": {"analysis_window": 3000}})
+
+    def test_choices_are_checked_when_a_spec_is_defined(self) -> None:
+        # A malformed code-owned manifest fails at import, not at launch.
+        ParameterSpec("x", "--x", "int", 2, "Integer choices.", choices=(1, 2))
+        ParameterSpec("x", "--x", "int", 2, "Plain integer.", 0, 9)
+        for label, kwargs in {
+            "enum without choices": {"kind": "enum", "default": "a"},
+            "string enum choice": {"kind": "enum", "default": "a", "choices": ("a", 1)},
+            "integer as string": {"kind": "int", "default": 1, "choices": (1, "2")},
+            "boolean as integer": {"kind": "int", "default": 1, "choices": (1, True)},
+            "float kind": {"kind": "float", "default": 1.0, "choices": (1.0,)},
+            "bool kind": {"kind": "bool", "default": True, "choices": (True,)},
+            "duplicates": {"kind": "int", "default": 1, "choices": (1, 1)},
+            "default not a choice": {"kind": "int", "default": 3, "choices": (1, 2)},
+            "enum default not a choice": {"kind": "enum", "default": "c", "choices": ("a", "b")},
+        }.items():
+            with self.subTest(label), self.assertRaises(ValueError):
+                ParameterSpec("x", "--x", description="Bad.", **kwargs)
 
     def test_argv_is_fixed_and_never_uses_a_shell_string(self) -> None:
         sorts = self.registry.get("sorts")

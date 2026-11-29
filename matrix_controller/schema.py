@@ -27,7 +27,9 @@ class ValidationError(ValueError):
 class ParameterSpec:
     """Describe one allowlisted parameter from JSON value through CLI argument.
 
-    ``negative_cli_flag`` is used for booleans whose false value must be explicit.
+    ``choices`` lists the allowed values of an ``enum`` (strings) or of an ``int``
+    that accepts only some integers (fft-analysis-window D-001); other kinds take
+    none. ``negative_cli_flag`` is used for booleans whose false value must be explicit.
     If it is absent, false simply omits the positive flag. ``true_cli_value`` supports
     legacy flags that require a fixed value after the flag instead of conventional
     ``store_true`` parsing. Neither mechanism accepts arbitrary argument fragments.
@@ -40,10 +42,29 @@ class ParameterSpec:
     description: str
     minimum: float | None = None
     maximum: float | None = None
-    choices: tuple[str, ...] = ()
+    choices: tuple[str, ...] | tuple[int, ...] = ()
     negative_cli_flag: str | None = None
     maximum_length: int = 256
     true_cli_value: str | None = None
+
+    def __post_init__(self) -> None:
+        # Code-owned manifest guard: a malformed choice list is a programming error.
+        if not self.choices:
+            if self.kind == "enum":
+                raise ValueError(f"{self.name}: an enum needs choices")
+            return
+        if self.kind == "enum":
+            choice_type: type = str
+        elif self.kind == "int":
+            choice_type = int
+        else:
+            raise ValueError(f"{self.name}: only enum and int parameters take choices")
+        if any(type(choice) is not choice_type for choice in self.choices):
+            raise ValueError(f"{self.name}: choices must all be {choice_type.__name__}")
+        if len(set(self.choices)) != len(self.choices):
+            raise ValueError(f"{self.name}: choices must be distinct")
+        if type(self.default) is not choice_type or self.default not in self.choices:
+            raise ValueError(f"{self.name}: the default must be one of the choices")
 
     def normalize(self, value: Any) -> Any:
         """Return a validated canonical value or raise ``ValidationError``.
@@ -87,8 +108,8 @@ class ParameterSpec:
             if self.maximum is not None and normalized > self.maximum:
                 raise ValidationError(f"{label} must be at most {self.maximum:g}")
 
-        if self.kind == "enum" and normalized not in self.choices:
-            allowed = ", ".join(self.choices)
+        if self.choices and normalized not in self.choices:
+            allowed = ", ".join(str(choice) for choice in self.choices)
             raise ValidationError(f"{label} must be one of: {allowed}")
 
         return normalized
@@ -148,7 +169,7 @@ class ParameterSpec:
                 raise argparse.ArgumentTypeError(str(exc)) from exc
 
         kwargs["type"] = parse_and_validate
-        if self.kind == "enum":
+        if self.choices:
             kwargs["choices"] = self.choices
         parser.add_argument(self.cli_flag, **kwargs)
 

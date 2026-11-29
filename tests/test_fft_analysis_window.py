@@ -1,0 +1,188 @@
+"""The FFT child's analysis window (fft-analysis-window D-001, D-002, D-009; M2).
+
+Hardware-free: the window's precedence and validation, its place in ``main.py``
+before the matrix is taken, and that a non-default window is the block size the
+analyzer definition, registry identity, analysis candidate, and telemetry see. The
+numerical contract for each window is M4's (D-006).
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+import tempfile
+from types import ModuleType, SimpleNamespace
+import unittest
+
+try:
+    import numpy  # noqa: F401
+except ModuleNotFoundError as exc:
+    raise unittest.SkipTest("the FFT analysis-window tests require NumPy") from exc
+
+
+ROOT = Path(__file__).resolve().parents[1]
+FFT_ROOT = ROOT / "my_programs" / "fft_program"
+if str(FFT_ROOT) not in sys.path:
+    sys.path.insert(0, str(FFT_ROOT))
+
+# As test_fft_analysis_plan does: import core with a bare sounddevice, then put the
+# previous core modules back, so later suites import core with their own stubs.
+_sounddevice = ModuleType("sounddevice")
+_prior_sounddevice = sys.modules.get("sounddevice")
+_prior_core_modules = {
+    name: module
+    for name, module in sys.modules.items()
+    if name == "core" or name.startswith("core.")
+}
+sys.modules["sounddevice"] = _sounddevice
+try:
+    from config.settings import AudioSettings, Settings, load_settings  # noqa: E402
+    from core.analysis_window import (  # noqa: E402
+        AnalysisWindowError,
+        resolve_analysis_window,
+    )
+    from core.analyzer_registry import (  # noqa: E402
+        _capture_key,
+        _projection_candidate,
+        _settings_for,
+        _transform_key,
+    )
+    from core.layer_plan import (  # noqa: E402
+        current_bars_runtime_capabilities,
+        current_bars_runtime_definition,
+        current_bars_settings_from_runtime,
+    )
+    from core.output import DIRECT_OUTPUT_PATH  # noqa: E402
+    from core.runtime_graph import compile_runtime_graph  # noqa: E402
+    from core.telemetry import _audio_format  # noqa: E402
+finally:
+    if _prior_sounddevice is None:
+        sys.modules.pop("sounddevice", None)
+    else:
+        sys.modules["sounddevice"] = _prior_sounddevice
+    for _name in tuple(sys.modules):
+        if _name == "core" or _name.startswith("core."):
+            sys.modules.pop(_name)
+    sys.modules.update(_prior_core_modules)
+
+from matrix_controller.definitions import application_parameters  # noqa: E402
+
+
+WINDOW = next(p for p in application_parameters("fft") if p.name == "analysis_window")
+CHOICES = (512, 1024, 2048, 4096, 8192)
+
+
+class AnalysisWindowPrecedenceTests(unittest.TestCase):
+    """D-009: the flag, else the settings file's block size, else 512."""
+
+    def test_the_default_settings_give_512(self) -> None:
+        resolved = resolve_analysis_window(None, AudioSettings(), WINDOW)
+        self.assertEqual(resolved.block_size, 512)
+
+    def test_a_given_flag_wins_over_the_settings(self) -> None:
+        for window in CHOICES:
+            with self.subTest(window=window):
+                audio = AudioSettings(block_size=1024)
+                resolved = resolve_analysis_window(window, audio, WINDOW)
+                self.assertEqual(resolved.block_size, window)
+                # Only the block size changes, and the input is left alone.
+                self.assertEqual(audio.block_size, 1024)
+                self.assertEqual(
+                    {**vars(resolved), "block_size": 1024}, vars(audio)
+                )
+
+    def test_without_the_flag_the_settings_block_size_is_used(self) -> None:
+        for window in CHOICES:
+            with self.subTest(window=window):
+                resolved = resolve_analysis_window(
+                    None, AudioSettings(block_size=window), WINDOW
+                )
+                self.assertEqual(resolved.block_size, window)
+
+    def test_a_settings_block_size_outside_the_choices_is_refused(self) -> None:
+        for value in (1000, 256, 16384, 0, "512", 512.0, True):
+            with self.subTest(value=value), self.assertRaisesRegex(
+                AnalysisWindowError, r"audio\.block_size.*analysis_window"
+            ):
+                resolve_analysis_window(None, AudioSettings(block_size=value), WINDOW)
+
+    def test_a_settings_file_reaches_the_resolution(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.json"
+            path.write_text(json.dumps({"audio": {"block_size": 2048}}))
+            settings = load_settings(str(path))
+            self.assertEqual(
+                resolve_analysis_window(None, settings.audio, WINDOW).block_size, 2048
+            )
+            self.assertEqual(
+                resolve_analysis_window(4096, settings.audio, WINDOW).block_size, 4096
+            )
+            path.write_text(json.dumps({"audio": {"block_size": 3000}}))
+            with self.assertRaises(AnalysisWindowError):
+                resolve_analysis_window(None, load_settings(str(path)).audio, WINDOW)
+
+
+class MainWiringTests(unittest.TestCase):
+    def test_main_resolves_the_window_before_the_matrix_and_analyzer(self) -> None:
+        source = (FFT_ROOT / "main.py").read_text(encoding="utf-8")
+        self.assertIn('"analysis_window": None', source)
+        settings = source.index("settings = load_settings(settings_path)")
+        window = source.index("settings.audio = resolve_analysis_window(")
+        matrix = source.index("if not app.initialize_matrix():")
+        analyzer = source.index("analyzer_registry = AnalyzerRegistry(")
+        self.assertLess(settings, window)
+        self.assertLess(window, matrix)
+        self.assertLess(matrix, analyzer)
+
+
+class AnalysisWindowReachesTheAnalyzerTests(unittest.TestCase):
+    """A non-default window is the one block size every consumer reads."""
+
+    def _compiled(self, block_size: int):
+        settings = Settings()
+        settings.audio.block_size = block_size
+        settings.audio.resolved_sample_rate = 44_100
+        definition = current_bars_runtime_definition(
+            audio_settings=settings.audio,
+            frequency_settings=settings.frequency,
+            sensitivity_settings=settings.sensitivity,
+            num_bins=64,
+            output_backend=DIRECT_OUTPUT_PATH,
+            layer_settings=current_bars_settings_from_runtime(settings),
+        )
+        graph = compile_runtime_graph(definition, current_bars_runtime_capabilities())
+        return definition, graph.analyzers[0]
+
+    def test_definition_identity_and_candidate_carry_the_window(self) -> None:
+        for window in CHOICES:
+            with self.subTest(window=window):
+                definition, compiled = self._compiled(window)
+                # The snapshot/catalog analyzer fact.
+                self.assertEqual(definition.analyzers[0].settings["block_size"], window)
+                settings = _settings_for(compiled)
+                self.assertEqual(_capture_key(settings)[-1], window)
+                self.assertEqual(_transform_key(settings), ("hann", window, 8192))
+                candidate = _projection_candidate(compiled, settings)
+                self.assertEqual((candidate.block_size, candidate.fft_size), (window, 8192))
+
+    def test_windows_differ_only_in_block_size_identity(self) -> None:
+        _, at_512 = self._compiled(512)
+        _, at_2048 = self._compiled(2048)
+        first, second = _settings_for(at_512), _settings_for(at_2048)
+        self.assertNotEqual(_capture_key(first), _capture_key(second))
+        self.assertNotEqual(_transform_key(first), _transform_key(second))
+        self.assertEqual(
+            {k: v for k, v in first.items() if k != "block_size"},
+            {k: v for k, v in second.items() if k != "block_size"},
+        )
+
+    def test_telemetry_reports_the_window(self) -> None:
+        audio = SimpleNamespace(
+            sample_rate=44_100, audio_settings=AudioSettings(block_size=4096)
+        )
+        self.assertEqual(_audio_format(audio), {"sample_rate": 44_100, "block_size": 4096})
+
+
+if __name__ == "__main__":
+    unittest.main()

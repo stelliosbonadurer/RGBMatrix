@@ -96,6 +96,21 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
         self.assertEqual(self.supervisor.status()["state"], "running")
 
+    def test_fft_launch_always_passes_the_analysis_window(self) -> None:
+        # fft-analysis-window D-001/D-009: the managed launch names the window, so
+        # the child never falls back to a settings file's block size.
+        self.supervisor.start("fft")
+        argv, _ = self.factory.calls[-1]
+        self.assertEqual(argv[argv.index("--analysis-window") + 1], "512")
+        result = self.supervisor.start("fft", {"analysis_window": 4096})
+        argv, _ = self.factory.calls[-1]
+        self.assertEqual(argv[argv.index("--analysis-window") + 1], "4096")
+        self.assertEqual(result.parameters["analysis_window"], 4096)
+        calls = len(self.factory.calls)
+        with self.assertRaises(ValidationError):
+            self.supervisor.start("fft", {"analysis_window": 1000})
+        self.assertEqual(len(self.factory.calls), calls)
+
     def test_switch_stops_and_reaps_old_child_before_new_start(self) -> None:
         first = self.supervisor.start("fft")
         second = self.supervisor.start("sorts", {"mode": "single"})

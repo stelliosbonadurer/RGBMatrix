@@ -51,6 +51,7 @@ from core import (
     current_bars_settings_from_runtime,
     resolve_audio_source,
 )
+from core.analysis_window import AnalysisWindowError, resolve_analysis_window
 from themes import list_themes
 from themes.custom import load_custom_themes
 from matrix_controller.definitions import application_parameters
@@ -116,11 +117,14 @@ def main():
     # Initialize matrix application (handles argument parsing)
     app = MatrixApp()
     
-    # Application options come from the shared controller contract. The audio
-    # source is the only one (web-control-refactor D-050): the default layer's look
-    # comes from config/settings.py or a --settings file.
-    direct_defaults = {"audio_source": "usb-mic"}
-    for parameter in application_parameters("fft"):
+    # Application options come from the shared controller contract: the audio
+    # source (web-control-refactor D-050) and the analysis window. The default
+    # layer's look comes from config/settings.py or a --settings file. A direct run
+    # without --analysis-window uses the settings' audio.block_size
+    # (fft-analysis-window D-009), so its argparse default is "not given".
+    direct_defaults = {"audio_source": "usb-mic", "analysis_window": None}
+    fft_parameters = application_parameters("fft")
+    for parameter in fft_parameters:
         parameter.add_to_argparse(
             app.parser,
             argument_default=direct_defaults[parameter.name],
@@ -159,9 +163,17 @@ def main():
     settings_path = getattr(args, 'settings', None)
     settings = load_settings(settings_path)
 
-    # Resolve and validate the selected endpoint before the child initializes the
-    # matrix. A bad Bluetooth selection therefore cannot take display ownership or
-    # silently fall back to the microphone.
+    # Resolve and validate the analysis window and the selected endpoint before the
+    # child initializes the matrix. A bad window or Bluetooth selection therefore
+    # cannot take display ownership or silently fall back to another value.
+    try:
+        settings.audio = resolve_analysis_window(
+            args.analysis_window,
+            settings.audio,
+            next(p for p in fft_parameters if p.name == "analysis_window"),
+        )
+    except AnalysisWindowError as exc:
+        app.parser.error(str(exc))
     try:
         settings.audio = resolve_audio_source(args.audio_source, settings.audio)
     except AudioSourceResolutionError as exc:
