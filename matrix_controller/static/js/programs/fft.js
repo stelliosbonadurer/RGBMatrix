@@ -57,6 +57,75 @@ export function formatHz(hz) {
   return `${Number(hz.toPrecision(3))} Hz`;
 }
 
+// ---- The analysis window (fft-analysis-window D-007, D-013) ------------------
+
+// Analyzer settings are the launch options the Analyzer row edits: the source and
+// the analysis window (D-001). Restore defaults puts back the specs' defaults (D-005).
+export function analyzerDefaults(sourceSpec, windowSpec) {
+  return {source: sourceSpec?.default ?? null, window: windowSpec ? windowSpec.default ?? null : null};
+}
+
+// Whether a draft's analyzer settings are already the defaults (Restore defaults
+// has nothing to do).
+export function analyzerAtDefaults(draft, defaults) {
+  return draft.source === defaults.source && (draft.window ?? null) === (defaults.window ?? null);
+}
+
+// The launch options for `api.run` and the argv preview: no analysis_window when
+// the controller doesn't list one (`windowSpec` null).
+export function analyzerValues(draft, windowSpec) {
+  const values = {audio_source: draft.source};
+  if (windowSpec) values.analysis_window = draft.window;
+  return values;
+}
+
+const precise = number => Number(number.toPrecision(3));
+
+// One window of `samples` real samples at `rate` Hz: its length, how many
+// non-overlapping windows a second holds, and the frequency detail ≈ fs/N.
+// Null without a usable rate.
+export function windowTiming(samples, rate) {
+  if (!(Number.isFinite(samples) && samples > 0 && Number.isFinite(rate) && rate > 0)) return null;
+  return {ms: (1000 * samples) / rate, perSecond: rate / samples, detailHz: rate / samples};
+}
+
+const formatMs = ms => `${precise(ms)} ms`;
+
+// A choice's label: "2048 · 46.4 ms", or just the samples without a rate.
+export function windowChoiceLabel(samples, rate) {
+  const timing = windowTiming(samples, rate);
+  return timing ? `${samples} · ${formatMs(timing.ms)}` : String(samples);
+}
+
+// The line under the choices, for the draft's window.
+export function windowLine(samples, rate, {rateAssumed = false} = {}) {
+  const timing = windowTiming(samples, rate);
+  if (!timing) return Number.isFinite(samples) ? `${samples} samples per analysis.` : '';
+  const text = `${samples} samples at ${formatHz(rate)}: ${formatMs(timing.ms)} per analysis, ` +
+    `${precise(timing.perSecond)} analyses per second, frequency detail ≈ ${formatHz(timing.detailHz)}`;
+  return `${text}${rateAssumed ? ' (rate assumed until launch)' : ''}.`;
+}
+
+// The read-only fact: "2048 samples · 46.4 ms", marked when it isn't the running
+// window (D-013).
+export function windowFact(samples, rate, {untilLaunch = false} = {}) {
+  if (!Number.isFinite(samples)) return '—';
+  const timing = windowTiming(samples, rate);
+  const text = timing ? `${samples} samples · ${formatMs(timing.ms)}` : `${samples} samples`;
+  return untilLaunch ? `${text} (until launch)` : text;
+}
+
+// The help under the choices (D-007's approved wording; D-015's program name).
+export function windowHelp(programName) {
+  return 'How many real audio samples each analysis looks at. A longer window tells nearby ' +
+    'frequencies apart better, but each window is a separate block of audio, so a longer one ' +
+    'also updates less often and reacts later. The transform is always 8192 points; filling a ' +
+    'shorter window with zeros smooths the picture but adds no detail. Bars, frequency ranges, ' +
+    'and weighting stay where they are. Readings do differ between windows: with mean or max, ' +
+    'background noise reads about 3 dB lower each time the window doubles, so a floor curve ' +
+    `tuned at one window may need adjusting at another. Changing it relaunches ${programName}.`;
+}
+
 // ---- Draft layers ------------------------------------------------------------
 
 const copy = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
@@ -398,8 +467,10 @@ export function layerChanges(base, layer) {
   return changed;
 }
 
-// `baseline` and `draft` are {source, backend, layers}. Each changed source,
-// backend, order, added layer, removed layer, and layer field is one change.
+// `baseline` and `draft` are {source, window, backend, layers}. Each changed
+// source, window, backend, order, added layer, removed layer, and layer field is
+// one change. `content` counts only what loading a preset replaces: the output
+// and the layers, not the analyzer settings (fft-analysis-window D-004, D-014).
 export function draftChanges(baseline, draft) {
   const baseByUid = new Map(baseline.layers.map(layer => [layer.uid, layer]));
   const draftUids = new Set(draft.layers.map(layer => layer.uid));
@@ -421,9 +492,12 @@ export function draftChanges(baseline, draft) {
   const keptBefore = baseline.layers.filter(layer => draftUids.has(layer.uid)).map(layer => layer.uid);
   const order = kept.some((uid, index) => uid !== keptBefore[index]);
   const source = draft.source !== baseline.source;
+  const windowChanged = (draft.window ?? null) !== (baseline.window ?? null);
   const backend = draft.backend !== baseline.backend;
-  total += added + removed + (order ? 1 : 0) + (source ? 1 : 0) + (backend ? 1 : 0);
-  return {total, rows, added, removed, order, source, backend};
+  total += added + removed + (order ? 1 : 0) + (backend ? 1 : 0);
+  const content = total;
+  total += (source ? 1 : 0) + (windowChanged ? 1 : 0);
+  return {total, content, rows, added, removed, order, source, window: windowChanged, backend};
 }
 
 // ---- Bar mappings and their cost (D-066) -----------------------------------
@@ -462,11 +536,17 @@ export function costNote(layers) {
 
 // Why Send update must relaunch: a launch option or the matrix settings changed.
 // `themes`: a layer uses a custom theme and the saved themes changed since launch
-// (fft-themes D-018); FFT loads themes only at launch (D-005).
-export function relaunchReasons({status, source, matrixChanged, themes = false}) {
+// (fft-themes D-018); FFT loads themes only at launch (D-005). The analysis
+// window is launch-owned too (fft-analysis-window D-003); `window` undefined
+// means the page doesn't edit it.
+export function relaunchReasons({status, source, window: analysisWindow, matrixChanged, themes = false}) {
   const reasons = [];
   const launched = status?.parameters?.audio_source;
   if (launched !== undefined && launched !== source) reasons.push('the audio source changed');
+  const launchedWindow = status?.parameters?.analysis_window;
+  if (analysisWindow !== undefined && launchedWindow !== undefined && launchedWindow !== analysisWindow) {
+    reasons.push('the analysis window changed');
+  }
   if (matrixChanged) reasons.push('the matrix settings changed since launch');
   if (themes) reasons.push('the custom themes changed since launch');
   return reasons;

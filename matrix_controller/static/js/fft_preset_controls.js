@@ -13,11 +13,12 @@ let controlsCounter = 0;
 
 // `host` is the editor:
 //   info(), catalog()      the structure the page draws from, and the catalog
-//   sourceSpec             the audio_source parameter
-//   unsentCount(), busy()  the draft's unsent count; a submit in flight
+//   replacedCount()        the unsent changes a Load replaces: output and
+//                          layers, not the analyzer settings (fft-analysis-window D-014)
+//   busy()                 a submit in flight
 //   submits()              counts the editor's submits, so a reply that
 //                          outlived a launch or an update is dropped
-//   replaceDraft(result)   Load: rules.reconcile's {source, backend, layers, replaced}
+//   replaceDraft(result)   Load: rules.reconcile's {backend, layers, replaced}
 //   addLayer(layer, replaced)  Copy: adds the layer on top and opens it
 //   refresh()              redraws the editor, which calls refresh(draft) here
 export function createPresetControls(host) {
@@ -36,14 +37,13 @@ export function createPresetControls(host) {
   let lastDraft = null;
   let form = null; // the Preset line's open form: {kind, ...}
 
-  const sources = () => ({choices: host.sourceSpec.choices || [], default: host.sourceSpec.default});
   const descriptorOf = layerType => fft.descriptorFor(host.info(), layerType);
   // Built once per catalog: refresh runs on every drag frame.
   let defaultCache = {catalog: undefined, entry: null};
   const defaultEntry = () => {
     const catalog = host.catalog();
     if (defaultCache.catalog !== catalog) {
-      defaultCache = {catalog, entry: rules.defaultPreset(catalog, host.sourceSpec.default)};
+      defaultCache = {catalog, entry: rules.defaultPreset(catalog)};
     }
     return defaultCache.entry;
   };
@@ -51,14 +51,14 @@ export function createPresetControls(host) {
   const busyNow = () => working || host.busy();
   const draftErrors = draft => [...(draft?.errors?.values() || [])];
   const draftValid = () => draftErrors(lastDraft).every(errors => Object.keys(errors).length === 0);
-  const contentOf = draft => ({source: draft.source, backend: draft.backend, layers: draft.layers});
+  const contentOf = draft => ({backend: draft.backend, layers: draft.layers});
   const loadedFrom = preset => ({
     preset_id: preset.preset_id,
     name: preset.name,
     description: preset.description || '',
     revision: preset.revision,
     builtin: Boolean(preset.builtin),
-    content: rules.storedContent(preset, host.sourceSpec.default),
+    content: rules.storedContent(preset),
   });
 
   // ---- The Preset line --------------------------------------------------------
@@ -281,7 +281,7 @@ export function createPresetControls(host) {
   async function loadSelected() {
     const entry = entryOf(selectedId);
     if (!entry || busyNow()) return;
-    const count = host.unsentCount();
+    const count = host.replacedCount();
     if (count > 0 && !window.confirm(`Replace ${plural(count, 'unsent change')} with ${entry.name}?`)) return;
     let preset = entry;
     if (!entry.builtin) {
@@ -292,10 +292,10 @@ export function createPresetControls(host) {
         say({errorText: `${entry.name} wasn't loaded: the page sent a launch or an update meanwhile. Load it again.`});
         return;
       }
-      const now = host.unsentCount(); // the fields stay editable during the fetch
+      const now = host.replacedCount(); // the fields stay editable during the fetch
       if (now > 0 && now !== count && !window.confirm(`Replace ${plural(now, 'unsent change')} with ${entry.name}?`)) return;
     }
-    const result = rules.reconcile(rules.storedContent(preset, host.sourceSpec.default), host.info(), sources());
+    const result = rules.reconcile(rules.storedContent(preset), host.info());
     loaded = loadedFrom(preset);
     host.replaceDraft(result);
     const noteText = rules.reconcileNote(preset.name, result.changes,
@@ -341,7 +341,6 @@ export function createPresetControls(host) {
     const body = {
       name: String(values.name).trim(),
       description: String(values.description).trim(),
-      parameters: current.parameters,
       structure: current.structure,
     };
     const reply = await request(() => api.replacePreset(entry.preset_id, entry.revision, body), entry.name, 'edit', target);
@@ -521,7 +520,7 @@ export function createPresetControls(host) {
     const from = copyPreset.name;
     host.addLayer({...result.layer, layer_id: name}, result.replaced);
     closeCopy();
-    const changes = {...result, droppedTypes: [], backend: null, source: null};
+    const changes = {...result, droppedTypes: [], backend: null};
     const said = rules.reconcileNote(original || name, changes, {backend: lastDraft.backend});
     setCopyNote(`Copied ${original || name} from ${from}${name !== original ? ` as ${name}` : ''}. ` +
       `It is an unsent change, so Discard removes it.${said ? ` ${said}` : ''}`);
@@ -561,8 +560,8 @@ export function createPresetControls(host) {
         onSubmit: async (values, target) => {
           const layerNow = lastDraft?.layers.find(other => other.uid === uid);
           if (!layerNow) return false;
-          // An ordinary preset with one layer, the page's source, and its output.
-          const body = rules.presetBody({...values, source: lastDraft.source, backend: lastDraft.backend, layers: [layerNow]});
+          // An ordinary preset with one layer and the page's output.
+          const body = rules.presetBody({...values, backend: lastDraft.backend, layers: [layerNow]});
           const created = await request(() => api.createPreset(body), body.name, 'save', target);
           if (!created) return false;
           await reloadList();

@@ -47,7 +47,6 @@ test('reconcile sets a theme the choices lack to the default and says so (D-013)
   const extended = themes.withThemeChoices(structure, ['my_here']);
   const settings = name => ({...structure.layers[0].settings, theme: name});
   const content = {
-    source: 'usb-mic',
     backend: structure.output_backend,
     layers: [
       {...structure.layers[0], layer_id: 'a', settings: settings('my_gone')},
@@ -55,7 +54,7 @@ test('reconcile sets a theme the choices lack to the default and says so (D-013)
       {...structure.layers[0], layer_id: 'c', settings: settings('my_gone')},
     ],
   };
-  const result = presets.reconcile(content, extended, {choices: ['usb-mic'], default: 'usb-mic'});
+  const result = presets.reconcile(content, extended);
   assert.deepEqual(result.layers.map(layer => layer.settings.theme), ['ocean', 'my_here', 'ocean']);
   assert.deepEqual(result.changes.unavailable, [{label: 'Theme', from: 'my_gone', to: 'ocean'}]);
   assert.equal(presets.hasChanges(result.changes), true);

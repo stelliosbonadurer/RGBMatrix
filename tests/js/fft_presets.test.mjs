@@ -29,7 +29,6 @@ const info = {
   },
 };
 const descriptorOf = type => fft.descriptorFor(info, type);
-const sources = {choices: ['mic', 'line'], default: 'mic'};
 const stored = (settings, extra = {}) => ({
   layer_id: 'one', layer_type: 'made-up', analyzer_id: 'ear', visible: true, settings, ...extra,
 });
@@ -60,7 +59,6 @@ test('descriptions allow line breaks and at most 200 characters', () => {
 
 test('reconcile fills, drops, falls back, locks, and says what changed (D-064)', () => {
   const content = {
-    source: 'radio',
     backend: 'old-path',
     layers: [
       stored({tint: 'blue', retired: 1, gone: 2}, {analyzer_id: 'old-ear'}),
@@ -68,9 +66,9 @@ test('reconcile fills, drops, falls back, locks, and says what changed (D-064)',
       stored(full, {layer_id: 'three', visible: false}),
     ],
   };
-  const result = presets.reconcile(content, info, sources);
+  const result = presets.reconcile(content, info);
   assert.equal(result.backend, 'fast-path');
-  assert.equal(result.source, 'mic');
+  assert.equal('source' in result, false);
   assert.deepEqual(result.layers.map(layer => layer.layer_id), ['one', 'three']);
   assert.deepEqual(result.layers[0].settings, {tint: 'blue', width: 2, glow: true, marks: [{position: 0, weight: 1}]});
   assert.equal(result.layers[0].analyzer_id, 'ear');
@@ -79,7 +77,7 @@ test('reconcile fills, drops, falls back, locks, and says what changed (D-064)',
   assert.deepEqual(result.changes.dropped, ['retired', 'gone']);
   assert.deepEqual(result.changes.droppedTypes, ['sparkles']);
   assert.deepEqual(result.changes.backend, {from: 'old-path', to: 'fast-path'});
-  assert.deepEqual(result.changes.source, {from: 'radio', to: 'mic'});
+  assert.equal('source' in result.changes, false);
   assert.equal(result.changes.analyzer, 'ear');
   const note = presets.reconcileNote('Warm bass', result.changes, {saveTo: 'Warm bass'});
   assert.match(note, /^Warm bass predates 3 settings \(Width, Glow, Marks\); they use their defaults\./);
@@ -88,13 +86,13 @@ test('reconcile fills, drops, falls back, locks, and says what changed (D-064)',
   assert.match(note, /Save to Warm bass to keep them\.$/);
   assert.doesNotMatch(presets.reconcileNote('Default', result.changes), /Save to/);
   // Nothing to say, nothing said.
-  const clean = presets.reconcile({source: 'line', backend: 'slow-path', layers: [stored({...full, glow: false})]}, info, sources);
+  const clean = presets.reconcile({backend: 'slow-path', layers: [stored({...full, glow: false})]}, info);
   assert.equal(presets.hasChanges(clean.changes), false);
   assert.equal(presets.reconcileNote('Warm bass', clean.changes, {saveTo: 'Warm bass'}), '');
 });
 
 test('a loaded output sets its fixed values and keeps the replaced ones (D-061)', () => {
-  const result = presets.reconcile({source: 'mic', backend: 'slow-path', layers: [stored(full)]}, info, sources);
+  const result = presets.reconcile({backend: 'slow-path', layers: [stored(full)]}, info);
   assert.equal(result.layers[0].settings.glow, false);
   assert.deepEqual(result.replaced, [{glow: true}]);
   assert.deepEqual(result.changes.fixed, ['Glow']);
@@ -110,8 +108,8 @@ test('a loaded output sets its fixed values and keeps the replaced ones (D-061)'
 
 test('the catalog and a snapshot shaped like it reconcile unchanged', () => {
   const structure = catalog.structure;
-  const content = {source: 'usb-mic', backend: structure.output_backend, layers: structure.layers};
-  const result = presets.reconcile(content, structure, {choices: ['usb-mic', 'bluetooth'], default: 'usb-mic'});
+  const content = {backend: structure.output_backend, layers: structure.layers};
+  const result = presets.reconcile(content, structure);
   assert.equal(presets.hasChanges(result.changes), false);
   assert.deepEqual(result.layers, structure.layers);
 });
@@ -124,8 +122,8 @@ test('a layer saved before seconds-based timing drops its per-call keys and fill
     'auto_level', 'auto_level_headroom', 'auto_level_attack_seconds', 'auto_level_release_seconds'];
   const old = Object.fromEntries(Object.entries(current).filter(([name]) => !renamed.includes(name)));
   const saved = {...structure.layers[0], settings: {...old, ...retired, gain: 2}};
-  const content = {source: 'usb-mic', backend: structure.output_backend, layers: [saved]};
-  const result = presets.reconcile(content, structure, {choices: ['usb-mic'], default: 'usb-mic'});
+  const content = {backend: structure.output_backend, layers: [saved]};
+  const result = presets.reconcile(content, structure);
   assert.deepEqual([...result.changes.dropped].sort(), Object.keys(retired).sort());
   const labels = new Map(fft.descriptorFor(structure, 'current-bars').fields.map(field => [field.name, field.label]));
   assert.deepEqual([...result.changes.filled].sort(), renamed.map(name => labels.get(name)).sort());
@@ -142,8 +140,8 @@ test('a layer saved with the raw noise floor drops it and fills the dBFS floor a
   const added = ['noise_floor_dbfs', 'auto_level_max_boost_db'];
   const old = Object.fromEntries(Object.entries(current).filter(([name]) => !added.includes(name)));
   const saved = {...structure.layers[0], settings: {...old, noise_floor: 0.3, gain: 2}};
-  const content = {source: 'usb-mic', backend: structure.output_backend, layers: [saved]};
-  const result = presets.reconcile(content, structure, {choices: ['usb-mic'], default: 'usb-mic'});
+  const content = {backend: structure.output_backend, layers: [saved]};
+  const result = presets.reconcile(content, structure);
   assert.deepEqual(result.changes.dropped, ['noise_floor']);
   const labels = new Map(fft.descriptorFor(structure, 'current-bars').fields.map(field => [field.name, field.label]));
   assert.deepEqual([...result.changes.filled].sort(), added.map(name => labels.get(name)).sort());
@@ -159,8 +157,8 @@ test('a layer saved before floor points fills the flat floor and nothing else (f
   const current = structure.layers[0].settings;
   const {floor_points: _floor, ...old} = current;
   const saved = {...structure.layers[0], settings: {...old, noise_floor_dbfs: -58, frequency_scale: 'linear'}};
-  const content = {source: 'usb-mic', backend: structure.output_backend, layers: [saved]};
-  const result = presets.reconcile(content, structure, {choices: ['usb-mic'], default: 'usb-mic'});
+  const content = {backend: structure.output_backend, layers: [saved]};
+  const result = presets.reconcile(content, structure);
   assert.deepEqual(result.changes.dropped, []);
   assert.deepEqual(result.changes.filled, ['Floor points']);
   const settings = result.layers[0].settings;
@@ -174,8 +172,8 @@ test('a layer saved before curve, spread, and aggregation fills their defaults a
   const added = ['response_curve', 'spread_radius', 'spread_falloff', 'aggregation'];
   const old = Object.fromEntries(Object.entries(current).filter(([name]) => !added.includes(name)));
   const saved = {...structure.layers[0], settings: {...old, gain: 2}};
-  const content = {source: 'usb-mic', backend: structure.output_backend, layers: [saved]};
-  const result = presets.reconcile(content, structure, {choices: ['usb-mic'], default: 'usb-mic'});
+  const content = {backend: structure.output_backend, layers: [saved]};
+  const result = presets.reconcile(content, structure);
   assert.deepEqual(result.changes.dropped, []);
   const labels = new Map(fft.descriptorFor(structure, 'current-bars').fields.map(field => [field.name, field.label]));
   assert.deepEqual([...result.changes.filled].sort(), added.map(name => labels.get(name)).sort());
@@ -192,8 +190,8 @@ test('a layer saved before layer brightness fills 1.0 and keeps the rest (fft-fr
   const structure = catalog.structure;
   const {brightness: _brightness, ...old} = structure.layers[0].settings;
   const saved = {...structure.layers[0], settings: {...old, gain: 2, theme: 'warm'}};
-  const content = {source: 'usb-mic', backend: structure.output_backend, layers: [saved]};
-  const result = presets.reconcile(content, structure, {choices: ['usb-mic'], default: 'usb-mic'});
+  const content = {backend: structure.output_backend, layers: [saved]};
+  const result = presets.reconcile(content, structure);
   assert.deepEqual(result.changes.dropped, []);
   assert.deepEqual(result.changes.filled, ['Layer brightness']);
   const settings = result.layers[0].settings;
@@ -201,7 +199,7 @@ test('a layer saved before layer brightness fills 1.0 and keeps the rest (fft-fr
   assert.deepEqual({...settings, brightness: undefined}, {...saved.settings, brightness: undefined});
   // A complete saved layer keeps its own brightness.
   const dim = {...structure.layers[0], settings: {...structure.layers[0].settings, brightness: 0.35}};
-  const kept = presets.reconcile({...content, layers: [dim]}, structure, {choices: ['usb-mic'], default: 'usb-mic'});
+  const kept = presets.reconcile({...content, layers: [dim]}, structure);
   assert.deepEqual(kept.changes.filled, []);
   assert.equal(kept.layers[0].settings.brightness, 0.35);
 });
@@ -211,8 +209,8 @@ test('a layer saved before this project fills its scale, floor, and brightness, 
   const added = ['frequency_scale', 'floor_points', 'brightness'];
   const old = Object.fromEntries(Object.entries(structure.layers[0].settings).filter(([name]) => !added.includes(name)));
   const saved = {...structure.layers[0], settings: {...old, gain: 2.5, theme: 'forest'}};
-  const content = {source: 'usb-mic', backend: structure.output_backend, layers: [saved]};
-  const result = presets.reconcile(content, structure, {choices: ['usb-mic'], default: 'usb-mic'});
+  const content = {backend: structure.output_backend, layers: [saved]};
+  const result = presets.reconcile(content, structure);
   assert.deepEqual(result.changes.dropped, []);
   const labels = new Map(fft.descriptorFor(structure, 'current-bars').fields.map(field => [field.name, field.label]));
   assert.deepEqual([...result.changes.filled].sort(), added.map(name => labels.get(name)).sort());
@@ -223,39 +221,52 @@ test('a layer saved before this project fills its scale, floor, and brightness, 
   for (const name of Object.keys(saved.settings)) assert.deepEqual(settings[name], saved.settings[name], name);
 });
 
-test('Default is the catalog layer, output, and source (D-070)', () => {
-  const preset = presets.defaultPreset(catalog, 'usb-mic');
+test('Default is the catalog layer and output, with no analyzer settings (D-070, fft-analysis-window D-004)', () => {
+  const preset = presets.defaultPreset(catalog);
   assert.equal(preset.preset_id, presets.DEFAULT_ID);
   assert.equal(preset.builtin, true);
-  assert.deepEqual(preset.parameters, {audio_source: 'usb-mic'});
+  assert.equal('parameters' in preset, false);
+  assert.equal(preset.description, 'The built-in layer and output.');
   assert.equal(preset.structure.output_backend, catalog.structure.output_backend);
   assert.deepEqual(preset.structure.layers, catalog.structure.layers);
   assert.notEqual(preset.structure.layers, catalog.structure.layers); // a copy
-  assert.deepEqual(presets.defaultPreset(catalog, null).parameters, {});
+  assert.deepEqual(presets.storedContent(preset), {backend: catalog.structure.output_backend, layers: preset.structure.layers});
+});
+
+test('preset bodies and content carry no analyzer settings (fft-analysis-window D-004, D-010)', () => {
+  // A draft's source and window never reach a create or replace body.
+  const body = presets.presetBody({name: 'x', description: '', source: 'line', window: 2048, backend: 'b', layers: []});
+  assert.deepEqual(Object.keys(body).sort(), ['description', 'name', 'structure']);
+  // A legacy preset's stored parameters are ignored, silently.
+  const legacy = {name: 'Old', parameters: {audio_source: 'bluetooth'}, structure: {output_backend: 'fast-path', layers: [stored(full)]}};
+  const content = presets.storedContent(legacy);
+  assert.deepEqual(Object.keys(content).sort(), ['backend', 'layers']);
+  const result = presets.reconcile(content, info);
+  assert.equal(presets.hasChanges(result.changes), false);
+  assert.equal(presets.reconcileNote('Old', result.changes, {saveTo: 'Old'}), '');
+  // The "edited" comparison ignores the analyzer settings.
+  const draft = {source: 'line', window: 4096, backend: 'fast-path', layers: [stored(full)]};
+  assert.equal(presets.contentKey(draft, descriptorOf), presets.contentKey(content, descriptorOf));
 });
 
 test('content keys ignore point order, key order, names\' spaces, and page handles', () => {
   const draft = {
-    source: 'mic',
     backend: 'fast-path',
     layers: [{uid: 'u1', ...stored({...full, marks: [{weight: 1, position: 1}, {position: 0, weight: 2}]}, {layer_id: ' one '})}],
   };
   const body = presets.presetBody({name: ' Warm ', description: ' low\n', ...draft});
-  assert.deepEqual([body.name, body.description, body.parameters], ['Warm', 'low', {audio_source: 'mic'}]);
+  assert.deepEqual([body.name, body.description, 'parameters' in body], ['Warm', 'low', false]);
   assert.equal(body.structure.layers[0].layer_id, 'one');
   assert.equal('uid' in body.structure.layers[0], false);
   // The child returns points sorted; the reply still matches the preset.
   const reply = JSON.parse(JSON.stringify(body));
   reply.structure.layers[0].settings.marks.reverse();
-  const saved = presets.storedContent(body, 'mic');
+  const saved = presets.storedContent(body);
   assert.equal(presets.contentKey(draft, descriptorOf), presets.contentKey(saved, descriptorOf));
-  assert.equal(presets.contentKey(presets.storedContent(reply, 'mic'), descriptorOf), presets.contentKey(saved, descriptorOf));
+  assert.equal(presets.contentKey(presets.storedContent(reply), descriptorOf), presets.contentKey(saved, descriptorOf));
   const edited = {...draft, layers: [{...draft.layers[0], settings: {...draft.layers[0].settings, width: 4}}]};
   assert.notEqual(presets.contentKey(edited, descriptorOf), presets.contentKey(saved, descriptorOf));
-  assert.notEqual(presets.contentKey({...draft, source: 'line'}, descriptorOf), presets.contentKey(saved, descriptorOf));
-  // No source saved: the default one.
-  assert.equal(presets.storedContent({parameters: {}, structure: {layers: []}}, 'mic').source, 'mic');
-  assert.deepEqual(presets.presetBody({name: 'x', source: null, backend: 'b', layers: []}).parameters, {});
+  assert.notEqual(presets.contentKey({...draft, backend: 'slow-path'}, descriptorOf), presets.contentKey(saved, descriptorOf));
 });
 
 test('a copied layer keeps its name unless another layer has it', () => {

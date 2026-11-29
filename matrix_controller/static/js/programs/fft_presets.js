@@ -1,15 +1,17 @@
 // Music FFT presets on the page (web-control-refactor M5 slice 3: D-063, D-064,
 // D-070–D-072). Pure, so node --test covers it; fft_preset_controls.js draws it.
 //
-// A stored preset is {preset_id, name, description, revision, parameters,
-// structure} (matrix_controller/presets.py). The page reads one shape from it,
-// "content": {source, backend, layers}, the same three things a draft holds.
+// A stored preset is {preset_id, name, description, revision, structure}
+// (matrix_controller/presets.py). The page reads one shape from it, "content":
+// {backend, layers}. Presets hold no analyzer settings (fft-analysis-window
+// D-004): a stored `parameters`, such as an old audio_source, is ignored
+// (D-010), and bodies never send one.
 
 import * as fft from './fft.js';
 
 export const DEFAULT_ID = 'default';
 export const DEFAULT_NAME = 'Default';
-export const DEFAULT_DESCRIPTION = 'The built-in layer, output, and source.';
+export const DEFAULT_DESCRIPTION = 'The built-in layer and output.';
 
 // The store's own limits (presets.py); the list reply's `limits` overrides them.
 export const NAME_MAX = 64;
@@ -52,8 +54,8 @@ export function descriptionError(text, {max = DESCRIPTION_MAX} = {}) {
 
 // ---- The built-in Default (D-070) ----------------------------------------------
 
-// The catalog's default layer and output, and the source's default.
-export function defaultPreset(catalog, sourceDefault) {
+// The catalog's default layer and output; the analyzer settings stay as they are.
+export function defaultPreset(catalog) {
   const structure = catalog?.structure || {};
   return {
     preset_id: DEFAULT_ID,
@@ -61,30 +63,25 @@ export function defaultPreset(catalog, sourceDefault) {
     description: DEFAULT_DESCRIPTION,
     revision: 0,
     builtin: true,
-    parameters: sourceDefault === undefined || sourceDefault === null ? {} : {audio_source: sourceDefault},
     structure: {output_backend: structure.output_backend, layers: copy(structure.layers || [])},
   };
 }
 
 // ---- Content -------------------------------------------------------------------
 
-// What a stored preset holds, in the draft's shape. A preset saved without a
-// source uses the default one.
-export function storedContent(preset, sourceDefault) {
-  const parameters = preset?.parameters || {};
+// What a stored preset holds, in the draft's shape.
+export function storedContent(preset) {
   return {
-    source: hasOwn(parameters, 'audio_source') ? parameters.audio_source : sourceDefault ?? null,
     backend: preset?.structure?.output_backend ?? null,
     layers: Array.isArray(preset?.structure?.layers) ? preset.structure.layers : [],
   };
 }
 
 // The create/replace body for a draft's content (D-071: name and description).
-export function presetBody({name, description, source, backend, layers}) {
+export function presetBody({name, description, backend, layers}) {
   return {
     name: String(name ?? '').trim(),
     description: String(description ?? '').trim(),
-    parameters: source === undefined || source === null ? {} : {audio_source: source},
     structure: fft.structureDocument(backend, layers),
   };
 }
@@ -116,7 +113,7 @@ export function contentKey(content, descriptorOf) {
       settings,
     };
   });
-  return JSON.stringify(stable({source: content?.source ?? null, backend: content?.backend ?? null, layers}));
+  return JSON.stringify(stable({backend: content?.backend ?? null, layers}));
 }
 
 // ---- Reconciling with the descriptor (D-064) -----------------------------------
@@ -184,20 +181,16 @@ const unique = items => [...new Set(items)];
 const sameChoice = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // Stored content against `info`: an unknown output falls back to the first
-// listed, an unknown source to `sources.default`, and each layer as above.
-// `replaced[i]` is the lock's replaced values for `layers[i]`.
-export function reconcile(content, info, sources = {}) {
+// listed, and each layer as above. `replaced[i]` is the lock's replaced values
+// for `layers[i]`.
+export function reconcile(content, info) {
   const backends = fft.outputBackends(info);
   const backend = backends.includes(content?.backend) ? content.backend : backends[0] ?? null;
-  const choices = sources.choices || [];
-  const source = !choices.length || choices.includes(content?.source) ? content?.source ?? sources.default ?? null
-    : sources.default ?? null;
   const layers = [];
   const replaced = [];
   const changes = {
     filled: [], dropped: [], fixed: [], droppedTypes: [], unavailable: [], analyzer: null,
     backend: backend === (content?.backend ?? null) ? null : {from: content?.backend ?? null, to: backend},
-    source: source === (content?.source ?? null) ? null : {from: content?.source ?? null, to: source},
   };
   for (const stored of content?.layers || []) {
     const result = reconcileLayer(stored, info, backend);
@@ -218,13 +211,12 @@ export function reconcile(content, info, sources = {}) {
     changes.analyzer ||= result.analyzer;
   }
   for (const key of ['filled', 'dropped', 'fixed', 'droppedTypes']) changes[key] = unique(changes[key]);
-  return {source, backend, layers, replaced, changes};
+  return {backend, layers, replaced, changes};
 }
 
 export function hasChanges(changes) {
   return Boolean(changes.filled.length || changes.dropped.length || changes.fixed.length ||
-    changes.droppedTypes.length || changes.unavailable?.length || changes.analyzer || changes.backend ||
-    changes.source);
+    changes.droppedTypes.length || changes.unavailable?.length || changes.analyzer || changes.backend);
 }
 
 const count = (number, word) => `${number} ${word}${number === 1 ? '' : 's'}`;
@@ -249,9 +241,6 @@ export function reconcileNote(subject, changes, {saveTo = null, backend = null} 
   }
   if (changes.backend) {
     parts.push(`Its output ${changes.backend.from ?? '(none)'} isn't available, so it uses ${changes.backend.to}.`);
-  }
-  if (changes.source) {
-    parts.push(`Its source ${changes.source.from ?? '(none)'} isn't available, so it uses ${changes.source.to}.`);
   }
   for (const item of changes.unavailable || []) {
     parts.push(`Its ${item.label.toLowerCase()} ${String(item.from)} isn't available, so it uses ${String(item.to)}.`);

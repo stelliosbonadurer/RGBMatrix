@@ -449,6 +449,30 @@
   },
   {
    "parameter": {
+    "name": "analysis_window",
+    "type": "int",
+    "default": 512,
+    "description": "Real audio samples in each analysis window.",
+    "restart_required": true,
+    "cli_flag": "--analysis-window",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "choices": [
+     512,
+     1024,
+     2048,
+     4096,
+     8192
+    ]
+   },
+   "value": 512,
+   "argv": [
+    "--analysis-window",
+    "512"
+   ]
+  },
+  {
+   "parameter": {
     "name": "n",
     "type": "int",
     "default": 12,

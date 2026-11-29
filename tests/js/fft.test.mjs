@@ -267,6 +267,52 @@ test('unsent changes count each edit once (D-052)', () => {
   assert.equal(fft.draftChanges(baseline, {...baseline, layers: [a, {...b, layer_id: ' b '}]}).total, 0);
 });
 
+test('the analysis window is one unsent change, and Load counts only output and layers (fft-analysis-window D-014)', () => {
+  const a = layer('a');
+  const baseline = {source: 'usb-mic', window: 512, backend: 'direct', layers: [a]};
+  const windowOnly = fft.draftChanges(baseline, {...baseline, window: 2048});
+  assert.deepEqual([windowOnly.window, windowOnly.total, windowOnly.content], [true, 1, 0]);
+  const analyzerOnly = fft.draftChanges(baseline, {...baseline, source: 'bluetooth', window: 2048});
+  assert.deepEqual([analyzerOnly.total, analyzerOnly.content], [2, 0]);
+  const mixed = fft.draftChanges(baseline, {...baseline, window: 4096, backend: 'slow-path', layers: [a, layer('b')]});
+  assert.deepEqual([mixed.total, mixed.content], [3, 2]);
+  // A page whose controller lists no window has none on either side.
+  const none = {source: 'usb-mic', backend: 'direct', layers: [a]};
+  assert.deepEqual([fft.draftChanges(none, {...none, window: null}).window, fft.draftChanges(none, none).total], [false, 0]);
+});
+
+test('the window reads in samples and time at the page rate (fft-analysis-window D-007, D-013)', () => {
+  assert.deepEqual(fft.analyzerDefaults({default: 'usb-mic'}, {default: 512}), {source: 'usb-mic', window: 512});
+  assert.deepEqual(fft.analyzerDefaults({default: 'usb-mic'}, null), {source: 'usb-mic', window: null});
+  // Restore defaults has nothing to do only when both settings are already the defaults (D-005).
+  const defaults = {source: 'usb-mic', window: 512};
+  assert.equal(fft.analyzerAtDefaults({source: 'usb-mic', window: 512}, defaults), true);
+  assert.equal(fft.analyzerAtDefaults({source: 'usb-mic', window: 2048}, defaults), false);
+  assert.equal(fft.analyzerAtDefaults({source: 'bluetooth', window: 512}, defaults), false);
+  assert.equal(fft.analyzerAtDefaults({source: 'usb-mic', window: null}, {source: 'usb-mic', window: null}), true);
+  // Launch options: the window only when the controller lists it (criterion 8).
+  const windowSpec = {name: 'analysis_window', choices: [512, 2048], default: 512};
+  assert.deepEqual(fft.analyzerValues({source: 'bluetooth', window: 2048}, windowSpec),
+    {audio_source: 'bluetooth', analysis_window: 2048});
+  assert.deepEqual(fft.analyzerValues({source: 'usb-mic', window: null}, null), {audio_source: 'usb-mic'});
+  assert.deepEqual([512, 1024, 2048, 4096, 8192].map(n => fft.windowChoiceLabel(n, 44100)),
+    ['512 · 11.6 ms', '1024 · 23.2 ms', '2048 · 46.4 ms', '4096 · 92.9 ms', '8192 · 186 ms']);
+  assert.equal(fft.windowChoiceLabel(2048, null), '2048');
+  assert.equal(fft.windowLine(512, 44100),
+    '512 samples at 44.1 kHz: 11.6 ms per analysis, 86.1 analyses per second, frequency detail ≈ 86.1 Hz.');
+  assert.equal(fft.windowLine(8192, 48000, {rateAssumed: true}),
+    '8192 samples at 48 kHz: 171 ms per analysis, 5.86 analyses per second, frequency detail ≈ 5.86 Hz (rate assumed until launch).');
+  assert.equal(fft.windowLine(1024, null), '1024 samples per analysis.');
+  assert.equal(fft.windowFact(2048, 44100), '2048 samples · 46.4 ms');
+  assert.equal(fft.windowFact(2048, 44100, {untilLaunch: true}), '2048 samples · 46.4 ms (until launch)');
+  assert.equal(fft.windowFact(null, 44100), '—');
+  const help = fft.windowHelp('Music FFT');
+  assert.match(help, /^How many real audio samples each analysis looks at\./);
+  assert.match(help, /always 8192 points; filling a shorter window with zeros smooths the picture but adds no detail\./);
+  assert.match(help, /about 3 dB lower each time the window doubles/);
+  assert.match(help, /Changing it relaunches Music FFT\.$/);
+});
+
 test('the cost note counts distinct bar mappings over every layer (D-066)', () => {
   const settings = {min_freq: 100, max_freq: 6300, noise_floor_dbfs: -65, weight_points: [{position: 0, weight: 1}, {position: 1, weight: 2}]};
   const same = {...settings, weight_points: [...settings.weight_points].reverse(), theme: 'warm'};
@@ -358,6 +404,19 @@ test('Send update relaunches only for the source or the matrix settings (D-062)'
   assert.equal(fft.relaunchText('Music FFT', both),
     'Relaunches Music FFT: the audio source changed and the matrix settings changed since launch.');
   assert.equal(fft.relaunchText('Music FFT', []), '');
+});
+
+test('Send update relaunches for a changed analysis window (fft-analysis-window D-003)', () => {
+  const status = {state: 'running', visualization_id: 'fft', parameters: {audio_source: 'usb-mic', analysis_window: 512}};
+  assert.deepEqual(fft.relaunchReasons({status, source: 'usb-mic', window: 512, matrixChanged: false}), []);
+  const reasons = fft.relaunchReasons({status, source: 'bluetooth', window: 2048, matrixChanged: true});
+  assert.deepEqual(reasons, ['the audio source changed', 'the analysis window changed', 'the matrix settings changed since launch']);
+  assert.deepEqual(fft.relaunchReasons({status, source: 'usb-mic', window: 4096, matrixChanged: false}),
+    ['the analysis window changed']);
+  // A run launched without the window, or a page that doesn't edit it, adds no reason.
+  const older = {...status, parameters: {audio_source: 'usb-mic'}};
+  assert.deepEqual(fft.relaunchReasons({status: older, source: 'usb-mic', window: 2048, matrixChanged: false}), []);
+  assert.deepEqual(fft.relaunchReasons({status, source: 'usb-mic', matrixChanged: false}), []);
 });
 
 test('row summaries and Hz formatting', () => {

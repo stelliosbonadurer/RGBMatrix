@@ -42,13 +42,17 @@ const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key
 
 let editorCounter = 0;
 
-// `parameters` are the program's launch options (only audio_source, D-050).
+// `parameters` are the program's launch options: its analyzer settings,
+// audio_source (D-050) and analysis_window (fft-analysis-window D-001). A
+// controller that lists no analysis_window gets no window row and none is sent.
 // `onChange` fires after every edit so program.js can redraw the bottom bar;
 // `onMessage(text, tone)` reports a launch that finished after its wait.
 export function createEditor({program, parameters, onChange, onMessage = () => {}}) {
   const number = ++editorCounter;
   const sourceSpec = parameters.find(parameter => parameter.name === 'audio_source') ||
     {name: 'audio_source', choices: [], default: null};
+  const windowSpec = parameters.find(parameter => parameter.name === 'analysis_window') || null;
+  const defaults = fft.analyzerDefaults(sourceSpec, windowSpec);
   let uidCounter = 0;
   const nextUid = () => `layer-${++uidCounter}`;
 
@@ -63,8 +67,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   let expectedRun = null; // the run whose snapshot this page may load (D-062)
   let fetching = false;
   let lateLaunch = null; // {runId, document, sentUids} when a launch outlived its wait
-  let baseline = {source: sourceSpec.default, backend: null, layers: []};
-  let source = sourceSpec.default;
+  let baseline = {source: defaults.source, window: defaults.window, backend: null, layers: []};
+  let source = defaults.source;
+  let analysisWindow = defaults.window; // null when the controller lists no analysis_window
   let backend = null;
   let order = []; // layer uids in document (draw) order
   const rows = new Map(); // uid -> row
@@ -107,6 +112,43 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     runningLine,
     sourceNote,
     h('p', {className: 'field-help'}, `${sourceSpec.description || 'Audio input.'} Changing it relaunches ${program.name}.`));
+
+  // The analysis window (fft-analysis-window D-007): its choices read
+  // "<samples> · <ms>" at the rate the page uses, so their labels are redrawn.
+  const windowMarker = h('span', {className: 'changed-marker', title: 'Unsent change', hidden: true}, '●');
+  const windowInputs = [];
+  const windowLabels = [];
+  const windowChoices = h('div', {className: 'choice-row', role: 'radiogroup', 'aria-labelledby': `fft-window-${number}`});
+  for (const choice of windowSpec?.choices || []) {
+    const input = h('input', {type: 'radio', name: `fft-window-${number}`, value: String(choice)});
+    input.addEventListener('change', () => {
+      analysisWindow = choice;
+      edited();
+    });
+    const label = h('span', {}, String(choice));
+    windowInputs.push({input, choice});
+    windowLabels.push({label, choice});
+    windowChoices.append(h('label', {className: 'choice'}, input, label));
+  }
+  const windowLineText = h('p', {className: 'meta'});
+  const windowField = h('div', {className: 'field', hidden: !windowSpec},
+    h('div', {className: 'field-head'},
+      h('span', {className: 'field-label', id: `fft-window-${number}`}, 'Analysis window'), windowMarker),
+    windowChoices,
+    windowLineText,
+    h('p', {className: 'field-help'}, fft.windowHelp(program.name)));
+
+  // Restore defaults (D-005): the draft only; Send relaunches for it (D-003).
+  const restoreTitle = `Put back the ${fft.sourceLabel(defaults.source)} source` +
+    (windowSpec ? ` and the ${defaults.window}-sample window` : '');
+  const restoreAnalyzer = h('button', {type: 'button', className: 'button secondary small', title: restoreTitle},
+    'Restore defaults');
+  restoreAnalyzer.addEventListener('click', () => {
+    if (busy) return;
+    source = defaults.source;
+    analysisWindow = defaults.window;
+    edited();
+  });
   const factsTable = h('dl', {className: 'value-table'});
   // Collapsed by default; while open its Bluetooth status is polled (D-065).
   const bluetooth = createBluetoothControls({
@@ -117,7 +159,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   });
   const analyzerRow = h('details', {className: 'panel analyzer-row'},
     h('summary', {}, h('span', {className: 'summary-title'}, 'Analyzer'), analyzerSummary),
-    h('div', {className: 'fields'}, sourceField),
+    h('div', {className: 'fields'}, sourceField, windowField, h('div', {className: 'field'}, restoreAnalyzer)),
     h('h3', {className: 'subsection-title'}, 'Analysis · read-only'),
     factsTable,
     bluetooth.element);
@@ -143,10 +185,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   // ---- Presets (D-063, D-070–D-072) ---------------------------------------------
 
   const presetControls = createPresetControls({
-    sourceSpec,
     info: () => info,
     catalog: () => catalog,
-    unsentCount: () => fft.draftChanges(baseline, readDraft()).total,
+    replacedCount: () => fft.draftChanges(baseline, readDraft()).content,
     busy: () => busy,
     submits: () => submitCount,
     replaceDraft,
@@ -237,7 +278,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       const error = fft.nameError(layer.layer_id, others);
       if (error) errors.get(layer.uid).layer_id = error;
     });
-    return {source, backend, layers, errors, warnings, context};
+    return {source, window: analysisWindow, backend, layers, errors, warnings, context};
   }
 
   // What the graph and the Nyquist check use (D-049, D-069): the current run's
@@ -960,6 +1001,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   function loadDraft() {
     const openIndex = order.indexOf(openUid);
     source = baseline.source;
+    analysisWindow = baseline.window;
     backend = baseline.backend;
     stash = {};
     lockNote = '';
@@ -970,10 +1012,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     refresh();
   }
 
-  // Load (D-063): a preset's source, output, and layers replace the draft. The
-  // baseline stays what runs (or the catalog), so they count as unsent changes.
+  // Load (D-063): a preset's output and layers replace the draft; the analyzer
+  // settings stay as they are (fft-analysis-window D-004). The baseline stays what
+  // runs (or the catalog), so they count as unsent changes.
   function replaceDraft(result) {
-    source = result.source;
     backend = result.backend;
     stash = {};
     lockNote = '';
@@ -1002,10 +1044,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   // `live`: the structure is a running FFT's (a snapshot), not the catalog.
   function setBaselineFrom(structure, live) {
     setInfo(structure, live);
-    const reconciled = presetRules.reconcile(
-      {source: baseline.source, backend: structure.output_backend, layers: structure.layers}, structure);
+    const reconciled = presetRules.reconcile({backend: structure.output_backend, layers: structure.layers}, structure);
     baseline = {
       source: baseline.source,
+      window: baseline.window,
       backend: reconciled.backend,
       layers: reconciled.layers.map(layer => ({...layer, uid: nextUid()})),
     };
@@ -1045,8 +1087,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       if (!reply || String(reply.run_id) !== expectedRun || snapshot) return;
       const draft = readDraft();
       if (lateLaunch?.runId === expectedRun &&
-          JSON.stringify(fft.structureDocument(draft.backend, draft.layers)) === lateLaunch.document) {
-        // Nothing was edited since the launch: finish it as submit would have.
+          JSON.stringify(fft.structureDocument(draft.backend, draft.layers)) === lateLaunch.document &&
+          JSON.stringify(fft.analyzerValues(draft, windowSpec)) === lateLaunch.analyzer) {
+        // Nothing was edited since the launch, the analyzer settings included
+        // (fft-analysis-window review finding 1): finish it as submit would have.
         const {text, tone} = finishLaunch(reply, lateLaunch.sentUids, 'launch');
         onMessage(text, tone);
       } else if (lateLaunch?.runId === expectedRun && reply.structure?.launch_error) {
@@ -1311,6 +1355,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     sourceMarker.hidden = source === baseline.source;
     const {structure, assumed} = analyzerStructure();
     const facts = fft.analyzerFacts(structure, assumed);
+    const live = runLive() && structure === liveStructure;
     // The rate the graph and the Nyquist check use (assumed after a source change).
     const context = binContextNow();
     const rateAssumed = context.assumed.has('sample_rate');
@@ -1318,15 +1363,32 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const rateText = rateAssumed ? `${rate} (assumed until launch)` : rate;
     const bars = context.numBars
       ? `${context.numBars}${context.assumed.has('num_bars') ? ' (assumed until launch)' : ''}` : '—';
+    // The window (fft-analysis-window D-007): labels and line at the page's rate.
+    for (const {input, choice} of windowInputs) {
+      input.checked = choice === analysisWindow;
+      input.disabled = busy;
+    }
+    for (const {label, choice} of windowLabels) {
+      const text = fft.windowChoiceLabel(choice, context.sampleRate);
+      if (label.textContent !== text) label.textContent = text;
+    }
+    windowLineText.textContent = fft.windowLine(analysisWindow, context.sampleRate, {rateAssumed});
+    windowMarker.hidden = analysisWindow === baseline.window;
+    // D-013: the running window while a run is live, else the draft's until launch.
+    const windowFact = !windowSpec ? fft.windowFact(facts.blockSize, facts.sampleRate)
+      : live ? fft.windowFact(facts.blockSize, facts.sampleRate)
+        : fft.windowFact(analysisWindow, context.sampleRate, {untilLaunch: true});
+    restoreAnalyzer.disabled = busy || fft.analyzerAtDefaults({source, window: analysisWindow}, defaults);
     factsTable.replaceChildren(
       h('dt', {}, 'Sample rate'), h('dd', {}, rateText),
       h('dt', {}, 'FFT size'), h('dd', {}, facts.fftSize ?? '—'),
-      h('dt', {}, 'Block'), h('dd', {}, facts.blockSize ? `${facts.blockSize} samples` : '—'),
+      h('dt', {}, 'Analysis window'), h('dd', {}, windowFact),
       h('dt', {}, 'Bars'), h('dd', {}, bars));
     analyzerSummary.textContent = [
       fft.sourceLabel(source),
       rateAssumed ? `${rate} assumed` : rate,
       facts.fftSize ? `FFT ${facts.fftSize}` : null,
+      windowSpec && Number.isFinite(analysisWindow) ? `${analysisWindow}-sample window` : null,
       ...bluetoothRules.summaryParts(btStatus),
     ].filter(Boolean).join(' · ');
   }
@@ -1471,8 +1533,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       catalog = await api.fftCatalog();
       setInfo(catalog.structure, false);
       const running = status?.visualization_id === fft.id && (status.state === 'running' || status.state === 'starting');
+      const launched = running ? status.parameters || {} : {};
       baseline = {
-        source: running && hasOwn(status.parameters || {}, 'audio_source') ? status.parameters.audio_source : sourceSpec.default,
+        source: hasOwn(launched, 'audio_source') ? launched.audio_source : defaults.source,
+        window: windowSpec && hasOwn(launched, 'analysis_window') ? launched.analysis_window : defaults.window,
         backend: null,
         layers: [],
       };
@@ -1533,14 +1597,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     },
 
     values() {
-      return {audio_source: source};
+      return fft.analyzerValues({source, window: analysisWindow}, windowSpec);
     },
 
     relaunchReasons(status, matrixChanged) {
       if (status?.visualization_id !== fft.id || status.state !== 'running') return [];
       const themesChanged = filesChangedSinceLaunch(status, fft.id, {[fftThemes.FILE_NAME]: themesRevision});
       const themes = fftThemes.themesNeedRelaunch(themesChanged, readDraft().layers);
-      return fft.relaunchReasons({status, source, matrixChanged, themes});
+      return fft.relaunchReasons({status, source, window: windowSpec ? analysisWindow : undefined, matrixChanged, themes});
     },
 
     // program.js passes each new snapshot of a program file. The saved themes
@@ -1597,9 +1661,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         return {text: 'Sent. The panel shows your layers.'};
       }
 
-      // Launch, or relaunch for a source or matrix change: layers ride along (D-016).
-      const result = await api.run(program.id, {audio_source: draft.source}, document);
-      baseline = {...baseline, source: result.parameters?.audio_source ?? draft.source};
+      // Launch, or relaunch for an analyzer or matrix change: layers ride along (D-016).
+      const launchValues = fft.analyzerValues(draft, windowSpec);
+      const result = await api.run(program.id, launchValues, document);
+      baseline = {
+        ...baseline,
+        source: result.parameters?.audio_source ?? draft.source,
+        window: windowSpec ? result.parameters?.analysis_window ?? draft.window : defaults.window,
+      };
       expectedRun = String(result.run_id);
       snapshot = null;
       liveStructure = null;
@@ -1615,7 +1684,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       }
       if (!waited.reply) {
         // The next status poll that sees it connected finishes the launch.
-        lateLaunch = {runId: expectedRun, document: JSON.stringify(document), sentUids};
+        lateLaunch = {runId: expectedRun, document: JSON.stringify(document), analyzer: JSON.stringify(launchValues), sentUids};
         refresh();
         return {
           text: `${program.name} is starting, but its layer control hasn't connected yet. The layers load when it does.`,
