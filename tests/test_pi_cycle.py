@@ -56,11 +56,14 @@ def passing_summary(**overrides):
         "termination_reason": "duration_complete",
         "valid": True,
         "sample_count": 3119,
+        "measured_duration_seconds": 30.0,
         "capacity_exhausted": False,
         "rates": {"swap_fps": 103.955, "unique_content_fps": 60.86},
         "latency": {"result_age": {"p95_ms": 22.974}},
         "audio": {"sample_rate": 44100, "block_size": 512},
         "audio_counter_deltas": {
+            # 44100 / 512 callbacks/s for 30 s (fft-analysis-window D-018).
+            "sample_generation": 2584,
             "analysis_sequence": 1400,
             "callback_status_count": 0,
             "worker_failure_count": 0,
@@ -226,6 +229,7 @@ class FakeHost(remote.PiHost):
             "returncode": behaviour.get("returncode", 0),
             "timed_out": behaviour.get("timed_out", False),
             "kill_escalated": behaviour.get("kill_escalated", False),
+            "cpu_cores": behaviour.get("cpu_cores"),
         }
 
     def names(self):
@@ -536,8 +540,12 @@ class CheckRunTests(TempHostCase):
 
         markdown = (evidence / "results.md").read_text()
         self.assertEqual(markdown, result["results_markdown"])
-        self.assertIn("| direct-1 | direct | yes | 3119 | 103.955 | 60.860 | 98.88% "
-                      "| 22.974 ms (23.22 ms) | 0 / 0 | 0x0 | none |", markdown)
+        self.assertIn("| direct-1 | direct | 512 | yes | 3119 | 103.955 | 60.860 | — "
+                      "| 86.13 (86.13) | 98.88% | 22.974 ms (23.22 ms) | 0 / 0 | — "
+                      "| 44.3 °C | 0x0 | none |", markdown)
+        # No run set a window, so there is no window comparison (D-019).
+        self.assertEqual(result["window_comparison"], [])
+        self.assertNotIn("Window comparison", markdown)
         self.assertIn("Result: **PASS**", markdown)
         self.assertIn("- Throttle before: 0x0", markdown)
 
@@ -684,6 +692,8 @@ class GateTests(unittest.TestCase):
             "no_worker_failures": ({"audio_counter_deltas.worker_failure_count": 2}, {}),
             "capacity_intact": ({"capacity_exhausted": True}, {}),
             "no_throttling": ({}, {"throttled": 0x4}),
+            # 2500 callbacks in 30 s is 3.2% under 44100 / 512 (D-018).
+            "callback_rate": ({"audio_counter_deltas.sample_generation": 2500}, {}),
         }
         self.assertEqual(set(cases), set(remote.evaluate_run(self.RUN, passing_summary(), 0)["gates"]))
         for gate, (overrides, run) in cases.items():
@@ -691,12 +701,13 @@ class GateTests(unittest.TestCase):
                 self.assertEqual(self.failed(passing_summary(**overrides), run), [gate])
 
     def test_result_age_limit_follows_the_recorded_audio_format(self):
-        at_48k = passing_summary(**{"audio.sample_rate": 48000, "latency.result_age.p95_ms": 22.0})
+        at_48k = passing_summary(**{"audio.sample_rate": 48000, "latency.result_age.p95_ms": 22.0,
+                                    "audio_counter_deltas.sample_generation": 2813})
         evaluation = remote.evaluate_run(self.RUN, at_48k, 0)
         self.assertAlmostEqual(evaluation["result_age_limit_ms"], 2 * 512 / 48000 * 1000)
         self.assertEqual(evaluation["failed_gates"], ["result_age_p95"])
         unknown = passing_summary(**{"audio.sample_rate": None})
-        self.assertEqual(self.failed(unknown), ["result_age_p95"])
+        self.assertEqual(self.failed(unknown), ["result_age_p95", "callback_rate"])
 
     def test_no_summary_fails_every_summary_gate(self):
         failed = self.failed(None)
@@ -1031,6 +1042,386 @@ class MacCommandTests(unittest.TestCase):
         self.assertEqual(self.main(["status"], popen)[0], pi_cycle.EXIT_OPERATION_FAILED)
         refused = FakePopen(result=None, returncode=255)
         self.assertEqual(self.main(["status"], refused)[0], 255)
+
+
+# Analysis window (fft-analysis-window D-017, D-018, D-019) --------------------------
+
+WINDOW_ARGV = [*BASE_ARGV, "--analysis-window", "512"]
+WINDOW_CHOICES = [512, 1024, 2048, 4096, 8192]
+
+
+def window_launch(argv=None, choices=WINDOW_CHOICES):
+    return remote.Result(0, json.dumps({
+        "argv": WINDOW_ARGV if argv is None else argv,
+        "cwd": "/checkout/my_programs/fft_program",
+        "python": PYTHON,
+        "analysis_window_choices": choices,
+    }))
+
+
+def window_summary(window, *, swap=103.955, unique=60.86, sample_rate=44100, **overrides):
+    """A passing summary at ``window``: callbacks at fs/N for 30 s."""
+
+    return passing_summary(**{
+        "audio.block_size": window,
+        "audio.sample_rate": sample_rate,
+        "audio_counter_deltas.sample_generation": round(sample_rate / window * 30),
+        # The result-age limit is two blocks.
+        "latency.result_age.p95_ms": 1.5 * window / sample_rate * 1000,
+        "rates.swap_fps": swap,
+        "rates.unique_content_fps": unique,
+        **overrides,
+    })
+
+
+def _window_of(argv):
+    return argv[argv.index("--analysis-window") + 1]
+
+
+class AnalysisWindowCheckTests(TempHostCase):
+    def window_host(self, behaviour=None, **state):
+        return self.host(argv_result=state.pop("argv_result", window_launch()),
+                         behaviour=behaviour or {}, **state)
+
+    def foreground(self, host):
+        return [call for call in host.calls if call[0] == "foreground"]
+
+    def test_the_global_window_reaches_every_run_and_its_label(self):
+        labels = ["direct-w2048-1", "pillow-bulk-w2048-1", "direct-w2048-2"]
+        host = self.window_host({label: {"summary": window_summary(2048)} for label in labels})
+        code, result, _ = _check(host, "--analysis-window", "2048")
+        self.assertEqual(code, remote.EXIT_OK, result.get("errors"))
+        runs = self.foreground(host)
+        self.assertEqual([call[1] for call in runs], labels)
+        for call in runs:
+            argv = list(call[2])
+            self.assertEqual(argv.count("--analysis-window"), 1)
+            self.assertEqual(_window_of(argv), "2048")
+        self.assertEqual([item["window"] for item in result["runs"]], [2048] * 3)
+        self.assertEqual(host.names().count("stop"), 1)
+
+    def test_without_a_window_the_controller_argv_is_unchanged(self):
+        host = self.window_host()
+        code, result, _ = _check(host)
+        self.assertEqual(code, remote.EXIT_OK, result.get("errors"))
+        for call in self.foreground(host):
+            self.assertEqual(list(call[2])[:len(WINDOW_ARGV)], WINDOW_ARGV)
+        self.assertEqual([item["window"] for item in result["runs"]], [None] * 3)
+
+    def test_a_run_plan_window_overrides_the_global_one(self):
+        host = self.window_host({
+            "usb-mic-direct-w1024": {"summary": window_summary(1024)},
+            "usb-mic-direct-w4096": {"summary": window_summary(4096)},
+        })
+        code, result, _ = _check(host, "--run-plan", "usb-mic:direct:60:1024,usb-mic:direct:60",
+                                 "--analysis-window", "4096")
+        self.assertEqual(code, remote.EXIT_OK, result.get("errors"))
+        runs = self.foreground(host)
+        self.assertEqual([call[1] for call in runs],
+                         ["usb-mic-direct-w1024", "usb-mic-direct-w4096"])
+        self.assertEqual([_window_of(list(call[2])) for call in runs], ["1024", "4096"])
+
+    def test_the_d008_order_gets_unique_labels_in_one_transaction(self):
+        order = [512, 1024, 2048, 4096, 8192, 8192, 4096, 2048, 1024, 512]
+        plan = ",".join(f"usb-mic:direct:60:{window}" for window in order)
+        behaviour = {}
+        expected = []
+        for index, window in enumerate(order):
+            label = f"usb-mic-direct-w{window}" + ("-2" if window in order[:index] else "")
+            expected.append(label)
+            behaviour[label] = {"summary": window_summary(window), "cpu_cores": 0.8}
+        host = self.window_host(behaviour)
+        code, result, _ = _check(host, "--run-plan", plan)
+        self.assertEqual(code, remote.EXIT_OK, result.get("errors"))
+        self.assertEqual([call[1] for call in self.foreground(host)], expected)
+        self.assertEqual(host.names().count("stop"), 1)
+        self.assertEqual(host.names().count("start"), 1)
+        self.assertEqual({item["cpu_cores"] for item in result["runs"]}, {0.8})
+        self.assertEqual({item["temperature_c"] for item in result["runs"]}, {44.3})
+        (group,) = result["window_comparison"]
+        self.assertEqual(group["status"], "valid")
+        self.assertEqual([row["window"] for row in group["windows"]],
+                         [512, 1024, 2048, 4096, 8192])
+        self.assertEqual({row["suggestion"] for row in group["windows"]},
+                         {"keep if the response looks acceptable"})
+        self.assertIn("Window comparison", result["results_markdown"])
+
+    def assert_refused(self, host, message, *extra):
+        code, result, _ = _check(host, *extra)
+        self.assertEqual(code, remote.EXIT_REFUSED)
+        self.assertIn(message, result["refused"])
+        for name in ("stop", "start", "make_run_dir", "foreground"):
+            self.assertNotIn(name, host.names())
+        self.assertFalse((self.root / "evidence").exists())
+
+    def test_a_window_outside_the_checkouts_choices_is_refused_before_changes(self):
+        self.assert_refused(self.window_host(), "analysis window 3000 is not one of",
+                            "--analysis-window", "3000")
+
+    def test_a_run_plan_window_outside_the_choices_is_refused_before_changes(self):
+        self.assert_refused(self.window_host(), "analysis window 300 is not one of",
+                            "--run-plan", "usb-mic:direct:30:300")
+
+    def test_a_checkout_without_window_choices_is_refused(self):
+        # A pre-M2 checkout: the controller's argv snippet reports no choices.
+        self.assert_refused(self.host(), "no analysis_window choices",
+                            "--analysis-window", "1024")
+
+    def test_an_argv_without_the_window_flag_is_refused(self):
+        host = self.window_host(argv_result=window_launch(argv=BASE_ARGV))
+        self.assert_refused(host, "no --analysis-window value", "--analysis-window", "1024")
+
+    def test_a_nonpositive_window_is_refused(self):
+        self.assert_refused(self.window_host(), "analysis window must be > 0",
+                            "--analysis-window", "0")
+
+    def test_a_non_integer_run_plan_window_is_refused(self):
+        # argparse rejects it before anything runs, with the refused exit code.
+        host = self.window_host()
+        with self.assertRaises(SystemExit) as raised:
+            with unittest.mock.patch("sys.stderr", io.StringIO()):
+                _check(host, "--run-plan", "usb-mic:direct:30:big")
+        self.assertEqual(raised.exception.code, remote.EXIT_REFUSED)
+        self.assertEqual(host.calls, [])
+
+    def test_the_comparison_never_changes_the_exit_code(self):
+        # Every per-run gate passes, but 2048 is too slow: suggested for removal, exit 0.
+        behaviour = {
+            "usb-mic-direct-w512": {"summary": window_summary(512)},
+            "usb-mic-direct-w2048": {"summary": window_summary(2048, swap=80.0)},
+        }
+        host = self.window_host(behaviour)
+        code, result, _ = _check(host, "--run-plan",
+                                 "usb-mic:direct:30:512,usb-mic:direct:30:2048")
+        self.assertEqual(code, remote.EXIT_OK)
+        self.assertTrue(result["passed"])
+        rows = {row["window"]: row for row in result["window_comparison"][0]["windows"]}
+        self.assertEqual(rows[2048]["suggestion"], "remove")
+        self.assertAlmostEqual(rows[2048]["swap_ratio_min"], 80.0 / 103.955)
+
+
+class CallbackRateGateTests(unittest.TestCase):
+    RUN = {"label": "direct-1", "mode": "direct", "returncode": 0, "throttled": 0}
+
+    def evaluate(self, summary, run=None):
+        return remote.evaluate_run(dict(self.RUN, **(run or {})), summary, 0)
+
+    def test_the_rate_is_callbacks_over_measured_seconds(self):
+        evaluation = self.evaluate(passing_summary())
+        self.assertAlmostEqual(evaluation["callback_hz"], 2584 / 30)
+        self.assertAlmostEqual(evaluation["expected_callback_hz"], 44100 / 512)
+        self.assertTrue(evaluation["gates"]["callback_rate"])
+
+    def test_the_tolerance_is_two_percent_either_way(self):
+        expected = 44100 / 512 * 30
+        for factor, passes in ((1.019, True), (0.981, True), (1.021, False), (0.979, False)):
+            with self.subTest(factor=factor):
+                summary = passing_summary(**{
+                    "audio_counter_deltas.sample_generation": expected * factor,
+                })
+                self.assertEqual(self.evaluate(summary)["gates"]["callback_rate"], passes)
+
+    def test_every_window_passes_at_its_own_rate_over_30_seconds(self):
+        for window in WINDOW_CHOICES:
+            for sample_rate in (44100, 48000):
+                with self.subTest(window=window, rate=sample_rate):
+                    evaluation = self.evaluate(window_summary(window, sample_rate=sample_rate))
+                    self.assertEqual(evaluation["failed_gates"], [])
+                    # One callback of counting mismatch still passes at 8192.
+                    short = window_summary(window, sample_rate=sample_rate, **{
+                        "audio_counter_deltas.sample_generation":
+                            round(sample_rate / window * 30) - 1,
+                    })
+                    self.assertTrue(self.evaluate(short)["gates"]["callback_rate"])
+
+    def test_missing_fields_fail_the_gate_with_a_note(self):
+        summary = passing_summary()
+        del summary["measured_duration_seconds"]
+        evaluation = self.evaluate(summary)
+        self.assertEqual(evaluation["failed_gates"], ["callback_rate"])
+        self.assertTrue(any("callback rate unknown" in note for note in evaluation["notes"]))
+
+    def test_a_window_the_child_did_not_apply_is_noted(self):
+        evaluation = self.evaluate(window_summary(512), {"window": 2048})
+        self.assertTrue(evaluation["window_mismatch"])
+        self.assertTrue(any("not the requested window 2048" in n for n in evaluation["notes"]))
+        self.assertFalse(self.evaluate(window_summary(2048), {"window": 2048})["window_mismatch"])
+
+
+class WindowComparisonTests(unittest.TestCase):
+    def evaluation(self, label, window, source="usb-mic", **summary):
+        run = {"label": label, "mode": "direct", "source": source, "returncode": 0,
+               "throttled": 0, "window": window}
+        return remote.evaluate_run(run, window_summary(window, **summary), 0)
+
+    def test_the_d008_rule_suggests_keep_or_remove_per_window(self):
+        evaluations = [
+            self.evaluation("a", 512, swap=100.0, unique=60.0),
+            self.evaluation("b", 512, swap=102.0, unique=62.0),
+            self.evaluation("c", 2048, swap=97.0, unique=58.0),   # >= 0.95 of 101 / 61
+            self.evaluation("d", 2048, swap=96.0, unique=59.0),
+            self.evaluation("e", 4096, **{"analyzed_published_fraction": 0.5}),  # gate fails
+            self.evaluation("f", 8192, swap=101.0, unique=55.0),  # unique 0.90 of 61
+        ]
+        (group,) = remote.window_comparison(evaluations)
+        self.assertEqual(group["status"], "valid")
+        self.assertAlmostEqual(group["reference_swap_fps"], 101.0)
+        self.assertAlmostEqual(group["reference_unique_fps"], 61.0)
+        rows = {row["window"]: row for row in group["windows"]}
+        self.assertEqual(rows[512]["suggestion"], "keep if the response looks acceptable")
+        self.assertEqual(rows[2048]["runs"], ["c", "d"])
+        self.assertEqual(rows[2048]["suggestion"], "keep if the response looks acceptable")
+        self.assertAlmostEqual(rows[2048]["swap_ratio_min"], 96.0 / 101.0)
+        self.assertFalse(rows[4096]["all_gates_passed"])
+        self.assertEqual(rows[4096]["suggestion"], "remove")
+        self.assertFalse(rows[8192]["fps_ratios_ok"])
+        self.assertEqual(rows[8192]["suggestion"], "remove")
+
+    def test_a_failed_512_run_invalidates_the_group(self):
+        evaluations = [
+            self.evaluation("a", 512),
+            self.evaluation("b", 512, **{"audio_counter_deltas.worker_failure_count": 1}),
+            self.evaluation("c", 2048),
+        ]
+        (group,) = remote.window_comparison(evaluations)
+        self.assertTrue(group["status"].startswith("invalid: a 512 run failed (b)"))
+        self.assertEqual({row["suggestion"] for row in group["windows"]}, {"no suggestion"})
+
+    def test_groups_are_per_source_and_need_their_own_reference(self):
+        evaluations = [
+            self.evaluation("a", 512),
+            self.evaluation("b", 2048),
+            self.evaluation("c", 2048, source="bluetooth"),
+        ]
+        groups = {group["source"]: group for group in remote.window_comparison(evaluations)}
+        self.assertEqual(groups["usb-mic"]["status"], "valid")
+        self.assertEqual(groups["bluetooth"]["status"], "no 512 run: no reference")
+        self.assertEqual(groups["bluetooth"]["windows"][0]["suggestion"], "no suggestion")
+
+    def test_a_mismatched_window_is_not_a_pass(self):
+        evaluations = [self.evaluation("a", 512), self.evaluation("b", 2048)]
+        evaluations[1] = remote.evaluate_run(
+            {"label": "b", "mode": "direct", "source": "usb-mic", "returncode": 0,
+             "throttled": 0, "window": 2048},
+            window_summary(512), 0,
+        )
+        rows = remote.window_comparison(evaluations)[0]["windows"]
+        self.assertEqual({row["window"]: row["suggestion"] for row in rows}[2048], "remove")
+
+    def test_a_slow_512_run_invalidates_the_group(self):
+        # Review fix 1: the FPS ratio is a per-run gate for the 512 runs too (D-008).
+        evaluations = [
+            self.evaluation("a", 512, swap=100.0),
+            self.evaluation("b", 512, swap=88.0),   # 0.936 of the 94.0 mean
+            self.evaluation("c", 2048, swap=95.0),
+        ]
+        (group,) = remote.window_comparison(evaluations)
+        self.assertEqual(group["status"], "invalid: a 512 run failed (b); change nothing")
+        self.assertEqual({row["suggestion"] for row in group["windows"]}, {"no suggestion"})
+
+    def test_a_window_needs_two_passing_runs_to_be_kept(self):
+        # Review fix 2: D-008 keeps a USB size only after both of its runs pass.
+        evaluations = [
+            self.evaluation("a", 512), self.evaluation("b", 512),
+            self.evaluation("c", 8192),
+            self.evaluation("d", 4096), self.evaluation("e", 4096, swap=50.0),
+        ]
+        rows = {row["window"]: row["suggestion"]
+                for row in remote.window_comparison(evaluations)[0]["windows"]}
+        self.assertEqual(rows[512], "keep if the response looks acceptable")
+        self.assertEqual(rows[8192], "passed its only run (D-008 keeps a USB size after two)")
+        self.assertEqual(rows[4096], "remove")
+
+    def test_a_run_with_an_unknown_window_invalidates_its_group(self):
+        # Review fix 6: no requested window and no summary block_size.
+        unknown = remote.evaluate_run(
+            {"label": "x", "mode": "direct", "source": "usb-mic", "returncode": 0,
+             "throttled": 0}, None, 0)
+        evaluations = [self.evaluation("a", 512), self.evaluation("b", 2048), unknown]
+        (group,) = remote.window_comparison(evaluations)
+        self.assertEqual(group["status"], "invalid: unknown window for x; change nothing")
+        self.assertEqual([row["window"] for row in group["windows"]], [512, 2048])
+
+    def test_no_windowed_run_means_no_comparison(self):
+        run = {"label": "x", "mode": "direct", "returncode": 0, "throttled": 0}
+        self.assertEqual(remote.window_comparison(
+            [remote.evaluate_run(run, passing_summary(), 0)]), [])
+
+
+class TreeCpuTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.proc = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def stat(self, pid, ppid, pgrp, utime, stime):
+        fields = ["S", str(ppid), str(pgrp), str(pgrp), "0", "-1", "0", "0", "0", "0", "0",
+                  str(utime), str(stime), "0", "0", "20", "0", "1", "0", "100"]
+        folder = self.proc / str(pid)
+        folder.mkdir(exist_ok=True)
+        (folder / "stat").write_text(f"{pid} (python3 main) " + " ".join(fields) + "\n")
+
+    def test_cores_are_the_trees_tick_growth_over_the_sampled_time(self):
+        cpu = remote._TreeCpu(500, proc_root=self.proc)
+        cpu.clk_tck = 100
+        self.stat(500, 1, 500, 0, 0)      # sudo, the run's root
+        # sudo with use_pty puts the command in its own session and group.
+        self.stat(501, 500, 501, 10, 5)
+        self.stat(900, 1, 500, 999, 999)  # same group, not a descendant: ignored
+        cpu.sample(10.0)
+        self.stat(501, 500, 501, 150, 65)   # +200 ticks
+        self.stat(502, 501, 501, 40, 0)     # a renderer started since: +40
+        cpu.sample(12.0)
+        (self.proc / "502" / "stat").unlink()  # exited: keeps its last reading
+        cpu.sample(13.0)
+        self.assertAlmostEqual(cpu.cores(), 240 / 100 / 3.0)
+
+    def test_fewer_than_two_samples_or_no_proc_gives_none(self):
+        cpu = remote._TreeCpu(1, proc_root=self.proc / "missing")
+        self.assertIsNone(cpu.cores())
+        cpu.sample(1.0)
+        cpu.sample(2.0)
+        self.assertIsNone(cpu.cores())
+
+    def test_the_real_host_reports_cpu_for_a_child_that_exits(self):
+        host = remote.PiHost(self.proc)
+        outcome = host.run_foreground(
+            [sys.executable, "-c", "import time; time.sleep(2.5)"], cwd=self.proc,
+            env={}, timeout=20.0, log_path=self.proc / "child.log",
+        )
+        self.assertEqual(outcome["returncode"], 0)
+        self.assertFalse(outcome["timed_out"])
+        self.assertIn("cpu_cores", outcome)
+        if Path("/proc/self/stat").exists():
+            self.assertIsNotNone(outcome["cpu_cores"])
+        else:
+            self.assertIsNone(outcome["cpu_cores"])  # macOS has no /proc
+
+
+class MacWindowArgumentTests(MacCommandTests):
+    def test_check_forwards_the_window_and_run_plan_windows(self):
+        popen = FakePopen(result={"command": "check"})
+        plan = "usb-mic:direct:60:1024,bluetooth:direct:30"
+        code, _ = self.main(["check", HEAD[:7], "--run-plan", plan,
+                             "--analysis-window", "2048"], popen)
+        self.assertEqual(code, 0)
+        self.assertTrue(popen.calls[0][0][-1].endswith(
+            f"--run-plan {plan} --analysis-window 2048"
+        ))
+
+    def test_bad_windows_are_rejected_before_ssh(self):
+        popen = FakePopen()
+        for bad in (["--analysis-window", "0"], ["--analysis-window", "big"],
+                    ["--run-plan", "usb-mic:direct:60:0"],
+                    ["--run-plan", "usb-mic:direct:60:big"],
+                    ["--run-plan", "usb-mic:direct:60:512:x"]):
+            with self.subTest(bad=bad), self.assertRaises(SystemExit) as raised:
+                with unittest.mock.patch("sys.stderr", io.StringIO()):
+                    self.main(["check", HEAD, *bad], popen)
+            self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(popen.calls, [])
 
 
 if __name__ == "__main__":

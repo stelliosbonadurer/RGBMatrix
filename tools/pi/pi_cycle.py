@@ -6,6 +6,8 @@
     python3 tools/pi/pi_cycle.py check <sha> [--modes direct]
                                               [--duration 30] [--settle 5]
                                               [--max-samples 100000]
+                                              [--analysis-window <samples>]
+                                              [--run-plan source:mode:s[:window],...]
     python3 tools/pi/pi_cycle.py restore <ref>
     python3 tools/pi/pi_cycle.py measure-split <baseline> <candidate> \
         --expect-start <sha> --audio-note "..."
@@ -237,19 +239,23 @@ def _modes(text: str) -> list[str]:
     return modes
 
 
-def _run_plan(text: str) -> list[tuple[str, str, float]]:
-    """Parse ``source:mode:seconds`` entries for one mixed-source check."""
+def _run_plan(text: str) -> list[tuple[str, str, float, Optional[int]]]:
+    """Parse ``source:mode:seconds[:window]`` entries for one check (D-017).
+
+    The window is checked against the Pi checkout's own choices on the Pi, before
+    anything there changes; here it only has to be a positive integer.
+    """
 
     runs = []
     for entry in (item.strip() for item in text.split(",")):
         if not entry:
             continue
         parts = entry.split(":")
-        if len(parts) != 3:
+        if len(parts) not in (3, 4):
             raise argparse.ArgumentTypeError(
-                "run plan entries must be source:mode:seconds"
+                "run plan entries must be source:mode:seconds[:window]"
             )
-        source, mode, duration_text = parts
+        source, mode, duration_text = parts[:3]
         if source not in AUDIO_SOURCES:
             raise argparse.ArgumentTypeError(
                 f"run plan source must be one of: {', '.join(AUDIO_SOURCES)}"
@@ -264,7 +270,15 @@ def _run_plan(text: str) -> list[tuple[str, str, float]]:
             raise argparse.ArgumentTypeError(
                 "run plan duration must be a finite number > 0"
             ) from exc
-        runs.append((source, mode, duration))
+        window: Optional[int] = None
+        if len(parts) == 4:
+            try:
+                window = _positive_int(parts[3])
+            except (ValueError, argparse.ArgumentTypeError) as exc:
+                raise argparse.ArgumentTypeError(
+                    "run plan window must be an integer > 0"
+                ) from exc
+        runs.append((source, mode, duration, window))
     if not runs:
         raise argparse.ArgumentTypeError("run plan must contain at least one run")
     return runs
@@ -296,8 +310,15 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument(
         "--run-plan",
         type=_run_plan,
-        help="Mixed-source sequence as source:mode:seconds entries; overrides"
-             " --modes and --duration.",
+        help="Mixed-source sequence as source:mode:seconds[:window] entries;"
+             " overrides --modes and --duration.",
+    )
+    check.add_argument(
+        "--analysis-window",
+        type=_positive_int,
+        help="FFT analysis window in samples for every run (a run-plan window"
+             " overrides it). Must be one of the Pi checkout's choices. Default:"
+             " the controller's value.",
     )
     check.add_argument("--settle", type=_nonnegative_float, default=5.0,
                        help="Unmeasured warm-up seconds per run.")
@@ -375,9 +396,12 @@ def main(argv: Optional[Sequence[str]] = None, *,
                 "--run-plan",
                 ",".join(
                     f"{source}:{mode}:{duration:g}"
-                    for source, mode, duration in args.run_plan
+                    + (f":{window}" if window is not None else "")
+                    for source, mode, duration, window in args.run_plan
                 ),
             ])
+        if args.analysis_window is not None:
+            check_args.extend(["--analysis-window", str(args.analysis_window)])
         code, result = run_remote(target, check_args, popen=popen, out=out)
         if result and result.get("results_markdown"):
             _print(out)

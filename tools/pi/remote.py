@@ -45,6 +45,14 @@ OUTPUT_MODES = ("direct", "pillow-bulk")
 AUDIO_SOURCES = ("usb-mic", "bluetooth")
 MIN_ANALYZED_PUBLISHED_FRACTION = 0.95
 RESULT_AGE_LIMIT_BLOCKS = 2
+# Callbacks per second within this fraction of sample_rate / block_size
+# (fft-analysis-window D-008, D-018).
+CALLBACK_RATE_TOLERANCE = 0.02
+# Window comparison: each run's swap and unique FPS at least this share of the
+# session's 512-sample mean (D-008, D-019). Report-only.
+WINDOW_FPS_MIN_RATIO = 0.95
+REFERENCE_WINDOW = 512
+CPU_SAMPLE_SECONDS = 1.0
 # The matrix library drops the FFT child to this user after GPIO setup, and the
 # child writes its telemetry after the drop, so the /run directory must be its own.
 DROP_USER = "daemon"
@@ -187,10 +195,14 @@ else:
         config_values=config_matrix_values(config.matrix_defaults)
     ).effective_values()
     argv = spec.build_argv(python, {}, command_prefix=prefix, matrix_values=matrix)
+window = next((p for p in spec.parameters if p.name == "analysis_window"), None)
 print(json.dumps({
     "argv": argv,
     "cwd": str(spec.working_directory),
     "python": python,
+    "analysis_window_choices": (
+        list(getattr(window, "choices", ()) or ()) or None if window is not None else None
+    ),
 }))
 """
 
@@ -244,6 +256,62 @@ class Reporter:
 
     def result(self, payload: dict[str, Any]) -> None:
         self.line(RESULT_MARKER + json.dumps(payload, sort_keys=True))
+
+
+class _TreeCpu:
+    """CPU cores used by one run's process tree, from ``/proc/<pid>/stat`` (D-019).
+
+    The tree is the run's root process (``sudo``) and its descendants by parent PID,
+    so it still finds the FFT process when sudo starts it in its own session or
+    process group (``use_pty``). ``stat`` is world-readable, so this needs no sudo.
+    Sampled about once a second while the run waits; the latest ``utime + stime``
+    per PID is kept (a process that exits keeps its last reading), and the rate is
+    the growth of their total from the first sample to the last, over that time.
+    Settle time is included; the last second before exit is not observed, and a
+    process that daemonizes away from the tree is not counted.
+    """
+
+    def __init__(self, root_pid: int, proc_root: Path = Path("/proc")) -> None:
+        self.root_pid = root_pid
+        self.proc_root = proc_root
+        self.ticks: dict[int, int] = {}
+        self.first: Optional[float] = None
+        self.first_ticks = 0
+        self.last: Optional[float] = None
+        try:
+            self.clk_tck = os.sysconf("SC_CLK_TCK")
+        except (ValueError, OSError, AttributeError):
+            self.clk_tck = 100
+
+    def sample(self, now: float) -> None:
+        try:
+            names = [name for name in os.listdir(self.proc_root) if name.isdigit()]
+        except OSError:
+            return
+        table: dict[int, dict[str, Any]] = {}
+        for name in names:
+            try:
+                table[int(name)] = parse_proc_stat((self.proc_root / name / "stat").read_text())
+            except (OSError, ValueError, IndexError):
+                continue
+        children: dict[int, list[int]] = {}
+        for pid, info in table.items():
+            children.setdefault(info["ppid"], []).append(pid)
+        stack = [self.root_pid] if self.root_pid in table else []
+        while stack:
+            pid = stack.pop()
+            self.ticks[pid] = table[pid]["utime"] + table[pid]["stime"]
+            stack.extend(children.get(pid, ()))
+        if self.first is None:
+            self.first = now
+            self.first_ticks = sum(self.ticks.values())
+        self.last = now
+
+    def cores(self) -> Optional[float]:
+        if self.first is None or self.last is None or self.last <= self.first:
+            return None
+        used = (sum(self.ticks.values()) - self.first_ticks) / self.clk_tck
+        return used / (self.last - self.first)
 
 
 class PiHost:
@@ -352,8 +420,18 @@ class PiHost:
             )
             timed_out = False
             escalated = False
+            cpu = _TreeCpu(child.pid)
             try:
-                child.wait(timeout=timeout)
+                deadline = self.clock() + timeout
+                while True:
+                    remaining = deadline - self.clock()
+                    if remaining <= 0:
+                        raise subprocess.TimeoutExpired(argv, timeout)
+                    try:
+                        child.wait(timeout=min(CPU_SAMPLE_SECONDS, remaining))
+                        break
+                    except subprocess.TimeoutExpired:
+                        cpu.sample(self.clock())
             except subprocess.TimeoutExpired:
                 timed_out = True
             finally:
@@ -365,6 +443,7 @@ class PiHost:
                 "returncode": child.returncode,
                 "timed_out": timed_out,
                 "kill_escalated": escalated,
+                "cpu_cores": cpu.cores(),
             }
 
 
@@ -524,6 +603,15 @@ def _parse_throttled(text: str) -> Optional[int]:
     value = text.strip().rpartition("=")[2]
     try:
         return int(value, 16)
+    except ValueError:
+        return None
+
+
+def _parse_temperature(text: str) -> Optional[float]:
+    # "temp=48.3'C"
+    value = text.strip().rpartition("=")[2].rstrip("'C").strip()
+    try:
+        return float(value)
     except ValueError:
         return None
 
@@ -716,22 +804,45 @@ def run_labels(modes: Sequence[str]) -> list[tuple[str, str]]:
     return labels
 
 
+RunPlanEntry = tuple[str, str, float, Optional[int]]
+PlannedRun = tuple[str, str, Optional[str], float, Optional[int]]
+
+
 def planned_runs(
     modes: Sequence[str],
     duration: float,
-    run_plan: Optional[Sequence[tuple[str, str, float]]],
-) -> list[tuple[str, str, Optional[str], float]]:
-    """Return unique label, mode, optional source override, and duration."""
+    run_plan: Optional[Sequence[RunPlanEntry]],
+    analysis_window: Optional[int] = None,
+) -> list[PlannedRun]:
+    """Return unique label, mode, optional source, duration, and optional window.
+
+    A run's window is its run-plan field, else ``--analysis-window``, else ``None``
+    (the controller's own value). A set window adds ``-w<N>`` to the label
+    (fft-analysis-window D-017).
+    """
+
+    def tag(window: Optional[int]) -> str:
+        return f"-w{window}" if window is not None else ""
 
     if run_plan is None:
-        return [(label, mode, None, duration) for label, mode in run_labels(modes)]
+        if analysis_window is None:
+            return [(label, mode, None, duration, None)
+                    for label, mode in run_labels(modes)]
+        counts_by_mode: dict[str, int] = {}
+        windowed = []
+        for mode in modes:
+            counts_by_mode[mode] = counts_by_mode.get(mode, 0) + 1
+            windowed.append((f"{mode}{tag(analysis_window)}-{counts_by_mode[mode]}", mode,
+                             None, duration, analysis_window))
+        return windowed
     counts: dict[str, int] = {}
     runs = []
-    for source, mode, run_duration in run_plan:
-        base = f"{source}-{mode}"
+    for source, mode, run_duration, run_window in run_plan:
+        window = run_window if run_window is not None else analysis_window
+        base = f"{source}-{mode}{tag(window)}"
         counts[base] = counts.get(base, 0) + 1
         suffix = f"-{counts[base]}" if counts[base] > 1 else ""
-        runs.append((f"{base}{suffix}", mode, source, run_duration))
+        runs.append((f"{base}{suffix}", mode, source, run_duration, window))
     return runs
 
 
@@ -802,6 +913,26 @@ def evaluate_run(run: dict[str, Any], summary: Optional[dict[str, Any]],
     )
     p95 = number("latency.result_age.p95_ms")
     gates["result_age_p95"] = limit_ms is not None and p95 is not None and p95 < limit_ms
+    # D-018: PortAudio delivers N-sample blocks at fs/N, from fields every v3
+    # summary has. The counter and duration windows can differ by about one
+    # callback, which stays under 2% once a run expects 50 or more callbacks:
+    # about 10 s at 8192 samples and 44.1 kHz (the default 30 s is enough).
+    generations = number("audio_counter_deltas.sample_generation")
+    measured = number("measured_duration_seconds")
+    callback_hz = generations / measured if generations is not None and measured else None
+    expected_hz = sample_rate / block_size if sample_rate and block_size else None
+    gates["callback_rate"] = (
+        callback_hz is not None and expected_hz is not None
+        and abs(callback_hz - expected_hz) <= CALLBACK_RATE_TOLERANCE * expected_hz
+    )
+    if callback_hz is None or expected_hz is None:
+        notes.append("callback rate unknown (missing sample_generation, duration, "
+                     "sample_rate, or block_size)")
+    requested = run.get("window")
+    window_mismatch = requested is not None and block_size != requested
+    if window_mismatch:
+        notes.append(f"telemetry block_size {_fmt(block_size)} is not the requested "
+                     f"window {requested}")
     callback = number("audio_counter_deltas.callback_status_count")
     worker = number("audio_counter_deltas.worker_failure_count")
     gates["no_callback_failures"] = callback == 0
@@ -815,6 +946,9 @@ def evaluate_run(run: dict[str, Any], summary: Optional[dict[str, Any]],
         "mode": run["mode"],
         "source": run.get("source"),
         "duration": run.get("duration"),
+        "window": run.get("window"),
+        "block_size": block_size,
+        "window_mismatch": window_mismatch,
         "returncode": run.get("returncode"),
         "skipped": run.get("skipped", False),
         "valid": get("valid"),
@@ -827,6 +961,11 @@ def evaluate_run(run: dict[str, Any], summary: Optional[dict[str, Any]],
         "callback_failures": callback,
         "worker_failures": worker,
         "throttled": throttle_text,
+        "callback_hz": callback_hz,
+        "expected_callback_hz": expected_hz,
+        "analyses_hz": number("rates.published_content_fps"),
+        "cpu_cores": run.get("cpu_cores"),
+        "temperature_c": run.get("temperature_c"),
         "gates": gates,
         "failed_gates": [name for name, passed in gates.items() if not passed],
         "notes": notes + ([run["error"]] if run.get("error") else []),
@@ -854,17 +993,25 @@ def results_markdown(context: dict[str, Any], evaluations: list[dict[str, Any]])
         " (sticky bits already set can't show a repeat event)",
         f"- Service after: {'healthy' if context['healthy'] else 'UNHEALTHY'}",
         "",
-        "| Run | Mode | Valid | Frames | Swap FPS | Unique FPS | Analyzed/published "
-        "| Result-age p95 (limit) | Callback/worker failures | Throttled | Failed gates |",
-        "|---|---|---|---:|---:|---:|---:|---:|---:|---|---|",
+        "| Run | Mode | Window | Valid | Frames | Swap FPS | Unique FPS | Analyses/s "
+        "| Callback Hz (expected) | Analyzed/published | Result-age p95 (limit) "
+        "| Callback/worker failures | CPU cores | Temp | Throttled | Failed gates |",
+        "|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|",
     ]
     for item in evaluations:
         frames = item["frames"]
         lines.append(
-            "| {label} | {mode} | {valid} | {frames} | {swap} | {unique} | {fraction} "
-            "| {p95} ({limit}) | {callback} / {worker} | {throttled} | {failed} |".format(
+            "| {label} | {mode} | {window} | {valid} | {frames} | {swap} | {unique} "
+            "| {analyses} | {callback_hz} ({expected_hz}) | {fraction} | {p95} ({limit}) "
+            "| {callback} / {worker} | {cpu} | {temp} | {throttled} | {failed} |".format(
                 label=item["label"],
                 mode=item["mode"],
+                window=_fmt(None if item["block_size"] is None else int(item["block_size"])),
+                analyses=_fmt(item["analyses_hz"], ".2f"),
+                callback_hz=_fmt(item["callback_hz"], ".2f"),
+                expected_hz=_fmt(item["expected_callback_hz"], ".2f"),
+                cpu=_fmt(item["cpu_cores"], ".2f"),
+                temp=_fmt(item["temperature_c"], ".1f", " °C"),
                 valid="skipped" if item["skipped"] else ("yes" if item["valid"] else "no"),
                 frames=_fmt(int(frames) if frames is not None else None),
                 swap=_fmt(item["swap_fps"], ".3f"),
@@ -883,6 +1030,9 @@ def results_markdown(context: dict[str, Any], evaluations: list[dict[str, Any]])
                 failed=", ".join(item["failed_gates"]) or "none",
             )
         )
+    comparison = context.get("window_comparison")
+    if comparison:
+        lines += ["", *window_comparison_markdown(comparison)]
     notes = [
         f"- {item['label']}: {note}" for item in evaluations for note in item["notes"]
     ] + [f"- {error}" for error in context["errors"]]
@@ -891,6 +1041,123 @@ def results_markdown(context: dict[str, Any], evaluations: list[dict[str, Any]])
     verdict = "PASS" if context["passed"] else "FAIL"
     lines += ["", f"Result: **{verdict}**", ""]
     return "\n".join(lines)
+
+
+def window_comparison(evaluations: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The D-008 keep/remove rule over a session's windowed runs (D-019). Report-only.
+
+    Runs are grouped by source and mode; each group's reference is the mean swap and
+    unique FPS of its 512 runs. A run passes when it passed every gate, ran at its
+    requested window (telemetry ``block_size``), and reached ``WINDOW_FPS_MIN_RATIO``
+    of both reference means. The group is invalid, and nothing should change, when a
+    512 run doesn't pass or a run's window is unknown. A window is suggested for
+    keeping only when at least two runs exist and all pass; one passing run is
+    reported as such (the Bluetooth pass has one run per size). The user's visual
+    judgment is still required; this never edits the exposed choices.
+    """
+
+    if not any(item.get("window") is not None for item in evaluations):
+        return []
+    groups: dict[tuple[Any, Any], list[dict[str, Any]]] = {}
+    for item in evaluations:
+        window = item.get("window") or item.get("block_size")
+        groups.setdefault((item.get("source"), item.get("mode")), []).append(
+            dict(item, window=None if window is None else int(window))
+        )
+    results = []
+    for (source, mode), items in groups.items():
+        reference = [item for item in items if item["window"] == REFERENCE_WINDOW]
+
+        def mean(key: str) -> Optional[float]:
+            values = [item[key] for item in reference if item.get(key) is not None]
+            return sum(values) / len(values) if values else None
+
+        swap_ref, unique_ref = mean("swap_fps"), mean("unique_fps")
+
+        def ratio(item: dict[str, Any], key: str, ref: Optional[float]) -> Optional[float]:
+            value = item.get(key)
+            return value / ref if ref and value is not None else None
+
+        def passes(item: dict[str, Any]) -> bool:
+            ratios = (ratio(item, "swap_fps", swap_ref), ratio(item, "unique_fps", unique_ref))
+            return (
+                not item.get("skipped") and not item["failed_gates"]
+                and not item.get("window_mismatch")
+                and all(value is not None and value >= WINDOW_FPS_MIN_RATIO
+                        for value in ratios)
+            )
+
+        unknown = [item["label"] for item in items if item["window"] is None]
+        failed_reference = [item["label"] for item in reference if not passes(item)]
+        if unknown:
+            status = ("invalid: unknown window for " + ", ".join(unknown)
+                      + "; change nothing")
+        elif not reference:
+            status = "no 512 run: no reference"
+        elif failed_reference:
+            status = ("invalid: a 512 run failed (" + ", ".join(failed_reference)
+                      + "); change nothing")
+        else:
+            status = "valid"
+        group: dict[str, Any] = {
+            "source": source, "mode": mode, "status": status,
+            "reference_swap_fps": swap_ref, "reference_unique_fps": unique_ref,
+            "windows": [],
+        }
+        for window in sorted({item["window"] for item in items if item["window"] is not None}):
+            runs = [item for item in items if item["window"] == window]
+            swap = [ratio(item, "swap_fps", swap_ref) for item in runs]
+            unique = [ratio(item, "unique_fps", unique_ref) for item in runs]
+            gates_ok = all(not item.get("skipped") and not item["failed_gates"]
+                           and not item.get("window_mismatch") for item in runs)
+            fps_ok = all(value is not None and value >= WINDOW_FPS_MIN_RATIO
+                         for value in swap + unique)
+            all_pass = all(passes(item) for item in runs)
+            if status != "valid":
+                suggestion = "no suggestion"
+            elif not all_pass:
+                suggestion = "remove"
+            elif len(runs) >= 2:
+                suggestion = "keep if the response looks acceptable"
+            else:
+                suggestion = "passed its only run (D-008 keeps a USB size after two)"
+            group["windows"].append({
+                "window": window,
+                "runs": [item["label"] for item in runs],
+                "all_gates_passed": gates_ok,
+                "swap_ratio_min": min((v for v in swap if v is not None), default=None),
+                "unique_ratio_min": min((v for v in unique if v is not None),
+                                        default=None),
+                "fps_ratios_ok": fps_ok,
+                "suggestion": suggestion,
+            })
+        results.append(group)
+    return results
+
+
+def window_comparison_markdown(groups: Sequence[dict[str, Any]]) -> list[str]:
+    lines = [
+        "Window comparison (fft-analysis-window D-008; report-only, choices unchanged):",
+    ]
+    for group in groups:
+        lines += [
+            "",
+            f"- {group['source'] or 'controller source'} / {group['mode']}: "
+            f"{group['status']} · 512 mean swap {_fmt(group['reference_swap_fps'], '.2f')}"
+            f" · unique {_fmt(group['reference_unique_fps'], '.2f')} FPS",
+            "",
+            "| Window | Runs | All gates | Swap ratio (min) | Unique ratio (min) "
+            "| Suggestion |",
+            "|---:|---|---|---:|---:|---|",
+        ]
+        for row in group["windows"]:
+            lines.append(
+                f"| {row['window']} | {', '.join(row['runs'])} "
+                f"| {'yes' if row['all_gates_passed'] else 'no'} "
+                f"| {_fmt(row['swap_ratio_min'], '.3f')} "
+                f"| {_fmt(row['unique_ratio_min'], '.3f')} | {row['suggestion']} |"
+            )
+    return lines
 
 
 def _write_json(path: Path, value: Any) -> None:
@@ -949,26 +1216,35 @@ def _restore_signals(previous: dict[int, Any]) -> None:
         signal.signal(sig, handler)
 
 
-def parse_run_plan(text: str) -> list[tuple[str, str, float]]:
+def parse_run_plan(text: str) -> list[RunPlanEntry]:
+    """``source:mode:seconds[:window]`` entries, comma separated (D-017)."""
+
     runs = []
     for entry in (item for item in text.split(",") if item):
         parts = entry.split(":")
-        if len(parts) != 3:
+        if len(parts) not in (3, 4):
             raise argparse.ArgumentTypeError(
-                "run plan entries must be source:mode:seconds"
+                "run plan entries must be source:mode:seconds[:window]"
             )
-        source, mode, duration_text = parts
+        source, mode, duration_text = parts[:3]
         try:
             run_duration = float(duration_text)
         except ValueError as exc:
             raise argparse.ArgumentTypeError("invalid run plan duration") from exc
-        runs.append((source, mode, run_duration))
+        window: Optional[int] = None
+        if len(parts) == 4:
+            try:
+                window = int(parts[3])
+            except ValueError as exc:
+                raise argparse.ArgumentTypeError("invalid run plan window") from exc
+        runs.append((source, mode, run_duration, window))
     return runs
 
 
 def _validate_check_args(modes: Sequence[str], settle: float, duration: float,
                          max_samples: int,
-                         run_plan: Optional[Sequence[tuple[str, str, float]]] = None) -> None:
+                         run_plan: Optional[Sequence[RunPlanEntry]] = None,
+                         analysis_window: Optional[int] = None) -> None:
     if not modes:
         raise Refused("no modes given")
     unknown = sorted(set(modes) - set(OUTPUT_MODES))
@@ -980,16 +1256,20 @@ def _validate_check_args(modes: Sequence[str], settle: float, duration: float,
         raise Refused("duration must be finite and > 0")
     if max_samples <= 0:
         raise Refused("max samples must be > 0")
+    if analysis_window is not None and analysis_window <= 0:
+        raise Refused("analysis window must be > 0")
     if run_plan is not None:
         if not run_plan:
             raise Refused("run plan must contain at least one run")
-        for source, mode, run_duration in run_plan:
+        for source, mode, run_duration, run_window in run_plan:
             if source not in AUDIO_SOURCES:
                 raise Refused(f"unknown audio source: {source}")
             if mode not in OUTPUT_MODES:
                 raise Refused(f"unknown mode: {mode}")
             if not (math.isfinite(run_duration) and run_duration > 0):
                 raise Refused("run duration must be finite and > 0")
+            if run_window is not None and run_window <= 0:
+                raise Refused("run window must be > 0")
 
 
 def _with_audio_source(argv: Sequence[str], source: str) -> list[str]:
@@ -1004,6 +1284,34 @@ def _with_audio_source(argv: Sequence[str], source: str) -> list[str]:
     return updated
 
 
+def _with_analysis_window(argv: Sequence[str], window: int) -> list[str]:
+    """Replace the controller-generated window value (fft-analysis-window D-017)."""
+
+    updated = list(argv)
+    try:
+        index = updated.index("--analysis-window")
+        updated[index + 1] = str(window)
+    except (ValueError, IndexError) as exc:
+        raise Refused("controller FFT argv has no --analysis-window value") from exc
+    return updated
+
+
+def _check_windows(launch: dict[str, Any], runs: Sequence[PlannedRun]) -> None:
+    """Refuse, before anything changes, a window this checkout wouldn't launch."""
+
+    windows = sorted({run[4] for run in runs if run[4] is not None})
+    if not windows:
+        return
+    choices = launch.get("window_choices")
+    if not choices:
+        raise Refused("this checkout's FFT has no analysis_window choices")
+    for window in windows:
+        if window not in choices:
+            allowed = ", ".join(str(choice) for choice in choices)
+            raise Refused(f"analysis window {window} is not one of: {allowed}")
+    _with_analysis_window(launch["argv"], windows[0])
+
+
 def fft_launch(host: PiHost) -> dict[str, Any]:
     built = host.run(["/usr/bin/python3", "-c", FFT_ARGV_SNIPPET], cwd=host.checkout)
     if built.returncode != 0:
@@ -1012,18 +1320,25 @@ def fft_launch(host: PiHost) -> dict[str, Any]:
         launch = json.loads(built.stdout)
         argv = [str(item) for item in launch["argv"]]
         cwd = str(launch["cwd"])
+        raw_choices = launch.get("analysis_window_choices")
+        choices = (
+            [int(choice) for choice in raw_choices] if raw_choices is not None else None
+        )
     except (ValueError, KeyError, TypeError) as exc:
         raise Refused(f"unexpected FFT argv output: {exc}") from exc
-    return {"argv": argv, "cwd": cwd, "python": launch.get("python")}
+    return {"argv": argv, "cwd": cwd, "python": launch.get("python"),
+            "window_choices": choices}
 
 
 def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
               settle: float, duration: float, max_samples: int,
-              run_plan: Optional[Sequence[tuple[str, str, float]]] = None,
+              run_plan: Optional[Sequence[RunPlanEntry]] = None,
+              analysis_window: Optional[int] = None,
               install_signals: bool = True) -> int:
     payload: dict[str, Any] = {"command": "check"}
     try:
-        _validate_check_args(modes, settle, duration, max_samples, run_plan)
+        _validate_check_args(modes, settle, duration, max_samples, run_plan,
+                             analysis_window)
         before = collect_status(host)
         payload["status_before"] = before
         if before["porcelain"] != []:
@@ -1035,9 +1350,10 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
                 f" not detached at {target}; run deploy first"
             )
         launch = fft_launch(host)
-        runs_to_execute = planned_runs(modes, duration, run_plan)
+        runs_to_execute = planned_runs(modes, duration, run_plan, analysis_window)
         if run_plan is not None:
             _with_audio_source(launch["argv"], run_plan[0][0])
+        _check_windows(launch, runs_to_execute)
     except Refused as exc:
         payload["refused"] = str(exc)
         report.line(f"refused: {exc}")
@@ -1083,10 +1399,11 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
             if stopped.returncode != 0:
                 raise RuntimeError(f"service stop failed: {stopped.stderr.strip()}")
             report.line(f"stopped   {host.unit}")
-            for label, mode, source, run_duration in runs_to_execute:
+            for label, mode, source, run_duration, window in runs_to_execute:
                 if report.stdout_broken:
                     runs.append({"label": label, "mode": mode, "source": source,
-                                 "duration": run_duration, "skipped": True,
+                                 "duration": run_duration, "window": window,
+                                 "skipped": True,
                                  "error": "skipped: the Mac side disconnected"})
                     continue
                 base_argv = (
@@ -1094,6 +1411,8 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
                     if source is None
                     else _with_audio_source(launch["argv"], source)
                 )
+                if window is not None:
+                    base_argv = _with_analysis_window(base_argv, window)
                 argv = [*base_argv,
                         "--telemetry-out", str(run_dir / f"{label}.json"),
                         "--telemetry-label", label,
@@ -1113,6 +1432,7 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
                     "mode": mode,
                     "source": source,
                     "duration": run_duration,
+                    "window": window,
                 }
                 runs.append(record)
                 record.update(host.run_foreground(
@@ -1122,6 +1442,9 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
                 ))
                 record["throttled"] = _parse_throttled(
                     host.run(["vcgencmd", "get_throttled"]).stdout
+                )
+                record["temperature_c"] = _parse_temperature(
+                    host.run(["vcgencmd", "measure_temp"]).stdout
                 )
                 report.line(f"done      {label}: exit {record['returncode']}")
         except (Exception, KeyboardInterrupt) as exc:
@@ -1155,12 +1478,12 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
     after = collect_status(host)
     _write_json(evidence_dir / "status-after.json", after)
     done = {record["label"] for record in runs}
-    for label, mode, source, run_duration in runs_to_execute:
+    for label, mode, source, run_duration, window in runs_to_execute:
         if label not in done:
             runs.append({"label": label, "mode": mode, "source": source,
-                         "duration": run_duration, "skipped": True,
+                         "duration": run_duration, "window": window, "skipped": True,
                          "error": "skipped: the check stopped early"})
-    order = [label for label, _mode, _source, _duration in runs_to_execute]
+    order = [run[0] for run in runs_to_execute]
     runs.sort(key=lambda record: order.index(record["label"]))
 
     evaluations = []
@@ -1176,6 +1499,7 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
         evaluations.append(evaluate_run(record, summary, before["throttled"]))
 
     passed = healthy and not errors and all(not item["failed_gates"] for item in evaluations)
+    comparison = window_comparison(evaluations)
     context = {
         "sha": target, "stamp": stamp, "settle": settle, "duration": duration,
         "duration_detail": (
@@ -1185,13 +1509,14 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
         "max_samples": max_samples, "evidence_dir": str(evidence_dir),
         "healthy": healthy, "errors": errors, "passed": passed,
         "throttle_before": before["throttled"],
+        "window_comparison": comparison,
     }
     markdown = results_markdown(context, evaluations)
     (evidence_dir / "results.md").write_text(markdown, encoding="utf-8")
     payload.update({
         "sha": target, "evidence_dir": str(evidence_dir), "healthy": healthy,
         "errors": errors, "passed": passed, "runs": evaluations,
-        "results_markdown": markdown,
+        "window_comparison": comparison, "results_markdown": markdown,
     })
     report.result(payload)
     # The manifest goes last so it covers the finished check.log.
@@ -1521,6 +1846,9 @@ def evaluate_measured_run(run: dict[str, Any], summary: Optional[dict[str, Any]]
 
     base = evaluate_run(run, summary, throttle_baseline)
     gates = dict(base["gates"])
+    # The retired comparison keeps its own Step 3/4 gate set; the callback-rate
+    # gate is the check's (fft-analysis-window D-018).
+    gates.pop("callback_rate", None)
     summary = summary if isinstance(summary, dict) else {}
     deltas = summary.get("audio_counter_deltas") or {}
     rates = summary.get("rates") or {}
@@ -2211,6 +2539,7 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--settle", type=float, required=True)
     check.add_argument("--duration", type=float, required=True)
     check.add_argument("--run-plan", type=parse_run_plan)
+    check.add_argument("--analysis-window", type=int)
     check.add_argument("--max-samples", type=int, required=True)
     measure = sub.add_parser("measure-split")
     measure.add_argument("baseline")
@@ -2245,7 +2574,7 @@ def main(argv: Optional[Sequence[str]] = None,
     return cmd_check(
         host, report, sha=args.sha, modes=[m for m in args.modes.split(",") if m],
         settle=args.settle, duration=args.duration, max_samples=args.max_samples,
-        run_plan=args.run_plan,
+        run_plan=args.run_plan, analysis_window=args.analysis_window,
     )
 
 

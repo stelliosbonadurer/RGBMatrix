@@ -42,7 +42,8 @@ or renamed layer starts fresh. A launch through `POST /api/v1/run` may carry the
 `current-bars` layer and reports the reason as `structure.launch_error` in the
 snapshot. Without a launch structure, startup is one `current-bars` layer using
 `direct`, built from the settings file (or the `config/settings.py` defaults). Of the
-options shared with the web controller, only `--audio-source` remains; each layer's
+options shared with the web controller, only `--audio-source` and `--analysis-window`
+remain; each layer's
 theme, gradient, and overflow are settings in the structure.
 
 For a reusable client of that same web-facing contract, run from the repository

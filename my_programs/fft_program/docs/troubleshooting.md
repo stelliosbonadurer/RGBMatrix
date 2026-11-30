@@ -120,7 +120,9 @@ Common issues and their solutions.
 
 **Solutions:**
 
-1. **Reduce block_size:** `256` instead of `512`
+1. **Use a shorter analysis window:** 512 samples (the default and shortest) analyzes
+   every 11.6 ms at 44.1 kHz; each doubling halves how often bars get new data. See
+   [Analysis window](configuration.md#analysis-window)
 2. **Lower the layer's Attack and Release:** for example `1` s, so auto level
    adapts sooner
 3. **Lower the layer's Rise (s):** `0` is instant

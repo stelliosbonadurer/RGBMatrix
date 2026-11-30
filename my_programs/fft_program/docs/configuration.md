@@ -22,6 +22,7 @@ All settings are defined in `config/settings.py` as dataclasses. You can modify 
 
 | Argument | Description |
 | `--audio-source` | Audio input: `usb-mic` (default) or `bluetooth` |
+| `--analysis-window` | Samples per analysis: `512` (default), `1024`, `2048`, `4096`, or `8192`; see [Analysis window](#analysis-window) |
 | `--visualizer` | Visualizer type (`bars`, `bars_overflow`) |
 | `--settings` | Path to JSON settings file |
 | `--list-themes` | Show available themes and exit |
@@ -33,7 +34,7 @@ All settings are defined in `config/settings.py` as dataclasses. You can modify 
 
 ```python
 device: str = 'iMM-6C'      # Audio device name
-block_size: int = 512       # Samples per callback (~23ms at 44kHz)
+block_size: int = 512       # Real samples per analysis and per callback (~11.6 ms at 44.1 kHz)
 fft_size: int = 8192        # Zero-pad size (higher = better freq resolution)
 channel: int = 0            # Audio channel to use
 sleep_delay: float = 0.004  # Frame delay in seconds
@@ -44,6 +45,63 @@ sleep_delay: float = 0.004  # Frame delay in seconds
 - Find your device name with `python -c "import sounddevice; print(sounddevice.query_devices())"`
 - Increase `fft_size` for larger matrices (more frequency bins)
 - Lower `sleep_delay` for smoother animation (more CPU)
+- Set `block_size` through the analysis window below; it accepts only the window
+  choices
+
+### Analysis window
+
+The analysis window is how many real audio samples each FFT analysis looks at:
+`AudioSettings.block_size`. The same number is the PortAudio callback block and the
+Hann window length. The FFT page sets it in the Analyzer section (Analysis window),
+and the controller always launches with `--analysis-window <n>`. The choices are
+512 (default), 1024, 2048, 4096, and 8192. A direct run uses `--analysis-window` when
+given, otherwise the `--settings` file's `audio.block_size`, otherwise 512. Either
+value must be one of the choices, or the program stops before it takes the panel.
+
+The window is a launch setting. Changing it on a running FFT relaunches the program
+(the page lists "the analysis window changed" as a reason); if the relaunch fails,
+the program reports that it stopped and nothing pretends the new window is running.
+Saved presets don't store it or the audio source: loading a preset keeps both.
+
+Each window is a separate, non-overlapping block of audio, so a longer one also
+updates less often and arrives later. There is no separate hop size.
+
+| Window | At 44.1 kHz: ms per analysis | Analyses/s | Detail ≈ fs/N | At 48 kHz: ms | Analyses/s |
+|---:|---:|---:|---:|---:|---:|
+| 512 | 11.61 | 86.13 | 86.1 Hz | 10.67 | 93.75 |
+| 1024 | 23.22 | 43.07 | 43.1 Hz | 21.33 | 46.88 |
+| 2048 | 46.44 | 21.53 | 21.5 Hz | 42.67 | 23.44 |
+| 4096 | 92.88 | 10.77 | 10.8 Hz | 85.33 | 11.72 |
+| 8192 | 185.76 | 5.38 | 5.4 Hz | 170.67 | 5.86 |
+
+The Pi check's result-age gate allows two blocks (23.2 ms at 512 and 44.1 kHz, 371.5
+ms at 8192), so the limit grows with the window.
+
+What stays the same at every window: the transform is always 8192 points, so the
+FFT bins, each layer's bars and frequency range, the weighting and floor curves'
+positions, and the number of empty bars don't move. Filling a shorter window with
+zeros up to 8192 points smooths the spectrum but adds no frequency detail. Bars
+render every frame whatever the window; between analyses they re-read the newest
+one, and rise, fall, attack, release, and peak hold and fall keep their meanings in
+seconds.
+
+What changes: a full-scale sine centred on an FFT bin still reads 1.0 (0 dBFS) at
+every window and with every aggregation, in a bar that holds it: one that bin fills
+for `mean`, any bar containing it for `max`, and one holding the tone's whole main
+lobe for `band_energy`. The noise floor and level meter use the same dBFS at every
+window. Other readings differ, and nothing compensates
+automatically. Measured with seeded input and flat weights, from 512 to 8192
+(`tests/test_fft_window_numerics.py`):
+
+| Input | `mean` | `max` | `band_energy` |
+|---|---|---|---|
+| White noise | about −3.0 dB per doubling (−12 dB at 8192) | about −2.2 dB per doubling (−8.7 dB) | flat in power; average level about +0.6 dB |
+| Tone halfway between two FFT bins, two-bin bar | −0.005 dB at 512, down to −1.42 dB at 8192 | same as `mean` | 0 dB in a bar that holds the whole tone |
+| Bin-centred tone in a wide (60-bin) bar | about −6 dB per doubling (−5.4 dB at 512, −29.5 dB at 8192) | 0 dB | 0 dB |
+
+So a `mean` or `max` floor curve tuned at one window may need adjusting at another,
+and under `mean` a longer window darkens tones in wide bars faster than it darkens
+noise. `band_energy` noise stays where it was.
 
 ### FrequencySettings
 
@@ -105,7 +163,9 @@ layer carries its own `noise_floor_dbfs`, `floor_points`, `aggregation`, and
 them (or in range) each cost one projection of the shared spectrum.
 
 Bars are measured in full-scale units, where a full-scale sine reads 1.0 (0 dBFS), so
-they don't change with `block_size` or `fft_size`. `noise_floor_dbfs` (−120 to −20)
+a bin-centred sine in a bar that holds it reads the same at any `block_size` or
+`fft_size` (noise, off-bin tones, and tones in wide `mean` bars don't; see
+[Analysis window](#analysis-window)). `noise_floor_dbfs` (−120 to −20)
 is subtracted from each bar's level before the weighting curve multiplies it, so one
 floor cuts quiet bass and quiet treble alike. A bar below the floor is dark. The
 default −65 dBFS was kept after an in-room check on the Pi (not a silence
@@ -331,10 +391,14 @@ sudo python main.py --settings=my_settings.json --led-rows=64 ...
 
 ## Saved Presets
 
-There are no built-in presets. The web control service stores named FFT presets on
-the Pi, each holding launch parameters and a full layer structure, and launches one
-through the normal `POST /api/v1/run`. See the controller's web-service operations
-guide for the `/api/v1/presets` contract.
+The web control service stores named FFT presets on the Pi. Each holds a name, a
+description, the layer structure, and the output backend; the page also offers a
+built-in Default (one layer and the default output). Presets hold no analyzer
+settings: loading one, or Default, keeps the current audio source and analysis
+window, and changing those is done in the Analyzer section. A preset saved by an
+older version may still store `parameters` such as an audio source; they are ignored
+and dropped the next time that preset is replaced. See the controller's web-service
+operations guide for the `/api/v1/presets` contract.
 
 ## Multiple Standard Views
 
