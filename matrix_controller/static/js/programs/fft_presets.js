@@ -1,8 +1,8 @@
 // Music FFT presets on the page (web-control-refactor M5 slice 3: D-063, D-064,
 // D-070–D-072). Pure, so node --test covers it; fft_preset_controls.js draws it.
 //
-// A stored preset is {preset_id, name, description, revision, structure}
-// (matrix_controller/presets.py). The page reads one shape from it, "content":
+// A stored preset is {preset_id, name, description, kind, category, revision,
+// structure} (matrix_controller/presets.py). The page reads one shape from it, "content":
 // {backend, layers}. Presets hold no analyzer settings (fft-analysis-window
 // D-004): a stored `parameters`, such as an old audio_source, is ignored
 // (D-010), and bodies never send one.
@@ -75,12 +75,13 @@ export function forgetLoadedPreset(storage) {
   }
 }
 
-// A remembered target must be a complete saved-preset reply before it becomes
-// the comparison/Save-to identity. This does not reconcile or apply its content.
+// A remembered target must be a complete saved full-preset reply before it becomes
+// the comparison/Save-to identity; a layer preset is never loaded (D-035). This
+// does not reconcile or apply its content.
 export function rememberedPresetUsable(preset, presetId) {
   return Boolean(preset && preset.preset_id === presetId && preset.preset_id !== DEFAULT_ID && !preset.builtin &&
     typeof preset.name === 'string' && preset.name.trim() && Number.isInteger(preset.revision) && preset.revision >= 0 &&
-    preset.structure && typeof preset.structure === 'object' &&
+    preset.kind !== LAYER_KIND && preset.structure && typeof preset.structure === 'object' &&
     typeof preset.structure.output_backend === 'string' && Array.isArray(preset.structure.layers) &&
     preset.structure.layers.every(layer => layer && typeof layer === 'object' && !Array.isArray(layer) &&
       typeof layer.layer_id === 'string' && typeof layer.layer_type === 'string' &&
@@ -124,6 +125,70 @@ export function descriptionError(text, {max = DESCRIPTION_MAX} = {}) {
   return null;
 }
 
+// ---- Kinds and categories (fft-authoring-workflow D-028–D-030, D-032–D-035) -----
+
+export const CATEGORY_MAX = 40;
+export const LAYER_KIND = 'layer';
+export const UNCATEGORIZED = 'uncategorized';
+export const UNCATEGORIZED_LABEL = 'Uncategorized';
+export const BUILTIN_LABEL = 'Built-in';
+// The open preset categories in this browser (D-032), kept like the theme
+// categories (D-021) under their own key. A memory key is "preset:" or "layer:"
+// and a lowercased category, which can lengthen a few code points.
+export const CATEGORY_MEMORY_KEY = 'rgbmatrix.music-fft.preset-categories.v1';
+export const CATEGORY_MEMORY_KEY_MAX = 'preset:'.length + 2 * CATEGORY_MAX;
+export const categoryMemoryKey = (kind, groupKey) => `${kind === LAYER_KIND ? LAYER_KIND : 'preset'}:${groupKey}`;
+
+// presets.py trims exactly these, not every Unicode space.
+const CATEGORY_TRIM = /^[ \t\r\n\f\v]+|[ \t\r\n\f\v]+$/g;
+export const categoryText = value => (typeof value === 'string' ? value.replace(CATEGORY_TRIM, '') : '');
+
+// Absence is a full preset in Uncategorized; kind is never guessed from layers (D-028).
+export const isLayerPreset = entry => entry?.kind === LAYER_KIND;
+export const categoryOf = entry => (typeof entry?.category === 'string' && entry.category ? entry.category : UNCATEGORIZED);
+export const categoryKey = category => (categoryText(category) || UNCATEGORIZED).toLowerCase();
+export const fullPresets = entries => (entries || []).filter(entry => !isLayerPreset(entry));
+export const layerPresets = entries => (entries || []).filter(isLayerPreset);
+
+// The heading a category shows: Uncategorized, or its first spelling.
+export const categoryLabel = category =>
+  (categoryKey(category) === UNCATEGORIZED ? UNCATEGORIZED_LABEL : categoryText(category));
+
+// Empty is allowed: it saves as Uncategorized.
+export function categoryError(text, {max = CATEGORY_MAX} = {}) {
+  const trimmed = categoryText(String(text ?? ''));
+  if (!trimmed) return null;
+  if (length(trimmed) > max) return `Use at most ${max} characters.`;
+  if (CONTROL.test(trimmed)) return 'Remove the control characters from the category.';
+  return null;
+}
+
+// What a body sends for a form's category text.
+export const bodyCategory = text => categoryText(String(text ?? '')) || UNCATEGORIZED;
+
+// A form's starting text for a record: empty for the stored default, otherwise
+// its own spelling, so saving the form unchanged keeps it.
+export const categoryInput = entry => (categoryOf(entry) === UNCATEGORIZED ? '' : categoryOf(entry));
+
+// `entries` in display order. Returns [{key, label, presets}]: groups by
+// category ignoring case, alphabetical by key, Uncategorized last; entries keep
+// their order inside a group (D-032).
+export function groupPresets(entries) {
+  const groups = new Map();
+  for (const entry of entries || []) {
+    const category = categoryOf(entry);
+    const key = categoryKey(category);
+    if (!groups.has(key)) groups.set(key, {key, label: categoryLabel(category), presets: []});
+    groups.get(key).presets.push(entry);
+  }
+  const last = key => (key === UNCATEGORIZED ? 1 : 0);
+  return [...groups.values()].sort((a, b) => last(a.key) - last(b.key) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+// The categories a form suggests: every named one, from both kinds (D-035).
+export const categorySuggestions = entries =>
+  groupPresets(entries).filter(group => group.key !== UNCATEGORIZED).map(group => group.label);
+
 // ---- The built-in Default (D-070) ----------------------------------------------
 
 // The catalog's default layer and output; the analyzer settings stay as they are.
@@ -150,12 +215,17 @@ export function storedContent(preset) {
 }
 
 // The create/replace body for a draft's content (D-071: name and description).
-export function presetBody({name, description, backend, layers}) {
-  return {
+// Every body sends its category, since a replace resets an omitted one (D-029);
+// only a layer-preset create sends `kind` (a replace with `kind` is refused).
+export function presetBody({name, description, category, kind, backend, layers}) {
+  const body = {
     name: String(name ?? '').trim(),
     description: String(description ?? '').trim(),
+    category: bodyCategory(category),
     structure: fft.structureDocument(backend, layers),
   };
+  if (kind === LAYER_KIND) body.kind = LAYER_KIND;
+  return body;
 }
 
 function stable(value) {

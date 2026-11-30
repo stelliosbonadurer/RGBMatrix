@@ -13,15 +13,15 @@ import {createField, h} from './ui.js';
 
 // ---- Category memory (D-021) ------------------------------------------------------
 
-function createCategoryMemory(storage) {
-  let open = themes.readOpenCategories(storage);
+function createCategoryMemory(storage, options) {
+  let open = themes.readOpenCategories(storage, options);
   const listeners = new Set();
   return {
     isOpen: key => open.includes(key),
     setOpen(key, isOpen) {
       if (open.includes(key) === Boolean(isOpen)) return;
-      open = themes.withCategoryOpen(open, key, Boolean(isOpen));
-      themes.writeOpenCategories(storage, open);
+      open = themes.withCategoryOpen(open, key, Boolean(isOpen), options);
+      themes.writeOpenCategories(storage, open, options);
       // A listener that returns false is gone (its element left the page).
       for (const listener of [...listeners]) {
         if (listener() === false) listeners.delete(listener);
@@ -35,20 +35,23 @@ function createCategoryMemory(storage) {
   };
 }
 
-let sharedMemory = null;
+const sharedMemories = new Map();
 
-// One memory per page, so every picker and the New theme panel stay in step.
-export function categoryMemory() {
-  if (!sharedMemory) {
+// One memory per page and record, so every picker and the New theme panel stay
+// in step. `options` ({memoryKey, keyMax}) name another record, such as the
+// preset categories (D-032); omitted, it is the theme categories.
+export function categoryMemory(options = {}) {
+  const id = options.memoryKey || themes.CATEGORY_STORAGE_KEY;
+  if (!sharedMemories.has(id)) {
     let storage = null;
     try {
       storage = window.localStorage;
     } catch (_error) {
       // Category memory is optional when browser storage is blocked.
     }
-    sharedMemory = createCategoryMemory(storage);
+    sharedMemories.set(id, createCategoryMemory(storage, options));
   }
-  return sharedMemory;
+  return sharedMemories.get(id);
 }
 
 // ---- Shared drawing ----------------------------------------------------------------
@@ -61,18 +64,20 @@ export function badgeTile(badge) {
 }
 
 // One independent disclosure per group: its label, its count, and a `current`
-// mark. `item(theme)` draws one entry. Returns {element, groups: [{group, details,
-// mark}], sync(), dispose()}; sync() reapplies the shared open state and dispose()
-// stops following it (call it before drawing a replacement).
-export function categoryDisclosures(groups, item, {memory = categoryMemory(), label = 'Themes'} = {}) {
+// mark. `item(theme)` draws one entry; `itemsOf(group)` lists a group's entries
+// (a theme group's `themes` by default). Returns {element, groups: [{group,
+// details, mark}], sync(), dispose()}; sync() reapplies the shared open state and
+// dispose() stops following it (call it before drawing a replacement).
+export function categoryDisclosures(groups, item, {memory = categoryMemory(), label = 'Themes', itemsOf = group => group.themes} = {}) {
   const drawn = groups.map(group => {
     const mark = h('span', {className: 'badge theme-current', hidden: true}, 'current');
+    const items = itemsOf(group);
     const list = h('div', {className: 'theme-choices', role: 'group', 'aria-label': group.label},
-      ...group.themes.map(item));
+      ...items.map(item));
     const details = h('details', {className: 'theme-category'},
       h('summary', {},
         h('span', {className: 'summary-title'}, group.label),
-        h('span', {className: 'summary-hint'}, `· ${group.themes.length}`),
+        h('span', {className: 'summary-hint'}, `· ${items.length}`),
         mark),
       list);
     details.open = memory.isOpen(group.key);

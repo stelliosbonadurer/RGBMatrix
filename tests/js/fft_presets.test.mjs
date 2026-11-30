@@ -87,6 +87,13 @@ test('only a complete matching saved-preset reply can restore identity', () => {
   }
 });
 
+test('a layer preset is never a remembered loaded identity (fft-authoring-workflow D-035)', () => {
+  const usable = {preset_id: 'a', name: 'A', revision: 1, structure: {output_backend: 'fast-path', layers: [stored(full)]}};
+  assert.equal(presets.rememberedPresetUsable({...usable, kind: 'layer'}, 'a'), false);
+  // Absence is a full preset, even with one layer (D-028).
+  assert.equal(presets.rememberedPresetUsable(usable, 'a'), true);
+});
+
 test('preset recovery clears only invalid or confirmed-missing identity', () => {
   const remembered = {presetId: 'a', invalid: false, unavailable: false};
   assert.deepEqual(presets.rememberedPresetListAction(remembered, [], false),
@@ -301,7 +308,7 @@ test('Default is the catalog layer and output, with no analyzer settings (D-070,
 test('preset bodies and content carry no analyzer settings (fft-analysis-window D-004, D-010)', () => {
   // A draft's source and window never reach a create or replace body.
   const body = presets.presetBody({name: 'x', description: '', source: 'line', window: 2048, backend: 'b', layers: []});
-  assert.deepEqual(Object.keys(body).sort(), ['description', 'name', 'structure']);
+  assert.deepEqual(Object.keys(body).sort(), ['category', 'description', 'name', 'structure']);
   // A legacy preset's stored parameters are ignored, silently.
   const legacy = {name: 'Old', parameters: {audio_source: 'bluetooth'}, structure: {output_backend: 'fast-path', layers: [stored(full)]}};
   const content = presets.storedContent(legacy);
@@ -363,4 +370,89 @@ test('the selector, the save guard, and the failure messages', () => {
   assert.match(presets.failureText({status: 400, code: 'limit_exceeded'}, 'X', 'save'), /Delete one/);
   assert.equal(presets.failureText({status: 503, message: 'preset file can\'t be read'}, 'X', 'delete'),
     'Could not delete X: preset file can\'t be read');
+});
+
+// ---- Kinds and categories (fft-authoring-workflow D-028–D-035) -------------------
+
+test('kind is read from the record, never guessed from its layers (D-028)', () => {
+  const one = {preset_id: 'a', name: 'One layer', revision: 0};
+  const layer = {preset_id: 'b', name: 'Layer', revision: 0, kind: 'layer'};
+  const other = {preset_id: 'c', name: 'Other', revision: 0, kind: 'preset', category: 'Bass'};
+  assert.equal(presets.isLayerPreset(one), false);
+  assert.equal(presets.isLayerPreset(layer), true);
+  assert.deepEqual(presets.fullPresets([one, layer, other]).map(entry => entry.preset_id), ['a', 'c']);
+  assert.deepEqual(presets.layerPresets([one, layer, other]).map(entry => entry.preset_id), ['b']);
+  assert.equal(presets.categoryOf(one), 'uncategorized');
+  assert.equal(presets.categoryOf(other), 'Bass');
+  assert.equal(presets.fullPresets(undefined).length, 0);
+});
+
+test('categories follow the store rule: pinned trim set, 1-40 code points, no control characters (D-030)', () => {
+  assert.equal(presets.categoryText(' \t Bass \n\f\v\r'), 'Bass');
+  assert.equal(presets.categoryText('\u00a0Bass\u00a0'), '\u00a0Bass\u00a0'); // not in the store's trim set
+  assert.equal(presets.categoryText(7), '');
+  assert.equal(presets.categoryError(''), null); // empty saves as Uncategorized
+  assert.equal(presets.categoryError('   '), null);
+  assert.equal(presets.categoryError('x'.repeat(40)), null);
+  assert.equal(presets.categoryError(` ${'x'.repeat(40)} `), null);
+  assert.match(presets.categoryError('x'.repeat(41)), /at most 40/);
+  assert.equal(presets.categoryError('😀'.repeat(40)), null); // code points, not UTF-16 units
+  assert.match(presets.categoryError('😀'.repeat(41)), /at most 40/);
+  assert.match(presets.categoryError('a\u0007b'), /control/);
+  assert.match(presets.categoryError('a\nb'), /control/);
+  assert.match(presets.categoryError('a\u0085b'), /control/);
+  assert.match(presets.categoryError('x'.repeat(11), {max: 10}), /at most 10/);
+  assert.equal(presets.bodyCategory('  '), 'uncategorized');
+  assert.equal(presets.bodyCategory(' Bass '), 'Bass');
+  assert.equal(presets.bodyCategory(undefined), 'uncategorized');
+  // A form starts empty only for the stored default, and keeps any other spelling.
+  assert.equal(presets.categoryInput({}), '');
+  assert.equal(presets.categoryInput({category: 'uncategorized'}), '');
+  assert.equal(presets.categoryInput({category: 'Uncategorized'}), 'Uncategorized');
+  assert.equal(presets.categoryInput({category: 'Bass'}), 'Bass');
+});
+
+test('preset groups ignore case, keep the first spelling, sort by key, and put Uncategorized last (D-032)', () => {
+  const entries = [
+    {preset_id: '1', name: 'A', category: 'warm'},
+    {preset_id: '2', name: 'B'},
+    {preset_id: '3', name: 'C', category: 'Bass'},
+    {preset_id: '4', name: 'D', category: 'WARM'},
+    {preset_id: '5', name: 'E', category: 'Uncategorized'},
+    {preset_id: '6', name: 'F', category: 'ambient'},
+  ];
+  const groups = presets.groupPresets(entries);
+  assert.deepEqual(groups.map(group => [group.key, group.label, group.presets.map(entry => entry.preset_id)]), [
+    ['ambient', 'ambient', ['6']],
+    ['bass', 'Bass', ['3']],
+    ['warm', 'warm', ['1', '4']],
+    ['uncategorized', 'Uncategorized', ['2', '5']],
+  ]);
+  assert.deepEqual(presets.groupPresets([]), []);
+  assert.equal(presets.categoryLabel('uncategorized'), 'Uncategorized');
+  assert.equal(presets.categoryLabel(' Bass '), 'Bass');
+  // Suggestions come from both kinds and leave out Uncategorized (D-035).
+  assert.deepEqual(presets.categorySuggestions([...entries, {preset_id: '7', name: 'G', kind: 'layer', category: 'Drums'}]),
+    ['ambient', 'Bass', 'Drums', 'warm']);
+});
+
+test('preset category memory keys full and layer groups apart (D-032)', () => {
+  assert.equal(presets.categoryMemoryKey('preset', 'bass'), 'preset:bass');
+  assert.equal(presets.categoryMemoryKey('layer', 'bass'), 'layer:bass');
+  assert.equal(presets.categoryMemoryKey(undefined, 'bass'), 'preset:bass');
+  assert.equal(presets.CATEGORY_MEMORY_KEY, 'rgbmatrix.music-fft.preset-categories.v1');
+  assert.ok(presets.categoryMemoryKey('preset', 'x'.repeat(80)).length <= presets.CATEGORY_MEMORY_KEY_MAX);
+});
+
+test('bodies always send the category and only a layer-preset create sends kind (D-029, D-035)', () => {
+  const draft = {backend: 'fast-path', layers: [stored(full)]};
+  const fullBody = presets.presetBody({name: 'Warm', description: '', ...draft});
+  assert.equal(fullBody.category, 'uncategorized');
+  assert.equal('kind' in fullBody, false);
+  const named = presets.presetBody({name: 'Warm', description: '', category: ' Bass ', ...draft});
+  assert.equal(named.category, 'Bass');
+  assert.equal('kind' in presets.presetBody({name: 'Warm', description: '', kind: 'preset', ...draft}), false);
+  const layerBody = presets.presetBody({name: 'Kick', description: '', kind: 'layer', ...draft});
+  assert.equal(layerBody.kind, 'layer');
+  assert.equal(layerBody.structure.layers.length, 1);
 });

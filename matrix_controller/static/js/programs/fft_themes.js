@@ -218,11 +218,11 @@ export function themeGroups(choices, metadata) {
 // The group that holds `name`, or null.
 export const groupOf = (groups, name) => (groups || []).find(group => group.themes.some(item => item.name === name)) || null;
 
-function normalizedCategoryKeys(list) {
+function normalizedCategoryKeys(list, keyMax = CATEGORY_KEY_MAX) {
   if (!Array.isArray(list)) return [];
   const result = [];
   for (const key of list) {
-    if (typeof key !== 'string' || !key || [...key].length > CATEGORY_KEY_MAX) continue;
+    if (typeof key !== 'string' || !key || [...key].length > keyMax) continue;
     const at = result.indexOf(key);
     if (at >= 0) result.splice(at, 1);
     result.push(key);
@@ -233,22 +233,24 @@ function normalizedCategoryKeys(list) {
 // D-021: the open category keys, shared by every picker in this browser. Only
 // open keys are kept (unseen and closed are the same); the most recently opened
 // survive the bound. Missing, malformed, or blocked storage means none are open.
-export function readOpenCategories(storage) {
+// `memoryKey` and `keyMax` let another list keep its own record the same way
+// (the preset categories, fft-authoring-workflow D-032).
+export function readOpenCategories(storage, {memoryKey = CATEGORY_STORAGE_KEY, keyMax = CATEGORY_KEY_MAX} = {}) {
   if (!storage) return [];
   try {
-    const raw = storage.getItem(CATEGORY_STORAGE_KEY);
+    const raw = storage.getItem(memoryKey);
     if (raw === null) return [];
     const record = JSON.parse(raw);
-    return record?.version === 1 ? normalizedCategoryKeys(record.open) : [];
+    return record?.version === 1 ? normalizedCategoryKeys(record.open, keyMax) : [];
   } catch (_error) {
     return [];
   }
 }
 
-export function writeOpenCategories(storage, open) {
+export function writeOpenCategories(storage, open, {memoryKey = CATEGORY_STORAGE_KEY, keyMax = CATEGORY_KEY_MAX} = {}) {
   if (!storage) return false;
   try {
-    storage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify({version: 1, open: normalizedCategoryKeys([...(open || [])])}));
+    storage.setItem(memoryKey, JSON.stringify({version: 1, open: normalizedCategoryKeys([...(open || [])], keyMax)}));
     return true;
   } catch (_error) {
     return false;
@@ -256,9 +258,9 @@ export function writeOpenCategories(storage, open) {
 }
 
 // `open` with `key` opened (moved to the newest place) or closed.
-export function withCategoryOpen(open, key, isOpen) {
-  const rest = normalizedCategoryKeys(open).filter(other => other !== key);
-  return isOpen ? normalizedCategoryKeys([...rest, key]) : rest;
+export function withCategoryOpen(open, key, isOpen, {keyMax = CATEGORY_KEY_MAX} = {}) {
+  const rest = normalizedCategoryKeys(open, keyMax).filter(other => other !== key);
+  return isOpen ? normalizedCategoryKeys([...rest, key], keyMax) : rest;
 }
 
 // The headings the picker would show for these items, for the editor's category

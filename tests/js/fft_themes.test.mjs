@@ -282,6 +282,19 @@ test('badges are the editor\'s left-to-right tile for built-ins and saved themes
   assert.equal(themes.gradientCss(saved.badge), themes.gradientCss(theme({name: 'my_a'}).stops));
 });
 
+test('another list keeps its own open-category record with its own key bound (D-032)', () => {
+  const storage = memoryStorage();
+  const options = {memoryKey: 'rgbmatrix.music-fft.preset-categories.v1', keyMax: 87};
+  const long = `preset:${'x'.repeat(80)}`; // past the theme bound, within this one
+  const open = themes.withCategoryOpen([], long, true, options);
+  assert.deepEqual(open, [long]);
+  assert.equal(themes.writeOpenCategories(storage, open, options), true);
+  assert.deepEqual(themes.readOpenCategories(storage, options), [long]);
+  assert.equal(storage.data.has(themes.CATEGORY_STORAGE_KEY), false); // the theme record is untouched
+  assert.deepEqual(themes.readOpenCategories(storage), []);
+  assert.deepEqual(themes.withCategoryOpen([], long, true), []); // the theme bound still applies
+});
+
 test('open categories are shared, bounded, and safe when storage misbehaves (D-021)', () => {
   const storage = memoryStorage();
   assert.deepEqual(themes.readOpenCategories(storage), []);

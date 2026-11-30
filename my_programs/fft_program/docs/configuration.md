@@ -407,6 +407,25 @@ enter. A preset saved before kinds and categories existed is a full preset in
 `uncategorized`, even when it has one layer. See the controller's web-service operations guide for the
 `/api/v1/presets` and `/api/v1/fft-library` contracts.
 
+On the Music FFT page:
+
+- The **Presets** panel's picker lists Default first, then each full-preset category
+  as its own group that opens and closes on its own. Pick a preset, then **Load** it;
+  ⋯ edits its name, description, and category, or deletes it. **Save as new…** and
+  **Save to _name_** save the whole page as a full preset; **Save to** keeps the
+  preset's category, and if the category was changed on another device it reports
+  the conflict instead of saving.
+- **Save as layer preset…** in an open layer saves just that layer as a layer preset.
+  Layer presets are never loaded over the page. **Add from a preset…** in the Layers
+  header adds one on top: its **Layer presets** groups list them with **Add** and a ⋯
+  menu (edit name, description, and category, or delete), and **Layer from a full
+  preset** copies one layer of Default or a saved full preset.
+- Every save and edit form has a **Category** field that suggests the categories
+  already in use; leave it empty for Uncategorized. Groups match regardless of
+  letter case. Which groups are open is remembered by this browser only.
+- An older one-layer preset stays a full preset. To make it a layer preset, load it
+  and use **Save as layer preset…** on its layer.
+
 ## Multiple Standard Views
 
 The legacy `LayeredVisualizerSettings` and `LayerConfig` configuration has been
