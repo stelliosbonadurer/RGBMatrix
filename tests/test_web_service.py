@@ -509,7 +509,12 @@ class WebServiceTests(unittest.TestCase):
         caught.exception.close()
         self.assertEqual(self.supervisor.runtime_commands, [])
         _status, index = self.request("/api/v1")
-        self.assertFalse([entry for entry in index["endpoints"] if entry.startswith("PATCH")])
+        # fft-authoring-workflow D-029 adds only the preset category PATCH.
+        self.assertEqual(
+            [entry for entry in index["endpoints"] if entry.startswith("PATCH")],
+            ["PATCH /api/v1/presets/{preset_id}"],
+        )
+        self.assertIn("GET /api/v1/fft-library", index["endpoints"])
 
     def test_runtime_action_forwards_allowlisted_envelope(self) -> None:
         payload = {
@@ -985,6 +990,8 @@ class PresetApiTests(unittest.TestCase):
             self.preset_path,
             validate_structure=validate_launch_structure,
         )
+        self.program_files_directory = Path(self.directory.name) / "program-files"
+        self.files = ProgramFileStore(build_default_registry(), self.program_files_directory)
         self.supervisor = FakeSupervisor()
         self.pairing = PairingManager(
             "012345",
@@ -998,6 +1005,7 @@ class PresetApiTests(unittest.TestCase):
                 network_client=FakeNetworkClient(),
                 pairing_manager=self.pairing,
                 preset_store=self.store,
+                program_files=self.files,
             ),
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -1036,7 +1044,16 @@ class PresetApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(
             listing["presets"],
-            [{"preset_id": preset_id, "name": "Warm bass", "description": "", "revision": 1}],
+            [
+                {
+                    "preset_id": preset_id,
+                    "name": "Warm bass",
+                    "description": "",
+                    "kind": "preset",
+                    "category": "uncategorized",
+                    "revision": 1,
+                }
+            ],
         )
         self.assertEqual(listing["limits"]["max_presets"], MAX_PRESETS)
 
@@ -1174,11 +1191,22 @@ class PresetApiTests(unittest.TestCase):
             ("POST", "/api/v1/presets", self.preset_payload()),
             ("PUT", "/api/v1/presets/0000000000000000", dict(self.preset_payload(), expected_revision=1)),
             ("DELETE", "/api/v1/presets/0000000000000000", {"expected_revision": 1}),
+            ("PATCH", "/api/v1/presets/0000000000000000", {"expected_revision": 1, "category": "x"}),
         ):
             with self.subTest(method=method, path=path):
                 status, body = self.error(path, payload=payload, method=method, token=self.session)
                 self.assertEqual((status, body["code"]), (503, "preset_store_unavailable"))
-        self.assertEqual(self.preset_path.read_bytes(), b'{"version": 9, "presets": []}')
+        # D-031: the library still answers, reporting the preset section only,
+        # including for a file too deeply nested to decode.
+        for raw in (b'{"version": 9, "presets": []}', b"[" * 100_000 + b"]" * 100_000):
+            with self.subTest(raw=raw[:20]):
+                self.preset_path.write_bytes(raw)
+                status, library = self.request("/api/v1/fft-library", token=self.session)
+                self.assertEqual(status, 200)
+                self.assertEqual(library["presets"]["code"], "preset_store_unavailable")
+                self.assertNotIn("presets", library["presets"])
+                self.assertIsNone(library["themes"]["error"])
+                self.assertEqual(self.preset_path.read_bytes(), raw)
 
     def test_authorization_and_cookie_origin(self) -> None:
         for method, path, payload in (
@@ -1187,6 +1215,8 @@ class PresetApiTests(unittest.TestCase):
             ("POST", "/api/v1/presets", self.preset_payload()),
             ("PUT", "/api/v1/presets/0000000000000000", {}),
             ("DELETE", "/api/v1/presets/0000000000000000", {}),
+            ("PATCH", "/api/v1/presets/0000000000000000", {}),
+            ("GET", "/api/v1/fft-library", None),
         ):
             with self.subTest(method=method, path=path):
                 status, _ = self.error(path, payload=payload, method=method)
@@ -1212,11 +1242,15 @@ class PresetApiTests(unittest.TestCase):
         status, _ = self.request(path, headers={"Cookie": cookie})
         self.assertEqual(status, 200)  # reads need no Origin
 
+        status, _ = self.request("/api/v1/fft-library", headers={"Cookie": cookie})
+        self.assertEqual(status, 200)  # the library read needs no Origin either
+
         replacement = dict(self.preset_payload("Cookie edit"), expected_revision=1)
         for method, payload in (
             ("POST", self.preset_payload("Other")),
             ("PUT", replacement),
             ("DELETE", {"expected_revision": 1}),
+            ("PATCH", {"expected_revision": 1, "category": "x"}),
         ):
             target = "/api/v1/presets" if method == "POST" else path
             for origin in (None, "http://example.invalid"):
@@ -1233,9 +1267,16 @@ class PresetApiTests(unittest.TestCase):
             headers={"Cookie": cookie, "Origin": self.base_url},
         )
         self.assertEqual((status, edited["revision"]), (200, 2))
+        status, moved = self.request(
+            path,
+            payload={"expected_revision": 2, "category": "Cookie"},
+            method="PATCH",
+            headers={"Cookie": cookie, "Origin": self.base_url},
+        )
+        self.assertEqual((status, moved["revision"], moved["category"]), (200, 3, "Cookie"))
         status, _ = self.request(
             path,
-            payload={"expected_revision": 2},
+            payload={"expected_revision": 3},
             method="DELETE",
             headers={"Cookie": cookie, "Origin": self.base_url},
         )
@@ -1246,6 +1287,159 @@ class PresetApiTests(unittest.TestCase):
             "/api/v1/network/forget", payload={"profile": "x"}, token=self.session
         )
         self.assertEqual(status, 403)
+
+    # fft-authoring-workflow M6 (D-029, D-031).
+
+    def layer_payload(self, name: str) -> dict:
+        structure = self._structure_document()
+        structure["layers"] = structure["layers"][:1]
+        return {"name": name, "structure": structure, "kind": "layer"}
+
+    def test_kinds_and_categories_over_http(self) -> None:
+        status, layer = self.request(
+            "/api/v1/presets",
+            payload=dict(self.layer_payload("Bass layer"), category=" Bass "),
+            token=self.session,
+        )
+        self.assertEqual((status, layer["kind"], layer["category"]), (201, "layer", "Bass"))
+        path = f"/api/v1/presets/{layer['preset_id']}"
+        status, body = self.error(
+            path,
+            payload=dict(self.layer_payload("Bass layer"), expected_revision=1, kind="preset"),
+            method="PUT",
+            token=self.session,
+        )
+        self.assertEqual((status, body["code"]), (400, "invalid_preset"))
+
+        status, moved = self.request(
+            path,
+            payload={"expected_revision": 1, "category": "Kick"},
+            method="PATCH",
+            token=self.session,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(moved, dict(layer, category="Kick", revision=2))
+        self.assertNotIn("parameters", moved)
+        status, body = self.error(
+            path,
+            payload={"expected_revision": 1, "category": "x"},
+            method="PATCH",
+            token=self.session,
+        )
+        self.assertEqual((status, body["code"], body["current_revision"]), (409, "revision_conflict", 2))
+        status, body = self.error(
+            "/api/v1/presets/ffffffffffffffff",
+            payload={"expected_revision": 1, "category": "x"},
+            method="PATCH",
+            token=self.session,
+        )
+        self.assertEqual((status, body["code"]), (404, "preset_not_found"))
+        status, body = self.error(
+            path, payload={"expected_revision": 2, "name": "x"}, method="PATCH", token=self.session
+        )
+        self.assertEqual((status, body["code"]), (400, "invalid_preset"))
+        # PATCH anywhere else keeps the unsupported-method reply (D-051).
+        for other in ("/api/v1/presets", "/api/v1/fft-library", "/api/v1/runtime"):
+            with self.subTest(other):
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    self.request(other, payload={}, method="PATCH", token=self.session)
+                self.assertEqual(caught.exception.code, 501)
+                caught.exception.close()
+        self.assertEqual(self.store.get(layer["preset_id"]), moved)
+
+    def test_library_returns_full_records_and_the_custom_theme_file(self) -> None:
+        _, full = self.request(
+            "/api/v1/presets",
+            payload=dict(self.preset_payload("Full"), description="Two words", category="Live"),
+            token=self.session,
+        )
+        _, layer = self.request(
+            "/api/v1/presets",
+            payload=self.layer_payload("Layer"),
+            token=self.session,
+        )
+        before = self.preset_path.read_bytes()
+        status, library = self.request("/api/v1/fft-library", token=self.session)
+        self.assertEqual(status, 200)
+        self.assertEqual(set(library), {"presets", "themes"})
+        self.assertEqual(library["presets"]["presets"], [full, layer])
+        self.assertEqual(library["presets"]["limits"], self.store.limits())
+        self.assertEqual(library["themes"], self.files.snapshot("fft", "themes"))
+        self.assertEqual(library["themes"]["source"], "default")
+        self.assertEqual(library["themes"]["revision"], 0)
+        self.assertEqual(self.preset_path.read_bytes(), before)
+        self.assertFalse(self.program_files_directory.exists())
+
+        # A saved custom-theme file comes back with its revision.
+        document = library["themes"]["document"]
+        status, saved = self.request(
+            "/api/v1/programs/fft/files/themes",
+            payload={"expected_revision": 0, "document": document},
+            method="PUT",
+            token=self.session,
+        )
+        self.assertEqual(status, 200)
+        _, library = self.request("/api/v1/fft-library", token=self.session)
+        self.assertEqual((library["themes"]["revision"], library["themes"]["source"]), (1, "stored"))
+
+        # An unusable custom-theme file is reported in its own section; the presets
+        # still come back, and nothing is rewritten.
+        theme_file = self.program_files_directory / "fft.themes.json"
+        theme_file.write_bytes(b"{not json")
+        status, library = self.request("/api/v1/fft-library", token=self.session)
+        self.assertEqual(status, 200)
+        self.assertIsNone(library["themes"]["revision"])
+        self.assertIn("not valid JSON", library["themes"]["error"])
+        self.assertEqual(library["presets"]["presets"], [full, layer])
+        self.assertEqual(theme_file.read_bytes(), b"{not json")
+        self.assertEqual(self.preset_path.read_bytes(), before)
+
+    def test_library_reports_unconfigured_stores(self) -> None:
+        server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            build_handler(
+                self.supervisor,
+                api_token="secret-token",
+                network_client=FakeNetworkClient(),
+                pairing_manager=self.pairing,
+            ),
+        )
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            host, port = server.server_address
+            with urllib.request.urlopen(
+                urllib.request.Request(
+                    f"http://{host}:{port}/api/v1/fft-library",
+                    headers={"Authorization": "Bearer secret-token"},
+                ),
+                timeout=2,
+            ) as response:
+                library = json.load(response)
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(
+                    urllib.request.Request(
+                        f"http://{host}:{port}/api/v1/presets/0000000000000000",
+                        data=json.dumps({"expected_revision": 1, "category": "x"}).encode(),
+                        method="PATCH",
+                        headers={
+                            "Authorization": "Bearer secret-token",
+                            "Content-Type": "application/json",
+                        },
+                    ),
+                    timeout=2,
+                )
+            try:
+                self.assertEqual(caught.exception.code, 503)
+                self.assertEqual(json.load(caught.exception)["code"], "preset_store_unavailable")
+            finally:
+                caught.exception.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+        self.assertEqual(library["presets"]["code"], "preset_store_unavailable")
+        self.assertEqual(library["themes"]["code"], "program_file_unavailable")
 
 
 class BluetoothApiTests(unittest.TestCase):

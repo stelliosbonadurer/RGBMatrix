@@ -1,5 +1,5 @@
 """Preset store tests (web-control-refactor D-024, D-025, D-071; M3 criteria 2-4;
-fft-analysis-window D-004, D-012).
+fft-analysis-window D-004, D-012; fft-authoring-workflow D-013, D-014, D-028–D-031).
 
 The store gets the web layer's real launch-structure bounds, so these tests
 exercise the same rules as launch. Presets hold no launch parameters.
@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 from matrix_controller.presets import (
+    MAX_PRESET_CATEGORY_LENGTH,
     MAX_PRESET_DESCRIPTION_LENGTH,
     MAX_PRESET_NAME_LENGTH,
     MAX_PRESETS,
@@ -85,6 +86,7 @@ class PresetStoreTests(unittest.TestCase):
                 "max_presets": MAX_PRESETS,
                 "max_name_length": MAX_PRESET_NAME_LENGTH,
                 "max_description_length": MAX_PRESET_DESCRIPTION_LENGTH,
+                "max_category_length": MAX_PRESET_CATEGORY_LENGTH,
             },
         )
         self.assertFalse(self.path.exists())
@@ -98,12 +100,22 @@ class PresetStoreTests(unittest.TestCase):
 
         self.assertEqual(
             self.store.list()["presets"],
-            [{"preset_id": preset_id, "name": "Warm bass", "description": "", "revision": 1}],
+            [
+                {
+                    "preset_id": preset_id,
+                    "name": "Warm bass",
+                    "description": "",
+                    "kind": "preset",
+                    "category": "uncategorized",
+                    "revision": 1,
+                }
+            ],
         )
         loaded = self.store.get(preset_id)
         self.assertEqual(loaded, created)
         self.assertEqual(
-            set(loaded), {"preset_id", "name", "description", "revision", "structure"}
+            set(loaded),
+            {"preset_id", "name", "description", "kind", "category", "revision", "structure"},
         )
         # The loaded structure is exactly what launch accepts.
         self.assertEqual(validate_launch_structure(loaded["structure"]), loaded["structure"])
@@ -391,6 +403,8 @@ class PresetStoreTests(unittest.TestCase):
         cases = {
             "not json": b"{not json",
             "not utf-8": b"\xff\xfe",
+            # Deep nesting raises RecursionError, which isn't a ValueError.
+            "deeply nested": b"[" * 100_000 + b"]" * 100_000,
             "not an object": b"[]",
             "unknown version": json.dumps({"version": 2, "presets": []}).encode(),
             "boolean version": json.dumps({"version": True, "presets": []}).encode(),
@@ -507,6 +521,304 @@ class PresetStoreTests(unittest.TestCase):
             default_ids.create({"name": "a", "structure": {}})["preset_id"],
             r"^[0-9a-f]{16}$",
         )
+
+    # fft-authoring-workflow M6: kind and category (D-013, D-014, D-028–D-031).
+
+    def _stored(self) -> list[dict]:
+        return json.loads(self.path.read_bytes())["presets"]
+
+    def _two_layers(self) -> dict:
+        document = structure_document("a")
+        document["layers"].append(dict(document["layers"][0], layer_id="b"))
+        return document
+
+    def test_existing_records_migrate_as_uncategorized_full_presets(self) -> None:
+        # Criterion 1: a file the previous release wrote, including a one-layer
+        # record, loads unchanged and is never guessed to be a layer preset.
+        one_layer = structure_document()
+        raw = json.dumps(
+            {
+                "version": 1,
+                "presets": [
+                    {
+                        "preset_id": "a" * 16,
+                        "name": "Old one layer",
+                        "revision": 3,
+                        "parameters": {},
+                        "structure": one_layer,
+                    },
+                    {
+                        "preset_id": "b" * 16,
+                        "name": "Old described",
+                        "description": "kept",
+                        "revision": 1,
+                        "parameters": {"gain": 2},
+                        "structure": self._two_layers(),
+                    },
+                ],
+            }
+        ).encode()
+        self.path.parent.mkdir(parents=True)
+        self.path.write_bytes(raw)
+        listing = self.store.list()["presets"]
+        self.assertEqual(
+            [(entry["kind"], entry["category"]) for entry in listing],
+            [("preset", "uncategorized")] * 2,
+        )
+        old = self.store.get("a" * 16)
+        self.assertEqual(old["kind"], "preset")
+        self.assertEqual(old["structure"], one_layer)
+        records = self.store.records()
+        self.assertEqual(records["presets"], [old, self.store.get("b" * 16)])
+        self.assertEqual(records["limits"], self.store.limits())
+        self.assertEqual(self.path.read_bytes(), raw)
+
+    def test_default_kind_and_category_are_not_stored(self) -> None:
+        # Criterion 2 (D-028): default records keep exactly the previous fields.
+        self._create("Plain")
+        self._create("Explicit", kind="preset", category="  uncategorized ")
+        for stored in self._stored():
+            self.assertEqual(
+                set(stored), {"preset_id", "name", "revision", "parameters", "structure"}
+            )
+
+    def test_layer_kind_and_category_are_stored_and_returned(self) -> None:
+        layer = self._create("Bass layer", kind="layer", category=" Bass Kits ")
+        # The pinned trim set leaves a no-break space alone.
+        self.assertEqual((layer["kind"], layer["category"]), ("layer", "Bass Kits"))
+        full = self._create("Full", category="Live")
+        self.assertEqual((full["kind"], full["category"]), ("preset", "Live"))
+        stored = {entry["name"]: entry for entry in self._stored()}
+        self.assertEqual(stored["Bass layer"]["kind"], "layer")
+        self.assertEqual(stored["Bass layer"]["category"], "Bass Kits")
+        self.assertNotIn("kind", stored["Full"])
+        self.assertEqual(stored["Full"]["category"], "Live")
+        self.assertEqual(self.store.get(layer["preset_id"]), layer)
+        self.assertEqual(
+            [(entry["kind"], entry["category"]) for entry in self.store.list()["presets"]],
+            [("layer", "Bass Kits"), ("preset", "Live")],
+        )
+        # Another spelling of the default is stored as written (D-014 keeps casing).
+        upper = self._create("Upper", category="Uncategorized")
+        self.assertEqual(upper["category"], "Uncategorized")
+        self.assertEqual(self._stored()[-1]["category"], "Uncategorized")
+
+    def test_kinds_share_name_uniqueness_and_the_record_limit(self) -> None:
+        self._create("Shared", kind="layer")
+        self.assertPresetError("name_conflict", HTTPStatus.CONFLICT, self._create, "SHARED")
+        for index in range(1, MAX_PRESETS):
+            self._create(f"P{index}", kind="layer" if index % 2 else "preset")
+        before = self.path.read_bytes()
+        self.assertPresetError(
+            "limit_exceeded",
+            HTTPStatus.BAD_REQUEST,
+            lambda: self._create("Extra", kind="layer"),
+        )
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_invalid_kind_category_or_layer_shape_is_refused_on_create(self) -> None:
+        # Criterion 3: each is a 400 that writes nothing.
+        self._create("Existing")
+        before = self.path.read_bytes()
+        no_layers = {"output_backend": "direct", "layers": []}
+        cases = {
+            "unknown kind": {"kind": "theme"},
+            "kind not a string": {"kind": ["layer"]},
+            "kind null": {"kind": None},
+            "category not a string": {"category": 3},
+            "empty category": {"category": " \t "},
+            "long category": {"category": "x" * (MAX_PRESET_CATEGORY_LENGTH + 1)},
+            "category with a control": {"category": "a\u0007b"},
+            "layer with two layers": {"kind": "layer", "structure": self._two_layers()},
+            "layer with no layers": {"kind": "layer", "structure": no_layers},
+            "layer without a list": {"kind": "layer", "structure": {"layers": {}}},
+        }
+        for label, extra in cases.items():
+            with self.subTest(label):
+                payload = {"name": "New", "structure": structure_document(), **extra}
+                self.assertPresetError(
+                    "invalid_preset", HTTPStatus.BAD_REQUEST, self.store.create, payload
+                )
+                self.assertEqual(self.path.read_bytes(), before)
+        # Exactly 40 code points is allowed, counted as code points.
+        self.assertEqual(
+            self._create("Long", category="\U0001f3b5" * MAX_PRESET_CATEGORY_LENGTH)["category"],
+            "\U0001f3b5" * MAX_PRESET_CATEGORY_LENGTH,
+        )
+
+    def test_replace_keeps_kind_and_replaces_category_whole(self) -> None:
+        # Criterion 4 (D-029).
+        layer = self._create("Layer", kind="layer", category="Bass")
+        preset_id = layer["preset_id"]
+        before = self.path.read_bytes()
+        for label, extra in {
+            "kind present": {"kind": "layer"},
+            "kind changed": {"kind": "preset"},
+            "two layers": {"structure": self._two_layers()},
+            "bad category": {"category": ""},
+        }.items():
+            with self.subTest(label):
+                payload = {
+                    "expected_revision": 1,
+                    "name": "Layer",
+                    "structure": structure_document(),
+                    **extra,
+                }
+                self.assertPresetError(
+                    "invalid_preset", HTTPStatus.BAD_REQUEST, self.store.replace, preset_id, payload
+                )
+                self.assertEqual(self.path.read_bytes(), before)
+        kept = self.store.replace(
+            preset_id,
+            {"expected_revision": 1, "name": "Layer", "category": "Kick", "structure": structure_document()},
+        )
+        self.assertEqual((kept["kind"], kept["category"], kept["revision"]), ("layer", "Kick", 2))
+        reset = self.store.replace(
+            preset_id, {"expected_revision": 2, "name": "Layer", "structure": structure_document()}
+        )
+        self.assertEqual((reset["kind"], reset["category"]), ("layer", "uncategorized"))
+        self.assertEqual(self._stored()[0]["kind"], "layer")
+        self.assertNotIn("category", self._stored()[0])
+        # A full preset may still change its layer count.
+        full = self._create("Full")
+        widened = self.store.replace(
+            full["preset_id"],
+            {"expected_revision": 1, "name": "Full", "structure": self._two_layers()},
+        )
+        self.assertEqual((widened["kind"], len(widened["structure"]["layers"])), ("preset", 2))
+
+    def test_recategorize_changes_only_the_category_and_revision(self) -> None:
+        # Criterion 5 (D-029).
+        created = self._create("Warm", description="Low end", kind="layer")
+        preset_id = created["preset_id"]
+        moved = self.store.recategorize(preset_id, {"expected_revision": 1, "category": " Bass "})
+        self.assertEqual(moved, dict(created, category="Bass", revision=2))
+        self.assertEqual(self.store.get(preset_id), moved)
+        back = self.store.recategorize(
+            preset_id, {"expected_revision": 2, "category": "uncategorized"}
+        )
+        self.assertEqual(back["category"], "uncategorized")
+        self.assertNotIn("category", self._stored()[0])
+        self.assertEqual(self._stored()[0]["kind"], "layer")
+
+        before = self.path.read_bytes()
+        conflict = self.assertPresetError(
+            "revision_conflict",
+            HTTPStatus.CONFLICT,
+            self.store.recategorize,
+            preset_id,
+            {"expected_revision": 1, "category": "x"},
+        )
+        self.assertEqual(conflict.current_revision, 3)
+        self.assertPresetError(
+            "preset_not_found",
+            HTTPStatus.NOT_FOUND,
+            self.store.recategorize,
+            "f" * 16,
+            {"expected_revision": 1, "category": "x"},
+        )
+        for label, payload in {
+            "missing category": {"expected_revision": 3},
+            "missing revision": {"category": "x"},
+            "extra field": {"expected_revision": 3, "category": "x", "name": "y"},
+            "bad revision": {"expected_revision": 0, "category": "x"},
+            "bad category": {"expected_revision": 3, "category": ""},
+            "not an object": ["x"],
+        }.items():
+            with self.subTest(label):
+                self.assertPresetError(
+                    "invalid_preset",
+                    HTTPStatus.BAD_REQUEST,
+                    self.store.recategorize,
+                    preset_id,
+                    payload,
+                )
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_recategorize_does_not_revalidate_the_structure(self) -> None:
+        created = self._create("Old structure")
+
+        def refuse(_structure):
+            raise ValueError("structure no longer accepted")
+
+        strict = PresetStore(self.path, validate_structure=refuse)
+        self.assertPresetError(
+            "invalid_preset",
+            HTTPStatus.BAD_REQUEST,
+            strict.replace,
+            created["preset_id"],
+            {"expected_revision": 1, "name": "Old structure", "structure": created["structure"]},
+        )
+        moved = strict.recategorize(created["preset_id"], {"expected_revision": 1, "category": "Kept"})
+        self.assertEqual(moved["structure"], created["structure"])
+
+    def test_recategorize_drops_stored_parameters_like_a_replace(self) -> None:
+        raw = {
+            "version": 1,
+            "presets": [
+                {
+                    "preset_id": "a" * 16,
+                    "name": "Legacy",
+                    "revision": 1,
+                    "parameters": {"gain": 2},
+                    "structure": structure_document(),
+                }
+            ],
+        }
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text(json.dumps(raw))
+        self.store.recategorize("a" * 16, {"expected_revision": 1, "category": "Kept"})
+        stored = self._stored()[0]
+        self.assertEqual(stored["parameters"], {})
+        self.assertEqual(stored["structure"], structure_document())
+
+    def test_non_canonical_stored_kind_or_category_is_unavailable(self) -> None:
+        # Criterion 2 (D-028): a form this store never writes is refused unchanged.
+        valid_entry = {
+            "preset_id": "a" * 16,
+            "name": "Kept",
+            "revision": 1,
+            "parameters": {},
+            "structure": structure_document(),
+        }
+        cases = {
+            "default kind stored": {"kind": "preset"},
+            "unknown kind": {"kind": "theme"},
+            "kind not a string": {"kind": 1},
+            "default category stored": {"category": "uncategorized"},
+            "untrimmed category": {"category": "Bass "},
+            "empty category": {"category": ""},
+            "long category": {"category": "x" * (MAX_PRESET_CATEGORY_LENGTH + 1)},
+            "category with a control": {"category": "a\u0007b"},
+            "category not a string": {"category": None},
+            "layer with two layers": {"kind": "layer", "structure": self._two_layers()},
+            "layer without layers": {"kind": "layer", "structure": {}},
+        }
+        self.path.parent.mkdir(parents=True)
+        for label, extra in cases.items():
+            with self.subTest(label):
+                raw = json.dumps({"version": 1, "presets": [dict(valid_entry, **extra)]}).encode()
+                self.path.write_bytes(raw)
+                for call, args in (
+                    (self.store.list, ()),
+                    (self.store.records, ()),
+                    (self.store.recategorize, ("a" * 16, {"expected_revision": 1, "category": "x"})),
+                    (self.store.recategorize, ("a" * 16, {})),
+                ):
+                    self.assertPresetError(
+                        "preset_store_unavailable", HTTPStatus.SERVICE_UNAVAILABLE, call, *args
+                    )
+                self.assertEqual(self.path.read_bytes(), raw)
+        # The canonical forms load.
+        self.path.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "presets": [dict(valid_entry, kind="layer", category="Uncategorized")],
+                }
+            )
+        )
+        self.assertEqual(self.store.get("a" * 16)["kind"], "layer")
 
 
 if __name__ == "__main__":

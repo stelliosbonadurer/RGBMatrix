@@ -397,8 +397,15 @@ built-in Default (one layer and the default output). Presets hold no analyzer
 settings: loading one, or Default, keeps the current audio source and analysis
 window, and changing those is done in the Analyzer section. A preset saved by an
 older version may still store `parameters` such as an audio source; they are ignored
-and dropped the next time that preset is replaced. See the controller's web-service
-operations guide for the `/api/v1/presets` contract.
+and dropped the next time that preset is replaced or recategorized.
+
+Every saved preset also has a kind and a category. A full preset (`preset`) is a whole
+page to load; a layer preset (`layer`) holds exactly one layer to insert. The kind is
+set when the preset is saved and never changes. Categories are free text (1–40
+characters after trimming) shared by both kinds and stored with the spelling you
+enter. A preset saved before kinds and categories existed is a full preset in
+`uncategorized`, even when it has one layer. See the controller's web-service operations guide for the
+`/api/v1/presets` and `/api/v1/fft-library` contracts.
 
 ## Multiple Standard Views
 

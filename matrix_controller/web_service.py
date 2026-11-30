@@ -72,6 +72,9 @@ FRAME_RATE_HISTORY_PATH = "/api/v1/telemetry/frame-rate-periods"
 # One running layer's live levels for the FFT page's meter (fft-frequency-projection
 # D-016); polled about 4 Hz while a floor graph is open.
 RUNTIME_LEVELS_PATH = "/api/v1/runtime/levels"
+# fft-authoring-workflow D-031: the FFT Library's one paired read of saved state.
+FFT_LIBRARY_PATH = "/api/v1/fft-library"
+FFT_LIBRARY_THEMES = ("fft", "themes")
 PAGE_CONTENT_SECURITY_POLICY = (
     "default-src 'self'; connect-src 'self'; script-src 'self'; "
     "style-src 'self'; img-src 'self' data:; object-src 'none'; "
@@ -487,6 +490,11 @@ def build_handler(
                     self._handle_preset_request("list")
                 else:
                     self._handle_preset_request("get", preset_id=preset_id)
+            elif path == FFT_LIBRARY_PATH:
+                if not self._is_control_authorized():
+                    self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
+                else:
+                    self._handle_fft_library()
             elif path in {"/api/v1/bluetooth", "/api/v1/audio/sources"}:
                 if not self._is_control_authorized():
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
@@ -531,6 +539,7 @@ def build_handler(
                             "POST /api/v1/runtime/actions",
                             "GET /api/v1/presets",
                             "GET /api/v1/presets/{preset_id}",
+                            "GET /api/v1/fft-library",
                             "GET /api/v1/bluetooth",
                             "GET /api/v1/audio/sources",
                             "GET /api/v1/pairing/status",
@@ -540,6 +549,7 @@ def build_handler(
                             "POST /api/v1/stop",
                             "POST /api/v1/presets",
                             "PUT /api/v1/presets/{preset_id}",
+                            "PATCH /api/v1/presets/{preset_id}",
                             "DELETE /api/v1/presets/{preset_id}",
                             "PUT /api/v1/matrix-settings",
                             "PUT /api/v1/programs/{visualization_id}/files/{name}",
@@ -755,6 +765,31 @@ def build_handler(
                 return
             self._handle_preset_request("replace", preset_id=preset_id, payload=payload)
 
+        def do_PATCH(self) -> None:  # noqa: N802 - HTTP handler API name
+            """Change one preset's category at its expected revision
+            (fft-authoring-workflow D-029).
+
+            Every other path keeps the standard library's unsupported-method reply,
+            so ``PATCH /api/v1/runtime`` stays gone (web-control-refactor D-051).
+            """
+
+            preset_id = self._preset_id_from_path(urlsplit(self.path).path)
+            if preset_id is None:
+                self.send_error(
+                    HTTPStatus.NOT_IMPLEMENTED, f"Unsupported method ({self.command!r})"
+                )
+                return
+            if self._refuse_cross_site_mutation():
+                return
+            if not self._authorize_control_mutation():
+                return
+            try:
+                payload = self._read_json_object()
+            except ValueError as exc:
+                self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
+                return
+            self._handle_preset_request("recategorize", preset_id=preset_id, payload=payload)
+
         def do_DELETE(self) -> None:  # noqa: N802 - HTTP handler API name
             """Delete one preset at its expected revision (D-025), or clear an
             unusable program file (D-047; no body)."""
@@ -831,6 +866,8 @@ def build_handler(
                     result = preset_store.create(payload)
                 elif operation == "replace":
                     result = preset_store.replace(preset_id, payload)
+                elif operation == "recategorize":
+                    result = preset_store.recategorize(preset_id, payload)
                 elif operation == "delete":
                     result = preset_store.delete(preset_id, payload)
                 else:  # pragma: no cover - code-owned operation names
@@ -839,6 +876,33 @@ def build_handler(
                 self._send_json(exc.status, exc.as_body())
                 return
             self._send_json(success_status, result)
+
+        def _handle_fft_library(self) -> None:
+            """Answer the FFT Library read model (D-031) in one response.
+
+            Each section is one locked read of its own store. A section whose store
+            is missing or unusable carries ``{error, code}`` while the other is
+            still returned; nothing is written. Built-in theme metadata stays in
+            the static catalog.
+            """
+
+            presets: dict[str, Any]
+            if preset_store is None:
+                presets = {"error": "preset store is unavailable", "code": "preset_store_unavailable"}
+            else:
+                try:
+                    presets = preset_store.records()
+                except PresetError as exc:
+                    presets = exc.as_body()
+            themes: dict[str, Any]
+            if program_files is None:
+                themes = {"error": "program files are unavailable", "code": "program_file_unavailable"}
+            else:
+                try:
+                    themes = program_files.snapshot(*FFT_LIBRARY_THEMES)
+                except ProgramFileError as exc:
+                    themes = exc.as_body()
+            self._send_json(HTTPStatus.OK, {"presets": presets, "themes": themes})
 
         def _handle_matrix_settings_request(
             self,

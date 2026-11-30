@@ -1,7 +1,13 @@
-"""FFT presets saved on the Pi (web-control-refactor D-008, D-024, D-025, D-071).
+"""FFT presets saved on the Pi (web-control-refactor D-008, D-024, D-025, D-071;
+fft-authoring-workflow D-013, D-014, D-028–D-031).
 
-A preset is a name, an optional description, and a layer ``structure`` (its layers
-and output backend). It holds no analyzer settings (fft-analysis-window D-004): the
+A preset is a name, an optional description, a ``kind``, a ``category``, and a layer
+``structure`` (its layers and output backend). ``kind`` is ``preset`` (a full page)
+or ``layer`` (one layer to insert); it is set at create and never changes. A record
+without ``kind`` or ``category`` is a ``preset`` in ``uncategorized``; kind is never
+guessed from the number of layers (D-013). Both are stored only when they differ
+from those defaults (D-028), so a store of default records keeps exactly the fields
+earlier versions require. It holds no analyzer settings (fft-analysis-window D-004): the
 audio source and analysis window are launch parameters a preset neither saves nor
 applies. The store is one versioned JSON file in the controller's state directory.
 Every operation re-reads the file under one lock, and every change replaces the file
@@ -11,7 +17,7 @@ rewritten, so a downgrade or a hand edit can't lose presets silently.
 Each stored record still has a ``parameters`` object, written empty, because earlier
 versions require the field (fft-analysis-window D-012). A record written before D-004
 may hold values there; they load, are never returned, and are dropped by the next
-replace.
+replace or recategorize.
 
 The store doesn't import FFT code. The caller supplies the web layer's
 launch-structure bounds. Layer contents are checked only at launch, by the child
@@ -38,13 +44,21 @@ PRESET_FILE_VERSION = 1
 MAX_PRESETS = 32
 MAX_PRESET_NAME_LENGTH = 64
 MAX_PRESET_DESCRIPTION_LENGTH = 200
+MAX_PRESET_CATEGORY_LENGTH = 40
+PRESET_KIND = "preset"
+LAYER_KIND = "layer"
+DEFAULT_PRESET_CATEGORY = "uncategorized"
+# D-030: the custom-theme category trim set (themes/custom.py), pinned so the
+# browser's trim and this one agree.
+_CATEGORY_TRIM = " \t\r\n\f\v"
 DEFAULT_PRESET_FILE = DEFAULT_STATE_DIRECTORY / "fft-presets.json"
 _PRESET_ID_PATTERN = re.compile(r"[0-9a-f]{16}")
 # ``parameters`` is stored, always empty when written (D-012), and never returned.
 _PRESET_FIELDS = frozenset({"preset_id", "name", "revision", "parameters", "structure"})
-# D-071: stored only when not empty, so a store without descriptions keeps exactly
-# the fields earlier versions require and still loads there.
-_OPTIONAL_PRESET_FIELDS = frozenset({"description"})
+# D-071, D-028: stored only when not the default (empty description, kind
+# ``preset``, category ``uncategorized``), so a store of default records keeps
+# exactly the fields earlier versions require and still loads there.
+_OPTIONAL_PRESET_FIELDS = frozenset({"description", "kind", "category"})
 
 StructureValidator = Callable[[Any], Mapping[str, Any]]
 
@@ -126,34 +140,84 @@ def normalize_preset_description(value: Any) -> str:
     return description
 
 
+def normalize_preset_category(value: Any) -> str:
+    """Return the trimmed category, or raise ``invalid_preset`` (D-014, D-030).
+
+    The custom-theme rule (1 to 40 code points after trimming), plus no control
+    characters, like the other preset text.
+    """
+
+    if type(value) is not str:
+        raise _invalid("category must be a string")
+    category = value.strip(_CATEGORY_TRIM)
+    if not category or len(category) > MAX_PRESET_CATEGORY_LENGTH:
+        raise _invalid(
+            f"category must be 1 to {MAX_PRESET_CATEGORY_LENGTH} characters after trimming"
+        )
+    if any(unicodedata.category(character) == "Cc" for character in category):
+        raise _invalid("category must not contain control characters")
+    return category
+
+
+def _require_layer_shape(kind: str, structure: Mapping[str, Any]) -> None:
+    """A layer preset holds exactly one layer (D-030)."""
+
+    if kind == LAYER_KIND:
+        layers = structure.get("layers")
+        if not isinstance(layers, list) or len(layers) != 1:
+            raise _invalid("a layer preset must hold exactly one layer")
+
+
 def _record(
     preset_id: str,
     name: str,
     description: str,
+    kind: str,
+    category: str,
     revision: int,
     structure: dict[str, Any],
 ) -> dict[str, Any]:
-    """A preset as stored: ``description`` only when there is one, and an empty
-    ``parameters`` so earlier versions still load the file (D-012)."""
+    """A preset as stored: ``description``, ``kind``, and ``category`` only when not
+    the default (D-071, D-028), and an empty ``parameters`` so earlier versions still
+    load the file (D-012)."""
 
     preset: dict[str, Any] = {"preset_id": preset_id, "name": name}
     if description:
         preset["description"] = description
+    if kind != PRESET_KIND:
+        preset["kind"] = kind
+    if category != DEFAULT_PRESET_CATEGORY:
+        preset["category"] = category
     preset.update(revision=revision, parameters={}, structure=structure)
     return preset
 
 
-def _public(preset: Mapping[str, Any]) -> dict[str, Any]:
-    """A stored preset as the API returns it: ``description`` always present and
-    no ``parameters`` (D-004, D-012)."""
+def _kind(preset: Mapping[str, Any]) -> str:
+    return preset.get("kind", PRESET_KIND)
+
+
+def _category(preset: Mapping[str, Any]) -> str:
+    return preset.get("category", DEFAULT_PRESET_CATEGORY)
+
+
+def _summary(preset: Mapping[str, Any]) -> dict[str, Any]:
+    """A list entry: every field but the structure."""
 
     return {
         "preset_id": preset["preset_id"],
         "name": preset["name"],
         "description": preset.get("description", ""),
+        "kind": _kind(preset),
+        "category": _category(preset),
         "revision": preset["revision"],
-        "structure": preset["structure"],
     }
+
+
+def _public(preset: Mapping[str, Any]) -> dict[str, Any]:
+    """A stored preset as the API returns it: ``description``, ``kind``, and
+    ``category`` always present and no ``parameters`` (D-004, D-012)."""
+
+    return {**_summary(preset), "structure": preset["structure"]}
 
 
 def _revision(value: Any, *, label: str) -> int:
@@ -183,23 +247,22 @@ class PresetStore:
             "max_presets": MAX_PRESETS,
             "max_name_length": MAX_PRESET_NAME_LENGTH,
             "max_description_length": MAX_PRESET_DESCRIPTION_LENGTH,
+            "max_category_length": MAX_PRESET_CATEGORY_LENGTH,
         }
 
     def list(self) -> dict[str, Any]:
         with self._lock:
             presets = self._load_locked()
-        return {
-            "presets": [
-                {
-                    "preset_id": preset["preset_id"],
-                    "name": preset["name"],
-                    "description": preset.get("description", ""),
-                    "revision": preset["revision"],
-                }
-                for preset in presets
-            ],
-            "limits": self.limits(),
-        }
+        return {"presets": [_summary(preset) for preset in presets], "limits": self.limits()}
+
+    def records(self) -> dict[str, Any]:
+        """Every preset with its structure, from one locked read (the FFT Library
+        read model, D-031). Bounded by ``MAX_PRESETS`` and the launch-structure
+        byte cap per record."""
+
+        with self._lock:
+            presets = self._load_locked()
+        return {"presets": [_public(preset) for preset in presets], "limits": self.limits()}
 
     def get(self, preset_id: str) -> dict[str, Any]:
         with self._lock:
@@ -212,7 +275,13 @@ class PresetStore:
     def create(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         with self._lock:
             presets = self._load_locked()
-            name, description, structure = self._content(payload, allowed=set())
+            name, description, category, structure = self._content(
+                payload, allowed={"kind"}
+            )
+            kind = payload.get("kind", PRESET_KIND)
+            if kind not in (PRESET_KIND, LAYER_KIND):
+                raise _invalid(f'kind must be "{PRESET_KIND}" or "{LAYER_KIND}"')
+            _require_layer_shape(kind, structure)
             self._require_unique_name(presets, name, exclude=None)
             if len(presets) >= MAX_PRESETS:
                 raise PresetError(
@@ -221,28 +290,69 @@ class PresetStore:
                     status=HTTPStatus.BAD_REQUEST,
                 )
             preset_id = self._new_id_locked(presets)
-            preset = _record(preset_id, name, description, 1, structure)
+            preset = _record(preset_id, name, description, kind, category, 1, structure)
             self._write_locked([*presets, preset])
             return _public(preset)
 
     def replace(self, preset_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
         with self._lock:
             presets = self._load_locked()
-            name, description, structure = self._content(
+            if isinstance(payload, Mapping) and "kind" in payload:
+                # D-029: converting between full and layer presets is out of scope.
+                raise _invalid("a preset's kind is set when it is created and can't be replaced")
+            name, description, category, structure = self._content(
                 payload, allowed={"expected_revision"}
             )
             expected = _revision(payload.get("expected_revision"), label="expected_revision")
             index = self._index_locked(presets, preset_id)
             self._require_revision(presets[index], expected)
+            kind = _kind(presets[index])
+            _require_layer_shape(kind, structure)
             self._require_unique_name(presets, name, exclude=preset_id)
-            # A replace is whole: leaving out the description clears it, and any
-            # pre-D-004 stored parameters are dropped.
+            # A replace is whole: leaving out the description clears it, leaving
+            # out the category resets it to uncategorized (D-029), and any pre-D-004
+            # stored parameters are dropped. The stored kind is kept.
             preset = _record(
                 preset_id,
                 name,
                 description,
+                kind,
+                category,
                 presets[index]["revision"] + 1,
                 structure,
+            )
+            updated = list(presets)
+            updated[index] = preset
+            self._write_locked(updated)
+            return _public(preset)
+
+    def recategorize(self, preset_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """Change only the category at the expected revision (``PATCH``, D-029).
+
+        The stored structure is kept as it is and not checked again, so a record
+        today's launch bounds would refuse can still be recategorized.
+        """
+
+        with self._lock:
+            presets = self._load_locked()
+            if not isinstance(payload, Mapping) or set(payload) != {
+                "expected_revision",
+                "category",
+            }:
+                raise _invalid("request must contain expected_revision and category only")
+            expected = _revision(payload["expected_revision"], label="expected_revision")
+            category = normalize_preset_category(payload["category"])
+            index = self._index_locked(presets, preset_id)
+            current = presets[index]
+            self._require_revision(current, expected)
+            preset = _record(
+                preset_id,
+                current["name"],
+                current.get("description", ""),
+                _kind(current),
+                category,
+                current["revision"] + 1,
+                current["structure"],
             )
             updated = list(presets)
             updated[index] = preset
@@ -262,7 +372,7 @@ class PresetStore:
 
     def _content(
         self, payload: Mapping[str, Any], *, allowed: set[str]
-    ) -> tuple[str, str, dict[str, Any]]:
+    ) -> tuple[str, str, str, dict[str, Any]]:
         """Validate the client-supplied content of a create or replace."""
 
         if not isinstance(payload, Mapping):
@@ -273,19 +383,23 @@ class PresetStore:
                 "presets don't hold launch parameters; leave out parameters "
                 "(the audio source and analysis window are set at launch)"
             )
-        unknown = set(payload) - {"name", "description", "structure", *allowed}
+        optional = {"description", "category", "kind"}
+        unknown = set(payload) - {"name", "description", "category", "structure", *allowed}
         if unknown:
             raise _invalid(f"unknown preset fields: {', '.join(sorted(unknown))}")
-        missing = {"name", "structure", *allowed} - set(payload)
+        missing = {"name", "structure", *allowed} - optional - set(payload)
         if missing:
             raise _invalid(f"missing preset fields: {', '.join(sorted(missing))}")
         name = normalize_preset_name(payload["name"])
         description = normalize_preset_description(payload.get("description", ""))
+        category = normalize_preset_category(
+            payload.get("category", DEFAULT_PRESET_CATEGORY)
+        )
         try:
             structure = self._validate_structure(payload["structure"])
         except ValueError as exc:  # ValidationError is a ValueError
             raise _invalid(str(exc)) from exc
-        return name, description, dict(structure)
+        return name, description, category, dict(structure)
 
     @staticmethod
     def _index_locked(presets: list[dict[str, Any]], preset_id: Any) -> int:
@@ -337,7 +451,9 @@ class PresetStore:
         try:
             # NaN and Infinity aren't JSON; Python accepts them unless told not to.
             document = json.loads(raw.decode("utf-8"), parse_constant=_reject_constant)
-        except (UnicodeDecodeError, ValueError) as exc:
+        except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+            # RecursionError: deeply nested input; not a ValueError (as in
+            # program_files.py). Without it the library route sends no reply.
             raise _unavailable("preset file is not valid JSON") from exc
         if not isinstance(document, dict) or set(document) != {"version", "presets"}:
             raise _unavailable("preset file has an unknown layout")
@@ -371,6 +487,20 @@ class PresetStore:
                     return False
             except PresetError:
                 return False
+        # D-028: a default kind or category is never stored, so one that is was
+        # not written by this store.
+        if "kind" in preset and preset["kind"] != LAYER_KIND:
+            return False
+        if "category" in preset:
+            category = preset["category"]
+            try:
+                if (
+                    category == DEFAULT_PRESET_CATEGORY
+                    or normalize_preset_category(category) != category
+                ):
+                    return False
+            except PresetError:
+                return False
         preset_id = preset["preset_id"]
         revision = preset["revision"]
         if type(preset_id) is not str or not _PRESET_ID_PATTERN.fullmatch(preset_id):
@@ -380,6 +510,10 @@ class PresetStore:
         if not isinstance(preset["parameters"], dict) or not isinstance(
             preset["structure"], dict
         ):
+            return False
+        try:
+            _require_layer_shape(_kind(preset), preset["structure"])
+        except PresetError:
             return False
         try:
             return normalize_preset_name(preset["name"]) == preset["name"]
