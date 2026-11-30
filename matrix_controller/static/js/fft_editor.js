@@ -9,6 +9,7 @@
 // The number fields are the draft: the graph writes into them.
 
 import {api} from './api.js';
+import {announceSaved} from './fft_saved_assets.js';
 import {createBluetoothControls} from './fft_bluetooth_controls.js';
 import {createLayerGraph} from './fft_graph.js';
 import {createPresetControls} from './fft_preset_controls.js';
@@ -45,6 +46,12 @@ export const fileText = {
     outsideChange: 'Custom themes were changed on another device. Your theme edits are kept.',
   },
 };
+
+// A saved or removed custom-themes file is announced to the FFT Library and other
+// Music FFT tabs (fft-authoring-workflow D-037); program.js calls this.
+export function fileSaved(name) {
+  if (name === fftThemes.FILE_NAME) announceSaved('themes');
+}
 
 const SNAPSHOT_WAIT_MS = 15000;
 const SNAPSHOT_POLL_MS = 300;

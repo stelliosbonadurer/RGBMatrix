@@ -426,6 +426,40 @@ On the Music FFT page:
 - An older one-layer preset stays a full preset. To make it a layer preset, load it
   and use **Save as layer preset…** on its layer.
 
+### FFT Library
+
+**FFT Library ›** in the Presets panel opens `/fft-library` in the same tab (with
+unsent edits, the page asks before leaving); **‹ Music FFT** goes back. The library
+lists, each in categories that open and close on their own:
+
+- **Presets**: the built-in Default, then every saved full preset;
+- **Layer presets**: every saved layer preset;
+- **Themes**: every built-in and custom theme with its badge.
+
+A preset card shows its category, description, output, and layers (top first, each
+with its theme badge). Opening a layer lists its settings in the editor's three
+sections, only those that apply to its values; **changed** marks a value that
+differs from the default. A theme card shows its category, axis, color stops, and
+overflow colors; a built-in drawn by code shows its badge instead of a color list.
+
+Saved presets, layer presets, and custom themes have **Change category…** and
+**Delete…**; Default and built-in themes are read-only. Each change uses the record's
+current revision: if it was changed or deleted elsewhere first, the library says so,
+re-reads, and changes nothing. Deleting a preset also clears this browser's
+remembered loaded preset when it is that one. Deleting a custom theme first lists
+the saved presets and layer presets whose layers use it; they are kept and switch to
+the default theme when loaded, and a running Music FFT keeps the theme until it next
+launches. When saved presets or the custom-themes file can't be read, that section
+shows why and offers no changes. An unusable custom-themes file can be removed from
+the Music FFT page; an unusable preset store is never overwritten and must be
+repaired operationally.
+
+The two pages keep up with each other: a change saved on one is announced to the
+other open tabs of this browser. The library re-reads either saved section; Music
+FFT re-reads presets and its existing poll follows custom-theme file changes. Each
+page also re-reads when it is shown again. The Music FFT page never changes its
+draft for this; its open categories are remembered apart from the library's.
+
 ## Multiple Standard Views
 
 The legacy `LayeredVisualizerSettings` and `LayerConfig` configuration has been

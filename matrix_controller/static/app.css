@@ -1246,3 +1246,41 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 }
 .theme-start > .button { justify-self: start; }
 .theme-start > .subsection-title { margin: 0; }
+
+/* ---- FFT Library (fft-authoring-workflow M7 part b, D-012, D-038) ------------ */
+
+.library-link { margin-left: auto; font-size: 14px; }
+.library-section > div { min-width: 0; }
+.library-card {
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--bg);
+}
+.library-card > summary, .library-layer > summary {
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 10px;
+}
+.library-card > summary .theme-swatch, .library-layer > summary .theme-swatch { margin-left: 0; }
+.library-card-text { display: grid; flex: 1; min-width: 0; }
+.library-card-name { font-weight: 650; overflow-wrap: anywhere; }
+.library-card-description { color: var(--text); font-size: 14px; overflow-wrap: anywhere; }
+.library-card-line { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.library-card-body { display: grid; gap: 6px; min-width: 0; padding: 0 10px 10px; }
+.library-card-body .value-table { margin: 0; }
+.library-description { margin: 0; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.library-subtitle { margin: 6px 0 0; font-size: 14px; font-weight: 650; }
+.library-layers { display: grid; gap: 4px; }
+.library-layer { border-top: 1px solid var(--line); }
+.library-layer:first-child { border-top: 0; }
+.library-layer > summary { padding-left: 4px; padding-right: 4px; }
+.library-layer > .library-card-body { padding: 0 4px 8px; }
+.library-settings dt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.library-changed { border-color: rgb(77 231 255 / 50%); color: var(--cyan); font-size: 11px; padding: 0 6px; }
+.library-points { display: grid; justify-items: end; }
+.library-stops { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-family: var(--mono); font-size: 13px; }
+.library-stops li { display: flex; align-items: center; gap: 8px; }
+.library-stop-swatch { flex: none; width: 20px; height: 20px; border: 1px solid var(--line-strong); border-radius: 4px; }
+.library-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
+.library-actions > .preset-form { flex: 1; }

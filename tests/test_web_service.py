@@ -293,6 +293,15 @@ class WebServiceTests(unittest.TestCase):
         self.assertIn('src="/static/js/telemetry.js"', body)
         self.assertEqual(headers["Content-Security-Policy"], PAGE_CONTENT_SECURITY_POLICY)
 
+        # fft-authoring-workflow D-012/D-036: the library page links back to Music FFT.
+        status, headers, body = self.request_raw("/fft-library")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get_content_type(), "text/html")
+        self.assertIn('src="/static/js/fft_library.js"', body)
+        self.assertIn('href="/programs/fft"', body)
+        self.assertIn('id="library-presets"', body)
+        self.assertEqual(headers["Content-Security-Policy"], PAGE_CONTENT_SECURITY_POLICY)
+
     def test_unknown_programs_and_retired_pages_are_not_found(self) -> None:
         for path in (
             "/programs/sorts",  # real, but not in this fake registry
@@ -309,6 +318,8 @@ class WebServiceTests(unittest.TestCase):
             "/static/js/../app.css",
             "/static/js/",
             "/telemetry/",
+            "/fft-library/",
+            "/static/fft_library.html",
             "/index.html",
         ):
             with self.subTest(path=path):

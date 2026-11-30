@@ -10,6 +10,7 @@
 // full preset (D-033); each layer preset has its own Edit and Delete (D-034).
 
 import {api} from './api.js';
+import {announceSaved, onSaved, onShownAgain} from './fft_saved_assets.js';
 import {categoryDisclosures, categoryMemory} from './fft_theme_picker.js';
 import * as fft from './programs/fft.js';
 import * as rules from './programs/fft_presets.js';
@@ -145,7 +146,9 @@ export function createPresetControls(host) {
   const line = h('section', {className: 'panel preset-panel', 'aria-labelledby': `fft-presets-${number}`},
     h('div', {className: 'section-head'},
       h('h2', {className: 'section-title', id: `fft-presets-${number}`}, 'Presets'),
-      h('span', {className: 'section-hint'}, 'saved on the Pi · Load fills the page, nothing is sent')),
+      h('span', {className: 'section-hint'}, 'saved on the Pi · Load fills the page, nothing is sent'),
+      // D-036: same tab; the leave guard (D-038) asks before unsent edits go.
+      h('a', {className: 'library-link', href: '/fft-library'}, 'FFT Library ›')),
     h('div', {className: 'preset-row'}, pickerButton, loadButton, menu),
     pickerPanel,
     description,
@@ -232,7 +235,7 @@ export function createPresetControls(host) {
     if (busy && !pickerPanel.hidden) setPickerOpen(false);
   }
 
-  async function reloadList() {
+  async function reloadList({preserveOnFailure = false} = {}) {
     let listed = false;
     try {
       const reply = await api.presets();
@@ -241,6 +244,10 @@ export function createPresetControls(host) {
       storeError = null;
       listed = true;
     } catch (failure) {
+      // A background read is only a freshness hint. If it fails (for example,
+      // while a waking phone is still rejoining Wi-Fi), keep the last useful
+      // list, selection, forms, and store state and try again next time.
+      if (preserveOnFailure) return false;
       entries = [];
       storeError = failure.message || 'the request failed.';
     }
@@ -299,13 +306,19 @@ export function createPresetControls(host) {
   // One preset request. A failure is reported on `form` or by `report` (the
   // line's say, or the Add panel's); a 404 refreshes the list. Returns the
   // reply, or null when it failed.
-  async function request(call, name, kind, {form: target = null, report = say} = {}) {
+  // `changes` marks a request that changes the Pi, announced to other tabs (D-037).
+  async function request(call, name, kind, {form: target = null, report = say, changes = false} = {}) {
     working = true;
     report(); // only the place this action reports to; the other keeps its messages
     target?.setError('');
     host.refresh();
     try {
-      return await call();
+      // A user action that starts during a background read runs immediately
+      // after that read, avoiding two list generations landing out of order.
+      if (backgroundPromise) await backgroundPromise;
+      const reply = await call();
+      if (changes) announceSaved('presets');
+      return reply;
     } catch (failure) {
       const text = rules.failureText(failure, name, kind);
       if (failure.code === 'name_conflict' && target) target.setNameError('Another preset has this name.');
@@ -317,6 +330,7 @@ export function createPresetControls(host) {
     } finally {
       working = false;
       host.refresh();
+      settle();
     }
   }
 
@@ -499,7 +513,7 @@ export function createPresetControls(host) {
 
   async function saveNew(values, target) {
     const body = rules.presetBody({...values, ...contentOf(lastDraft)});
-    const created = await request(() => api.createPreset(body), body.name, 'save', {form: target});
+    const created = await request(() => api.createPreset(body), body.name, 'save', {form: target, changes: true});
     if (!created) return false;
     loaded = loadedFrom(created);
     selectedId = created.preset_id;
@@ -516,7 +530,7 @@ export function createPresetControls(host) {
     const target = loaded;
     const body = rules.presetBody({name: target.name, description: target.description, category: target.category,
       ...contentOf(lastDraft)});
-    const reply = await request(() => api.replacePreset(target.preset_id, target.revision, body), target.name, 'save');
+    const reply = await request(() => api.replacePreset(target.preset_id, target.revision, body), target.name, 'save', {changes: true});
     if (!reply) return;
     loaded = loadedFrom(reply);
     await reloadList();
@@ -543,7 +557,7 @@ export function createPresetControls(host) {
       structure: current.structure,
     };
     const reply = await request(() => api.replacePreset(entry.preset_id, entry.revision, body), entry.name, 'edit',
-      {form: target, report});
+      {form: target, report, changes: true});
     if (!reply) return false;
     if (loaded?.preset_id === reply.preset_id) loaded = loadedFrom(reply);
     await reloadList();
@@ -556,7 +570,7 @@ export function createPresetControls(host) {
     const entry = fullOf(selectedId);
     if (!entry || entry.builtin || busyNow()) return;
     if (!window.confirm(`Delete preset ${entry.name}? This can't be undone.`)) return;
-    const reply = await request(() => api.deletePreset(entry.preset_id, entry.revision), entry.name, 'delete');
+    const reply = await request(() => api.deletePreset(entry.preset_id, entry.revision), entry.name, 'delete', {changes: true});
     if (!reply) return;
     forgetIfRemembered(entry.preset_id);
     if (loaded?.preset_id === entry.preset_id) {
@@ -597,7 +611,7 @@ export function createPresetControls(host) {
   let layerShape = null;
   let layerDisclosures = null;
   let layerForm = null; // {presetId, ...form}
-  const layerItems = []; // {add, edit, del, menu} for the drawn rows
+  const layerItems = []; // {presetId, add, edit, del, menu} for the drawn rows
   // One layer of a full preset (D-072).
   const copySelect = h('select', {'aria-label': 'Full preset with the layer to copy'});
   const copyDescription = h('p', {className: 'field-help preset-description', hidden: true});
@@ -654,7 +668,7 @@ export function createPresetControls(host) {
       rowMenu.open = false;
       deleteLayerPreset(entry.preset_id);
     });
-    layerItems.push({add, edit, del, menu: rowMenu});
+    layerItems.push({presetId: entry.preset_id, add, edit, del, menu: rowMenu});
     return h('div', {className: 'copy-item layer-preset-item'},
       h('span', {className: 'copy-name'},
         h('strong', {}, entry.name),
@@ -671,6 +685,12 @@ export function createPresetControls(host) {
     const shape = JSON.stringify([Boolean(storeError), groups.map(group =>
       [group.key, group.label, group.presets.map(entry => [entry.preset_id, entry.name, entry.description || ''])])]);
     if (shape === layerShape) return;
+    // A successful background read can change another row. Keep any still-valid
+    // open row menu visible, including when its record moved to another category.
+    const openMenuIds = new Set(layerItems.filter(item => item.menu.open).map(item => item.presetId));
+    for (const group of groups) {
+      if (group.presets.some(entry => openMenuIds.has(entry.preset_id))) memory.setOpen(group.key, true);
+    }
     layerShape = shape;
     for (const item of layerItems) menus.delete(item.menu); // their rows are replaced
     layerItems.length = 0;
@@ -683,6 +703,7 @@ export function createPresetControls(host) {
       layerDisclosures = categoryDisclosures(groups, layerRow,
         {memory, label: 'Layer presets', itemsOf: group => group.presets});
       layerListSlot.replaceChildren(layerDisclosures.element);
+      for (const item of layerItems) item.menu.open = openMenuIds.has(item.presetId);
     }
     if (lastDraft) refreshCopy();
   }
@@ -735,7 +756,7 @@ export function createPresetControls(host) {
     if (!entry || busyNow()) return;
     if (!window.confirm(`Delete layer preset ${entry.name}? This can't be undone. Layers already added to the page stay.`)) return;
     const reply = await request(() => api.deletePreset(entry.preset_id, entry.revision), entry.name, 'delete',
-      {report: sayLayer});
+      {report: sayLayer, changes: true});
     if (!reply) return;
     forgetIfRemembered(entry.preset_id);
     if (layerForm?.presetId === entry.preset_id) closeLayerForm();
@@ -899,7 +920,7 @@ export function createPresetControls(host) {
           if (!layerNow) return false;
           // A layer preset: exactly this layer, with the page's output.
           const body = rules.presetBody({...values, kind: rules.LAYER_KIND, backend: lastDraft.backend, layers: [layerNow]});
-          const created = await request(() => api.createPreset(body), body.name, 'save', {form: target});
+          const created = await request(() => api.createPreset(body), body.name, 'save', {form: target, changes: true});
           if (!created) return false;
           await reloadList();
           saved.textContent = `Saved the layer preset ${created.name}. Add from a preset… adds it to any page.`;
@@ -928,6 +949,46 @@ export function createPresetControls(host) {
 
   // ---- What the editor calls ------------------------------------------------------------
 
+  // ---- Other tabs (D-036, D-037) ------------------------------------------------
+
+  // The list is re-read when the page is shown again or another tab announces a
+  // preset change; a request in flight finishes first. It never touches the
+  // draft (D-001); a loaded preset that is gone loses its identity, with a note.
+  let listLoaded = false; // the first load finished
+  let reloadQueued = false;
+  let backgroundRefreshing = false; // deliberately not part of busyNow()
+  let backgroundPromise = null;
+  async function backgroundReload() {
+    if (!listLoaded || working || backgroundRefreshing) {
+      reloadQueued = true;
+      return;
+    }
+    backgroundRefreshing = true;
+    const before = loaded;
+    let listed = false;
+    backgroundPromise = reloadList({preserveOnFailure: true});
+    try {
+      listed = await backgroundPromise;
+    } finally {
+      backgroundPromise = null;
+      backgroundRefreshing = false;
+    }
+    if (listed && before && !before.builtin && !loaded) {
+      say({noteText: `${before.name} is no longer on the Pi, so this browser's identity for it was cleared. The page draft was not changed.`});
+    }
+    if (listed) host.refresh();
+    settle();
+  }
+  function settle() {
+    if (!reloadQueued || working || backgroundRefreshing) return;
+    reloadQueued = false;
+    setTimeout(backgroundReload, 0);
+  }
+  onSaved(kind => {
+    if (kind === 'presets') backgroundReload();
+  });
+  onShownAgain(backgroundReload);
+
   // Nothing works before the editor's first draw (the catalog loads first).
   writeOptions();
   renderLayerList();
@@ -939,7 +1000,8 @@ export function createPresetControls(host) {
     copyArea,
     layerSaver,
 
-    // The list, once when the page opens (D-062: not polled).
+    // The list when the page opens (D-062: not polled); later re-reads come
+    // from other tabs and from the page being shown again (D-036, D-037).
     async load() {
       working = true;
       try {
@@ -947,6 +1009,8 @@ export function createPresetControls(host) {
         await recoverLoadedIdentity(listed);
       } finally {
         working = false;
+        listLoaded = true;
+        settle();
       }
     },
 

@@ -75,6 +75,9 @@ RUNTIME_LEVELS_PATH = "/api/v1/runtime/levels"
 # fft-authoring-workflow D-031: the FFT Library's one paired read of saved state.
 FFT_LIBRARY_PATH = "/api/v1/fft-library"
 FFT_LIBRARY_THEMES = ("fft", "themes")
+# The FFT Library page (fft-authoring-workflow D-012, M7 part b); its data needs
+# the paired session, the page itself is public like the other pages.
+FFT_LIBRARY_PAGE = "/fft-library"
 PAGE_CONTENT_SECURITY_POLICY = (
     "default-src 'self'; connect-src 'self'; script-src 'self'; "
     "style-src 'self'; img-src 'self' data:; object-src 'none'; "
@@ -99,11 +102,14 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/fft_bluetooth_controls.js": ("js/fft_bluetooth_controls.js", _JAVASCRIPT),
     "/static/js/fft_theme_picker.js": ("js/fft_theme_picker.js", _JAVASCRIPT),
     "/static/js/fft_themes_editor.js": ("js/fft_themes_editor.js", _JAVASCRIPT),
+    "/static/js/fft_library.js": ("js/fft_library.js", _JAVASCRIPT),
+    "/static/js/fft_saved_assets.js": ("js/fft_saved_assets.js", _JAVASCRIPT),
     "/static/js/programs/fft.js": ("js/programs/fft.js", _JAVASCRIPT),
     "/static/js/programs/fft_layout.js": ("js/programs/fft_layout.js", _JAVASCRIPT),
     "/static/js/programs/fft_presets.js": ("js/programs/fft_presets.js", _JAVASCRIPT),
     "/static/js/programs/fft_bluetooth.js": ("js/programs/fft_bluetooth.js", _JAVASCRIPT),
     "/static/js/programs/fft_themes.js": ("js/programs/fft_themes.js", _JAVASCRIPT),
+    "/static/js/programs/fft_library.js": ("js/programs/fft_library.js", _JAVASCRIPT),
     "/static/js/programs/graph_traversal.js": (
         "js/programs/graph_traversal.js",
         _JAVASCRIPT,
@@ -406,6 +412,8 @@ def build_handler(
                 self._send_page("home.html")
             elif path == "/telemetry":
                 self._send_page("telemetry.html")
+            elif path == FFT_LIBRARY_PAGE:
+                self._send_page("fft_library.html")
             elif path.startswith(PROGRAM_PAGE_PREFIX):
                 # D-033: one shared page for every registered program. The ID is
                 # only compared with the registry; it never reaches a file path.
@@ -529,6 +537,7 @@ def build_handler(
                         "endpoints": [
                             "GET /",
                             "GET /programs/{visualization_id}",
+                            f"GET {FFT_LIBRARY_PAGE}",
                             "GET /api/v1/visualizations",
                             "GET /api/v1/status",
                             f"GET {FRAME_RATE_HISTORY_PATH}",
