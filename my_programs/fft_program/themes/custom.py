@@ -9,9 +9,12 @@ The web service saves the file on the Pi and passes it to each FFT launch in
 
 Layout (fft-themes D-008, D-009; at most 48 KiB as compact JSON, D-012)::
 
-    {"themes": [{"name": "my_sunset", "description": "...", "axis": "height",
+    {"themes": [{"name": "my_sunset", "description": "...", "category": "custom",
+                 "axis": "height",
                  "stops": [{"position": 0.0, "color": [r, g, b]}, ...],
                  "overflow": [[stop, ...], ...]}]}
+
+Legacy entries without ``category`` remain valid and use ``custom``.
 """
 import json
 import math
@@ -31,12 +34,15 @@ MIN_STOPS = 2
 MAX_STOPS = 16
 MAX_OVERFLOW_LAYERS = 4
 MAX_DESCRIPTION = 80
+MAX_CATEGORY = 40
 # Compact JSON, as the supervisor encodes it: fits the web service's 64 KiB request
 # body and stays far below Linux's 128 KiB environment string (fft-themes D-012).
 MAX_DOCUMENT_BYTES = 48 * 1024
 
-_THEME_KEYS = frozenset({"name", "description", "axis", "stops", "overflow"})
+_LEGACY_THEME_KEYS = frozenset({"name", "description", "axis", "stops", "overflow"})
+_THEME_KEYS = _LEGACY_THEME_KEYS | {"category"}
 _STOP_KEYS = frozenset({"position", "color"})
+_CATEGORY_TRIM = " \t\r\n\f\v"
 
 
 class CustomThemeError(ValueError):
@@ -82,6 +88,21 @@ def _parse_stops(value: Any, where: str) -> List[ColorStop]:
     return stops
 
 
+def normalize_category(value: Any, where: str) -> str:
+    """Validate a canonical custom category using the browser's pinned trim rule."""
+
+    if not isinstance(value, str):
+        raise CustomThemeError(f"{where}.category must be text")
+    category = value.strip(_CATEGORY_TRIM)
+    if not category or len(category) > MAX_CATEGORY:
+        raise CustomThemeError(
+            f"{where}.category must be 1 to {MAX_CATEGORY} characters after trimming"
+        )
+    if category != value:
+        raise CustomThemeError(f"{where}.category must not start or end with whitespace")
+    return category
+
+
 def parse_custom_themes(document: Any) -> Tuple[Type[ColorStopTheme], ...]:
     """Validate a decoded custom-theme document and return its theme classes."""
 
@@ -107,8 +128,10 @@ def parse_custom_themes(document: Any) -> Tuple[Type[ColorStopTheme], ...]:
         where = f"themes[{index}]"
         if not isinstance(entry, dict):
             raise CustomThemeError(f"{where} must be an object")
-        if set(entry) != _THEME_KEYS:
-            raise CustomThemeError(f"{where}: {_key_problem(entry, _THEME_KEYS)}")
+        keys = set(entry)
+        if not _LEGACY_THEME_KEYS <= keys or not keys <= _THEME_KEYS:
+            comparable = keys - {"category"}
+            raise CustomThemeError(f"{where}: {_key_problem(comparable, _LEGACY_THEME_KEYS)}")
         name = entry["name"]
         if not isinstance(name, str) or not NAME_PATTERN.fullmatch(name):
             raise CustomThemeError(
@@ -123,6 +146,7 @@ def parse_custom_themes(document: Any) -> Tuple[Type[ColorStopTheme], ...]:
             raise CustomThemeError(
                 f"{name}: description must be text of at most {MAX_DESCRIPTION} characters"
             )
+        category = normalize_category(entry.get("category", "custom"), where)
         axis = entry["axis"]
         if not isinstance(axis, str) or axis not in AXES:
             raise CustomThemeError(f"{name}: axis must be one of {', '.join(AXES)}")
@@ -138,7 +162,14 @@ def parse_custom_themes(document: Any) -> Tuple[Type[ColorStopTheme], ...]:
         ]
         try:
             classes.append(
-                color_stop_theme(name, description, stops, axis=axis, overflow=overflow_stops)
+                color_stop_theme(
+                    name,
+                    description,
+                    stops,
+                    axis=axis,
+                    overflow=overflow_stops,
+                    category=category,
+                )
             )
         except ColorStopError as exc:
             # Range and order checks live in color_stop_theme (fft-themes D-004).

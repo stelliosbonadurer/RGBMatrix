@@ -13,6 +13,8 @@ class BaseTheme(ABC):
     
     name: str = "base"
     description: str = "Base theme"
+    category: str = "default"
+    badge_stops = ((0.0, (0, 0, 0)), (1.0, (255, 255, 255)))
     
     def __init__(self, brightness_boost: float = 1.0):
         """

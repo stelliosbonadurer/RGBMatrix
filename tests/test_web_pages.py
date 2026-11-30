@@ -197,8 +197,10 @@ const many = (count, changes = {}) => Array.from({length: count}, (_unused, inde
   theme({name: `my_t${index}`, ...changes}));
 const cases = {
   new_theme: {themes: [themes.newTheme([])]},
+  legacy_without_category: {themes: [(() => { const item = theme({name: 'my_legacy'}); delete item.category; return item; })()]},
   empty: {themes: []},
   longest_name_and_description: {themes: [theme({name: `my_${'a'.repeat(29)}`, description: '\u00e9'.repeat(80)})]},
+  longest_category: {themes: [theme({category: '\u00e9'.repeat(themes.MAX_CATEGORY)})]},
   full_lists: {themes: [theme({axis: 'column', stops: full(), overflow: [full(), full(), full(), full()]})]},
   thirty_two: {themes: many(32)},
   near_the_cap: {themes: many(10, {stops: full(), overflow: [full(), full(), full(), full()]})},
@@ -207,15 +209,27 @@ const cases = {
   name_too_long: {themes: [theme({name: `my_${'a'.repeat(30)}`})]},
   duplicate: {themes: [theme({name: 'my_a'}), theme({name: 'my_a'})]},
   description_too_long: {themes: [theme({description: 'x'.repeat(81)})]},
+  category_too_long: {themes: [theme({category: 'x'.repeat(themes.MAX_CATEGORY + 1)})]},
+  category_has_edge_space: {themes: [theme({category: ' custom'})]},
   decreasing: {themes: [theme({stops: [{position: 0, color: [0, 0, 0]}, {position: 0.7, color: [0, 0, 0]},
     {position: 0.3, color: [0, 0, 0]}, {position: 1, color: [0, 0, 0]}]})]},
   five_overflow: {themes: [theme({overflow: Array.from({length: 5}, full)})]},
 };
 const out = Object.fromEntries(Object.entries(cases).map(([name, document]) =>
   [name, {document, ok: Object.keys(themes.themeErrors(document)).length === 0}]));
+const parityDocument = {themes: [theme({
+  name: 'my_parity', description: 'Metadata parity', category: 'constructor', axis: 'column',
+  stops: [{position: 0, color: [1, 2, 3]}, {position: 1, color: [4, 5, 6]}],
+  overflow: [[{position: 0, color: [7, 8, 9]}, {position: 1, color: [10, 11, 12]}]],
+})]};
+out.parity = {
+  document: parityDocument,
+  metadata: themes.savedThemeMetadata({error: null, document: parityDocument})[0],
+};
 out.limits = {
   MAX_THEMES: themes.MAX_THEMES, MIN_STOPS: themes.MIN_STOPS, MAX_STOPS: themes.MAX_STOPS,
   MAX_OVERFLOW_LAYERS: themes.MAX_OVERFLOW, MAX_DESCRIPTION: themes.MAX_DESCRIPTION,
+  MAX_CATEGORY: themes.MAX_CATEGORY,
   MAX_DOCUMENT_BYTES: themes.MAX_DOCUMENT_BYTES, AXES: themes.AXES,
 };
 process.stdout.write(JSON.stringify(out));
@@ -237,11 +251,13 @@ class CustomThemeDocumentTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr[-2000:])
         cases = json.loads(result.stdout)
         limits = cases.pop("limits")
+        parity = cases.pop("parity")
         for name in ("MAX_THEMES", "MIN_STOPS", "MAX_STOPS", "MAX_OVERFLOW_LAYERS",
-                     "MAX_DESCRIPTION", "MAX_DOCUMENT_BYTES"):
+                     "MAX_DESCRIPTION", "MAX_CATEGORY", "MAX_DOCUMENT_BYTES"):
             self.assertEqual(limits[name], getattr(custom, name), name)
         self.assertEqual(tuple(limits["AXES"]), custom.AXES)
-        expected = {"new_theme", "empty", "longest_name_and_description", "full_lists",
+        expected = {"new_theme", "legacy_without_category", "empty",
+                    "longest_name_and_description", "longest_category", "full_lists",
                     "thirty_two", "near_the_cap"}
         self.assertEqual({name for name, case in cases.items() if case["ok"]}, expected)
         for name, case in cases.items():
@@ -252,6 +268,11 @@ class CustomThemeDocumentTests(unittest.TestCase):
                 except custom.CustomThemeError:
                     accepted = False
                 self.assertEqual(accepted, case["ok"])
+
+        from my_programs.fft_program.themes import registry
+
+        (theme_class,) = custom.parse_custom_themes(parity["document"])
+        self.assertEqual(registry._theme_metadata(theme_class), parity["metadata"])
 
 
 if __name__ == "__main__":

@@ -169,6 +169,993 @@
          "warm"
         ],
         "default": "ocean",
+        "choice_metadata": [
+         {
+          "name": "autumn",
+          "description": "Deep brown (low) -> Burnt orange -> Golden yellow (high) - autumn foliage",
+          "category": "default",
+          "category_label": "Default",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             100,
+             40,
+             10
+            ]
+           },
+           {
+            "position": 0.33,
+            "color": [
+             155,
+             60,
+             15
+            ]
+           },
+           {
+            "position": 0.66,
+            "color": [
+             240,
+             120,
+             5
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             255,
+             220,
+             20
+            ]
+           }
+          ],
+          "copy_source": null
+         },
+         {
+          "name": "dynamic",
+          "description": "Animated full-spectrum cycling with horizontally consistent color",
+          "category": "default",
+          "category_label": "Default",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             255,
+             0,
+             0
+            ]
+           },
+           {
+            "position": 0.2,
+            "color": [
+             255,
+             255,
+             0
+            ]
+           },
+           {
+            "position": 0.4,
+            "color": [
+             0,
+             255,
+             0
+            ]
+           },
+           {
+            "position": 0.6,
+            "color": [
+             0,
+             255,
+             255
+            ]
+           },
+           {
+            "position": 0.8,
+            "color": [
+             0,
+             0,
+             255
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             255,
+             0,
+             255
+            ]
+           }
+          ],
+          "copy_source": null
+         },
+         {
+          "name": "dynamic_lateral_gradient",
+          "description": "Animated full-spectrum cycling with lateral gradient drift",
+          "category": "default",
+          "category_label": "Default",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             255,
+             0,
+             0
+            ]
+           },
+           {
+            "position": 0.2,
+            "color": [
+             255,
+             255,
+             0
+            ]
+           },
+           {
+            "position": 0.4,
+            "color": [
+             0,
+             255,
+             0
+            ]
+           },
+           {
+            "position": 0.6,
+            "color": [
+             0,
+             255,
+             255
+            ]
+           },
+           {
+            "position": 0.8,
+            "color": [
+             0,
+             0,
+             255
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             255,
+             0,
+             255
+            ]
+           }
+          ],
+          "copy_source": null
+         },
+         {
+          "name": "forest",
+          "description": "Dark green (low) -> Bright green (mid) -> Yellow (high)",
+          "category": "default",
+          "category_label": "Default",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             0,
+             76,
+             0
+            ]
+           },
+           {
+            "position": 0.5,
+            "color": [
+             90,
+             165,
+             0
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             255,
+             255,
+             0
+            ]
+           }
+          ],
+          "copy_source": null
+         },
+         {
+          "name": "ocean",
+          "description": "Deep blue (low) -> Cyan (mid) -> White (high)",
+          "category": "default",
+          "category_label": "Default",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             0,
+             0,
+             127
+            ]
+           },
+           {
+            "position": 0.5,
+            "color": [
+             63,
+             127,
+             191
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             255,
+             255,
+             255
+            ]
+           }
+          ],
+          "copy_source": null
+         },
+         {
+          "name": "rainbow",
+          "description": "Full rainbow spectrum based on column position",
+          "category": "default",
+          "category_label": "Default",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             255,
+             0,
+             0
+            ]
+           },
+           {
+            "position": 0.2,
+            "color": [
+             255,
+             255,
+             0
+            ]
+           },
+           {
+            "position": 0.4,
+            "color": [
+             0,
+             255,
+             0
+            ]
+           },
+           {
+            "position": 0.6,
+            "color": [
+             0,
+             255,
+             255
+            ]
+           },
+           {
+            "position": 0.8,
+            "color": [
+             0,
+             0,
+             255
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             255,
+             0,
+             255
+            ]
+           }
+          ],
+          "copy_source": null
+         },
+         {
+          "name": "vice_city",
+          "description": "Miami sunset by height: purple (low) -> pink -> orange -> peach (high)",
+          "category": "default_vice",
+          "category_label": "Default Vice",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             60,
+             20,
+             140
+            ]
+           },
+           {
+            "position": 0.35,
+            "color": [
+             160,
+             30,
+             200
+            ]
+           },
+           {
+            "position": 0.6,
+            "color": [
+             255,
+             46,
+             136
+            ]
+           },
+           {
+            "position": 0.82,
+            "color": [
+             255,
+             122,
+             46
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             255,
+             200,
+             120
+            ]
+           }
+          ],
+          "copy_source": {
+           "axis": "height",
+           "stops": [
+            {
+             "position": 0.0,
+             "color": [
+              60,
+              20,
+              140
+             ]
+            },
+            {
+             "position": 0.35,
+             "color": [
+              160,
+              30,
+              200
+             ]
+            },
+            {
+             "position": 0.6,
+             "color": [
+              255,
+              46,
+              136
+             ]
+            },
+            {
+             "position": 0.82,
+             "color": [
+              255,
+              122,
+              46
+             ]
+            },
+            {
+             "position": 1.0,
+             "color": [
+              255,
+              200,
+              120
+             ]
+            }
+           ],
+           "overflow": [
+            [
+             {
+              "position": 0.0,
+              "color": [
+               255,
+               200,
+               120
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               230,
+               170
+              ]
+             }
+            ],
+            [
+             {
+              "position": 0.0,
+              "color": [
+               255,
+               230,
+               170
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               255,
+               255
+              ]
+             }
+            ]
+           ]
+          }
+         },
+         {
+          "name": "vice_orange",
+          "description": "Sunset orange: dark (low) -> sunset orange -> light (high)",
+          "category": "default_vice",
+          "category_label": "Default Vice",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             140,
+             40,
+             0
+            ]
+           },
+           {
+            "position": 0.6,
+            "color": [
+             255,
+             122,
+             46
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             255,
+             190,
+             130
+            ]
+           }
+          ],
+          "copy_source": {
+           "axis": "height",
+           "stops": [
+            {
+             "position": 0.0,
+             "color": [
+              140,
+              40,
+              0
+             ]
+            },
+            {
+             "position": 0.6,
+             "color": [
+              255,
+              122,
+              46
+             ]
+            },
+            {
+             "position": 1.0,
+             "color": [
+              255,
+              190,
+              130
+             ]
+            }
+           ],
+           "overflow": [
+            [
+             {
+              "position": 0.0,
+              "color": [
+               255,
+               190,
+               130
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               225,
+               190
+              ]
+             }
+            ],
+            [
+             {
+              "position": 0.0,
+              "color": [
+               255,
+               225,
+               190
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               255,
+               255
+              ]
+             }
+            ]
+           ]
+          }
+         },
+         {
+          "name": "vice_pink",
+          "description": "Hot pink: dark (low) -> hot pink -> light (high)",
+          "category": "default_vice",
+          "category_label": "Default Vice",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             110,
+             0,
+             60
+            ]
+           },
+           {
+            "position": 0.6,
+            "color": [
+             255,
+             46,
+             136
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             255,
+             150,
+             200
+            ]
+           }
+          ],
+          "copy_source": {
+           "axis": "height",
+           "stops": [
+            {
+             "position": 0.0,
+             "color": [
+              110,
+              0,
+              60
+             ]
+            },
+            {
+             "position": 0.6,
+             "color": [
+              255,
+              46,
+              136
+             ]
+            },
+            {
+             "position": 1.0,
+             "color": [
+              255,
+              150,
+              200
+             ]
+            }
+           ],
+           "overflow": [
+            [
+             {
+              "position": 0.0,
+              "color": [
+               255,
+               150,
+               200
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               210,
+               230
+              ]
+             }
+            ],
+            [
+             {
+              "position": 0.0,
+              "color": [
+               255,
+               210,
+               230
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               255,
+               255
+              ]
+             }
+            ]
+           ]
+          }
+         },
+         {
+          "name": "vice_purple",
+          "description": "Violet: dark (low) -> violet -> light (high)",
+          "category": "default_vice",
+          "category_label": "Default Vice",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             40,
+             10,
+             110
+            ]
+           },
+           {
+            "position": 0.6,
+            "color": [
+             122,
+             44,
+             224
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             190,
+             150,
+             255
+            ]
+           }
+          ],
+          "copy_source": {
+           "axis": "height",
+           "stops": [
+            {
+             "position": 0.0,
+             "color": [
+              40,
+              10,
+              110
+             ]
+            },
+            {
+             "position": 0.6,
+             "color": [
+              122,
+              44,
+              224
+             ]
+            },
+            {
+             "position": 1.0,
+             "color": [
+              190,
+              150,
+              255
+             ]
+            }
+           ],
+           "overflow": [
+            [
+             {
+              "position": 0.0,
+              "color": [
+               190,
+               150,
+               255
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               225,
+               205,
+               255
+              ]
+             }
+            ],
+            [
+             {
+              "position": 0.0,
+              "color": [
+               225,
+               205,
+               255
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               255,
+               255
+              ]
+             }
+            ]
+           ]
+          }
+         },
+         {
+          "name": "vice_skyline",
+          "description": "Miami skyline across columns: teal (left) -> purple -> pink -> orange (right)",
+          "category": "default_vice",
+          "category_label": "Default Vice",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             18,
+             200,
+             200
+            ]
+           },
+           {
+            "position": 0.35,
+            "color": [
+             122,
+             44,
+             224
+            ]
+           },
+           {
+            "position": 0.68,
+            "color": [
+             255,
+             46,
+             136
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             255,
+             122,
+             46
+            ]
+           }
+          ],
+          "copy_source": {
+           "axis": "column",
+           "stops": [
+            {
+             "position": 0.0,
+             "color": [
+              18,
+              200,
+              200
+             ]
+            },
+            {
+             "position": 0.35,
+             "color": [
+              122,
+              44,
+              224
+             ]
+            },
+            {
+             "position": 0.68,
+             "color": [
+              255,
+              46,
+              136
+             ]
+            },
+            {
+             "position": 1.0,
+             "color": [
+              255,
+              122,
+              46
+             ]
+            }
+           ],
+           "overflow": [
+            [
+             {
+              "position": 0.0,
+              "color": [
+               100,
+               219,
+               219
+              ]
+             },
+             {
+              "position": 0.35,
+              "color": [
+               168,
+               117,
+               234
+              ]
+             },
+             {
+              "position": 0.68,
+              "color": [
+               255,
+               119,
+               177
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               168,
+               119
+              ]
+             }
+            ],
+            [
+             {
+              "position": 0.0,
+              "color": [
+               172,
+               235,
+               235
+              ]
+             },
+             {
+              "position": 0.35,
+              "color": [
+               208,
+               181,
+               244
+              ]
+             },
+             {
+              "position": 0.68,
+              "color": [
+               255,
+               181,
+               213
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               208,
+               181
+              ]
+             }
+            ]
+           ]
+          }
+         },
+         {
+          "name": "vice_teal",
+          "description": "Ocean teal: dark (low) -> ocean teal -> light (high)",
+          "category": "default_vice",
+          "category_label": "Default Vice",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             0,
+             70,
+             80
+            ]
+           },
+           {
+            "position": 0.6,
+            "color": [
+             18,
+             200,
+             200
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             140,
+             245,
+             240
+            ]
+           }
+          ],
+          "copy_source": {
+           "axis": "height",
+           "stops": [
+            {
+             "position": 0.0,
+             "color": [
+              0,
+              70,
+              80
+             ]
+            },
+            {
+             "position": 0.6,
+             "color": [
+              18,
+              200,
+              200
+             ]
+            },
+            {
+             "position": 1.0,
+             "color": [
+              140,
+              245,
+              240
+             ]
+            }
+           ],
+           "overflow": [
+            [
+             {
+              "position": 0.0,
+              "color": [
+               140,
+               245,
+               240
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               200,
+               255,
+               250
+              ]
+             }
+            ],
+            [
+             {
+              "position": 0.0,
+              "color": [
+               200,
+               255,
+               250
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               255,
+               255
+              ]
+             }
+            ]
+           ]
+          }
+         },
+         {
+          "name": "warm",
+          "description": "Red (low) -> Orange -> Yellow -> White (high)",
+          "category": "default",
+          "category_label": "Default",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             255,
+             0,
+             0
+            ]
+           },
+           {
+            "position": 0.5,
+            "color": [
+             255,
+             165,
+             0
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             255,
+             255,
+             0
+            ]
+           }
+          ],
+          "copy_source": null
+         }
+        ],
         "help": "Color theme for this layer's bars."
        },
        {

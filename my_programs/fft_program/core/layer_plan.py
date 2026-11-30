@@ -78,7 +78,7 @@ from core.scaling import (
     SPREAD_RADIUS_MIN,
     ScalingProcessor,
 )
-from themes import get_theme, list_themes
+from themes import get_theme, get_theme_metadata, list_themes
 from visualizers.bars_unified import BarsUnifiedVisualizer
 from visualizers.peaks import draw_peaks
 
@@ -610,6 +610,7 @@ def current_bars_settings_descriptor() -> dict[str, object]:
         "fields": [
             {"name": "theme", "label": "Theme", "group": "look",
              "type": "choice", "choices": list_themes(), "default": "ocean",
+             "choice_metadata": get_theme_metadata(),
              "help": "Color theme for this layer's bars."},
             {"name": "brightness", "label": "Layer brightness", "group": "look",
              "type": "number", "min": BRIGHTNESS_MIN, "max": BRIGHTNESS_MAX,

@@ -1,11 +1,8 @@
-"""
-Theme registry for FFT visualizer.
-
-Provides a centralized way to access themes by name.
-"""
-from typing import Dict, Type, List
+"""Theme registry and authoritative page metadata for FFT themes."""
+from typing import Any, Dict, Type, List
 
 from .base import BaseTheme
+from .color_stops import ColorStopTheme
 from .gradients import (
     WarmTheme,
     OceanTheme,
@@ -19,6 +16,53 @@ from .palettes import PALETTE_THEMES
 
 # Global theme registry
 _THEME_REGISTRY: Dict[str, Type[BaseTheme]] = {}
+
+CATEGORY_LABELS = {
+    "default": "Default",
+    "default_vice": "Default Vice",
+    "custom": "Custom",
+}
+
+
+def category_label(category: str) -> str:
+    """Return the readable label for a stable or user-entered category."""
+
+    return CATEGORY_LABELS.get(category, category)
+
+
+def _stops_document(stops) -> list[dict[str, Any]]:
+    return [
+        {"position": position, "color": list(color)}
+        for position, color in stops
+    ]
+
+
+def _theme_metadata(theme_class: Type[BaseTheme]) -> dict[str, Any]:
+    """Return a fresh JSON-safe metadata record for one registered class."""
+
+    category = theme_class.category
+    if not isinstance(category, str) or not category:
+        raise ValueError(f"Theme {theme_class.name!r} must have a category")
+    if issubclass(theme_class, ColorStopTheme):
+        badge = _stops_document(theme_class.stops)
+        copy_source = {
+            "axis": theme_class.axis,
+            "stops": _stops_document(theme_class.stops),
+            "overflow": [
+                _stops_document(layer) for layer in theme_class.overflow_stops
+            ],
+        }
+    else:
+        badge = _stops_document(theme_class.badge_stops)
+        copy_source = None
+    return {
+        "name": theme_class.name,
+        "description": theme_class.description,
+        "category": category,
+        "category_label": category_label(category),
+        "badge": badge,
+        "copy_source": copy_source,
+    }
 
 
 def _register_builtin_themes():
@@ -46,6 +90,7 @@ def register_theme(theme_class: Type[BaseTheme]) -> None:
     """
     if not hasattr(theme_class, 'name'):
         raise ValueError("Theme class must have a 'name' attribute")
+    _theme_metadata(theme_class)
     _THEME_REGISTRY[theme_class.name] = theme_class
 
 
@@ -95,6 +140,14 @@ def get_theme_info() -> Dict[str, str]:
     if not _THEME_REGISTRY:
         _register_builtin_themes()
     return {name: cls.description for name, cls in _THEME_REGISTRY.items()}
+
+
+def get_theme_metadata() -> List[dict[str, Any]]:
+    """Return page metadata for every registered theme, sorted like ``list_themes``."""
+
+    if not _THEME_REGISTRY:
+        _register_builtin_themes()
+    return [_theme_metadata(_THEME_REGISTRY[name]) for name in sorted(_THEME_REGISTRY)]
 
 
 # Initialize built-in themes on module load

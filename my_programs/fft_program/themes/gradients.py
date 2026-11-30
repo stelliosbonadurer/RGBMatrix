@@ -16,6 +16,11 @@ class WarmTheme(BaseTheme):
     
     name = "warm"
     description = "Red (low) -> Orange -> Yellow -> White (high)"
+    badge_stops = (
+        (0.0, (255, 0, 0)),
+        (0.5, (255, 165, 0)),
+        (1.0, (255, 255, 0)),
+    )
     
     def get_color(self, height_ratio: float, column_ratio: float = 0.0) -> Tuple[int, int, int]:
         # Red (0) -> Orange (0.33) -> Yellow (0.66) -> White (1.0)
@@ -58,6 +63,11 @@ class OceanTheme(BaseTheme):
     
     name = "ocean"
     description = "Deep blue (low) -> Cyan (mid) -> White (high)"
+    badge_stops = (
+        (0.0, (0, 0, 127)),
+        (0.5, (63, 127, 191)),
+        (1.0, (255, 255, 255)),
+    )
     
     def get_color(self, height_ratio: float, column_ratio: float = 0.0) -> Tuple[int, int, int]:
         ratio = height_ratio
@@ -88,6 +98,11 @@ class ForestTheme(BaseTheme):
     
     name = "forest"
     description = "Dark green (low) -> Bright green (mid) -> Yellow (high)"
+    badge_stops = (
+        (0.0, (0, 76, 0)),
+        (0.5, (90, 165, 0)),
+        (1.0, (255, 255, 0)),
+    )
     
     def get_color(self, height_ratio: float, column_ratio: float = 0.0) -> Tuple[int, int, int]:
         ratio = height_ratio
@@ -119,6 +134,14 @@ class RainbowTheme(BaseTheme):
     
     name = "rainbow"
     description = "Full rainbow spectrum based on column position"
+    badge_stops = (
+        (0.0, (255, 0, 0)),
+        (0.2, (255, 255, 0)),
+        (0.4, (0, 255, 0)),
+        (0.6, (0, 255, 255)),
+        (0.8, (0, 0, 255)),
+        (1.0, (255, 0, 255)),
+    )
     
     def _adjusted_hue(self, column_ratio: float) -> float:
         """Apply non-linear mapping to stretch red region and compress green/blue."""
@@ -174,6 +197,12 @@ class AutumnTheme(BaseTheme):
 
     name = "autumn"
     description = "Deep brown (low) -> Burnt orange -> Golden yellow (high) - autumn foliage"
+    badge_stops = (
+        (0.0, (100, 40, 10)),
+        (0.33, (155, 60, 15)),
+        (0.66, (240, 120, 5)),
+        (1.0, (255, 220, 20)),
+    )
 
     def get_color(self, height_ratio: float, column_ratio: float = 0.0) -> Tuple[int, int, int]:
         ratio = height_ratio
@@ -221,6 +250,7 @@ class DynamicLateralGradientTheme(BaseTheme):
 
     name = "dynamic_lateral_gradient"
     description = "Animated full-spectrum cycling with lateral gradient drift"
+    badge_stops = RainbowTheme.badge_stops
 
     def __init__(
         self,
@@ -333,5 +363,4 @@ class DynamicTheme(DynamicLateralGradientTheme):
             column_spread=0.0,
             height_spread=height_spread,
         )
-
 

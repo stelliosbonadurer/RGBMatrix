@@ -44,10 +44,11 @@ try:
         current_bars_settings_descriptor,
         normalize_current_bars_settings,
     )
-    from themes import get_theme, list_themes  # noqa: E402
+    from themes import get_theme, get_theme_metadata, list_themes  # noqa: E402
     from themes import registry as theme_registry  # noqa: E402
     from themes.custom import (  # noqa: E402
         DEFAULT_PATH as CUSTOM_THEMES_DEFAULT,
+        MAX_CATEGORY,
         CustomThemeError,
         load_custom_themes,
         parse_custom_themes,
@@ -128,6 +129,36 @@ class OriginalThemesUnchangedTests(unittest.TestCase):
 
 
 class BuiltinPaletteThemeTests(unittest.TestCase):
+    def test_registry_metadata_categorizes_badges_and_copy_sources(self) -> None:
+        records = {record["name"]: record for record in get_theme_metadata()}
+        self.assertEqual(sorted(records), list_themes())
+        self.assertEqual(
+            {records[name]["category"] for name in ORIGINAL_THEMES}, {"default"}
+        )
+        self.assertEqual(
+            {records[name]["category"] for name in VICE_THEMES}, {"default_vice"}
+        )
+        self.assertEqual(records["ocean"]["category_label"], "Default")
+        self.assertEqual(records["vice_city"]["category_label"], "Default Vice")
+        for name, record in records.items():
+            with self.subTest(theme=name):
+                self.assertEqual(record["badge"][0]["position"], 0.0)
+                self.assertEqual(record["badge"][-1]["position"], 1.0)
+                self.assertTrue(all(len(stop["color"]) == 3 for stop in record["badge"]))
+                if name in ORIGINAL_THEMES:
+                    self.assertIsNone(record["copy_source"])
+                else:
+                    source = record["copy_source"]
+                    cls = theme_registry._THEME_REGISTRY[name]
+                    self.assertEqual(source["axis"], cls.axis)
+                    self.assertEqual(source["stops"], record["badge"])
+                    self.assertEqual(len(source["overflow"]), len(cls.overflow_stops))
+
+        # Callers receive fresh documents, not mutable registry state.
+        records["ocean"]["badge"][0]["color"][0] = 1
+        ocean = next(record for record in get_theme_metadata() if record["name"] == "ocean")
+        self.assertEqual(ocean["badge"][0]["color"], [0, 0, 127])
+
     def test_new_themes_are_registered_and_offered_to_the_page(self) -> None:
         names = list_themes()
         descriptor = current_bars_settings_descriptor()
@@ -355,6 +386,38 @@ class CustomThemeTests(unittest.TestCase):
             path.write_text(json.dumps({"themes": [_custom()]}), encoding="utf-8")
             self.assertEqual(load_custom_themes(None, path), ("my_sunset",))
         self.assertIn("my_sunset", list_themes())
+
+    def test_category_is_backward_compatible_bounded_and_registered(self) -> None:
+        legacy = parse_custom_themes({"themes": [_custom()]})[0]
+        categorized = parse_custom_themes({
+            "themes": [_custom(category="Night mixes")]
+        })[0]
+        self.assertEqual(legacy.category, "custom")
+        self.assertEqual(categorized.category, "Night mixes")
+
+        names, stderr = self.load({"themes": [_custom(category="Night mixes")]})
+        self.assertEqual((names, stderr), (("my_sunset",), ""))
+        record = next(item for item in get_theme_metadata() if item["name"] == "my_sunset")
+        self.assertEqual(record["category"], "Night mixes")
+        self.assertEqual(record["category_label"], "Night mixes")
+        self.assertEqual(record["badge"], record["copy_source"]["stops"])
+        field = next(
+            item for item in current_bars_settings_descriptor()["fields"]
+            if item["name"] == "theme"
+        )
+        self.assertEqual(
+            next(item for item in field["choice_metadata"] if item["name"] == "my_sunset"),
+            record,
+        )
+
+        for category, message in (
+            ("", "1 to 40"),
+            ("x" * (MAX_CATEGORY + 1), "1 to 40"),
+            (" custom", "must not start or end"),
+            (7, "must be text"),
+        ):
+            with self.subTest(category=category), self.assertRaisesRegex(CustomThemeError, message):
+                parse_custom_themes({"themes": [_custom(category=category)]})
 
     def test_saved_themes_are_offered_to_layers_and_follow_their_stops(self) -> None:
         overflow = [[{"position": 0.0, "color": [255, 255, 255]},

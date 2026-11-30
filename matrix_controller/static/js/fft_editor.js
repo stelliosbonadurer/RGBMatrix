@@ -66,7 +66,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   let catalog = null; // {structure, assumed_until_launch}
   let info = null; // the structure whose capabilities the page draws from, saved themes added
   let rawInfo = null; // that structure as the catalog or the run sent it
-  let savedThemes = []; // the saved custom theme names (D-013); none while unusable
+  let savedThemes = []; // saved custom theme metadata (D-013); none while unusable
   let themesRevision = 0; // the saved themes file's revision, for D-018
   let infoLive = false; // rawInfo is a run's structure and that run still runs
   let liveStructure = null; // the snapshot's structure for `snapshot`'s run
@@ -1662,7 +1662,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     // the default (D-017). Returns the page message for that, or ''.
     noticeFile(name, fileSnapshot) {
       if (name !== fftThemes.FILE_NAME) return '';
-      savedThemes = fftThemes.savedThemeNames(fileSnapshot);
+      savedThemes = fftThemes.savedThemeMetadata(fileSnapshot);
       themesRevision = fileSnapshot.revision;
       if (!rawInfo) return '';
       setInfo(rawInfo);

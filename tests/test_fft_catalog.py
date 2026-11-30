@@ -43,6 +43,7 @@ try:
     from core.layer_plan import (  # noqa: E402
         current_bars_runtime_capabilities,
         current_bars_runtime_definition,
+        current_bars_settings_descriptor,
         current_bars_settings_from_runtime,
     )
     from core.output import DIRECT_OUTPUT_PATH  # noqa: E402
@@ -143,6 +144,25 @@ class CatalogTests(unittest.TestCase):
             (layer["settings"]["theme"], layer["settings"]["gradient"], layer["settings"]["overflow"]),
             ("ocean", False, True),
         )
+
+    def test_theme_metadata_is_generated_once_for_catalog_and_live_descriptors(self) -> None:
+        descriptor = build_catalog()["structure"]["capabilities"]["layer_types"][0]["settings"]
+        live_descriptor = current_bars_settings_descriptor()
+        theme = next(field for field in descriptor["fields"] if field["name"] == "theme")
+        live_theme = next(
+            field for field in live_descriptor["fields"] if field["name"] == "theme"
+        )
+        self.assertEqual(theme["choice_metadata"], live_theme["choice_metadata"])
+        records = theme["choice_metadata"]
+        self.assertEqual([record["name"] for record in records], theme["choices"])
+        self.assertEqual(
+            {record["category"] for record in records}, {"default", "default_vice"}
+        )
+        self.assertTrue(all(record["badge"] for record in records))
+        self.assertTrue(all(
+            (record["copy_source"] is not None) == record["name"].startswith("vice_")
+            for record in records
+        ))
 
     def test_the_controller_imports_no_fft_code(self) -> None:
         # D-049: the page gets the descriptor from this file, not from the service.

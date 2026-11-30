@@ -14,38 +14,67 @@ export const MIN_STOPS = 2;
 export const MAX_STOPS = 16;
 export const MAX_OVERFLOW = 4;
 export const MAX_DESCRIPTION = 80;
+export const MAX_CATEGORY = 40;
 export const MAX_DOCUMENT_BYTES = 48 * 1024;
 export const AXES = ['height', 'column'];
 export const AXIS_LABELS = {height: 'By height (bottom to top)', column: 'By column (left to right)'};
+export const CATEGORY_LABELS = {default: 'Default', default_vice: 'Default Vice', custom: 'Custom'};
 
 const NAME_PATTERN = /^my_[a-z0-9_]{1,29}$/;
 const SUFFIX_PATTERN = /^[a-z0-9_]{1,29}$/;
 const NEW_STOPS = [{position: 0, color: [0, 64, 255]}, {position: 1, color: [255, 0, 128]}];
+const CATEGORY_TRIM = /^[ \t\r\n\f\v]+|[ \t\r\n\f\v]+$/g;
 
 export const isCustomName = name => typeof name === 'string' && NAME_PATTERN.test(name);
 
 const copy = value => JSON.parse(JSON.stringify(value));
 
+export const categoryValue = value => (typeof value === 'string' ? value.replace(CATEGORY_TRIM, '') : '');
+export const categoryLabel = category => (
+  Object.hasOwn(CATEGORY_LABELS, category) ? CATEGORY_LABELS[category] : category
+);
+
 // ---- Theme choices (D-013, D-014) ----------------------------------------------
 
 // The names launches would register: the saved file's, or none when it can't be
 // used (launches then use the tracked default, which has none of its own).
-export function savedThemeNames(snapshot) {
+export function savedThemeMetadata(snapshot) {
   if (!snapshot || snapshot.error) return [];
-  const themes = snapshot.document?.themes;
-  return Array.isArray(themes) ? themes.map(theme => theme?.name).filter(isCustomName) : [];
+  const list = snapshot.document?.themes;
+  if (!Array.isArray(list)) return [];
+  return list.filter(theme => isCustomName(theme?.name)).map(theme => {
+    const category = categoryValue(theme.category ?? 'custom') || 'custom';
+    const stops = copy(Array.isArray(theme.stops) ? theme.stops : []);
+    return {
+      name: theme.name,
+      description: typeof theme.description === 'string' ? theme.description : '',
+      category,
+      category_label: categoryLabel(category),
+      badge: stops,
+      copy_source: {
+        axis: AXES.includes(theme.axis) ? theme.axis : 'height',
+        stops: copy(stops),
+        overflow: copy(Array.isArray(theme.overflow) ? theme.overflow : []),
+      },
+    };
+  });
 }
+
+export const savedThemeNames = snapshot => savedThemeMetadata(snapshot).map(theme => theme.name);
 
 function themeField(descriptor) {
   return (descriptor?.fields || []).find(field => field.name === 'theme' && field.type === 'choice') || null;
 }
 
-// The structure with every layer type's Theme choices extended by `names`, so the
-// fields, reconcile (D-064), and presets all see one list. The structure's own
-// choices come first: the catalog's built-ins, or a running FFT's loaded themes.
-export function withThemeChoices(structure, names) {
+// The structure with every layer type's Theme choices extended by custom metadata,
+// so fields, reconcile (D-064), presets, and later badges see one list. The
+// structure's names come first. Saved metadata replaces a same-named live record,
+// because it describes what the next launch will load; live-only names remain.
+export function withThemeChoices(structure, themes) {
   const types = structure?.capabilities?.layer_types;
-  if (!Array.isArray(types) || !names.length) return structure;
+  if (!Array.isArray(types) || !themes.length) return structure;
+  const metadata = themes.filter(theme => typeof theme === 'object' && isCustomName(theme?.name));
+  const names = themes.map(theme => typeof theme === 'string' ? theme : theme?.name).filter(isCustomName);
   return {
     ...structure,
     capabilities: {
@@ -54,11 +83,21 @@ export function withThemeChoices(structure, names) {
         const field = themeField(type?.settings);
         if (!field) return type;
         const choices = [...field.choices, ...names.filter(name => !field.choices.includes(name))];
+        const incoming = new Map(metadata.map(theme => [theme.name, theme]));
+        const known = new Set((field.choice_metadata || []).map(theme => theme.name));
+        const choice_metadata = [
+          ...(field.choice_metadata || []).map(theme => (
+            incoming.has(theme.name) ? copy(incoming.get(theme.name)) : theme
+          )),
+          ...metadata.filter(theme => !known.has(theme.name)).map(copy),
+        ];
         return {
           ...type,
           settings: {
             ...type.settings,
-            fields: type.settings.fields.map(other => (other === field ? {...field, choices} : other)),
+            fields: type.settings.fields.map(other => (
+              other === field ? {...field, choices, choice_metadata} : other
+            )),
           },
         };
       }),
@@ -79,11 +118,14 @@ function withoutCustomThemes(structure) {
         const field = themeField(type?.settings);
         if (!field || !field.choices.some(isCustomName)) return type;
         const choices = field.choices.filter(name => !isCustomName(name));
+        const choice_metadata = (field.choice_metadata || []).filter(theme => !isCustomName(theme.name));
         return {
           ...type,
           settings: {
             ...type.settings,
-            fields: type.settings.fields.map(other => (other === field ? {...field, choices} : other)),
+            fields: type.settings.fields.map(other => (
+              other === field ? {...field, choices, choice_metadata} : other
+            )),
           },
         };
       }),
@@ -102,6 +144,12 @@ export function themeChoices(structure, layerType) {
   const types = structure?.capabilities?.layer_types || [];
   const type = types.find(item => item.layer_type === layerType);
   return themeField(type?.settings)?.choices || null;
+}
+
+export function themeMetadata(structure, layerType) {
+  const types = structure?.capabilities?.layer_types || [];
+  const type = types.find(item => item.layer_type === layerType);
+  return themeField(type?.settings)?.choice_metadata || null;
 }
 
 export function themeDefault(structure, layerType) {
@@ -141,7 +189,14 @@ export function newTheme(taken) {
   const used = new Set(taken);
   let number = 1;
   while (used.has(`${PREFIX}theme_${number}`)) number += 1;
-  return {name: `${PREFIX}theme_${number}`, description: '', axis: 'height', stops: copy(NEW_STOPS), overflow: []};
+  return {
+    name: `${PREFIX}theme_${number}`,
+    description: '',
+    category: 'custom',
+    axis: 'height',
+    stops: copy(NEW_STOPS),
+    overflow: [],
+  };
 }
 
 // A copy of `document` in the editor's shape. Anything unexpected becomes
@@ -156,6 +211,7 @@ export function editable(document) {
     themes: themes.map(theme => ({
       name: typeof theme?.name === 'string' ? theme.name : '',
       description: typeof theme?.description === 'string' ? theme.description : '',
+      category: categoryValue(theme?.category ?? 'custom') || 'custom',
       axis: AXES.includes(theme?.axis) ? theme.axis : 'height',
       stops: stopsOf(theme?.stops),
       overflow: (Array.isArray(theme?.overflow) ? theme.overflow : []).map(stopsOf),
@@ -248,6 +304,13 @@ export function themeErrors(document) {
     // Python counts code points, not UTF-16 units.
     if ([...theme.description].length > MAX_DESCRIPTION) {
       errors[`${index}.description`] = `At most ${MAX_DESCRIPTION} characters.`;
+    }
+    const rawCategory = theme.category ?? 'custom';
+    const category = categoryValue(rawCategory);
+    if (typeof rawCategory !== 'string' || !category || [...category].length > MAX_CATEGORY) {
+      errors[`${index}.category`] = `Use 1 to ${MAX_CATEGORY} characters.`;
+    } else if (rawCategory !== category) {
+      errors[`${index}.category`] = 'Remove whitespace at the start or end.';
     }
     const stopsError = stopListError(theme.stops, 'Colors');
     if (stopsError) errors[`${index}.stops`] = stopsError;

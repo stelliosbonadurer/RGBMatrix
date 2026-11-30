@@ -25,6 +25,7 @@ def _single_hue(name, label, dark, main, light, pale):
             ((0.0, light), (1.0, pale)),
             ((0.0, pale), (1.0, WHITE)),
         ),
+        category="default_vice",
     )
 
 
@@ -47,6 +48,7 @@ ViceCityTheme = color_stop_theme(
         ((0.0, (255, 200, 120)), (1.0, (255, 230, 170))),
         ((0.0, (255, 230, 170)), (1.0, WHITE)),
     ),
+    category="default_vice",
 )
 
 _SKYLINE = ((0.0, TEAL), (0.35, PURPLE), (0.68, PINK), (1.0, ORANGE))
@@ -56,6 +58,7 @@ ViceSkylineTheme = color_stop_theme(
     _SKYLINE,
     axis="column",
     overflow=(wash_toward_white(_SKYLINE, 0.35), wash_toward_white(_SKYLINE, 0.65)),
+    category="default_vice",
 )
 
 PALETTE_THEMES = (

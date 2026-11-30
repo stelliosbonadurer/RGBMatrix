@@ -12,13 +12,34 @@ const catalog = JSON.parse(readFileSync(new URL('../../matrix_controller/static/
 const structure = catalog.structure;
 const layerType = structure.layers[0].layer_type;
 const builtins = themes.themeChoices(structure, layerType);
+const builtinMetadata = themes.themeMetadata(structure, layerType);
 
 const theme = (changes = {}) => ({...themes.newTheme([]), ...changes});
 const doc = (...list) => ({themes: list});
 
-test('saved names come from a usable snapshot only', () => {
-  const snapshot = {error: null, document: doc(theme({name: 'my_a'}), theme({name: 'my_b'}))};
+test('registry metadata categorizes built-ins and exposes only exact copy sources', () => {
+  assert.deepEqual(builtinMetadata.map(item => item.name), builtins);
+  assert.deepEqual(new Set(builtinMetadata.map(item => item.category)), new Set(['default', 'default_vice']));
+  assert.equal(builtinMetadata.find(item => item.name === 'ocean').category_label, 'Default');
+  assert.equal(builtinMetadata.find(item => item.name === 'ocean').copy_source, null);
+  const vice = builtinMetadata.find(item => item.name === 'vice_city');
+  assert.equal(vice.category_label, 'Default Vice');
+  assert.deepEqual(vice.badge, vice.copy_source.stops);
+});
+
+test('saved metadata comes from a usable snapshot and defaults legacy categories', () => {
+  const snapshot = {error: null, document: doc(
+    theme({name: 'my_a', category: 'Night mixes'}),
+    {...theme({name: 'my_b'}), category: undefined},
+  )};
   assert.deepEqual(themes.savedThemeNames(snapshot), ['my_a', 'my_b']);
+  const metadata = themes.savedThemeMetadata(snapshot);
+  assert.equal(metadata[0].category, 'Night mixes');
+  assert.equal(metadata[0].category_label, 'Night mixes');
+  assert.equal(metadata[1].category, 'custom');
+  assert.equal(metadata[1].category_label, 'Custom');
+  assert.deepEqual(metadata[0].badge, metadata[0].copy_source.stops);
+  assert.equal(themes.categoryLabel('constructor'), 'constructor');
   assert.deepEqual(themes.savedThemeNames({...snapshot, error: 'the saved custom themes file is not valid JSON'}), []);
   assert.deepEqual(themes.savedThemeNames({error: null, document: {themes: []}}), []);
   assert.deepEqual(themes.savedThemeNames(null), []);
@@ -26,8 +47,10 @@ test('saved names come from a usable snapshot only', () => {
 
 test('saved names extend every Theme choice list without changing the structure', () => {
   const before = JSON.stringify(structure);
-  const extended = themes.withThemeChoices(structure, ['my_a', builtins[0]]);
+  const saved = themes.savedThemeMetadata({error: null, document: doc(theme({name: 'my_a'}))});
+  const extended = themes.withThemeChoices(structure, [...saved, builtins[0]]);
   assert.deepEqual(themes.themeChoices(extended, layerType), [...builtins, 'my_a']);
+  assert.deepEqual(themes.themeMetadata(extended, layerType).map(item => item.name), [...builtins, 'my_a']);
   assert.equal(JSON.stringify(structure), before);
   assert.equal(themes.withThemeChoices(structure, []), structure);
   assert.equal(themes.themeDefault(extended, layerType), 'ocean');
@@ -35,10 +58,27 @@ test('saved names extend every Theme choice list without changing the structure'
 });
 
 test('a run\'s loaded custom themes are choices only while it runs (review finding 1)', () => {
-  const live = themes.withThemeChoices(structure, ['my_loaded', 'my_both']);
-  assert.deepEqual(themes.themeChoices(themes.themeInfo(live, ['my_both', 'my_new'], true), layerType),
+  const records = (...items) => themes.savedThemeMetadata({
+    error: null, document: doc(...items.map(item => theme(
+      typeof item === 'string' ? {name: item} : item
+    ))),
+  });
+  const live = themes.withThemeChoices(structure, records(
+    'my_loaded', {name: 'my_both', category: 'Live category'},
+  ));
+  const whileLive = themes.themeInfo(live, records(
+    {name: 'my_both', category: 'Saved category'}, 'my_new',
+  ), true);
+  assert.deepEqual(themes.themeChoices(whileLive, layerType),
     [...builtins, 'my_loaded', 'my_both', 'my_new']);
-  assert.deepEqual(themes.themeChoices(themes.themeInfo(live, ['my_both', 'my_new'], false), layerType),
+  assert.deepEqual(themes.themeMetadata(whileLive, layerType).map(item => item.name),
+    [...builtins, 'my_loaded', 'my_both', 'my_new']);
+  assert.equal(themes.themeMetadata(whileLive, layerType).find(item => item.name === 'my_both').category,
+    'Saved category');
+  const afterStop = themes.themeInfo(live, records('my_both', 'my_new'), false);
+  assert.deepEqual(themes.themeChoices(afterStop, layerType),
+    [...builtins, 'my_both', 'my_new']);
+  assert.deepEqual(themes.themeMetadata(afterStop, layerType).map(item => item.name),
     [...builtins, 'my_both', 'my_new']);
   assert.deepEqual(themes.themeChoices(themes.themeInfo(structure, [], false), layerType), builtins);
 });
@@ -87,6 +127,7 @@ test('the fallback note names each theme and its layers', () => {
 
 test('a new theme is valid and takes the next free name', () => {
   assert.equal(themes.newTheme([]).name, 'my_theme_1');
+  assert.equal(themes.newTheme([]).category, 'custom');
   assert.equal(themes.newTheme(['my_theme_1', 'my_theme_2']).name, 'my_theme_3');
   assert.deepEqual(themes.themeErrors(doc(themes.newTheme([]))), {});
 });
@@ -116,6 +157,13 @@ test('errors mirror the parser limits', () => {
   assert.match(errors(doc(theme({name: 'my_a'}), theme({name: 'my_a'})))['1.name'], /already called my_a/);
   assert.deepEqual(errors(doc(theme({description: '😀'.repeat(80)}))), {}); // code points, as Python
   assert.match(errors(doc(theme({description: 'x'.repeat(81)})))['0.description'], /80/);
+  assert.deepEqual(errors(doc(theme({category: 'x'.repeat(themes.MAX_CATEGORY)}))), {});
+  assert.match(errors(doc(theme({category: ''})))['0.category'], /1 to 40/);
+  assert.match(errors(doc(theme({category: 'x'.repeat(themes.MAX_CATEGORY + 1)})))['0.category'], /1 to 40/);
+  assert.match(errors(doc(theme({category: ' custom'})))['0.category'], /whitespace/);
+  const legacy = theme({name: 'my_legacy'});
+  delete legacy.category;
+  assert.deepEqual(errors(doc(legacy)), {});
   const stops = list => list.map(([position, color = [1, 2, 3]]) => ({position, color}));
   assert.match(errors(doc(theme({stops: stops([[0]])})))['0.stops'], /2 to 16/);
   assert.match(errors(doc(theme({stops: stops([[0], [0.6], [0.4], [1]])})))['0.stops'], /must not decrease/);
@@ -152,7 +200,10 @@ test('editable keeps a valid document exactly and counts changed themes', () => 
   assert.equal(themes.changedThemeCount(draft, saved), 2);
   assert.equal(themes.changedThemeCount({themes: []}, saved), 2);
   assert.deepEqual(themes.editable({themes: [{name: 7}]}).themes[0],
-    {name: '', description: '', axis: 'height', stops: [], overflow: []});
+    {name: '', description: '', category: 'custom', axis: 'height', stops: [], overflow: []});
+  const legacy = theme({name: 'my_legacy'});
+  delete legacy.category;
+  assert.equal(themes.editable(doc(legacy)).themes[0].category, 'custom');
   assert.deepEqual(themes.editable(null), {themes: []});
 });
 

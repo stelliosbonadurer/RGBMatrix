@@ -88,6 +88,7 @@ class ColorStopTheme(BaseTheme):
 
     name = "color_stops"
     description = "Color-stop theme"
+    category = "custom"
     axis: str = "height"
     stops: Tuple[ColorStop, ...] = ((0.0, (0, 0, 0)), (1.0, (255, 255, 255)))
     overflow_stops: Tuple[Tuple[ColorStop, ...], ...] = ()
@@ -125,6 +126,7 @@ def color_stop_theme(
     *,
     axis: str = "height",
     overflow: Sequence[Sequence[ColorStop]] = (),
+    category: str = "custom",
 ) -> Type[ColorStopTheme]:
     """Validate a definition and return a registrable theme class.
 
@@ -133,6 +135,8 @@ def color_stop_theme(
     """
     if not isinstance(name, str) or not name:
         raise ColorStopError("theme name must be a non-empty string")
+    if not isinstance(category, str) or not category:
+        raise ColorStopError(f"{name}: category must be a non-empty string")
     if axis not in AXES:
         raise ColorStopError(f"{name}: axis must be one of {', '.join(AXES)}")
     checked = _validate_stops(stops, name)
@@ -144,6 +148,7 @@ def color_stop_theme(
     return type(class_name, (ColorStopTheme,), {
         "name": name,
         "description": description,
+        "category": category,
         "axis": axis,
         "stops": checked,
         "overflow_stops": checked_overflow,

@@ -13,7 +13,7 @@ from .gradients import (
     AutumnTheme,
 )
 from .color_stops import ColorStopTheme, color_stop_theme
-from .registry import get_theme, register_theme, list_themes
+from .registry import get_theme, get_theme_metadata, register_theme, list_themes
 
 __all__ = [
     'BaseTheme',
@@ -25,6 +25,7 @@ __all__ = [
     'ColorStopTheme',
     'color_stop_theme',
     'get_theme',
+    'get_theme_metadata',
     'register_theme',
     'list_themes',
 ]
