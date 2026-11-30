@@ -14,7 +14,8 @@ __pycache__/
 .venv
 
 # Private development context lives in the RGBMatrix_Agents repository. Keep the
-# context directories private; the tracked root AGENTS.md only points agents there.
+# local agent entry point and context directories out of this public repository.
+/AGENTS.md
 /docs_agents/
 /docs_overview/
 

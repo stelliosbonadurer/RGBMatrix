@@ -74,6 +74,73 @@ above has been tested.
   [`my_programs/visualize_sorts.py`](my_programs/visualize_sorts.py) holds the
   sorting animations.
 
+The public [architecture guide](architecture/README.md) goes deeper into the process
+and privilege boundaries, runtime update protocol, FFT equations, and every FFT
+parameter.
+
+## How the music visualizer works
+
+The audio callback publishes the newest mono block without doing analysis. A worker
+multiplies it by a Hann window, zero-pads it to 8192 samples, and computes one real
+FFT. There is no growing audio queue: if analysis falls behind, older blocks are
+skipped in favor of the newest one.
+
+For captured samples $x[n]$, the worker computes
+
+$$
+X[k] = \sum_{n=0}^{N-1} x[n]w[n]e^{-j2\pi kn/8192},
+\qquad f_k=\frac{k f_s}{8192},
+$$
+
+where $N$ is the selected analysis window, $w[n]$ is a Hann window, and $f_s$ is the
+audio device's sample rate. The choices for $N$ are 512, 1024, 2048, 4096, and 8192
+samples. Larger windows resolve closer frequencies but update more slowly: at 44.1
+kHz, 512 samples span 11.6 ms while 8192 span 185.8 ms. Zero-padding makes a smoother
+frequency grid; it does not replace the information provided by a longer window.
+
+Each layer divides its own `min_freq`-to-`max_freq` range into one bar per panel
+column. `log` spacing gives equal frequency ratios (similar musical intervals), while
+`linear` spacing gives equal Hz widths. A bar combines its FFT bins with `mean`,
+`band_energy`, or `max`, subtracts a per-bar dBFS floor, clips at zero, and applies a
+piecewise-linear frequency weight:
+
+$$
+z_i=\max(R_i-Q_i,0)\,s\,W_i.
+$$
+
+$R_i$ is the selected aggregation, $Q_i$ is the raw magnitude corresponding to the
+layer's floor curve, $s$ is the aggregation's full-scale normalization, and $W_i$ is
+the weighting curve. The normalization is chosen so a full-scale reference tone reads
+1.0 (0 dBFS) under the aggregation's documented conditions.
+
+Each layer then applies auto level, gain, a response exponent, optional neighbor
+spread, rise/fall smoothing, and peak motion before drawing. The core height equation
+is
+
+$$
+h_i=\left(z_i\frac{\texttt{gain}}{\texttt{level divisor}}\right)^{\texttt{response curve}}.
+$$
+
+Auto level derives its divisor from an attack/release envelope of the loudest bar;
+all time controls are in seconds, so their behavior is largely independent of render
+rate. Layers with the same range, spacing, floor, aggregation, and weighting share
+one projection of the spectrum, but keep independent level, motion, peak, and theme
+state.
+
+The FFT controls fall into these groups:
+
+| Group | Main parameters |
+| --- | --- |
+| Launch | `audio_source`, `analysis_window` |
+| Range and projection | `min_freq`, `max_freq`, `frequency_scale`, `aggregation`, `noise_floor_dbfs`, `floor_points`, `weight_points` |
+| Level | `gain`, `response_curve`, `auto_level`, headroom, attack, release, maximum boost |
+| Look | theme, layer brightness, gradient, overflow, bars/full mode, column spread |
+| Motion and peaks | shadows, rise/fall smoothing, peak enable/color/hold/fall, dynamic-theme speed/freeze |
+
+The [complete parameter reference and equations](architecture/README.md#complete-fft-parameter-reference)
+lists every field, type, bound, default, backend restriction, and the exact signal
+path.
+
 ## Programs
 
 | Program | ID | What it shows |
@@ -202,6 +269,7 @@ FFT.
 | `my_programs/` (other files) | Sorting and older standalone experiments |
 | `config/` | Launch defaults and matrix settings |
 | `deploy/` | systemd units, the Bluetooth audio bridge, onboard-audio settings |
+| `architecture/` | Public system architecture, FFT math, and complete FFT parameter reference |
 | `tools/` | Pi deploy/check cycle and the FFT layer tool |
 | `tests/` | Hardware-free Python and page JavaScript tests |
 | `rpi-rgb-led-matrix/` | A local checkout of the matrix library, ignored by git |
