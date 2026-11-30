@@ -23,6 +23,12 @@ let controlsCounter = 0;
 //   refresh()              redraws the editor, which calls refresh(draft) here
 export function createPresetControls(host) {
   const number = ++controlsCounter;
+  let localStorage = null;
+  try {
+    localStorage = window.localStorage;
+  } catch (_error) {
+    // Browser-local identity is optional when storage is blocked.
+  }
   let entries = []; // the list: {preset_id, name, description, revision}
   let limits = {
     max_presets: rules.PRESET_LIMIT,
@@ -60,6 +66,11 @@ export function createPresetControls(host) {
     builtin: Boolean(preset.builtin),
     content: rules.storedContent(preset),
   });
+  const forgetIfRemembered = presetId => {
+    if (rules.readLoadedPresetMemory(localStorage).presetId === presetId) {
+      rules.forgetLoadedPreset(localStorage);
+    }
+  };
 
   // ---- The Preset line --------------------------------------------------------
 
@@ -123,9 +134,51 @@ export function createPresetControls(host) {
     }
     if (!entryOf(selectedId)) selectedId = rules.DEFAULT_ID;
     // Only a list that loaded says a preset is gone; a failed reload keeps them.
-    if (listed && loaded && !loaded.builtin && !entries.some(entry => entry.preset_id === loaded.preset_id)) loaded = null;
+    if (listed && loaded && !loaded.builtin && !entries.some(entry => entry.preset_id === loaded.preset_id)) {
+      forgetIfRemembered(loaded.preset_id);
+      loaded = null;
+    }
     if (listed && form?.kind === 'edit' && !entryOf(form.presetId)) closeForm();
     writeOptions();
+    return listed;
+  }
+
+  // Refetch the remembered ID for comparison and Save-to identity only. The
+  // current draft is deliberately never reconciled or replaced here (D-001).
+  async function recoverLoadedIdentity(listed) {
+    const memory = rules.readLoadedPresetMemory(localStorage);
+    const next = rules.rememberedPresetListAction(memory, entries, listed);
+    if (next.action === 'none' || next.action === 'wait') return;
+    if (next.action === 'clear') {
+      rules.forgetLoadedPreset(localStorage);
+      const noteText = next.reason === 'missing'
+        ? 'The preset remembered by this browser is no longer on the Pi, so its local identity was cleared. The page draft was not changed.'
+        : "This browser's remembered preset identity could not be read, so it was cleared. The page draft was not changed.";
+      say({noteText});
+      return;
+    }
+    const entry = entries.find(item => item.preset_id === next.presetId);
+    let preset;
+    try {
+      preset = await api.preset(next.presetId);
+    } catch (failure) {
+      if (failure.status === 404) {
+        rules.forgetLoadedPreset(localStorage);
+        say({noteText: `${entry?.name || 'The preset'} remembered by this browser was deleted, so its local identity was cleared. The page draft was not changed.`});
+      } else {
+        say({errorText: `Could not restore this browser's ${entry?.name || 'preset'} identity: ${failure.message || 'the request failed.'} The page draft was not changed.`});
+      }
+      return;
+    }
+    if (!rules.rememberedPresetUsable(preset, next.presetId)) {
+      rules.forgetLoadedPreset(localStorage);
+      say({noteText: `${entry?.name || 'The preset'} remembered by this browser is unusable, so its local identity was cleared. The page draft was not changed.`});
+      return;
+    }
+    loaded = loadedFrom(preset);
+    selectedId = preset.preset_id;
+    writeOptions();
+    say({text: `Remembered ${preset.name} in this browser. The page draft was not replaced.`});
   }
 
   // One preset request. A failure is reported on `target` (a form) or the line;
@@ -297,9 +350,14 @@ export function createPresetControls(host) {
     }
     const result = rules.reconcile(rules.storedContent(preset), host.info());
     loaded = loadedFrom(preset);
+    const remembered = preset.builtin ? rules.forgetLoadedPreset(localStorage) :
+      rules.rememberLoadedPreset(localStorage, preset.preset_id);
     host.replaceDraft(result);
-    const noteText = rules.reconcileNote(preset.name, result.changes,
+    let noteText = rules.reconcileNote(preset.name, result.changes,
       {saveTo: preset.builtin ? null : preset.name, backend: result.backend});
+    if (!preset.builtin && !remembered) {
+      noteText = [noteText, 'This browser could not remember the loaded preset for a later reload.'].filter(Boolean).join(' ');
+    }
     say({text: `Loaded ${preset.name}. Nothing changes on the panel until you send it with the button below.`, noteText});
     host.refresh();
   }
@@ -358,7 +416,10 @@ export function createPresetControls(host) {
     if (!window.confirm(`Delete preset ${entry.name}? This can't be undone.`)) return;
     const reply = await request(() => api.deletePreset(entry.preset_id, entry.revision), entry.name, 'delete');
     if (!reply) return;
-    if (loaded?.preset_id === entry.preset_id) loaded = null;
+    forgetIfRemembered(entry.preset_id);
+    if (loaded?.preset_id === entry.preset_id) {
+      loaded = null;
+    }
     if (form?.presetId === entry.preset_id) closeForm();
     selectedId = rules.DEFAULT_ID;
     await reloadList();
@@ -603,7 +664,13 @@ export function createPresetControls(host) {
 
     // The list, once when the page opens (D-062: not polled).
     async load() {
-      await reloadList();
+      working = true;
+      try {
+        const listed = await reloadList();
+        await recoverLoadedIdentity(listed);
+      } finally {
+        working = false;
+      }
     },
 
     // After every draft change: "· edited", Save to, and the busy state.

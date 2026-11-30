@@ -55,6 +55,13 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   const defaults = fft.analyzerDefaults(sourceSpec, windowSpec);
   let uidCounter = 0;
   const nextUid = () => `layer-${++uidCounter}`;
+  let localStorage = null;
+  try {
+    localStorage = window.localStorage;
+  } catch (_error) {
+    // Disclosure memory is optional when browser storage is blocked.
+  }
+  let sectionStates = fft.readLayerSectionStates(localStorage);
 
   let catalog = null; // {structure, assumed_until_launch}
   let info = null; // the structure whose capabilities the page draws from, saved themes added
@@ -571,12 +578,15 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       {name: 'layer_id', label: 'Name', type: 'string',
         description: `Unique among the layers, at most ${fft.NAME_MAX} characters.`},
       layer.layer_id,
-      {onInput: edited},
+      {onInput: () => {
+        rememberLayerSections();
+        edited();
+      }},
     );
     const fields = new Map();
     const copyButtons = new Map(); // field name -> its apply-to-all button (D-018)
     const pointLists = new Map(); // points field name -> its list editor
-    const groups = [];
+    const sections = [];
     const body = h('div', {className: 'layer-body', id: bodyId, hidden: true},
       h('div', {className: 'fields'}, nameField.element), layerError);
     const addCopyButton = (fieldElement, field) => {
@@ -587,10 +597,17 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       fieldElement.querySelector('.field-head').append(button);
       copyButtons.set(field.name, button);
     };
-    for (const group of fft.settingGroups(descriptor)) {
+    const rememberedSections = fft.layerSectionState(sectionStates, layer.layer_id);
+    for (const section of fft.layerSections(descriptor)) {
       const container = h('div', {className: 'fields'});
-      const heading = h('h3', {className: 'subsection-title'}, group.label);
-      for (const field of group.fields) {
+      const disclosure = h('details', {className: 'layer-section'},
+        h('summary', {}, h('span', {className: 'summary-title'}, section.label)), container);
+      disclosure.open = rememberedSections[section.id];
+      disclosure.addEventListener('toggle', () => {
+        if (rows.has(uid)) rememberLayerSections();
+        if (loaded && section.id === 'range') updateMeter();
+      });
+      for (const field of section.fields) {
         if (field.type === 'points') {
           const points = createPointsEditor(field, uid);
           points.write(layer.settings?.[field.name]);
@@ -607,8 +624,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           container.append(control.element);
         }
       }
-      groups.push({heading, fields: group.fields.map(field => field.name)});
-      body.append(heading, container);
+      sections.push({id: section.id, element: disclosure, fields: section.fields.map(field => field.name)});
+      body.append(disclosure);
     }
     const graph = attachGraph(fields, pointLists);
     const saver = presetControls.layerSaver(uid); // D-070
@@ -622,7 +639,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const row = {
       uid, layer_type: layer.layer_type, analyzer_id: layer.analyzer_id, descriptor, extraSettings,
       element, handle, title, unsent, visibleInput, chevron, summary, up, down, remove, body, layerError,
-      copyNote, nameField, fields, copyButtons, pointLists, groups, graph, saver, graphGood: null,
+      copyNote, nameField, fields, copyButtons, pointLists, sections, graph, saver, graphGood: null,
+      memoryName: String(layer.layer_id ?? '').trim(),
       // The scale at the last refresh: what a scale switch converts from (D-014).
       scaleShown: layer.settings?.[fftLayout.GRAPH_FIELDS.scale],
     };
@@ -778,6 +796,28 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     for (const layer of layers) createRow(layer);
     order = layers.map(layer => layer.uid);
     placeRows();
+    rememberLayerSections();
+  }
+
+  function rememberLayerSections() {
+    const memories = [];
+    for (const row of rows.values()) {
+      const name = String(row.nameField.input.value ?? '').trim();
+      const others = [...rows.values()]
+        .filter(other => other !== row)
+        .map(other => String(other.nameField.input.value ?? '').trim());
+      const validName = fft.nameError(name, others) === null;
+      const memoryName = validName ? name : row.memoryName;
+      if (!memoryName) continue;
+      memories.push({
+        name: memoryName,
+        previousName: row.memoryName,
+        state: Object.fromEntries(row.sections.map(section => [section.id, section.element.open])),
+      });
+      if (validName) row.memoryName = name;
+    }
+    sectionStates = fft.reconcileLayerSectionStates(sectionStates, memories);
+    fft.writeLayerSectionStates(localStorage, sectionStates);
   }
 
   // One row open at a time (D-052); closing keeps its edits.
@@ -813,7 +853,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     if (!openUid || document.visibilityState !== 'visible' || !runLive()) return null;
     const row = rows.get(openUid);
     const floorField = row?.fields.get(fftLayout.GRAPH_FIELDS.floor);
-    if (!row?.graph || !floorField || floorField.element.hidden) return null;
+    const rangeSection = row?.sections.find(section => section.id === 'range');
+    if (!row?.graph || !floorField || floorField.element.hidden ||
+        !rangeSection || rangeSection.element.hidden || !rangeSection.element.open) return null;
     const layer = draft.layers.find(item => item.uid === openUid);
     const applied = baseline.layers.find(item => item.uid === openUid) || null;
     if (!layer) return null;
@@ -890,6 +932,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     rows.delete(uid);
     delete stash[uid];
     if (openUid === uid) openUid = null;
+    rememberLayerSections();
     edited();
   }
 
@@ -901,6 +944,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     createRow({...layer, uid});
     order.push(uid); // appended to the document: the top row (D-054)
     placeRows();
+    rememberLayerSections();
     setOpen(uid);
     edited();
     rows.get(uid).element.scrollIntoView({block: 'nearest'});
@@ -1177,7 +1221,13 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     }
     serverError = {target: 'layer', uid, key, message};
     setOpen(uid);
+    openSectionForField(rows.get(uid), where.field);
     return true;
+  }
+
+  function openSectionForField(row, fieldName) {
+    const section = row?.sections.find(item => item.fields.includes(fieldName));
+    if (section) section.element.open = true;
   }
 
   // Inputs are disabled while a submit is in flight, so focus waits for setBusy(false).
@@ -1190,6 +1240,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     if (serverError?.target !== 'layer') return;
     const row = rows.get(serverError.uid);
     const fieldName = String(serverError.key || '').replace(/\[.*$/, '');
+    openSectionForField(row, fieldName);
     const control = fieldName === 'layer_id' ? row?.nameField : row?.fields.get(fieldName);
     if (control) {
       control.element.scrollIntoView({block: 'center'});
@@ -1499,9 +1550,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           control.setHelp(null);
         }
       }
-      for (const group of row.groups) {
-        group.heading.hidden = !group.fields.some(fieldName => shownByName[fieldName]);
-        group.heading.nextElementSibling.hidden = group.heading.hidden;
+      for (const section of row.sections) {
+        section.element.hidden = !section.fields.some(fieldName => shownByName[fieldName]);
       }
       row.scaleShown = layer.settings[fftLayout.GRAPH_FIELDS.scale];
       if (row.graph) row.graph.render(graphModel(row, layer, locked, draft.context));

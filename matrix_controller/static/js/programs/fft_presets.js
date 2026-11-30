@@ -17,6 +17,7 @@ export const DEFAULT_DESCRIPTION = 'The built-in layer and output.';
 export const NAME_MAX = 64;
 export const DESCRIPTION_MAX = 200;
 export const PRESET_LIMIT = 32;
+export const LOADED_PRESET_STORAGE_KEY = 'rgbmatrix.music-fft.loaded-preset.v1';
 
 // Python's unicodedata category Cc: C0, DEL, and C1.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/u;
@@ -28,6 +29,77 @@ const fold = text => String(text).trim().toLowerCase();
 const length = text => [...text].length;
 const copy = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+
+// ---- Browser-local loaded identity (fft-authoring-workflow D-001) ----------
+
+// Browser storage is optional: privacy settings, quota, or an opaque origin can
+// make even getItem throw. An invalid record is distinguished from unavailable
+// storage so the page can explain why it forgot an identity.
+export function readLoadedPresetMemory(storage) {
+  if (!storage) return {presetId: null, invalid: false, unavailable: true};
+  let raw;
+  try {
+    raw = storage.getItem(LOADED_PRESET_STORAGE_KEY);
+  } catch (_error) {
+    return {presetId: null, invalid: false, unavailable: true};
+  }
+  if (raw === null) return {presetId: null, invalid: false, unavailable: false};
+  try {
+    const record = JSON.parse(raw);
+    const presetId = typeof record?.preset_id === 'string' ? record.preset_id.trim() : '';
+    if (record?.version !== 1 || !presetId || presetId === DEFAULT_ID) throw new Error('invalid');
+    return {presetId, invalid: false, unavailable: false};
+  } catch (_error) {
+    return {presetId: null, invalid: true, unavailable: false};
+  }
+}
+
+export function rememberLoadedPreset(storage, presetId) {
+  const id = String(presetId ?? '').trim();
+  if (!storage || !id || id === DEFAULT_ID) return false;
+  try {
+    storage.setItem(LOADED_PRESET_STORAGE_KEY, JSON.stringify({version: 1, preset_id: id}));
+    return true;
+  } catch (_error) {
+    return false;
+  }
+}
+
+export function forgetLoadedPreset(storage) {
+  if (!storage) return false;
+  try {
+    storage.removeItem(LOADED_PRESET_STORAGE_KEY);
+    return true;
+  } catch (_error) {
+    return false;
+  }
+}
+
+// A remembered target must be a complete saved-preset reply before it becomes
+// the comparison/Save-to identity. This does not reconcile or apply its content.
+export function rememberedPresetUsable(preset, presetId) {
+  return Boolean(preset && preset.preset_id === presetId && preset.preset_id !== DEFAULT_ID && !preset.builtin &&
+    typeof preset.name === 'string' && preset.name.trim() && Number.isInteger(preset.revision) && preset.revision >= 0 &&
+    preset.structure && typeof preset.structure === 'object' &&
+    typeof preset.structure.output_backend === 'string' && Array.isArray(preset.structure.layers) &&
+    preset.structure.layers.every(layer => layer && typeof layer === 'object' && !Array.isArray(layer) &&
+      typeof layer.layer_id === 'string' && typeof layer.layer_type === 'string' &&
+      typeof layer.analyzer_id === 'string' && typeof layer.visible === 'boolean' &&
+      layer.settings && typeof layer.settings === 'object' && !Array.isArray(layer.settings)));
+}
+
+// A failed list cannot prove deletion, so it retains the memory for a later page
+// load. Only a successful list that omits the ID clears it as missing.
+export function rememberedPresetListAction(memory, entries, listed) {
+  if (memory?.invalid) return {action: 'clear', reason: 'invalid', presetId: null};
+  const presetId = memory?.presetId || null;
+  if (!presetId) return {action: 'none', reason: null, presetId: null};
+  if (!listed) return {action: 'wait', reason: null, presetId};
+  if (!(entries || []).some(entry => entry.preset_id === presetId)) {
+    return {action: 'clear', reason: 'missing', presetId};
+  }
+  return {action: 'fetch', reason: null, presetId};
+}
 
 // ---- Names and descriptions (presets.py rules) -----------------------------
 

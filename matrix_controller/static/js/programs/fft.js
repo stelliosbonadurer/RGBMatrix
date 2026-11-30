@@ -13,6 +13,8 @@ import {FREQUENCY_SCALES, convertPoints, hzAt} from './fft_layout.js';
 export const id = 'fft';
 
 export const NAME_MAX = 64;
+export const LAYER_SECTION_STORAGE_KEY = 'rgbmatrix.music-fft.layer-sections.v1';
+export const LAYER_SECTION_LIMIT = 8;
 export const STALE_MESSAGE =
   'The layers were changed on another device. Reload the page to see them; nothing was sent.';
 
@@ -252,6 +254,99 @@ export function settingGroups(descriptor) {
   const other = {id: '', label: 'Other', fields: []};
   for (const field of descriptor?.fields || []) (byId.get(field.group) || other).fields.push(field);
   return [...groups, other].filter(group => group.fields.length);
+}
+
+// The runtime descriptor retains its six semantic groups. The authoring page
+// presents those fields in three larger tools without changing field ownership.
+export function layerSections(descriptor) {
+  const sections = [
+    {id: 'range', label: 'Range & weighting', fields: []},
+    {id: 'level', label: 'Level', fields: []},
+    {id: 'appearance', label: 'Appearance', fields: []},
+  ];
+  const byId = new Map(sections.map(section => [section.id, section]));
+  for (const group of settingGroups(descriptor)) {
+    const section = byId.get(group.id) || byId.get('appearance');
+    section.fields.push(...group.fields);
+  }
+  return sections;
+}
+
+export function defaultLayerSectionState() {
+  return {range: false, level: false, appearance: true};
+}
+
+function normalizedLayerSectionState(value) {
+  if (!value || typeof value !== 'object') return null;
+  if (!['range', 'level', 'appearance'].every(name => typeof value[name] === 'boolean')) return null;
+  return {range: value.range, level: value.level, appearance: value.appearance};
+}
+
+// Returns a plain object so callers can reconcile it without retaining browser
+// Storage objects. Invalid/unavailable storage safely behaves like no memory.
+export function readLayerSectionStates(storage) {
+  if (!storage) return {};
+  let raw;
+  try {
+    raw = storage.getItem(LAYER_SECTION_STORAGE_KEY);
+  } catch (_error) {
+    return {};
+  }
+  if (raw === null) return {};
+  try {
+    const record = JSON.parse(raw);
+    if (record?.version !== 1 || !record.layers || typeof record.layers !== 'object' || Array.isArray(record.layers)) {
+      return {};
+    }
+    const result = [];
+    const seen = new Set();
+    for (const [name, state] of Object.entries(record.layers)) {
+      const key = String(name).trim();
+      const normalized = normalizedLayerSectionState(state);
+      if (!key || [...key].length > NAME_MAX || !normalized || seen.has(key) || result.length >= LAYER_SECTION_LIMIT) continue;
+      seen.add(key);
+      result.push([key, normalized]);
+    }
+    return Object.fromEntries(result);
+  } catch (_error) {
+    return {};
+  }
+}
+
+export function layerSectionState(states, name) {
+  return normalizedLayerSectionState(states?.[String(name ?? '').trim()]) || defaultLayerSectionState();
+}
+
+// `layers` are the currently drawn identities. `previousName` migrates a rename;
+// `state` is the live disclosure state when the DOM already exists. Only this
+// bounded current set is retained, which prunes removed layers.
+export function reconcileLayerSectionStates(states, layers) {
+  const result = [];
+  const seen = new Set();
+  for (const layer of layers || []) {
+    const name = String(layer?.name ?? '').trim();
+    if (!name || [...name].length > NAME_MAX || seen.has(name) || result.length >= LAYER_SECTION_LIMIT) {
+      continue;
+    }
+    const prior = String(layer?.previousName ?? '').trim();
+    const state = normalizedLayerSectionState(layer?.state) ||
+      normalizedLayerSectionState(states?.[prior]) || normalizedLayerSectionState(states?.[name]) ||
+      defaultLayerSectionState();
+    seen.add(name);
+    result.push([name, state]);
+  }
+  return Object.fromEntries(result);
+}
+
+export function writeLayerSectionStates(storage, states) {
+  if (!storage) return false;
+  const layers = reconcileLayerSectionStates({}, Object.entries(states || {}).map(([name, state]) => ({name, state})));
+  try {
+    storage.setItem(LAYER_SECTION_STORAGE_KEY, JSON.stringify({version: 1, layers}));
+    return true;
+  } catch (_error) {
+    return false;
+  }
 }
 
 export function isShown(field, settings) {

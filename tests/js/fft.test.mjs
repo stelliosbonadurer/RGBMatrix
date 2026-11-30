@@ -128,6 +128,56 @@ test('settings come only from the descriptor, under its groups (D-053)', () => {
   assert.equal(fft.isShown(madeUp.fields[2], {}), true);
 });
 
+test('the six descriptor groups become the three authoring sections without losing a field', () => {
+  const descriptor = fft.descriptorFor(catalog.structure, 'current-bars');
+  const sections = fft.layerSections(descriptor);
+  assert.deepEqual(sections.map(section => section.label), ['Range & weighting', 'Level', 'Appearance']);
+  assert.deepEqual(sections[0].fields.map(field => field.group), Array(7).fill('range'));
+  assert.deepEqual(sections[1].fields.map(field => field.group), Array(7).fill('level'));
+  assert.deepEqual([...new Set(sections[2].fields.map(field => field.group))], ['look', 'peaks', 'motion', 'dynamic']);
+  assert.deepEqual(sections.flatMap(section => section.fields.map(field => field.name)).sort(),
+    descriptor.fields.map(field => field.name).sort());
+  // A future or unknown descriptor group stays editable under Appearance.
+  assert.deepEqual(fft.layerSections(madeUp).map(section => section.fields.map(field => field.name)),
+    [[], [], ['width', 'glow', 'tint', 'cycle_rate', 'loose']]);
+});
+
+test('layer disclosure memory defaults, migrates names, prunes removed layers, and stays bounded', () => {
+  assert.deepEqual(fft.defaultLayerSectionState(), {range: false, level: false, appearance: true});
+  const old = {bass: {range: true, level: false, appearance: true},
+    gone: {range: false, level: true, appearance: false}};
+  const next = fft.reconcileLayerSectionStates(old, [
+    {name: 'low bass', previousName: 'bass'},
+    {name: 'treble'},
+  ]);
+  assert.deepEqual(next, {
+    'low bass': {range: true, level: false, appearance: true},
+    treble: {range: false, level: false, appearance: true},
+  });
+  const many = Array.from({length: 12}, (_item, index) => ({name: `layer ${index}`}));
+  assert.equal(Object.keys(fft.reconcileLayerSectionStates({}, many)).length, 8);
+});
+
+test('layer disclosure storage round-trips valid state and ignores malformed records', () => {
+  const values = new Map();
+  const storage = {
+    getItem: key => values.has(key) ? values.get(key) : null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  const states = {bass: {range: true, level: true, appearance: false}};
+  assert.equal(fft.writeLayerSectionStates(storage, states), true);
+  assert.deepEqual(fft.readLayerSectionStates(storage), states);
+  assert.deepEqual(fft.layerSectionState(states, 'missing'), {range: false, level: false, appearance: true});
+  for (const raw of ['not json', '{}', '{"version":2,"layers":{}}',
+    '{"version":1,"layers":{"bass":{"range":true}}}']) {
+    values.set(fft.LAYER_SECTION_STORAGE_KEY, raw);
+    assert.deepEqual(fft.readLayerSectionStates(storage), {}, raw);
+  }
+  const unavailable = {getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }};
+  assert.deepEqual(fft.readLayerSectionStates(unavailable), {});
+  assert.equal(fft.writeLayerSectionStates(unavailable, states), false);
+});
+
 test('the range must increase, as the server requires (criterion 9)', () => {
   const labelOf = name => ({min_freq: 'Min Hz', max_freq: 'Max Hz'})[name];
   assert.deepEqual(fft.crossFieldErrors({min_freq: 8000, max_freq: 6300}, labelOf),

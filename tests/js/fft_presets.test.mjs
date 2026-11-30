@@ -34,6 +34,71 @@ const stored = (settings, extra = {}) => ({
 });
 const full = {tint: 'blue', width: 3, glow: true, marks: [{position: 0, weight: 2}]};
 
+function memoryStorage(initial = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    getItem: key => values.has(key) ? values.get(key) : null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key),
+    value: key => values.get(key),
+  };
+}
+
+test('loaded-preset memory stores only a versioned non-default ID', () => {
+  const storage = memoryStorage();
+  assert.equal(presets.rememberLoadedPreset(storage, 'warm-bass'), true);
+  assert.deepEqual(JSON.parse(storage.value(presets.LOADED_PRESET_STORAGE_KEY)),
+    {version: 1, preset_id: 'warm-bass'});
+  assert.deepEqual(presets.readLoadedPresetMemory(storage),
+    {presetId: 'warm-bass', invalid: false, unavailable: false});
+  assert.equal(presets.forgetLoadedPreset(storage), true);
+  assert.deepEqual(presets.readLoadedPresetMemory(storage),
+    {presetId: null, invalid: false, unavailable: false});
+  assert.equal(presets.rememberLoadedPreset(storage, presets.DEFAULT_ID), false);
+});
+
+test('loaded-preset memory distinguishes malformed and unavailable storage', () => {
+  for (const raw of ['not json', '{}', '{"version":2,"preset_id":"x"}',
+    '{"version":1,"preset_id":"default"}']) {
+    const storage = memoryStorage({[presets.LOADED_PRESET_STORAGE_KEY]: raw});
+    assert.deepEqual(presets.readLoadedPresetMemory(storage),
+      {presetId: null, invalid: true, unavailable: false}, raw);
+  }
+  const unavailable = {getItem() { throw new Error('blocked'); }};
+  assert.deepEqual(presets.readLoadedPresetMemory(unavailable),
+    {presetId: null, invalid: false, unavailable: true});
+  assert.equal(presets.rememberLoadedPreset(unavailable, 'x'), false);
+  assert.equal(presets.forgetLoadedPreset(unavailable), false);
+});
+
+test('only a complete matching saved-preset reply can restore identity', () => {
+  const layer = {layer_id: 'bars', layer_type: 'made-up', analyzer_id: 'ear', visible: true, settings: {}};
+  const usable = {preset_id: 'a', name: 'A', revision: 3,
+    structure: {output_backend: 'direct', layers: [layer]}};
+  assert.equal(presets.rememberedPresetUsable(usable, 'a'), true);
+  assert.equal(presets.rememberedPresetUsable({...usable, preset_id: 'b'}, 'a'), false);
+  assert.equal(presets.rememberedPresetUsable({...usable, builtin: true}, 'a'), false);
+  assert.equal(presets.rememberedPresetUsable({...usable, name: ''}, 'a'), false);
+  assert.equal(presets.rememberedPresetUsable({...usable, structure: {}}, 'a'), false);
+  for (const malformed of [null, [], {}, {...layer, layer_id: null}, {...layer, settings: null},
+    {...layer, settings: []}]) {
+    assert.equal(presets.rememberedPresetUsable(
+      {...usable, structure: {...usable.structure, layers: [malformed]}}, 'a'), false);
+  }
+});
+
+test('preset recovery clears only invalid or confirmed-missing identity', () => {
+  const remembered = {presetId: 'a', invalid: false, unavailable: false};
+  assert.deepEqual(presets.rememberedPresetListAction(remembered, [], false),
+    {action: 'wait', reason: null, presetId: 'a'});
+  assert.deepEqual(presets.rememberedPresetListAction(remembered, [], true),
+    {action: 'clear', reason: 'missing', presetId: 'a'});
+  assert.deepEqual(presets.rememberedPresetListAction(remembered, [{preset_id: 'a'}], true),
+    {action: 'fetch', reason: null, presetId: 'a'});
+  assert.deepEqual(presets.rememberedPresetListAction({presetId: null, invalid: true}, [], true),
+    {action: 'clear', reason: 'invalid', presetId: null});
+});
+
 test('preset names follow the store rules, and Default is the built-in name', () => {
   const list = [{preset_id: 'a', name: 'Warm bass'}, {preset_id: 'b', name: 'Treble'}];
   assert.equal(presets.nameError('  ', list), 'Give the preset a name.');
