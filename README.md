@@ -32,13 +32,16 @@ panel. You don't need a keyboard, SSH, or a monitor.
 
 ## Hardware
 
-| Part | Used here |
-| --- | --- |
-| Computer | Raspberry Pi 4 |
-| Panel | 64×64 HUB75 RGB LED matrix |
-| Interface | [Adafruit RGB Matrix Bonnet](https://learn.adafruit.com/adafruit-rgb-matrix-bonnet-for-raspberry-pi) (`adafruit-hat-pwm` mapping, with the PWM jumper) |
-| Audio | A USB microphone, or a phone over Bluetooth |
-| Recovery button (optional) | Momentary button between GPIO 19 (pin 35) and ground (pin 39) |
+Parts used in the tested build:
+
+| Part | Product | Notes |
+| --- | --- | --- |
+| Computer | Raspberry Pi 4 | Runs the controller, audio analysis, and matrix driver |
+| LED panel | [Adafruit 64×64 RGB LED Matrix, 3 mm pitch](https://www.adafruit.com/product/4732) | 192×192 mm HUB75 panel |
+| Matrix interface | [Adafruit RGB Matrix Bonnet for Raspberry Pi](https://www.adafruit.com/product/3211) | Uses the `adafruit-hat-pwm` mapping with the PWM jumper |
+| Power supply | [Adafruit 5 V 10 A switching power supply](https://www.adafruit.com/product/658) | Powers the LED matrix |
+| Audio input | USB microphone or a phone over Bluetooth | The phone stream is captured through the Pi's Bluetooth loopback |
+| Recovery button (optional) | Normally-open momentary button | Connect between GPIO 19 (pin 35) and ground (pin 39) |
 
 Other panel sizes and HATs that
 [`rpi-rgb-led-matrix`](https://github.com/hzeller/rpi-rgb-led-matrix) supports should
