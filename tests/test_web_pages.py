@@ -227,6 +227,22 @@ for (const source of themes.themeSources(builtins, []).sources) {
 const longest = theme({name: `my_${'a'.repeat(29)}`, category: 'Chill'});
 copies.push(longest, themes.copyTheme(themes.themeSources([], [longest]).sources[0], [longest.name]));
 cases.copies = {themes: copies};
+// Color tools (fft-authoring-workflow M5): Copy/Complement insertions up to the stop
+// cap, and every harmony generated from chromatic and gray colors.
+let derived = [{position: 0, color: [255, 46, 136]}, {position: 1, color: [0, 64, 255]}];
+for (let step = 0; derived.length < themes.MAX_STOPS; step += 1) {
+  const index = step % derived.length;
+  const color = derived[index].color;
+  derived = themes.deriveStop(derived, index, step % 2 ? themes.complementColor(color) : color);
+}
+cases.derived = {themes: [theme({name: 'my_derived', stops: derived, overflow: [derived]})]};
+const generated = [longest];
+for (const harmony of Object.keys(themes.HARMONIES)) {
+  for (const color of [[255, 46, 136], [128, 128, 128], [0, 0, 0], [255, 255, 255]]) {
+    generated.push(themes.harmonyTheme(longest, 16, color, harmony, generated.map(item => item.name)));
+  }
+}
+cases.generated = {themes: generated};
 const out = Object.fromEntries(Object.entries(cases).map(([name, document]) =>
   [name, {document, ok: Object.keys(themes.themeErrors(document)).length === 0}]));
 const parityDocument = {themes: [theme({
@@ -270,7 +286,7 @@ class CustomThemeDocumentTests(unittest.TestCase):
         self.assertEqual(tuple(limits["AXES"]), custom.AXES)
         expected = {"new_theme", "legacy_without_category", "empty",
                     "longest_name_and_description", "longest_category", "full_lists",
-                    "thirty_two", "near_the_cap", "copies"}
+                    "thirty_two", "near_the_cap", "copies", "derived", "generated"}
         self.assertEqual({name for name, case in cases.items() if case["ok"]}, expected)
         for name, case in cases.items():
             with self.subTest(case=name):

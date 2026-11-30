@@ -82,9 +82,21 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
 
   // ---- One stop list: the main colors or an overflow layer's (D-015) --------------
 
+  // After a redraw, focus the control that replaced the one just used.
+  // A control the redraw left disabled (Copy at the stop cap) can't take focus,
+  // so `fallback` gets it instead.
+  const refocus = (id, fallback) => {
+    const target = document.getElementById(id);
+    (target && !target.disabled ? target : document.getElementById(fallback))?.focus();
+  };
+
   // The preview runs left to right, position 0 on the left, whatever the axis.
-  function stopList(stops, setStops, {label}) {
-    const preview = h('div', {className: 'theme-preview', role: 'img', 'aria-label': `${label} preview`});
+  // fft-authoring-workflow M5: each color row has RGB text and Copy, Complement,
+  // and Generate (D-025, D-026); the preview is a track of draggable stop handles
+  // (D-027). `theme` is the theme the list belongs to; `idBase` keeps ids unique.
+  function stopList(stops, setStops, {label, theme, idBase}) {
+    const bar = h('div', {className: 'theme-preview stop-track-bar', role: 'img', 'aria-label': `${label} preview`});
+    const track = h('div', {className: 'stop-track', role: 'group', 'aria-label': `${label} positions`}, bar);
     const rows = h('ol', {className: 'stop-list'});
     const error = h('p', {className: 'field-error', role: 'alert', hidden: true});
     const addStop = h('button', {type: 'button', className: 'button secondary small'}, '+ Add color');
@@ -93,15 +105,201 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
       renderList();
       changed();
     });
+    let drawn = []; // per stop: {handle, position, copy, complement, generate, strip, badges}
+    let generating = -1; // the stop whose Generate strip is open
+
+    // ---- Dragging (D-027) ------------------------------------------------------
+    const GRAB_PX = 22;
+    let drag = null; // {pointerId, candidates, index, offset, startX, startY}
+    let frame = 0;
+    const flush = () => {
+      if (!frame) return;
+      cancelAnimationFrame(frame);
+      frame = 0;
+      changed();
+    };
+    // One editor update per frame: each one redraws the page.
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        changed();
+      });
+    };
+    const setPosition = (index, position) => {
+      stops()[index].position = position;
+      drawn[index].position.value = String(position);
+      placeHandle(index);
+    };
+    const canDrag = () => !locked && !busy && themes.positionsUsable(stops());
+    const fractionAt = clientX => {
+      const rect = bar.getBoundingClientRect();
+      return rect.width ? (clientX - rect.left) / rect.width : NaN;
+    };
+    track.addEventListener('pointerdown', event => {
+      if (drag || !canDrag() || (event.pointerType === 'mouse' && event.button !== 0)) return;
+      const width = bar.getBoundingClientRect().width;
+      if (!width) return;
+      const candidates = themes.grabCandidates(stops(), fractionAt(event.clientX), GRAB_PX / width);
+      // A press away from every handle does nothing, so a scroll never moves a stop.
+      if (!candidates.length) return;
+      // Nothing moves, and focus stays, until the gesture is a horizontal drag.
+      drag = {pointerId: event.pointerId, candidates, index: null, offset: 0,
+        startX: event.clientX, startY: event.clientY};
+      track.setPointerCapture?.(event.pointerId);
+      if (event.pointerType === 'mouse') event.preventDefault();
+    });
+    // The handle keeps its distance from the pointer, so a press beside it
+    // doesn't make it jump; focus follows it so the keys can finish the move.
+    const grab = index => {
+      drag.index = index;
+      drag.offset = fractionAt(drag.startX) - stops()[index].position;
+      drawn[index].handle.focus({preventScroll: true});
+    };
+    track.addEventListener('pointermove', event => {
+      if (!drag || event.pointerId !== drag.pointerId || !canDrag()) return;
+      if (drag.index === null) {
+        const dx = event.clientX - drag.startX;
+        const intent = themes.dragIntent(dx, event.clientY - drag.startY);
+        if (intent === 'scroll') {
+          track.releasePointerCapture?.(drag.pointerId);
+          drag = null;
+          return;
+        }
+        if (intent === 'wait') return;
+        grab(themes.pickHandle(drag.candidates, dx));
+      }
+      const position = themes.dragPosition(stops(), drag.index, fractionAt(event.clientX) - drag.offset);
+      if (position !== stops()[drag.index].position) {
+        setPosition(drag.index, position);
+        schedule();
+      }
+    });
+    // A cancelled drag (the browser took the gesture for a scroll) keeps the last
+    // valid position, like a finished one.
+    const endDrag = event => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      drag = null;
+      flush();
+    };
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) track.addEventListener(type, endDrag);
+
+    function placeHandle(index) {
+      const {handle} = drawn[index];
+      const position = stops()[index].position;
+      handle.hidden = !Number.isFinite(position);
+      if (Number.isFinite(position)) handle.style.left = `${Math.max(0, Math.min(1, position)) * 100}%`;
+    }
+
+    // ---- Generate (D-011, D-025) -------------------------------------------------
+    // Only an open strip's badges are drawn: each is three hue rotations per color.
+    function paintBadges(index) {
+      const item = drawn[index];
+      for (const [key, badge] of Object.entries(badges)) {
+        badge.style.background = themes.gradientCss(themes.harmonyStops(item.stop.color, key));
+      }
+    }
+    // One strip per list, built when it opens, inside the row it belongs to.
+    const strip = h('div', {className: 'stop-generate', id: `${idBase}-generate`, role: 'group', hidden: true});
+    let badges = {};
+    strip.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || generating < 0) return;
+      event.preventDefault();
+      const {generate} = drawn[generating];
+      setGenerating(-1);
+      generate.focus();
+    });
+    function setGenerating(index) {
+      generating = index;
+      drawn.forEach((item, other) => item.generate.setAttribute('aria-expanded', String(other === index)));
+      badges = {};
+      if (index < 0) {
+        strip.hidden = true;
+        strip.replaceChildren();
+        return;
+      }
+      const item = drawn[index];
+      const choices = Object.entries(themes.HARMONIES).map(([key, harmony]) => {
+        badges[key] = badgeTile([]);
+        const button = h('button', {type: 'button', className: 'theme-choice theme-source',
+          'aria-label': `Generate a ${harmony.label.toLowerCase()} theme from ${label.toLowerCase()} color ${index + 1}`},
+        badges[key],
+        h('span', {className: 'theme-choice-text'},
+          h('span', {className: 'theme-choice-name'}, harmony.label),
+          h('span', {className: 'theme-choice-help'}, `${harmony.offsets.length} colors`)));
+        button.addEventListener('click', () => {
+          addTheme(themes.harmonyTheme(theme, index + 1, item.stop.color, key, takenNames()));
+        });
+        return button;
+      });
+      const cancel = h('button', {type: 'button', className: 'button ghost small'}, 'Cancel');
+      cancel.addEventListener('click', () => {
+        setGenerating(-1);
+        item.generate.focus();
+      });
+      strip.setAttribute('aria-label', `Generate a theme from ${label.toLowerCase()} color ${index + 1}`);
+      strip.replaceChildren(
+        h('p', {className: 'field-help'}, 'A new theme from this color. This theme stays as it is.'),
+        ...choices, cancel);
+      item.element.append(strip);
+      strip.hidden = false;
+      paintBadges(index);
+      for (const control of strip.querySelectorAll('button')) control.disabled = locked || busy;
+      choices[0].focus();
+    }
+
     const drawRows = () => {
-      rows.replaceChildren(...stops().map((stop, index) => {
+      generating = -1;
+      strip.hidden = true;
+      strip.replaceChildren();
+      const handles = [];
+      drawn = stops().map((stop, index) => {
         const count = stops().length;
         const end = index === 0 || index === count - 1;
+        const rowId = `${idBase}-${index}`;
         const color = h('input', {type: 'color', className: 'color-input', value: themes.colorToHex(stop.color),
           'aria-label': `${label} color ${index + 1}`});
+        const textErrorId = `${rowId}-text-error`;
+        const text = h('input', {type: 'text', className: 'color-text', id: `${rowId}-text`, autocomplete: 'off',
+          spellcheck: 'false',
+          autocapitalize: 'off', value: themes.colorText(stop.color), 'aria-label': `${label} color ${index + 1} RGB`,
+          'aria-describedby': textErrorId});
+        // Polite, not an alert: it can change on every keystroke.
+        const textError = h('p', {className: 'field-error stop-text-error', id: textErrorId, 'aria-live': 'polite',
+          hidden: true});
+        const showTextError = message => {
+          textError.textContent = message;
+          textError.hidden = !message;
+          text.setAttribute('aria-invalid', String(Boolean(message)));
+        };
         color.addEventListener('input', () => {
           stop.color = themes.hexToColor(color.value) || stop.color;
+          text.value = themes.colorText(stop.color);
+          showTextError('');
           changed();
+        });
+        // D-026: valid text applies as it is typed; invalid text leaves the color.
+        text.addEventListener('input', () => {
+          const parsed = themes.parseColorText(text.value);
+          if (!parsed) {
+            showTextError(`Not a color. ${themes.COLOR_TEXT_HELP}`);
+            return;
+          }
+          showTextError('');
+          stop.color = parsed;
+          color.value = themes.colorToHex(parsed);
+          changed();
+        });
+        // Leaving or Enter shows the color in its one form, or the color kept.
+        const commitText = () => {
+          text.value = themes.colorText(stop.color);
+          showTextError('');
+        };
+        text.addEventListener('change', commitText);
+        text.addEventListener('keydown', event => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            commitText();
+          }
         });
         const position = h('input', {type: 'number', className: 'stop-position', min: '0', max: '1', step: '0.01',
           inputMode: 'decimal', value: String(stop.position), 'aria-label': `${label} position ${index + 1}`});
@@ -119,18 +317,86 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
           renderList();
           changed();
         });
-        return h('li', {className: 'stop-row'}, color, position,
-          h('span', {className: 'meta'}, end ? (index === 0 ? 'start' : 'end') : ''), drop);
-      }));
+
+        // D-006: the new point goes beside this one; focus stays on this color's
+        // button, which moves down one place when the new point goes before it.
+        const derive = (kind, next) => {
+          const source = index === count - 1 ? index + 1 : index;
+          setStops(themes.deriveStop(stops(), index, next()));
+          renderList();
+          changed();
+          refocus(`${idBase}-${source}-${kind}`, `${idBase}-${source}-text`);
+        };
+        const copy = h('button', {type: 'button', className: 'button ghost small', id: `${rowId}-copy`,
+          'aria-label': `Copy ${label.toLowerCase()} color ${index + 1}`}, 'Copy');
+        copy.addEventListener('click', () => derive('copy', () => [...stop.color]));
+        const complement = h('button', {type: 'button', className: 'button ghost small', id: `${rowId}-complement`,
+          'aria-label': `Add the complement of ${label.toLowerCase()} color ${index + 1}`}, 'Complement');
+        complement.addEventListener('click', () => derive('complement', () => themes.complementColor(stop.color)));
+        const generate = h('button', {type: 'button', className: 'button ghost small', 'aria-expanded': 'false',
+          'aria-controls': `${idBase}-generate`,
+          'aria-label': `Generate a theme from ${label.toLowerCase()} color ${index + 1}`}, 'Generate…');
+        generate.addEventListener('click', () => setGenerating(generating === index ? -1 : index));
+
+        // D-027: the ends are inert markers; interior stops are sliders.
+        const handle = end
+          ? h('span', {className: 'stop-handle stop-handle-end', 'aria-hidden': 'true'})
+          : h('span', {className: 'stop-handle', role: 'slider', tabindex: '0', 'aria-orientation': 'horizontal',
+            'aria-label': `${label} position ${index + 1}`});
+        if (!end) {
+          handle.addEventListener('keydown', event => {
+            if (!canDrag()) return;
+            const next = themes.keyPosition(stops(), index, event.key);
+            if (next === null) return;
+            event.preventDefault();
+            if (next !== stop.position) {
+              setPosition(index, next);
+              changed();
+            }
+          });
+        }
+        handles.push(handle);
+
+        const element = h('li', {className: 'stop-row'},
+          h('div', {className: 'stop-line'}, color, text, position),
+          textError,
+          h('div', {className: 'stop-actions'}, copy, complement, generate, drop));
+        return {element, handle, position, copy, complement, generate, stop};
+      });
+      rows.replaceChildren(...drawn.map(item => item.element));
+      track.replaceChildren(bar, ...handles);
     };
     drawRows();
     return {
-      element: h('div', {className: 'stop-editor'}, preview, rows, error, addStop),
+      element: h('div', {className: 'stop-editor'}, track, rows, error, addStop),
       update(message) {
-        preview.style.background = themes.gradientCss(stops());
+        const list = stops();
+        bar.style.background = themes.gradientCss(list);
         error.textContent = message || '';
         error.hidden = !message;
-        addStop.dataset.off = stops().length >= themes.MAX_STOPS ? '1' : '';
+        addStop.dataset.off = list.length >= themes.MAX_STOPS ? '1' : '';
+        const usable = canDrag();
+        const full = draft.themes.length >= themes.MAX_THEMES;
+        drawn.forEach((item, index) => {
+          placeHandle(index);
+          if (themes.isDraggable(list, index)) {
+            // While handles are off the neighbors may not be numbers; 0..1 then.
+            const {min, max} = usable ? themes.handleBounds(list, index) : {min: 0, max: 1};
+            const now = Number.isFinite(item.stop.position) ? item.stop.position : min;
+            item.handle.setAttribute('aria-valuemin', String(min));
+            item.handle.setAttribute('aria-valuemax', String(max));
+            item.handle.setAttribute('aria-valuenow', String(now));
+            item.handle.setAttribute('aria-valuetext', String(now));
+            item.handle.setAttribute('aria-disabled', String(!usable));
+            item.handle.tabIndex = usable ? 0 : -1;
+          }
+          const derivable = themes.canDeriveStop(list, index) ? '' : '1';
+          item.copy.dataset.off = derivable;
+          item.complement.dataset.off = derivable;
+          item.generate.dataset.off = full ? '1' : '';
+        });
+        if (generating >= 0) paintBadges(generating);
+        if (generating >= 0 && (full || locked || busy)) setGenerating(-1);
       },
     };
   }
@@ -196,11 +462,11 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
 
     const main = stopList(() => theme.stops, next => {
       theme.stops = next;
-    }, {label: 'Colors'});
+    }, {label: 'Colors', theme, idBase: `${id}-stops`});
     const overflowEditors = theme.overflow.map((_stops, layer) => {
       const editor = stopList(() => theme.overflow[layer], next => {
         theme.overflow[layer] = next;
-      }, {label: `Overflow ${layer + 1}`});
+      }, {label: `Overflow ${layer + 1}`, theme, idBase: `${id}-overflow-${layer}`});
       const drop = h('button', {type: 'button', className: 'button ghost small'}, `Remove overflow ${layer + 1}`);
       drop.addEventListener('click', () => {
         theme.overflow = theme.overflow.filter((_other, other) => other !== layer);

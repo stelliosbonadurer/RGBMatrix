@@ -1077,17 +1077,60 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .stop-editor { display: grid; gap: 6px; }
 .stop-editor > .button { justify-self: start; }
 .stop-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.stop-row {
+/* fft-authoring-workflow M5 (D-025 as amended): picker, RGB text, position; then the
+   actions and remove. "255, 255, 255" needs about 9rem of 16px mono on a phone. */
+.stop-row { display: grid; gap: 4px; }
+.stop-line {
   display: grid;
-  grid-template-columns: 44px minmax(0, 7rem) minmax(0, 1fr) 40px;
+  grid-template-columns: 44px minmax(9rem, 1fr) minmax(4rem, 5.5rem);
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 .stop-row .color-input { width: 44px; height: 40px; }
-.stop-position {
+.stop-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.stop-actions .button.small { padding: 0 10px; }
+.stop-actions .icon-button { margin-left: auto; }
+.stop-text-error { padding-left: 50px; }
+.stop-generate {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+.stop-generate > .field-help { margin: 0; }
+.stop-generate > .button { justify-self: start; }
+/* D-027: vertical swipes scroll the page; horizontal drags move a handle. */
+.stop-track {
+  position: relative;
+  height: 32px;
+  margin: 0 8px 8px;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.stop-track-bar { position: absolute; inset: 0; height: auto; margin: 0; }
+.stop-handle {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 38px;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--text);
+  border-radius: 7px;
+  background: rgb(0 0 0 / 35%);
+  box-shadow: 0 0 0 1px var(--bg);
+  cursor: grab;
+}
+.stop-handle:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.stop-handle[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
+.stop-handle-end { width: 6px; border-width: 1px; opacity: .6; cursor: default; }
+.stop-position, .color-text {
   width: 100%;
   min-height: 40px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-small);
   background: var(--bg);
@@ -1096,7 +1139,8 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
   font-size: 16px; /* 16px stops iOS from zooming into the field */
 }
 .stop-position:read-only { color: var(--muted); }
-.stop-position:disabled { opacity: .55; }
+.stop-position:disabled, .color-text:disabled { opacity: .55; }
+.color-text[aria-invalid="true"] { border-color: var(--danger); }
 .overflow-list { display: grid; gap: 6px; margin-bottom: 10px; }
 .overflow-list > .button { justify-self: start; }
 .prefixed-input { display: flex; align-items: stretch; min-width: 0; }

@@ -271,8 +271,13 @@ export const categorySuggestions = items => groupThemes([{category: 'custom'}, .
 // then _2, _3, ... on a clash, cut to the suffix limit.
 export function copyName(source, taken) {
   const text = String(source ?? '');
-  let base = isCustomName(text) ? `${nameSuffix(text)}_copy`
-    : text.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+  return freeName(isCustomName(text) ? `${nameSuffix(text)}_copy` : text, taken);
+}
+
+// my_<base> made name-safe (lowercase, other characters to _), then _2, _3, ...
+// on a clash, cut to the suffix limit. copyName and generated themes share it.
+export function freeName(text, taken) {
+  let base = String(text ?? '').toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
   if (!base) base = 'theme';
   const used = new Set(taken);
   for (let number = 1; ; number += 1) {
@@ -421,6 +426,219 @@ export function addStop(stops) {
 
 // The ends are fixed at 0 and 1 (themes/color_stops.py), so only inner stops go.
 export const canRemoveStop = (stops, index) => stops.length > MIN_STOPS && index > 0 && index < stops.length - 1;
+
+// ---- Color tools (fft-authoring-workflow M5, D-005–D-007, D-010, D-011, D-026, D-027)
+
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+const round3 = value => Math.round(value * 1000) / 1000;
+const round2 = value => Math.round(value * 100) / 100;
+
+const TEXT_TRIPLET = /^\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*$/;
+const TEXT_RGB = /^\s*rgb\s*\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)\s*$/i;
+const TEXT_HEX = /^\s*#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})\s*$/i;
+
+export const COLOR_TEXT_HELP = 'Use 255, 46, 136, rgb(255, 46, 136), or #FF2E88, with each value 0 to 255.';
+
+// D-026: `R, G, B`, `rgb(R, G, B)`, `#RRGGBB`, or `RRGGBB`, ignoring case and
+// harmless whitespace. Returns [r, g, b] or null; never a partial color.
+export function parseColorText(text) {
+  if (typeof text !== 'string') return null;
+  const hex = TEXT_HEX.exec(text);
+  if (hex) return hex.slice(1).map(part => Number.parseInt(part, 16));
+  const decimal = TEXT_TRIPLET.exec(text) || TEXT_RGB.exec(text);
+  if (!decimal) return null;
+  const color = decimal.slice(1).map(Number);
+  return color.every(channel => channel <= 255) ? color : null;
+}
+
+// The one display form for a color's text field.
+export const colorText = color => color.join(', ');
+
+function rgbToHsl(color) {
+  const [r, g, b] = color.map(channel => clamp(channel, 0, 255) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lightness = (max + min) / 2;
+  if (max === min) return [0, 0, lightness];
+  const delta = max - min;
+  const saturation = lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+  let hue;
+  if (max === r) hue = (g - b) / delta + (g < b ? 6 : 0);
+  else if (max === g) hue = (b - r) / delta + 2;
+  else hue = (r - g) / delta + 4;
+  return [hue * 60, saturation, lightness];
+}
+
+function hueChannel(p, q, t) {
+  const turn = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
+  if (turn < 1 / 6) return p + (q - p) * 6 * turn;
+  if (turn < 1 / 2) return q;
+  if (turn < 2 / 3) return p + (q - p) * (2 / 3 - turn) * 6;
+  return p;
+}
+
+function hslToRgb(hue, saturation, lightness) {
+  if (saturation === 0) return [lightness, lightness, lightness];
+  const q = lightness < 0.5 ? lightness * (1 + saturation) : lightness + saturation - lightness * saturation;
+  const p = 2 * lightness - q;
+  const h = hue / 360;
+  return [hueChannel(p, q, h + 1 / 3), hueChannel(p, q, h), hueChannel(p, q, h - 1 / 3)];
+}
+
+// D-007: `color` with its HSL hue turned by `degrees`, saturation and lightness
+// kept. Only the final channels are rounded. A gray (R = G = B) has no hue and
+// comes back unchanged.
+export function rotateHue(color, degrees) {
+  const [hue, saturation, lightness] = rgbToHsl(color);
+  if (saturation === 0) return color.map(channel => clamp(Math.round(channel), 0, 255));
+  const turned = (((hue + degrees) % 360) + 360) % 360;
+  return hslToRgb(turned, saturation, lightness).map(channel => clamp(Math.round(channel * 255), 0, 255));
+}
+
+export const complementColor = color => rotateHue(color, 180);
+
+// D-006: whether Copy and Complement can add a point beside stop `index`: room
+// below the cap, and finite positions for it and the neighbor the midpoint uses.
+export function canDeriveStop(stops, index) {
+  if (!Array.isArray(stops) || stops.length < MIN_STOPS || stops.length >= MAX_STOPS) return false;
+  if (!Number.isInteger(index) || index < 0 || index >= stops.length) return false;
+  const other = index === stops.length - 1 ? index - 1 : index + 1;
+  return Number.isFinite(stops[index].position) && Number.isFinite(stops[other].position);
+}
+
+// A new stop of `color` beside stop `index`: after it, halfway to the next, or
+// before the last stop, halfway from the previous. The position is rounded to 3
+// decimals like addStop, then kept between the two neighbors so rounding never
+// breaks the order. Returns the list unchanged when canDeriveStop says no.
+export function deriveStop(stops, index, color) {
+  if (!canDeriveStop(stops, index)) return stops;
+  const last = index === stops.length - 1;
+  const at = last ? index : index + 1;
+  const low = stops[at - 1].position;
+  const high = stops[at].position;
+  const position = clamp(round3((low + high) / 2), Math.min(low, high), Math.max(low, high));
+  return [...stops.slice(0, at), {position, color: [...color]}, ...stops.slice(at)];
+}
+
+// D-011: the generated-theme harmonies and their hue offsets, in stop order.
+export const HARMONIES = {
+  complementary: {label: 'Complementary', offsets: [0, 180]},
+  analogous: {label: 'Analogous', offsets: [-30, 0, 30]},
+  triadic: {label: 'Triadic', offsets: [0, 120, 240]},
+};
+
+// Evenly spaced stops, each the source color turned by its offset (never a
+// rotation of a rotation).
+export function harmonyStops(color, harmony) {
+  const {offsets} = HARMONIES[harmony];
+  const last = offsets.length - 1;
+  return offsets.map((offset, index) => ({
+    position: index === last ? 1 : round3(index / last),
+    color: rotateHue(color, offset),
+  }));
+}
+
+// A new, independent theme generated from color `number` (from 1) of `theme`:
+// its category kept exactly, its axis, no overflow, and a free name such as
+// my_sunset_triadic (freeName, so a suffix that itself starts with my_ isn't
+// taken for a custom name and given _copy). `theme` is not changed.
+export function harmonyTheme(theme, number, color, harmony, taken) {
+  const {label} = HARMONIES[harmony];
+  const description = `${label} from ${theme.name} color ${number}`;
+  return {
+    name: freeName(`${nameSuffix(theme.name)}_${harmony}`, taken),
+    description: [...description].slice(0, MAX_DESCRIPTION).join(''),
+    category: typeof theme.category === 'string' ? theme.category : 'custom',
+    axis: AXES.includes(theme.axis) ? theme.axis : 'height',
+    stops: harmonyStops(color, harmony),
+    overflow: [],
+  };
+}
+
+// ---- Dragging stop handles (D-010, D-027) ------------------------------------------
+
+export const DRAG_STEP = 0.01;
+export const PAGE_STEP = 0.1;
+
+// Handles work only while every typed position is a number in 0..1 and none
+// decreases; otherwise the number fields are the way to fix the list.
+export function positionsUsable(stops) {
+  if (!Array.isArray(stops) || stops.length < MIN_STOPS) return false;
+  let previous = 0;
+  for (const stop of stops) {
+    const position = stop?.position;
+    if (typeof position !== 'number' || !Number.isFinite(position) || position < previous || position > 1) return false;
+    previous = position;
+  }
+  return true;
+}
+
+// An interior handle moves between its neighbors' positions; the ends never move.
+export const isDraggable = (stops, index) => Number.isInteger(index) && index > 0 && index < stops.length - 1;
+
+export const handleBounds = (stops, index) => ({min: stops[index - 1].position, max: stops[index + 1].position});
+
+// The position for interior stop `index` at track fraction `fraction`: rounded to
+// 0.01, then clamped to the neighbors, so the order is valid at every move.
+export function dragPosition(stops, index, fraction) {
+  const {min, max} = handleBounds(stops, index);
+  return clamp(round2(Number.isFinite(fraction) ? fraction : stops[index].position), min, max);
+}
+
+// The position a key gives interior stop `index`, or null for other keys. A step
+// lands on the 0.01 grid in its direction, so from 0.125 → gives 0.13 and ← 0.12.
+export function keyPosition(stops, index, key) {
+  const {min, max} = handleBounds(stops, index);
+  const position = stops[index].position;
+  const steps = {
+    ArrowLeft: -DRAG_STEP, ArrowDown: -DRAG_STEP, ArrowRight: DRAG_STEP, ArrowUp: DRAG_STEP,
+    PageDown: -PAGE_STEP, PageUp: PAGE_STEP,
+  };
+  if (key === 'Home') return min;
+  if (key === 'End') return max;
+  if (!Object.hasOwn(steps, key)) return null;
+  const step = steps[key];
+  const cents = position * 100;
+  // The grid point at or behind the position, against the step's direction (the
+  // small tolerance treats 0.29 * 100 = 28.999... as on the grid).
+  const base = step > 0 ? Math.floor(cents + 1e-6) : Math.ceil(cents - 1e-6);
+  return clamp(round2(base / 100 + step), min, max);
+}
+
+// The interior handles a press at track fraction `fraction` grabs: those nearest
+// it within `reach` (a fraction of the track). More than one when they are equally
+// near, as stacked handles are; pickHandle then settles it by the first movement.
+export function grabCandidates(stops, fraction, reach) {
+  let best = Infinity;
+  let found = [];
+  for (let index = 1; index < stops.length - 1; index += 1) {
+    const distance = Math.abs(stops[index].position - fraction);
+    if (distance > reach) continue;
+    if (distance < best) {
+      best = distance;
+      found = [index];
+    } else if (distance === best) {
+      found.push(index);
+    }
+  }
+  return found;
+}
+
+// What a press near a handle has become after moving (dx, dy) CSS pixels: 'wait'
+// inside the dead zone, 'scroll' once it is mostly vertical (the page scrolls and
+// nothing moves), 'drag' once it is mostly horizontal (review finding 2).
+export const DRAG_DEAD_ZONE = 6;
+export function dragIntent(dx, dy, deadZone = DRAG_DEAD_ZONE) {
+  const across = Math.abs(dx);
+  const down = Math.abs(dy);
+  if (down >= deadZone && down >= across) return 'scroll';
+  if (across >= deadZone && across > down) return 'drag';
+  return 'wait';
+}
+
+// D-027: moving left takes the lowest-numbered stacked handle, right the highest,
+// so a stack can always be pulled apart.
+export const pickHandle = (candidates, movement) => (movement < 0 ? candidates[0] : candidates.at(-1));
 
 // The CSS gradient a stop list previews as: linear in RGB, like build_lut.
 // `axis` 'height' runs bottom to top, 'column' left to right.

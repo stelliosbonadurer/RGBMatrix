@@ -78,6 +78,17 @@ category (a new theme starts in Custom; pick a suggested category or type one, u
 gradient), and press **Save themes**. The section saves on its own; Launch and Send update never save it. The
 API is `GET`/`PUT /api/v1/programs/fft/files/themes`.
 
+Each color has a picker and a text field that takes `255, 46, 136`,
+`rgb(255, 46, 136)`, or `#FF2E88` (the `#` is optional) and shows the color as `R, G, B`; text that isn't a
+color is marked and leaves the color unchanged. **Copy** and **Complement** add a
+point beside the color (halfway to the next point, or halfway from the previous one for
+the last point), the complement being the color with its HSL hue turned 180° (grays
+stay gray). **Generate…** makes a new complementary, analogous, or triadic theme from
+the color, in the same category and direction, without changing the theme it came from.
+Drag a point's handle on the preview, or focus it and use the arrow keys, PageUp/PageDown,
+Home, and End, to move it between its neighbors; the ends stay at 0 and 1, and the
+position fields remain for exact values.
+
 Each FFT launch receives the saved file in `RGB_MATRIX_PROGRAM_CONFIG` and registers
 its themes before building any layer, so a saved change applies from the next launch.
 Saved themes join every layer's Theme list at once; while FFT runs, a layer that uses
