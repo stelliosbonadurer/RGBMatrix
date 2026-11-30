@@ -34,6 +34,12 @@ layer, for example pink, purple, and teal for three layers, adding orange for a 
 Each layer's `theme` setting picks its theme: the Theme field on the FFT page, or
 `settings.theme` in a `structure.set` document. There is no `--theme` option.
 
+On the page, the Theme field shows the current theme's color badge and category.
+Pressing it opens the themes grouped by category (Default, Default Vice, Custom,
+then custom categories), each with its badge. Each category opens and closes on its
+own, and this browser remembers which are open for every layer's picker. Categories
+whose names differ only in capitalization show as one group.
+
 ### Via Settings File
 
 ```json
@@ -64,9 +70,12 @@ peaks included, and can't brighten them past the theme's own.
 
 Custom themes are FFT's program config file, saved by the web service on the Pi
 (`<state directory>/program-files/fft.themes.json`). Edit them in the FFT page's
-**Custom themes** section: add a theme, set its name, description, color direction,
-colors, and overflow colors (each list previews as a gradient), and press **Save
-themes**. The section saves on its own; Launch and Send update never save it. The
+**Custom themes** section: **+ New theme** starts a blank theme or a copy of any
+custom theme or of a built-in defined by color stops (the `vice_*` themes; the code-
+drawn built-ins can't be copied and the page says so). Set its name, description,
+category (a new theme starts in Custom; pick a suggested category or type one, up to
+40 characters), color direction, colors, and overflow colors (each list previews as a
+gradient), and press **Save themes**. The section saves on its own; Launch and Send update never save it. The
 API is `GET`/`PUT /api/v1/programs/fft/files/themes`.
 
 Each FFT launch receives the saved file in `RGB_MATRIX_PROGRAM_CONFIG` and registers

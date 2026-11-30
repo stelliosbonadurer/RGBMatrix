@@ -222,3 +222,161 @@ test('the name suffix is what follows my_', () => {
   assert.equal(themes.isCustomName('my_sunset'), true);
   assert.equal(themes.isCustomName('ocean'), false);
 });
+
+// ---- The categorized picker and New theme (fft-authoring-workflow M4) --------------
+
+const memoryStorage = (initial = {}) => {
+  const data = new Map(Object.entries(initial));
+  return {
+    getItem: key => (data.has(key) ? data.get(key) : null),
+    setItem: (key, value) => data.set(key, String(value)),
+    data,
+  };
+};
+
+test('picker groups follow the displayed label, ignoring case, built-ins first (D-022)', () => {
+  const saved = themes.savedThemeMetadata({error: null, document: doc(
+    theme({name: 'my_z', category: 'zebra'}),
+    theme({name: 'my_a', category: 'Default Vice'}),
+    theme({name: 'my_b', category: 'Chill'}),
+    theme({name: 'my_c', category: 'chill'}),
+    theme({name: 'my_d', category: 'CUSTOM'}),
+    {...theme({name: 'my_e'}), category: undefined},
+    theme({name: 'my_f', category: 'default'}),
+  )});
+  const extended = themes.withThemeChoices(structure, saved);
+  const groups = themes.themeGroups(themes.themeChoices(extended, layerType), themes.themeMetadata(extended, layerType));
+  assert.deepEqual(groups.map(group => group.label), ['Default', 'Default Vice', 'Custom', 'Chill', 'zebra']);
+  assert.deepEqual(groups.map(group => group.key), ['default', 'default vice', 'custom', 'chill', 'zebra']);
+  const byLabel = Object.fromEntries(groups.map(group => [group.label, group.themes.map(item => item.name)]));
+  assert.deepEqual(byLabel['Default'], [...builtinMetadata.filter(item => item.category === 'default').map(item => item.name), 'my_f']);
+  assert.deepEqual(byLabel['Default Vice'], [...builtinMetadata.filter(item => item.category === 'default_vice').map(item => item.name), 'my_a']);
+  assert.deepEqual(byLabel['Custom'], ['my_d', 'my_e']);
+  assert.deepEqual(byLabel['Chill'], ['my_b', 'my_c']);
+  // Every choice appears exactly once.
+  const names = groups.flatMap(group => group.themes.map(item => item.name));
+  assert.deepEqual([...names].sort(), [...themes.themeChoices(extended, layerType)].sort());
+  assert.equal(themes.groupOf(groups, 'vice_city').label, 'Default Vice');
+  assert.equal(themes.groupOf(groups, 'missing'), null);
+  // A group headed by a user spelling keeps the first spelling.
+  const flipped = themes.groupThemes([{name: 'my_c', category: 'chill'}, {name: 'my_b', category: 'Chill'}]);
+  assert.equal(flipped[0].label, 'chill');
+  assert.equal(themes.categoryKey('default_vice'), themes.categoryKey('DEFAULT VICE'));
+  assert.equal(themes.categoryKey('  Night  '), 'night');
+});
+
+test('a choice without metadata still appears, with an empty badge', () => {
+  const groups = themes.themeGroups(['ocean', 'my_live', 'mystery', 'ocean'], [builtinMetadata.find(item => item.name === 'ocean')]);
+  assert.deepEqual(groups.map(group => [group.label, group.themes.map(item => item.name)]),
+    [['Default', ['ocean']], ['Custom', ['my_live']], ['Other', ['mystery']]]);
+  assert.deepEqual(groups[1].themes[0].badge, []);
+  assert.equal(themes.gradientCss(groups[1].themes[0].badge), 'none');
+  assert.deepEqual(themes.themeGroups(null, null), []);
+});
+
+test('badges are the editor\'s left-to-right tile for built-ins and saved themes', () => {
+  for (const item of builtinMetadata) {
+    assert.match(themes.gradientCss(item.badge), /^linear-gradient\(to right, /, item.name);
+  }
+  const saved = themes.savedThemeMetadata({error: null, document: doc(theme({name: 'my_a'}))})[0];
+  assert.equal(themes.gradientCss(saved.badge), themes.gradientCss(theme({name: 'my_a'}).stops));
+});
+
+test('open categories are shared, bounded, and safe when storage misbehaves (D-021)', () => {
+  const storage = memoryStorage();
+  assert.deepEqual(themes.readOpenCategories(storage), []);
+  let open = themes.withCategoryOpen([], 'default vice', true);
+  open = themes.withCategoryOpen(open, 'custom', true);
+  open = themes.withCategoryOpen(open, 'default vice', true); // reopening moves it to newest
+  assert.deepEqual(open, ['custom', 'default vice']);
+  assert.equal(themes.writeOpenCategories(storage, open), true);
+  assert.deepEqual(JSON.parse(storage.data.get(themes.CATEGORY_STORAGE_KEY)), {version: 1, open: ['custom', 'default vice']});
+  assert.deepEqual(themes.readOpenCategories(storage), ['custom', 'default vice']);
+  assert.deepEqual(themes.withCategoryOpen(open, 'custom', false), ['default vice']);
+
+  const many = Array.from({length: themes.CATEGORY_MEMORY_LIMIT + 5}, (_item, index) => `c${index}`);
+  themes.writeOpenCategories(storage, many);
+  const kept = themes.readOpenCategories(storage);
+  assert.equal(kept.length, themes.CATEGORY_MEMORY_LIMIT);
+  assert.equal(kept.at(-1), many.at(-1));
+
+  for (const raw of ['not json', '{"version":2,"open":["a"]}', '{"version":1,"open":"a"}', 'null']) {
+    assert.deepEqual(themes.readOpenCategories(memoryStorage({[themes.CATEGORY_STORAGE_KEY]: raw})), [], raw);
+  }
+  const junk = JSON.stringify({version: 1, open: ['ok', '', 7, 'x'.repeat(2 * themes.MAX_CATEGORY + 1), 'ok']});
+  assert.deepEqual(themes.readOpenCategories(memoryStorage({[themes.CATEGORY_STORAGE_KEY]: junk})), ['ok']);
+  const blocked = {getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }};
+  assert.deepEqual(themes.readOpenCategories(blocked), []);
+  assert.equal(themes.writeOpenCategories(blocked, ['a']), false);
+  assert.deepEqual(themes.readOpenCategories(null), []);
+  assert.equal(themes.writeOpenCategories(null, ['a']), false);
+});
+
+test('category suggestions are the picker headings, Custom always included (D-024)', () => {
+  assert.deepEqual(themes.categorySuggestions([]), ['Custom']);
+  assert.deepEqual(themes.categorySuggestions([...builtinMetadata, theme({category: 'chill'}), theme({category: 'Chill'})]),
+    ['Default', 'Default Vice', 'Custom', 'chill']);
+});
+
+test('copy names are unique, prefixed, and fit the suffix limit (D-023)', () => {
+  assert.equal(themes.copyName('vice_city', []), 'my_vice_city');
+  assert.equal(themes.copyName('vice_city', ['my_vice_city', 'my_vice_city_2']), 'my_vice_city_3');
+  assert.equal(themes.copyName('my_sunset', []), 'my_sunset_copy');
+  assert.equal(themes.copyName('my_sunset', ['my_sunset_copy']), 'my_sunset_copy_2');
+  const long = `my_${'a'.repeat(themes.SUFFIX_MAX)}`;
+  const first = themes.copyName(long, []);
+  const second = themes.copyName(long, [first]);
+  for (const name of [first, second]) {
+    assert.equal(themes.isCustomName(name), true, name);
+  }
+  assert.ok(second.endsWith('_2'));
+  assert.notEqual(first, second);
+  assert.equal(themes.copyName('Weird Name!', []), 'my_weird_name');
+  assert.equal(themes.copyName('', []), 'my_theme');
+});
+
+test('New theme sources: draft customs, then copyable built-ins; code themes excluded', () => {
+  const draft = [theme({name: 'my_a', category: 'Chill'})];
+  const {sources, excluded} = themes.themeSources([...builtinMetadata, ...builtinMetadata], draft);
+  const copyable = builtinMetadata.filter(item => item.copy_source).map(item => item.name);
+  const code = builtinMetadata.filter(item => !item.copy_source).map(item => item.name);
+  assert.deepEqual(sources.map(item => item.name), ['my_a', ...copyable]);
+  assert.deepEqual(excluded, code);
+  assert.ok(code.includes('ocean'));
+  assert.ok(copyable.includes('vice_city'));
+  assert.equal(themes.excludedNote(['ocean']), 'ocean is drawn by code, so it has no color stops to copy.');
+  assert.equal(themes.excludedNote(['a', 'b', 'c']), 'a, b and c are drawn by code, so they have no color stops to copy.');
+  assert.equal(themes.excludedNote([]), '');
+  // Live custom metadata is never a built-in source.
+  const live = themes.savedThemeMetadata({error: null, document: doc(theme({name: 'my_live'}))});
+  assert.deepEqual(themes.themeSources(live, []).sources, []);
+});
+
+test('every copyable built-in copies to an independent, valid custom theme', () => {
+  const {sources} = themes.themeSources(builtinMetadata, []);
+  assert.ok(sources.length > 0);
+  const document = {themes: []};
+  for (const source of sources) {
+    const copy = themes.copyTheme(source, document.themes.map(item => item.name));
+    const meta = builtinMetadata.find(item => item.name === source.name);
+    assert.equal(copy.name, `my_${source.name}`);
+    assert.equal(copy.description, `Copy of ${source.name}`);
+    assert.equal(copy.category, meta.category);
+    assert.equal(copy.axis, meta.copy_source.axis);
+    assert.deepEqual(copy.stops, meta.copy_source.stops);
+    assert.deepEqual(copy.overflow, meta.copy_source.overflow);
+    copy.stops[0].color[0] = 1;
+    copy.overflow[0]?.push({position: 1, color: [0, 0, 0]});
+    assert.notDeepEqual(copy.stops, meta.copy_source.stops);
+    document.themes.push(themes.copyTheme(source, [...document.themes.map(item => item.name), copy.name]));
+  }
+  assert.deepEqual(themes.themeErrors(document), {});
+  assert.deepEqual(themes.editable(document), document);
+  // A custom copy keeps the draft's own (even unsaved) values exactly.
+  const draft = theme({name: 'my_a', category: 'Chill', axis: 'column'});
+  const copy = themes.copyTheme(themes.themeSources([], [draft]).sources[0], ['my_a']);
+  assert.deepEqual({...copy, name: draft.name, description: draft.description}, draft);
+  assert.equal(copy.name, 'my_a_copy');
+  copy.stops[0].color[1] = 99;
+  assert.notEqual(draft.stops[0].color[1], 99);
+});

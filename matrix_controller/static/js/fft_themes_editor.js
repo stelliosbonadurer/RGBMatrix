@@ -2,8 +2,10 @@
 // keeps the saved snapshot, its polling, and Remove for an unusable file, and
 // draws this in place of the generic file editor. Unlike that editor it saves on
 // its own (Save themes), so Launch and Send update never send it. The rules are
-// in programs/fft_themes.js.
+// in programs/fft_themes.js. fft-authoring-workflow M4 adds each theme's Category
+// (D-024) and the New theme panel that starts blank or from a copy (D-023).
 
+import {badgeTile, categoryDisclosures} from './fft_theme_picker.js';
 import * as themes from './programs/fft_themes.js';
 import {h} from './ui.js';
 
@@ -11,9 +13,13 @@ let editorCounter = 0;
 
 // `onSave` and `onDiscard` are the section's own buttons; `onInput` fires on
 // every edit so program.js can redraw; `onRemove` removes an unusable saved file.
-export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDiscard}) {
+// `builtinThemes()` returns the page's built-in Theme metadata, for copies (D-023);
+// `pickerThemes()` every theme the Theme picker shows, for category suggestions.
+export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDiscard, builtinThemes, pickerThemes}) {
   const number = ++editorCounter;
   const titleId = `themes-title-${number}`;
+  const categoryListId = `themes-categories-${number}`;
+  const startId = `themes-start-${number}`;
   let draft = themes.editable(snapshot.document);
   let saved = snapshot.document;
   let open = new Set(); // theme objects whose body is shown
@@ -30,7 +36,18 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
   const empty = h('p', {className: 'meta empty-themes', hidden: true}, 'No custom themes yet.');
   const documentError = h('p', {className: 'field-error', role: 'alert', hidden: true});
   const status = h('span', {className: 'meta'});
-  const add = h('button', {type: 'button', className: 'button secondary small', onClick: addTheme}, '+ New theme');
+  const add = h('button', {type: 'button', className: 'button secondary small', 'aria-expanded': 'false',
+    'aria-controls': startId, onClick: () => setStartOpen(startPanel.hidden)}, '+ New theme');
+  const startPanel = h('div', {className: 'theme-start', id: startId, role: 'group',
+    'aria-label': 'Start a new theme', hidden: true});
+  startPanel.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    setStartOpen(false);
+    add.focus();
+  });
+  const categoryList = h('datalist', {id: categoryListId});
+  let suggestionText = '';
   const save = h('button', {type: 'button', className: 'button primary small', onClick: () => onSave?.()}, 'Save themes');
   const discard = h('button', {type: 'button', className: 'button ghost small', onClick: () => onDiscard?.()},
     'Discard theme edits');
@@ -48,6 +65,8 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
     empty,
     documentError,
     h('div', {className: 'file-actions'}, add, h('span', {className: 'spacer'}), status, discard, save, remove),
+    startPanel,
+    categoryList,
   );
 
   // Every control the lock or a request in flight disables. `data-off` holds a
@@ -56,6 +75,8 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
 
   function changed() {
     update();
+    // An open New theme panel copies what the draft shows now.
+    if (!startPanel.hidden) renderStart();
     onInput?.();
   }
 
@@ -156,6 +177,14 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
       changed();
     });
     const descriptionError = h('p', {className: 'field-error', role: 'alert', hidden: true});
+    const categoryId = `${id}-category`;
+    const categoryInput = h('input', {type: 'text', id: categoryId, autocomplete: 'off', spellcheck: 'false',
+      list: categoryListId, value: theme.category});
+    categoryInput.addEventListener('input', () => {
+      theme.category = categoryInput.value;
+      changed();
+    });
+    const categoryError = h('p', {className: 'field-error', role: 'alert', hidden: true});
     const axisId = `${id}-axis`;
     const axisSelect = h('select', {id: axisId},
       ...themes.AXES.map(axis => h('option', {value: axis}, themes.AXIS_LABELS[axis])));
@@ -203,6 +232,12 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
           h('p', {className: 'field-help'}, `Optional, at most ${themes.MAX_DESCRIPTION} characters.`),
           descriptionError),
         h('div', {className: 'field'},
+          h('div', {className: 'field-head'}, h('label', {className: 'field-label', for: categoryId}, 'Category')),
+          categoryInput,
+          h('p', {className: 'field-help'},
+            `Groups this theme in the Theme list. Pick one or type a new one, at most ${themes.MAX_CATEGORY} characters.`),
+          categoryError),
+        h('div', {className: 'field'},
           h('div', {className: 'field-head'}, h('label', {className: 'field-label', for: axisId}, 'Colors run')),
           axisSelect,
           h('p', {className: 'field-help'}, 'By height colors each bar from its bottom to the panel top; by column colors the bars from left to right.'))),
@@ -224,6 +259,9 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
 
     return {
       element,
+      focusName() {
+        nameInput.focus();
+      },
       update() {
         const name = theme.name || themes.PREFIX;
         title.textContent = name;
@@ -231,13 +269,18 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
         del.setAttribute('aria-label', `Delete ${name}`);
         swatch.style.background = themes.gradientCss(theme.stops);
         const overflow = theme.overflow.length ? ` · ${theme.overflow.length} overflow` : '';
-        summary.textContent = `${theme.axis === 'height' ? 'by height' : 'by column'} · ${theme.stops.length} colors${overflow}`;
+        const category = themes.categoryLabel(themes.categoryValue(theme.category) || 'custom');
+        summary.textContent = `${category} · ${theme.axis === 'height' ? 'by height' : 'by column'} · ` +
+          `${theme.stops.length} colors${overflow}`;
         const rowErrors = Object.keys(errors).filter(key => key === String(index) || key.startsWith(`${index}.`));
         element.classList.toggle('has-error', rowErrors.length > 0);
         nameError.textContent = errors[`${index}.name`] || '';
         nameError.hidden = !errors[`${index}.name`];
         descriptionError.textContent = errors[`${index}.description`] || '';
         descriptionError.hidden = !errors[`${index}.description`];
+        categoryError.textContent = errors[`${index}.category`] || '';
+        categoryError.hidden = !errors[`${index}.category`];
+        categoryInput.setAttribute('aria-invalid', String(Boolean(errors[`${index}.category`])));
         main.update(errors[`${index}.stops`]);
         overflowEditors.forEach((item, layer) => item.editor.update(errors[`${index}.overflow.${layer}`]));
         overflowError.textContent = errors[`${index}.overflow`] || '';
@@ -254,14 +297,73 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
     list.replaceChildren(...rows.map(row => row.element));
   }
 
-  function addTheme() {
+  function addTheme(theme) {
     if (draft.themes.length >= themes.MAX_THEMES) return;
-    const theme = themes.newTheme(draft.themes.map(other => other.name));
+    setStartOpen(false);
     draft.themes = [...draft.themes, theme];
     open.add(theme);
     renderList();
     changed();
     rows.at(-1)?.element.scrollIntoView({block: 'nearest'});
+    // The panel that held focus is gone; the new theme's name is the next edit.
+    rows.at(-1)?.focusName();
+  }
+
+  // ---- New theme: blank or a copy (D-009, D-023) -----------------------------------
+
+  const takenNames = () => draft.themes.map(other => other.name);
+  let startDisclosures = null;
+
+  function renderStart() {
+    const {sources, excluded} = themes.themeSources(builtinThemes?.() || [], draft.themes);
+    const blank = h('button', {type: 'button', className: 'button secondary small'}, 'Blank theme');
+    blank.addEventListener('click', () => addTheme(themes.newTheme(takenNames())));
+    const groups = themes.groupThemes(sources);
+    const disclosures = categoryDisclosures(groups, source => {
+      const button = h('button', {type: 'button', className: 'theme-choice theme-source',
+        'aria-label': `Copy ${source.name}`},
+      badgeTile(source.badge),
+      h('span', {className: 'theme-choice-text'},
+        h('span', {className: 'theme-choice-name'}, source.name),
+        source.description ? h('span', {className: 'theme-choice-help'}, source.description) : null));
+      button.addEventListener('click', () => addTheme(themes.copyTheme(source, takenNames())));
+      return button;
+    }, {label: 'Themes to copy'});
+    startDisclosures?.dispose();
+    startDisclosures = disclosures;
+    const note = themes.excludedNote(excluded);
+    const cancel = h('button', {type: 'button', className: 'button ghost small'}, 'Cancel');
+    cancel.addEventListener('click', () => {
+      setStartOpen(false);
+      add.focus();
+    });
+    startPanel.replaceChildren(
+      h('h3', {className: 'subsection-title'}, 'Start a new theme'),
+      blank,
+      groups.length ? h('p', {className: 'field-help'}, 'Or copy one. The copy is a separate theme you can change.') : null,
+      groups.length ? disclosures.element : null,
+      note ? h('p', {className: 'field-help theme-excluded'}, note) : null,
+      cancel);
+    for (const control of startPanel.querySelectorAll('button')) control.disabled = locked || busy;
+  }
+
+  function setStartOpen(next) {
+    const opening = Boolean(next) && draft.themes.length < themes.MAX_THEMES && !locked && !busy;
+    if (opening) renderStart();
+    startPanel.hidden = !opening;
+    add.setAttribute('aria-expanded', String(opening));
+  }
+
+  // D-024: the Category suggestions are the headings the Theme picker shows (the
+  // built-ins, a run's loaded custom themes, the saved themes); a draft's own
+  // typing doesn't suggest itself.
+  function updateSuggestions() {
+    const labels = themes.categorySuggestions([
+      ...(pickerThemes?.() || builtinThemes?.() || []), ...themes.editable(saved).themes]);
+    const text = JSON.stringify(labels);
+    if (text === suggestionText) return;
+    suggestionText = text;
+    categoryList.replaceChildren(...labels.map(label => h('option', {value: label})));
   }
 
   function changeCount() {
@@ -283,6 +385,8 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
     discard.dataset.off = count === 0 ? '1' : '';
     for (const control of controls()) control.disabled = locked || busy || control.dataset.off === '1';
     remove.disabled = busy;
+    if (!startPanel.hidden && (locked || busy || draft.themes.length >= themes.MAX_THEMES)) setStartOpen(false);
+    updateSuggestions();
   }
 
   renderList();
@@ -303,6 +407,7 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
       open = new Set(openIndexes.map(index => draft.themes[index]).filter(Boolean));
       renderList();
       update();
+      if (!startPanel.hidden) renderStart();
     },
     // program.js passes the saved document each redraw; edits are counted against it.
     setSaved(document) {

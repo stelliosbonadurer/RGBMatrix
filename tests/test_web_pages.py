@@ -215,6 +215,18 @@ const cases = {
     {position: 0.3, color: [0, 0, 0]}, {position: 1, color: [0, 0, 0]}]})]},
   five_overflow: {themes: [theme({overflow: Array.from({length: 5}, full)})]},
 };
+// New theme copies (fft-authoring-workflow D-023): every copyable built-in in the
+// catalog, and a copy of a longest-named custom theme.
+const {readFileSync} = await import('node:fs');
+const catalog = JSON.parse(readFileSync('matrix_controller/static/fft_catalog.json', 'utf8'));
+const builtins = themes.themeMetadata(catalog.structure, catalog.structure.layers[0].layer_type);
+const copies = [];
+for (const source of themes.themeSources(builtins, []).sources) {
+  copies.push(themes.copyTheme(source, copies.map(item => item.name)));
+}
+const longest = theme({name: `my_${'a'.repeat(29)}`, category: 'Chill'});
+copies.push(longest, themes.copyTheme(themes.themeSources([], [longest]).sources[0], [longest.name]));
+cases.copies = {themes: copies};
 const out = Object.fromEntries(Object.entries(cases).map(([name, document]) =>
   [name, {document, ok: Object.keys(themes.themeErrors(document)).length === 0}]));
 const parityDocument = {themes: [theme({
@@ -258,7 +270,7 @@ class CustomThemeDocumentTests(unittest.TestCase):
         self.assertEqual(tuple(limits["AXES"]), custom.AXES)
         expected = {"new_theme", "legacy_without_category", "empty",
                     "longest_name_and_description", "longest_category", "full_lists",
-                    "thirty_two", "near_the_cap"}
+                    "thirty_two", "near_the_cap", "copies"}
         self.assertEqual({name for name, case in cases.items() if case["ok"]}, expected)
         for name, case in cases.items():
             with self.subTest(case=name):

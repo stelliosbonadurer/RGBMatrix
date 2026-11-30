@@ -158,6 +158,188 @@ export function themeDefault(structure, layerType) {
   return themeField(type?.settings)?.default ?? null;
 }
 
+// ---- The categorized picker (fft-authoring-workflow M4, D-020–D-023) -------------
+
+export const CATEGORY_STORAGE_KEY = 'rgbmatrix.music-fft.theme-categories.v1';
+export const CATEGORY_MEMORY_LIMIT = 64;
+const CATEGORY_KEY_MAX = 2 * MAX_CATEGORY; // lowercasing can lengthen a few code points
+const OTHER_CATEGORY = 'Other';
+// Built-in labels lead, in their stable order; every other group sorts after them.
+const LEADING_KEYS = Object.values(CATEGORY_LABELS).map(label => label.toLowerCase());
+
+// D-022: themes group by their displayed label, ignoring case, so `default_vice`,
+// `Default Vice`, and `DEFAULT VICE` are one group. Saved spellings never change.
+export const categoryKey = category => categoryLabel(categoryValue(category) || 'custom').toLowerCase();
+
+// `items` are {name, category, ...} in display order. Returns [{key, label, themes}]
+// with Default, Default Vice, and Custom first, then the rest by key; items keep
+// their order inside a group. A heading is the built-in label when one applies,
+// otherwise the first item's spelling.
+export function groupThemes(items) {
+  const groups = new Map();
+  for (const item of items || []) {
+    const raw = typeof item?.category === 'string' ? item.category : 'custom';
+    const key = categoryKey(raw);
+    if (!groups.has(key)) {
+      const leading = LEADING_KEYS.indexOf(key);
+      const label = leading >= 0 ? Object.values(CATEGORY_LABELS)[leading] : categoryLabel(categoryValue(raw) || 'custom');
+      groups.set(key, {key, label, themes: []});
+    }
+    groups.get(key).themes.push(item);
+  }
+  const rank = key => (LEADING_KEYS.includes(key) ? LEADING_KEYS.indexOf(key) : LEADING_KEYS.length);
+  return [...groups.values()].sort((a, b) => rank(a.key) - rank(b.key) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+// The picker's groups for one Theme field: each choice once, described by its
+// metadata. A choice without metadata (an older descriptor) still appears, in
+// Custom when it is a custom name and Other otherwise, with an empty badge.
+export function themeGroups(choices, metadata) {
+  const byName = new Map();
+  for (const item of metadata || []) {
+    if (item && typeof item.name === 'string' && !byName.has(item.name)) byName.set(item.name, item);
+  }
+  const seen = new Set();
+  const items = [];
+  for (const name of choices || []) {
+    if (typeof name !== 'string' || seen.has(name)) continue;
+    seen.add(name);
+    const item = byName.get(name);
+    items.push({
+      name,
+      description: typeof item?.description === 'string' ? item.description : '',
+      category: typeof item?.category === 'string' ? item.category : (isCustomName(name) ? 'custom' : OTHER_CATEGORY),
+      badge: Array.isArray(item?.badge) ? item.badge : [],
+    });
+  }
+  return groupThemes(items);
+}
+
+// The group that holds `name`, or null.
+export const groupOf = (groups, name) => (groups || []).find(group => group.themes.some(item => item.name === name)) || null;
+
+function normalizedCategoryKeys(list) {
+  if (!Array.isArray(list)) return [];
+  const result = [];
+  for (const key of list) {
+    if (typeof key !== 'string' || !key || [...key].length > CATEGORY_KEY_MAX) continue;
+    const at = result.indexOf(key);
+    if (at >= 0) result.splice(at, 1);
+    result.push(key);
+  }
+  return result.slice(-CATEGORY_MEMORY_LIMIT);
+}
+
+// D-021: the open category keys, shared by every picker in this browser. Only
+// open keys are kept (unseen and closed are the same); the most recently opened
+// survive the bound. Missing, malformed, or blocked storage means none are open.
+export function readOpenCategories(storage) {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(CATEGORY_STORAGE_KEY);
+    if (raw === null) return [];
+    const record = JSON.parse(raw);
+    return record?.version === 1 ? normalizedCategoryKeys(record.open) : [];
+  } catch (_error) {
+    return [];
+  }
+}
+
+export function writeOpenCategories(storage, open) {
+  if (!storage) return false;
+  try {
+    storage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify({version: 1, open: normalizedCategoryKeys([...(open || [])])}));
+    return true;
+  } catch (_error) {
+    return false;
+  }
+}
+
+// `open` with `key` opened (moved to the newest place) or closed.
+export function withCategoryOpen(open, key, isOpen) {
+  const rest = normalizedCategoryKeys(open).filter(other => other !== key);
+  return isOpen ? normalizedCategoryKeys([...rest, key]) : rest;
+}
+
+// The headings the picker would show for these items, for the editor's category
+// suggestions (D-024); Custom is always offered.
+export const categorySuggestions = items => groupThemes([{category: 'custom'}, ...(items || [])]).map(group => group.label);
+
+// ---- New theme from a source (D-009, D-023) ---------------------------------------
+
+// A free custom name for a copy of `source`: my_<built-in> or my_<suffix>_copy,
+// then _2, _3, ... on a clash, cut to the suffix limit.
+export function copyName(source, taken) {
+  const text = String(source ?? '');
+  let base = isCustomName(text) ? `${nameSuffix(text)}_copy`
+    : text.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!base) base = 'theme';
+  const used = new Set(taken);
+  for (let number = 1; ; number += 1) {
+    const tail = number === 1 ? '' : `_${number}`;
+    const name = `${PREFIX}${base.slice(0, SUFFIX_MAX - tail.length)}${tail}`;
+    if (!used.has(name)) return name;
+  }
+}
+
+// An independent editable theme copied from `source` ({name, category, axis,
+// stops, overflow}): every color list deep-copied, the category kept exactly.
+export function copyTheme(source, taken) {
+  const description = `Copy of ${source.name}`;
+  return {
+    name: copyName(source.name, taken),
+    description: [...description].slice(0, MAX_DESCRIPTION).join(''),
+    category: typeof source.category === 'string' ? source.category : 'custom',
+    axis: AXES.includes(source.axis) ? source.axis : 'height',
+    stops: copy(Array.isArray(source.stops) ? source.stops : []),
+    overflow: copy(Array.isArray(source.overflow) ? source.overflow : []),
+  };
+}
+
+// What New theme can start from: every draft custom theme (unsaved edits too),
+// then every built-in with an exact copy source. `excluded` names the built-ins
+// that have none (code or animated themes). Each source is {name, category,
+// description, badge, axis, stops, overflow}.
+export function themeSources(builtinMetadata, draftThemes) {
+  const sources = (draftThemes || []).map(theme => ({
+    name: theme.name,
+    category: theme.category,
+    description: theme.description,
+    badge: theme.stops,
+    axis: theme.axis,
+    stops: theme.stops,
+    overflow: theme.overflow,
+  }));
+  const excluded = [];
+  const seen = new Set();
+  for (const item of builtinMetadata || []) {
+    if (!item || typeof item.name !== 'string' || isCustomName(item.name) || seen.has(item.name)) continue;
+    seen.add(item.name);
+    const source = item.copy_source;
+    if (!source || typeof source !== 'object') {
+      excluded.push(item.name);
+      continue;
+    }
+    sources.push({
+      name: item.name,
+      category: item.category,
+      description: item.description,
+      badge: Array.isArray(item.badge) ? item.badge : source.stops,
+      axis: source.axis,
+      stops: source.stops,
+      overflow: source.overflow,
+    });
+  }
+  return {sources, excluded};
+}
+
+export function excludedNote(names) {
+  if (!Array.isArray(names) || !names.length) return '';
+  return names.length === 1
+    ? `${names[0]} is drawn by code, so it has no color stops to copy.`
+    : `${listText(names)} are drawn by code, so they have no color stops to copy.`;
+}
+
 // D-018: a run started with a different saved themes file and a layer uses a
 // custom theme, so only a relaunch shows it (FFT loads themes at launch, D-005).
 export function themesNeedRelaunch(themesChanged, layers) {

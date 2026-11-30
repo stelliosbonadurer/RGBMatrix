@@ -12,6 +12,7 @@ import {api} from './api.js';
 import {createBluetoothControls} from './fft_bluetooth_controls.js';
 import {createLayerGraph} from './fft_graph.js';
 import {createPresetControls} from './fft_preset_controls.js';
+import {createThemePicker} from './fft_theme_picker.js';
 import {createThemesEditor} from './fft_themes_editor.js';
 import {filesChangedSinceLaunch, parseValue} from './model.js';
 import * as fft from './programs/fft.js';
@@ -25,7 +26,18 @@ export const id = fft.id;
 
 // The custom themes file (fft-themes M3, D-014, D-016): program.js keeps the
 // snapshot and draws this editor in place of the generic one; it saves on its own.
-export const fileEditors = {[fftThemes.FILE_NAME]: createThemesEditor};
+// The editor's New theme panel copies built-ins from the page's current Theme
+// metadata (fft-authoring-workflow D-023), which the FFT editor below keeps here.
+// The Category suggestions follow every theme the picker shows (D-024).
+let builtinThemeMetadata = [];
+let pickerThemeMetadata = [];
+export const fileEditors = {
+  [fftThemes.FILE_NAME]: (snapshot, options) => createThemesEditor(snapshot, {
+    ...options,
+    builtinThemes: () => builtinThemeMetadata,
+    pickerThemes: () => pickerThemeMetadata,
+  }),
+};
 export const fileText = {
   [fftThemes.FILE_NAME]: {
     noun: 'custom themes',
@@ -616,9 +628,13 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           pointLists.set(field.name, points);
         } else {
           const onInput = field.name === fftLayout.GRAPH_FIELDS.scale ? () => scaleEdited(uid) : edited;
+          // The Theme field is the categorized picker (D-020); it keeps the field's interface.
           const control = field.display
             ? createDisplayField(field, layer.settings?.[field.name], {onInput})
-            : createField(fft.settingParameter(field), layer.settings?.[field.name], {onInput});
+            : field.name === 'theme' && field.type === 'choice'
+              ? createThemePicker(fft.settingParameter(field), layer.settings?.[field.name], {
+                onInput, metadata: () => fftThemes.themeMetadata(info, layer.layer_type)})
+              : createField(fft.settingParameter(field), layer.settings?.[field.name], {onInput});
           fields.set(field.name, control);
           addCopyButton(control.element, field);
           container.append(control.element);
@@ -1083,6 +1099,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     rawInfo = structure;
     infoLive = live;
     info = fftThemes.themeInfo(structure, savedThemes, live);
+    pickerThemeMetadata = fft.layerTypes(info).flatMap(type => fftThemes.themeMetadata(info, type.layer_type) || []);
+    builtinThemeMetadata = pickerThemeMetadata.filter(theme => !fftThemes.isCustomName(theme?.name));
   }
 
   // `live`: the structure is a running FFT's (a snapshot), not the catalog.
@@ -1244,7 +1262,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const control = fieldName === 'layer_id' ? row?.nameField : row?.fields.get(fieldName);
     if (control) {
       control.element.scrollIntoView({block: 'center'});
-      control.input.focus({preventScroll: true});
+      if (control.focus) control.focus({preventScroll: true});
+      else control.input.focus({preventScroll: true});
     } else if (row?.pointLists.has(fieldName)) {
       const list = row.pointLists.get(fieldName);
       list.element.scrollIntoView({block: 'center'});
