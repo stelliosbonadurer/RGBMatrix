@@ -40,7 +40,7 @@ Parts used in the tested build:
 | LED panel | [Adafruit 64×64 RGB LED Matrix, 3 mm pitch](https://www.adafruit.com/product/4732) | 192×192 mm HUB75 panel |
 | Matrix interface | [Adafruit RGB Matrix Bonnet for Raspberry Pi](https://www.adafruit.com/product/3211) | Uses the `adafruit-hat-pwm` mapping with the PWM jumper |
 | Power supply | [Adafruit 5 V 10 A switching power supply](https://www.adafruit.com/product/658) | Powers the LED matrix |
-| Audio input | USB microphone or a phone over Bluetooth | The phone stream is captured through the Pi's Bluetooth loopback |
+| Audio input | [Dayton Audio iMM-6C calibrated measurement microphone](https://www.amazon.com/Dayton-Audio-iMM-6C-Calibrated-Measurement/dp/B0CMV914QV) | USB microphone used by the tested build; a phone over Bluetooth is also supported through the Pi's loopback |
 | Recovery button (optional) | Normally-open momentary button | Connect between GPIO 19 (pin 35) and ground (pin 39) |
 
 Other panel sizes and HATs that
