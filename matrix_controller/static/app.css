@@ -894,6 +894,7 @@ details.panel[open] > summary { margin-bottom: 12px; }
   background: var(--bg);
 }
 .copy-panel { gap: 8px; }
+.preset-form-fields { display: grid; gap: 2px; min-width: 0; }
 .preset-form-title { font-weight: 650; }
 .preset-form .field:first-of-type { border-top: 0; }
 .preset-form textarea {
@@ -909,7 +910,7 @@ details.panel[open] > summary { margin-bottom: 12px; }
   resize: vertical;
 }
 .preset-form textarea[aria-invalid="true"] { border-color: var(--danger); }
-.preset-form input:disabled, .preset-form textarea:disabled { opacity: .55; }
+.preset-form input:disabled, .preset-form textarea:disabled, .preset-form select:disabled { opacity: .55; }
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 12px; padding-top: 6px; }
 
 .copy-area { display: grid; gap: 8px; min-width: 0; }

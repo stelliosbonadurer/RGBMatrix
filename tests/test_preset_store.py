@@ -734,6 +734,42 @@ class PresetStoreTests(unittest.TestCase):
         )
         self.assertEqual((widened["kind"], len(widened["structure"]["layers"])), ("preset", 2))
 
+    def test_a_saved_layer_is_updated_in_place_or_not_at_all(self) -> None:
+        # quick-items M2: what the page sends to update a layer, at the record limit.
+        layer = self._create("Layer", kind="layer", category="Bass", description="low")
+        for index in range(MAX_PRESETS - 1):
+            self._create(f"Other {index}")
+        preset_id = layer["preset_id"]
+        structure = structure_document()
+        structure["output_backend"] = "pillow-bulk"
+        structure["layers"][0]["visible"] = not structure["layers"][0]["visible"]
+        payload = {
+            "expected_revision": 1,
+            "name": "Layer",
+            "description": "low",
+            "category": "Bass",
+            "structure": structure,
+        }
+        updated = self.store.replace(preset_id, payload)
+        self.assertEqual(updated, {**layer, "revision": 2, "structure": structure})
+        self.assertEqual(self.store.get(preset_id), updated)
+
+        before = self.path.read_bytes()
+        self.assertPresetError(
+            "revision_conflict", HTTPStatus.CONFLICT, self.store.replace, preset_id, payload
+        )
+        self.assertEqual(self.path.read_bytes(), before)
+        self.store.delete(preset_id, {"expected_revision": 2})
+        before = self.path.read_bytes()
+        self.assertPresetError(
+            "preset_not_found",
+            HTTPStatus.NOT_FOUND,
+            self.store.replace,
+            preset_id,
+            {**payload, "expected_revision": 2},
+        )
+        self.assertEqual(self.path.read_bytes(), before)
+
     def test_recategorize_changes_only_the_category_and_revision(self) -> None:
         # Criterion 5 (D-029).
         created = self._create("Warm", description="Low end", kind="layer")

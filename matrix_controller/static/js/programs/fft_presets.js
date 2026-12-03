@@ -432,13 +432,77 @@ export function saveBlocked({storeError = null, draftValid = true, creating = fa
   return null;
 }
 
-// The message for a failed preset request. `kind` is 'load', 'save', 'edit', or 'delete'.
+// ---- Updating a saved layer (quick-items D-004–D-008) -------------------------------
+
+// A draft layer's source is {presetId, revision}: the saved layer it was last loaded
+// from or saved to, and the revision it had then, or that a reported conflict showed.
+// Sources are kept per layer handle (uid) and only for this page.
+
+// The save form's choices after New saved layer: the source first, then the other
+// saved layers by category. No scene is a target, and a deleted source is left out.
+export function updateTargets(entries, sourceId) {
+  const list = layerPresets(entries);
+  const source = list.find(entry => entry.preset_id === sourceId) || null;
+  return {source, groups: groupPresets(list.filter(entry => entry !== source))};
+}
+
+export const updateLabel = (entry, {source = false} = {}) =>
+  `Update "${entry.name}"${source ? ' (this layer came from it)' : ''}`;
+
+// The revision an update of `entry` expects (quick-items D-006): the one the source had when
+// this layer was loaded or saved, else the one listed when it was chosen.
+export function pinnedRevision(source, entry) {
+  return source?.presetId === entry.preset_id ? source.revision : entry.revision;
+}
+
+// The sources after this page's own send, whose reply draws new rows: `sent` and
+// `layers` are in the same order, and a reply that isn't what was sent keeps none.
+export function carriedSources(sources, sent, layers) {
+  const carried = new Map();
+  if (!sent || sent.length !== layers.length) return carried;
+  const name = layer => String(layer.layer_id ?? '').trim();
+  if (sent.some((layer, index) => name(layer) !== name(layers[index]) || layer.layer_type !== layers[index].layer_type)) {
+    return carried;
+  }
+  sent.forEach((layer, index) => {
+    if (sources.has(layer.uid)) carried.set(layers[index].uid, sources.get(layer.uid));
+  });
+  return carried;
+}
+
+// The replace body that puts `layer`'s values in the saved layer `current`, keeping
+// its name, description, category, and the layer name inside it (quick-items D-007). Null when
+// `current` isn't a saved layer.
+export function updateBody(current, layer, backend) {
+  const stored = current?.structure?.layers;
+  if (!isLayerPreset(current) || !Array.isArray(stored) || stored.length !== 1) return null;
+  const structure = fft.structureDocument(backend, [layer]);
+  if (typeof stored[0]?.layer_id === 'string') structure.layers[0].layer_id = stored[0].layer_id;
+  return {name: current.name, description: current.description || '', category: categoryOf(current), structure};
+}
+
+// Why a layer can't replace a saved one now, or null: the output fixes some of its
+// settings, so what it shows isn't what the user chose (quick-items D-008).
+export function updateBlocked(descriptor, backend) {
+  const fixed = fft.lockedNames(descriptor, backend);
+  if (!fixed.size) return null;
+  const labels = (descriptor.fields || []).filter(field => fixed.has(field.name)).map(field => field.label || field.name);
+  return `${backend} fixes ${list(labels)}, so an update would replace their saved values. ` +
+    'Save a new layer instead.';
+}
+
+// The message for a failed preset request. `kind` is 'load', 'save', 'edit', 'delete',
+// or 'update' (a saved layer's values).
 export function failureText(error, name, kind) {
   if (error?.status === 404) return `${name} was deleted on another device. The list is refreshed.`;
+  if (error?.code === 'revision_conflict' && kind === 'update') {
+    return `${name} was changed since you last had it here, so nothing was saved. Your edits are still on the page. ` +
+      'Choose it again to replace the newer version.';
+  }
   if (error?.code === 'revision_conflict') {
     return `${name} was changed on another device. Reload the page to see it; nothing was saved.`;
   }
   if (error?.code === 'limit_exceeded') return 'The Pi holds the most scenes and saved layers it can. Delete one to save another.';
-  const verb = {load: 'load', save: 'save', edit: 'change', delete: 'delete'}[kind] || kind;
+  const verb = {load: 'load', save: 'save', edit: 'change', delete: 'delete', update: 'update'}[kind] || kind;
   return `Could not ${verb} ${name}: ${error?.message || 'the request failed.'}`;
 }

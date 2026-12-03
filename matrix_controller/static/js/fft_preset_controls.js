@@ -1,6 +1,7 @@
 // The Music FFT page's scenes and saved layers (web-control-refactor M5 slice 3):
 // the Scenes panel (D-063, D-071), "Add a saved layer…" in the Layers header, and
-// "Save layer…" in an open layer (D-070). Their actions reach the Pi at once and
+// "Save layer…" in an open layer (D-070), which saves a new layer or updates a saved
+// one (quick-items D-004). Their actions reach the Pi at once and
 // aren't part of the draft; Load and Add only change the draft. The rules are in
 // programs/fft_presets.js; fft_editor.js owns the draft and places these.
 //
@@ -27,7 +28,7 @@ let controlsCounter = 0;
 //   submits()              counts the editor's submits, so a reply that
 //                          outlived a launch or an update is dropped
 //   replaceDraft(result)   Load: rules.reconcile's {backend, layers, replaced}
-//   addLayer(layer, replaced)  Add: puts the layer on top and opens it
+//   addLayer(layer, replaced)  Add: puts the layer on top, opens it, and returns its uid
 //   refresh()              redraws the editor, which calls refresh(draft) here
 export function createPresetControls(host) {
   const number = ++controlsCounter;
@@ -54,6 +55,8 @@ export function createPresetControls(host) {
   let lastDraft = null;
   let lastBusy = true; // the busy state the last refresh drew
   let form = null; // the Scene line's open form: {kind, ...}
+  // layer uid -> {presetId, revision}: the saved layer it came from (quick-items D-005).
+  let sources = new Map();
 
   const descriptorOf = layerType => fft.descriptorFor(host.info(), layerType);
   // Built once per catalog: refresh runs on every drag frame.
@@ -341,8 +344,11 @@ export function createPresetControls(host) {
 
   // `blocked()` says why saving is refused now, or null; `onSubmit(values, form)`
   // returns true when the form should close. `category` is the starting text
-  // (empty for Uncategorized).
-  function createForm({title, submitLabel, name = '', text = '', category = '', excludeId = null, blocked, onSubmit, onClose}) {
+  // (empty for Uncategorized). `target`, when given, is {element, refresh(sending)}
+  // shown above the fields; refresh returns the submit label while the form updates a
+  // saved layer, which hides the fields and doesn't check them, else null.
+  function createForm({title, submitLabel, name = '', text = '', category = '', excludeId = null, target = null,
+    blocked, onSubmit, onClose}) {
     const id = `fft-preset-form-${number}-${++formCounter}`;
     const nameInput = h('input', {type: 'text', id: `${id}-name`, autocomplete: 'off', spellcheck: 'false'});
     nameInput.value = name;
@@ -356,12 +362,11 @@ export function createPresetControls(host) {
     const nameError = h('p', {className: 'field-error', role: 'alert', hidden: true});
     const textError = h('p', {className: 'field-error', role: 'alert', hidden: true});
     const categoryError = h('p', {className: 'field-error', role: 'alert', hidden: true});
-    const reason = h('p', {className: 'meta', hidden: true});
+    const reason = h('p', {className: 'meta', role: target ? 'status' : null, hidden: true});
     const formError = h('p', {className: 'field-error', role: 'alert', hidden: true});
     const submit = h('button', {type: 'submit', className: 'button primary small'}, submitLabel);
     const cancel = h('button', {type: 'button', className: 'link-button'}, 'Cancel');
-    const element = h('form', {className: 'preset-form', novalidate: true},
-      h('p', {className: 'preset-form-title'}, title),
+    const fields = h('div', {className: 'preset-form-fields'},
       h('div', {className: 'field'},
         h('label', {className: 'field-label', for: nameInput.id}, 'Name'), nameInput, nameError),
       h('div', {className: 'field'},
@@ -371,7 +376,11 @@ export function createPresetControls(host) {
         h('label', {className: 'field-label', for: categoryInput.id}, 'Category'), categoryInput, categoryList,
         h('p', {className: 'field-help', id: `${id}-category-help`},
           `Pick one or type a new one, at most ${limits.max_category_length} characters. Empty is ${rules.UNCATEGORIZED_LABEL}.`),
-        categoryError),
+        categoryError));
+    const element = h('form', {className: 'preset-form', novalidate: true},
+      h('p', {className: 'preset-form-title'}, title),
+      target?.element,
+      fields,
       reason,
       formError,
       h('div', {className: 'form-actions'}, cancel, submit));
@@ -387,6 +396,10 @@ export function createPresetControls(host) {
         const shownName = touched ? nameMessage : null;
         const textMessage = rules.descriptionError(textInput.value, {max: limits.max_description_length});
         const categoryMessage = rules.categoryError(categoryInput.value, {max: limits.max_category_length});
+        const updateText = target?.refresh(sending) ?? null;
+        const updating = updateText !== null;
+        fields.hidden = updating;
+        submit.textContent = updating ? updateText : submitLabel;
         const why = blocked();
         nameError.textContent = shownName || '';
         nameError.hidden = !shownName;
@@ -397,12 +410,13 @@ export function createPresetControls(host) {
         categoryError.textContent = categoryMessage || '';
         categoryError.hidden = !categoryMessage;
         categoryInput.setAttribute('aria-invalid', String(Boolean(categoryMessage)));
-        reason.textContent = why || '';
+        if (reason.textContent !== (why || '')) reason.textContent = why || '';
         reason.hidden = !why;
         nameInput.disabled = sending;
         textInput.disabled = sending;
         categoryInput.disabled = sending;
-        submit.disabled = sending || busyNow() || Boolean(nameMessage || textMessage || categoryMessage || why);
+        submit.disabled = sending || busyNow() || Boolean(why) ||
+          (!updating && Boolean(nameMessage || textMessage || categoryMessage));
       },
       setNameError(message) {
         serverNameError = message || null;
@@ -499,6 +513,7 @@ export function createPresetControls(host) {
       if (now > 0 && now !== count && !window.confirm(`Replace ${plural(now, 'unsent change')} with ${entry.name}?`)) return;
     }
     const result = rules.reconcile(rules.storedContent(preset), host.info());
+    sources = new Map(); // a scene's layers come from no saved layer (quick-items D-005)
     loaded = loadedFrom(preset);
     const remembered = preset.builtin ? rules.forgetLoadedPreset(localStorage) :
       rules.rememberLoadedPreset(localStorage, preset.preset_id);
@@ -561,6 +576,13 @@ export function createPresetControls(host) {
       {form: target, report, changes: true});
     if (!reply) return false;
     if (loaded?.preset_id === reply.preset_id) loaded = loadedFrom(reply);
+    // Not a change made elsewhere, so it doesn't make a layer's source stale (quick-items D-006).
+    for (const [uid, source] of sources) {
+      if (source.presetId === reply.preset_id && source.revision === entry.revision) {
+        sources.set(uid, {...source, revision: reply.revision});
+      }
+    }
+    for (const open of openTargets.values()) open.moved(reply.preset_id, entry.revision, reply.revision);
     await reloadList();
     report({text: `Saved the name, description, and category of ${reply.name}.`});
     return true;
@@ -733,7 +755,7 @@ export function createPresetControls(host) {
       sayLayer({errorText: `${entry.name} holds a ${layers[0].layer_type} layer, a type this page doesn't know.`});
       return;
     }
-    copyLayer(layers[0], fetched.name);
+    copyLayer(layers[0], fetched);
   }
 
   async function deleteLayerPreset(presetId) {
@@ -782,62 +804,211 @@ export function createPresetControls(host) {
     layerForm?.refresh();
   }
 
-  // Adds `stored` (the saved layer `from`) on top under a free name.
+  // Adds `stored`, the layer in the saved layer `from`, on top under a free name.
   function copyLayer(stored, from) {
     if (!lastDraft || busyNow() || lastDraft.layers.length >= fft.maxLayers(host.info())) return;
     const result = rules.reconcileLayer(stored, host.info(), lastDraft.backend);
     if (!result.layer) return;
     const original = String(stored.layer_id ?? '').trim();
     const name = rules.copyName(result.layer.layer_id, lastDraft.layers.map(layer => layer.layer_id));
-    host.addLayer({...result.layer, layer_id: name}, result.replaced);
+    const uid = host.addLayer({...result.layer, layer_id: name}, result.replaced);
+    sources.set(uid, {presetId: from.preset_id, revision: from.revision});
     closeCopy();
     const changes = {...result, droppedTypes: [], backend: null};
     const said = rules.reconcileNote(original || name, changes, {backend: lastDraft.backend});
-    setCopyNote(`Added ${original || name} from ${from}${name !== original ? ` as ${name}` : ''}. ` +
+    setCopyNote(`Added ${original || name} from ${from.name}${name !== original ? ` as ${name}` : ''}. ` +
       `It is an unsent change, so Discard removes it.${said ? ` ${said}` : ''}`);
   }
 
   copyButton.addEventListener('click', () => (copyPanel.hidden ? openCopy() : closeCopy()));
   copyCancel.addEventListener('click', closeCopy);
 
-  // ---- Save one layer (D-070, D-013) ----------------------------------
+  // ---- Save one layer (D-070, D-013) or update a saved one (quick-items D-004) ------
+
+  // The save form's target: New saved layer, the layer's source, then the other
+  // saved layers. `get()` is {presetId, revision, name} for an update, null for a new
+  // layer, and {presetId: null, gone} once a chosen target was deleted (`gone` is its
+  // name) or refused: nothing else is chosen for the user.
+  const openTargets = new Map(); // layer uid -> its open form's target
+
+  function layerTarget(uid) {
+    const id = `fft-layer-target-${number}-${++formCounter}`;
+    const select = h('select', {id});
+    const help = h('p', {className: 'note', role: 'status', hidden: true});
+    const element = h('div', {className: 'field'},
+      h('label', {className: 'field-label', for: id}, 'Save to'), select, help);
+    let chosen = null;
+    let shape = null;
+
+    const choice = (value, text) => h('option', {value}, text);
+    function write() {
+      const {source, groups} = rules.updateTargets(entries, sources.get(uid)?.presetId);
+      // A list that failed to load doesn't show that the target is gone.
+      if (chosen?.presetId && !storeError && !layerOf(chosen.presetId)) chosen = {presetId: null, gone: chosen.name};
+      const unchosen = chosen !== null && !chosen.presetId;
+      const next = JSON.stringify([unchosen, source && [source.preset_id, source.name],
+        groups.map(group => [group.label, group.presets.map(entry => [entry.preset_id, entry.name])])]);
+      if (next !== shape) {
+        shape = next;
+        select.replaceChildren(...[
+          unchosen ? choice('', 'Choose where to save…') : null,
+          choice('new', 'New saved layer'),
+          source ? choice(source.preset_id, rules.updateLabel(source, {source: true})) : null,
+          ...groups.map(group => h('optgroup', {label: group.label},
+            ...group.presets.map(entry => choice(entry.preset_id, rules.updateLabel(entry))))),
+        ].filter(Boolean));
+      }
+      select.value = chosen === null ? 'new' : chosen.presetId ?? '';
+    }
+
+    return {
+      element,
+      select,
+      get: () => chosen,
+      clear() {
+        chosen = {presetId: null};
+      },
+      // This page edited the record's name, description, or category (quick-items D-006).
+      moved(presetId, from, to) {
+        if (chosen?.presetId === presetId && chosen.revision === from) chosen = {...chosen, revision: to};
+      },
+      choose() {
+        const entry = layerOf(select.value);
+        if (select.value === 'new') chosen = null;
+        else if (entry) chosen = {presetId: entry.preset_id, name: entry.name, revision: rules.pinnedRevision(sources.get(uid), entry)};
+        else chosen = {presetId: null};
+      },
+      refresh(sending) {
+        write();
+        select.disabled = sending;
+        const entry = chosen?.presetId ? layerOf(chosen.presetId) : null;
+        const text = entry ? `Replaces the values saved in ${entry.name}. Its name, description, and category stay.` : '';
+        if (help.textContent !== text) help.textContent = text;
+        help.hidden = !entry;
+        if (chosen === null) return null;
+        return entry ? `Update ${entry.name}` : 'Update';
+      },
+    };
+  }
 
   function layerSaver(uid) {
     const button = h('button', {type: 'button', className: 'button secondary small'}, 'Save layer…');
     const slot = h('div', {className: 'preset-form-slot'});
     const saved = h('p', {className: 'meta', role: 'status', 'aria-live': 'polite', hidden: true});
-    const element = h('div', {className: 'layer-saver'}, button, slot, saved);
+    const problem = h('p', {className: 'field-error', role: 'alert', hidden: true});
+    const element = h('div', {className: 'layer-saver'}, button, slot, saved, problem);
     let saverForm = null;
     let layerValid = true;
 
+    const layerOfDraft = () => lastDraft?.layers.find(other => other.uid === uid);
+    const sayHere = ({text = '', errorText = ''} = {}) => {
+      if (!element.isConnected) { // Discard or a send redrew the row meanwhile
+        say({text, errorText});
+        return;
+      }
+      saved.textContent = text;
+      saved.hidden = !text;
+      problem.textContent = errorText;
+      problem.hidden = !errorText;
+    };
     const close = () => {
       saverForm = null;
+      openTargets.delete(uid);
       slot.replaceChildren();
       button.hidden = false;
     };
+
+    async function saveNewLayer(values, handle) {
+      const layerNow = layerOfDraft();
+      if (!layerNow) return false;
+      // A saved layer: exactly this layer, with the page's output.
+      const body = rules.presetBody({...values, kind: rules.LAYER_KIND, backend: lastDraft.backend, layers: [layerNow]});
+      const created = await request(() => api.createPreset(body), body.name, 'save',
+        {form: handle, changes: true});
+      if (!created) return false;
+      sources.set(uid, {presetId: created.preset_id, revision: created.revision});
+      await reloadList();
+      sayHere({text: `Saved the layer ${created.name} on the Pi. Add a saved layer… adds it to any page.`});
+      host.refresh();
+      return true;
+    }
+
+    // Reads the saved layer, checks it is the version the user last had, and replaces
+    // its values at that revision (quick-items D-006, D-007).
+    async function updateLayer(target, handle) {
+      const {presetId, revision} = target.get();
+      const entry = layerOf(presetId);
+      const layerNow = layerOfDraft();
+      if (!entry || !layerNow) return false;
+      const layer = JSON.parse(JSON.stringify(layerNow)); // the values now, whatever is edited meanwhile
+      const backend = lastDraft.backend;
+      let failed = null;
+      const reply = await request(async () => {
+        try {
+          const current = await api.preset(presetId);
+          if (current.revision !== revision) throw Object.assign(new Error('it changed.'), {code: 'revision_conflict'});
+          const body = rules.updateBody(current, layer, backend);
+          if (!body) throw new Error("it doesn't hold one saved layer.");
+          return await api.replacePreset(presetId, revision, body);
+        } catch (failure) {
+          failed = failure;
+          throw failure;
+        }
+      }, entry.name, 'update', {form: handle, report: sayHere, changes: true});
+      if (!reply) {
+        const shown = handle.element.isConnected;
+        // The form was closed meanwhile, so its message isn't on the page.
+        if (failed && !shown) sayHere({errorText: rules.failureText(failed, entry.name, 'update')});
+        if (failed?.code === 'revision_conflict') {
+          target.clear();
+          await reloadList({preserveOnFailure: true});
+          // The form said it changed, so choosing it again takes that version and no
+          // later one (quick-items D-006). A closed form leaves the source as it was.
+          const listed = layerOf(presetId);
+          if (shown && listed && sources.get(uid)?.presetId === presetId) {
+            sources.set(uid, {presetId, revision: listed.revision});
+          }
+          host.refresh();
+        }
+        return false;
+      }
+      sources.set(uid, {presetId, revision: reply.revision});
+      await reloadList();
+      sayHere({text: `Updated the saved layer ${reply.name} on the Pi.`});
+      host.refresh();
+      return true;
+    }
+
+    function blocked(target) {
+      const chosen = target.get();
+      const why = rules.saveBlocked({storeError, draftValid: layerValid, creating: chosen === null,
+        count: entries.length, limit: limits.max_presets});
+      if (why || chosen === null) return why;
+      if (!chosen.presetId) {
+        return (chosen.gone ? `${chosen.gone} was deleted, so it can't be updated. ` : '') +
+          'Choose a saved layer to update, or New saved layer.';
+      }
+      return rules.updateBlocked(descriptorOf(layerOfDraft()?.layer_type), lastDraft?.backend);
+    }
+
     button.addEventListener('click', () => {
-      const layer = lastDraft?.layers.find(other => other.uid === uid);
-      saved.hidden = true;
+      sayHere();
+      const target = layerTarget(uid);
+      openTargets.set(uid, target);
       saverForm = createForm({
         title: 'Save this layer',
         submitLabel: 'Save',
-        name: String(layer?.layer_id ?? '').trim(),
-        blocked: () => rules.saveBlocked({storeError, draftValid: layerValid, creating: true,
-          count: entries.length, limit: limits.max_presets}),
-        onSubmit: async (values, target) => {
-          const layerNow = lastDraft?.layers.find(other => other.uid === uid);
-          if (!layerNow) return false;
-          // A saved layer: exactly this layer, with the page's output.
-          const body = rules.presetBody({...values, kind: rules.LAYER_KIND, backend: lastDraft.backend, layers: [layerNow]});
-          const created = await request(() => api.createPreset(body), body.name, 'save', {form: target, changes: true});
-          if (!created) return false;
-          await reloadList();
-          saved.textContent = `Saved the layer ${created.name} on the Pi. Add a saved layer… adds it to any page.`;
-          saved.hidden = false;
-          host.refresh();
-          return true;
-        },
+        name: String(layerOfDraft()?.layer_id ?? '').trim(),
+        target,
+        blocked: () => blocked(target),
+        onSubmit: (values, handle) => (target.get() === null ? saveNewLayer(values, handle) : updateLayer(target, handle)),
         onClose: close,
+      });
+      target.select.addEventListener('change', () => {
+        target.choose();
+        sayHere();
+        saverForm.setError('');
+        saverForm.refresh();
       });
       button.hidden = true;
       slot.replaceChildren(saverForm.element);
@@ -847,8 +1018,10 @@ export function createPresetControls(host) {
 
     return {
       element,
-      // `valid`: the layer has no field error (criterion 8).
-      refresh({valid}) {
+      // `valid`: the layer has no field error (criterion 8). `draft` is this refresh's;
+      // the editor calls this before the refresh below.
+      refresh({valid, draft}) {
+        lastDraft = draft;
         layerValid = valid;
         button.disabled = busyNow() || Boolean(storeError);
         saverForm?.refresh();
@@ -908,6 +1081,17 @@ export function createPresetControls(host) {
     copyButton,
     copyArea,
     layerSaver,
+
+    // Removing a layer ends its source, even if Discard brings it back (quick-items D-005).
+    dropSource(uid) {
+      sources.delete(uid);
+    },
+
+    // New rows replace the page's layers: `sent` are the layers this page sent, or
+    // null when the rows come from anywhere else (quick-items D-005).
+    carrySources(sent, layers) {
+      sources = rules.carriedSources(sources, sent, layers);
+    },
 
     // The list when the page opens (D-062: not polled); later re-reads come
     // from other tabs and from the page being shown again (D-036, D-037).

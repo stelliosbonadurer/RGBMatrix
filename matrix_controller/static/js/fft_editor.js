@@ -92,7 +92,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   let snapshot = null; // {run_id, revision} of the run this page may update
   let expectedRun = null; // the run whose snapshot this page may load (D-062)
   let fetching = false;
-  let lateLaunch = null; // {runId, document, sentUids} when a launch outlived its wait
+  let lateLaunch = null; // {runId, document, sent} when a launch outlived its wait
   let baseline = {source: defaults.source, window: defaults.window, backend: null, layers: []};
   let source = defaults.source;
   let analysisWindow = defaults.window; // null when the controller lists no analysis_window
@@ -954,13 +954,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     rows.get(uid).graph?.destroy();
     rows.delete(uid);
     delete stash[uid];
+    presetControls.dropSource(uid);
     if (openUid === uid) openUid = null;
     rememberLayerSections();
     edited();
   }
 
   // A new layer on top of the list, opened (D-054, D-057). `replaced` holds the
-  // values the backend lock set, for a later switch to restore (D-061).
+  // values the backend lock set, for a later switch to restore (D-061). Returns its uid.
   function insertLayer(layer, replaced = {}) {
     const uid = nextUid();
     if (Object.keys(replaced).length) stash[uid] = replaced;
@@ -971,6 +972,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     setOpen(uid);
     edited();
     rows.get(uid).element.scrollIntoView({block: 'nearest'});
+    return uid;
   }
 
   function addLayer() {
@@ -1122,12 +1124,18 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     };
   }
 
-  function adopt(reply, {reloadDraft}) {
+  // `sent`: the draft layers this page just sent, when `reply` answers them. New rows
+  // keep their saved-layer sources only then (quick-items D-005).
+  function adopt(reply, {reloadDraft, sent = null}) {
     snapshot = {run_id: reply.run_id, revision: reply.revision};
     liveStructure = reply.structure;
     setBaselineFrom(reply.structure, true);
-    if (reloadDraft) loadDraft();
-    else refresh();
+    if (reloadDraft) {
+      presetControls.carrySources(sent, baseline.layers);
+      loadDraft();
+    } else {
+      refresh();
+    }
   }
 
   async function fetchSnapshot() {
@@ -1160,13 +1168,13 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           JSON.stringify(fft.analyzerValues(draft, windowSpec)) === lateLaunch.analyzer) {
         // Nothing was edited since the launch, the analyzer settings included
         // (fft-analysis-window review finding 1): finish it as submit would have.
-        const {text, tone} = finishLaunch(reply, lateLaunch.sentUids, 'launch');
+        const {text, tone} = finishLaunch(reply, lateLaunch.sent, 'launch');
         onMessage(text, tone);
       } else if (lateLaunch?.runId === expectedRun && reply.structure?.launch_error) {
         // Edited since the launch: keep the edits, but still say the Pi refused it.
         const launchError = reply.structure.launch_error;
         adopt(reply, {reloadDraft: false});
-        placeError(launchError.path, launchError.message, lateLaunch.sentUids);
+        placeError(launchError.path, launchError.message, lateLaunch.sent);
         refresh();
         requestReveal();
         onMessage(`Launched with the default layer: ${launchError.message}`, 'error');
@@ -1185,16 +1193,16 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
   // After a launch's snapshot arrives: reload the draft, or keep it and mark the
   // field when the Pi refused the structure and runs the default layer (D-062).
-  function finishLaunch(reply, sentUids, kind) {
+  function finishLaunch(reply, sent, kind) {
     const launchError = reply.structure?.launch_error;
     if (launchError) {
       adopt(reply, {reloadDraft: false});
-      const placed = placeError(launchError.path, launchError.message, sentUids);
+      const placed = placeError(launchError.path, launchError.message, sent);
       refresh();
       requestReveal();
       return {text: `Launched with the default layer: ${launchError.message}`, tone: 'error', placed};
     }
-    adopt(reply, {reloadDraft: true});
+    adopt(reply, {reloadDraft: true, sent});
     const started = kind === 'update'
       ? `Sent. ${program.name} restarted with your changes.`
       : `${program.name} is running on the matrix.`;
@@ -1231,14 +1239,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
   // ---- Server errors (D-052, D-062) ----------------------------------------------
 
-  function placeError(path, message, sentUids) {
+  function placeError(path, message, sent) {
     const where = fft.locateError(path);
     if (where.target === 'backend' || where.target === 'list') {
       serverError = {target: where.target, message};
       return true;
     }
     if (where.target !== 'layer') return false;
-    const uid = sentUids[where.index];
+    const uid = sent[where.index]?.uid;
     if (!rows.has(uid)) return false;
     let key = where.field;
     if (key && where.point !== null && where.point !== undefined) {
@@ -1590,7 +1598,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         list.setRestorable(Boolean(target) &&
           (hasErrors || !fft.samePoints(layer.settings[fieldName], target, list.valueName)));
       }
-      row.saver.refresh({valid: Object.keys(errors).length === 0 && !rowMessage});
+      row.saver.refresh({valid: Object.keys(errors).length === 0 && !rowMessage, draft});
     });
     updateMeter(draft);
     presetControls.refresh(draft);
@@ -1715,7 +1723,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     async submit(kind, status, {relaunch = false} = {}) {
       submitCount += 1;
       const draft = readDraft();
-      const sentUids = draft.layers.map(layer => layer.uid);
+      const sent = draft.layers;
       const document = fft.structureDocument(draft.backend, draft.layers);
       serverError = null;
       if (kind === 'update' && !relaunch) {
@@ -1728,12 +1736,12 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           reply = await api.runtimeAction(snapshot.run_id, snapshot.revision, 'structure.set', document);
         } catch (error) {
           if (error.status === 409) return {text: fft.STALE_MESSAGE, tone: 'error'};
-          const placed = placeError(error.body?.path, error.message, sentUids);
+          const placed = placeError(error.body?.path, error.message, sent);
           refresh();
           requestReveal();
           return {text: `Nothing was sent: ${error.message}`, tone: 'error', placed};
         }
-        adopt(reply, {reloadDraft: true});
+        adopt(reply, {reloadDraft: true, sent});
         return {text: 'Sent. The panel shows your layers.'};
       }
 
@@ -1760,14 +1768,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       }
       if (!waited.reply) {
         // The next status poll that sees it connected finishes the launch.
-        lateLaunch = {runId: expectedRun, document: JSON.stringify(document), analyzer: JSON.stringify(launchValues), sentUids};
+        lateLaunch = {runId: expectedRun, document: JSON.stringify(document), analyzer: JSON.stringify(launchValues), sent};
         refresh();
         return {
           text: `${program.name} is starting, but its layer control hasn't connected yet. The layers load when it does.`,
           tone: 'error',
         };
       }
-      return finishLaunch(waited.reply, sentUids, kind);
+      return finishLaunch(waited.reply, sent, kind);
     },
   };
 }

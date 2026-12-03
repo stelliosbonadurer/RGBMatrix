@@ -458,3 +458,68 @@ test('bodies always send the category and only a saved-layer create sends kind (
   assert.equal(layerBody.kind, 'layer');
   assert.equal(layerBody.structure.layers.length, 1);
 });
+
+// ---- Updating a saved layer (quick-items M2) ---------------------------------------
+
+const saved = (preset_id, name, extra = {}) => ({preset_id, name, kind: 'layer', category: 'uncategorized', revision: 1, ...extra});
+
+test('update targets: the source first and once, the rest by category, never a scene (quick-items D-004)', () => {
+  const entries = [saved('a', 'Warm bass', {category: 'Bass'}), saved('b', 'Kick', {category: 'Bass'}), saved('c', 'Air'),
+    {preset_id: 's', name: 'Scene', kind: 'preset', category: 'Bass', revision: 1}];
+  const ids = groups => groups.map(group => [group.label, group.presets.map(entry => entry.preset_id)]);
+  const own = presets.updateTargets(entries, 'a');
+  assert.equal(own.source.preset_id, 'a');
+  assert.deepEqual(ids(own.groups), [['Bass', ['b']], ['Uncategorized', ['c']]]);
+  // No source, a deleted source, or a scene's ID: every saved layer, no source.
+  for (const id of [undefined, 'gone', 's']) {
+    const none = presets.updateTargets(entries, id);
+    assert.equal(none.source, null);
+    assert.deepEqual(ids(none.groups), [['Bass', ['a', 'b']], ['Uncategorized', ['c']]]);
+  }
+  assert.equal(presets.updateLabel(entries[0], {source: true}), 'Update "Warm bass" (this layer came from it)');
+  assert.equal(presets.updateLabel(entries[1]), 'Update "Kick"');
+});
+
+test('an update expects the source\'s own revision, or the one listed for another target (quick-items D-006)', () => {
+  const entry = saved('a', 'Warm bass', {revision: 4});
+  assert.equal(presets.pinnedRevision({presetId: 'a', revision: 2}, entry), 2);
+  assert.equal(presets.pinnedRevision({presetId: 'b', revision: 2}, entry), 4);
+  assert.equal(presets.pinnedRevision(undefined, entry), 4);
+});
+
+test('sources follow only this page\'s own send (quick-items D-005)', () => {
+  const sources = new Map([['u1', {presetId: 'a', revision: 1}]]);
+  const sent = [{uid: 'u1', layer_id: ' bars ', layer_type: 't'}, {uid: 'u2', layer_id: 'air', layer_type: 't'}];
+  const reply = [{uid: 'u3', layer_id: 'bars', layer_type: 't'}, {uid: 'u4', layer_id: 'air', layer_type: 't'}];
+  assert.deepEqual([...presets.carriedSources(sources, sent, reply)], [['u3', {presetId: 'a', revision: 1}]]);
+  assert.equal(presets.carriedSources(sources, null, reply).size, 0);
+  assert.equal(presets.carriedSources(sources, sent, reply.slice(0, 1)).size, 0);
+  assert.equal(presets.carriedSources(sources, sent, [...reply].reverse()).size, 0);
+  assert.equal(presets.carriedSources(sources, sent, [{...reply[0], layer_type: 'x'}, reply[1]]).size, 0);
+});
+
+test('an update body keeps the record\'s names, description, and category (quick-items D-007)', () => {
+  const current = {...saved('a', 'Warm bass', {category: 'Bass', description: 'low', revision: 3}),
+    structure: {output_backend: 'slow-path', layers: [stored({...full, width: 1}, {layer_id: 'bars'})]}};
+  const layer = {uid: 'u1', ...stored(full, {layer_id: 'bars 2', visible: false})};
+  const body = presets.updateBody(current, layer, 'fast-path');
+  assert.deepEqual(body, {name: 'Warm bass', description: 'low', category: 'Bass', structure: {
+    output_backend: 'fast-path', layers: [stored(full, {layer_id: 'bars', visible: false})]}});
+  assert.equal('kind' in body, false);
+  assert.equal(presets.updateBody({...current, kind: 'preset'}, layer, 'fast-path'), null);
+  assert.equal(presets.updateBody({...current, structure: {layers: []}}, layer, 'fast-path'), null);
+  assert.equal(presets.updateBody(null, layer, 'fast-path'), null);
+});
+
+test('an update is refused only while the output fixes the layer\'s settings (quick-items D-008)', () => {
+  assert.equal(presets.updateBlocked(descriptor, 'fast-path'), null);
+  assert.equal(presets.updateBlocked(undefined, 'fast-path'), null);
+  assert.match(presets.updateBlocked(descriptor, 'slow-path'), /^slow-path fixes Glow, so an update would replace/);
+});
+
+test('a refused update says nothing was saved and never to reload (quick-items D-006)', () => {
+  const text = presets.failureText({status: 409, code: 'revision_conflict'}, 'Warm bass', 'update');
+  assert.match(text, /^Warm bass was changed .* nothing was saved\. .*Choose it again/);
+  assert.doesNotMatch(text, /reload/i);
+  assert.equal(presets.failureText({status: 503, message: 'no.'}, 'Warm bass', 'update'), 'Could not update Warm bass: no.');
+});

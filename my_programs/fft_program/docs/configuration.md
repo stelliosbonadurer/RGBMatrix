@@ -417,10 +417,19 @@ On the Music FFT page:
   **Save to _name_** save the whole page as a scene; **Save to** keeps the scene's
   category, and if the category was changed on another device it reports the conflict
   instead of saving.
-- **Save layer…** in an open layer saves just that layer. Saved layers are never
-  loaded over the page. **Add a saved layer…** in the Layers header lists them in
-  their categories, each with **Add**, which puts it on top, and a ⋯ menu (edit name,
-  description, and category, or delete).
+- **Save layer…** in an open layer saves just that layer: as a new saved layer, or over
+  one you choose in **Save to**. The list puts the saved layer this layer came from first,
+  and the button names what it updates. An update replaces the layer's values and output
+  and keeps the record's name, description, category, and the layer name inside it.
+  - If the saved layer changed since you last had it here, nothing is saved and your
+    edits stay; choose it again to replace the newer version. If it was deleted, nothing
+    is saved and the form says so.
+  - A layer remembers where it came from until it is removed, the page reloads, a scene
+    is loaded, or the page shows layers sent from elsewhere.
+  - While the output fixes some of the layer's settings, it can't update a saved layer.
+- Saved layers are never loaded over the page. **Add a saved layer…** in the Layers
+  header lists them in their categories, each with **Add**, which puts it on top, and a
+  ⋯ menu (edit name, description, and category, or delete).
 - **Add a saved layer…** never offers layers inside a scene. To reuse one, load the
   scene, use **Save layer…** on the layer, then load the scene you were working on and
   add the saved layer. Loading replaces the page's layers and output, so save unsent
