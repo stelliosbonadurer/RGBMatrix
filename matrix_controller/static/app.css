@@ -1079,7 +1079,8 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
   border: 1px solid var(--line-strong);
   border-radius: 6px;
 }
-.theme-row .layer-summary { padding-left: 52px; }
+/* Wraps, so the ID that tells equal names apart is never cut off (quick-items D-018). */
+.theme-row .layer-summary { padding-left: 52px; overflow-wrap: anywhere; white-space: normal; }
 .theme-preview {
   height: 22px;
   margin-bottom: 8px;
@@ -1155,19 +1156,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .color-text[aria-invalid="true"] { border-color: var(--danger); }
 .overflow-list { display: grid; gap: 6px; margin-bottom: 10px; }
 .overflow-list > .button { justify-self: start; }
-.prefixed-input { display: flex; align-items: stretch; min-width: 0; }
-.input-prefix {
-  display: flex;
-  align-items: center;
-  padding: 0 8px 0 12px;
-  border: 1px solid var(--line-strong);
-  border-right: 0;
-  border-radius: var(--radius-small) 0 0 var(--radius-small);
-  background: var(--surface-raised);
-  color: var(--muted);
-  font-family: var(--mono);
-}
-.field .prefixed-input input[type="text"] { border-radius: 0 var(--radius-small) var(--radius-small) 0; font-family: var(--mono); }
+.theme-id { overflow-wrap: anywhere; font-family: var(--mono); }
 
 /* ---- Categorized Theme picker and New theme (fft-authoring-workflow M4) ---- */
 

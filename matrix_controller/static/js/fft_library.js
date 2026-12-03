@@ -37,6 +37,7 @@ const memory = categoryMemory({memoryKey: library.MEMORY_KEY, keyMax: library.ME
 
 let catalog = null; // the static catalog, fetched until it loads once
 let view = null; // library.libraryView of the last read
+const themeLabels = new Map(); // theme ID -> display name; a deleted theme keeps its last one
 let working = false; // a change is in flight
 const openCards = new Set(); // the keys of open cards and layers on this visit
 const notes = new Map(); // card key -> {text, tone}: a change's result, shown in its card
@@ -92,6 +93,7 @@ async function readOnce() {
     return;
   }
   view = library.libraryView(reply, catalog);
+  library.keepThemeLabels(themeLabels, view);
   el.status.textContent = library.statusLine(view);
   showMessage(el.message, '');
   if (!catalog) showMessage(el.message, "Could not read the FFT catalog, so built-in themes and the Default scene aren't shown and settings are listed raw.", 'error');
@@ -227,6 +229,7 @@ function noteOf(key) {
 }
 
 const themeByName = name => view.themes.items.find(item => item.name === name) || null;
+const themeLabel = id => library.themeLabel(themeLabels, id);
 
 function presetCard(entry, keys) {
   const key = presetKey(entry);
@@ -246,12 +249,12 @@ function presetCard(entry, keys) {
 function layerItem(layer, key) {
   const themeName = layer?.settings?.theme;
   const theme = typeof themeName === 'string' ? themeByName(themeName) : null;
-  const summary = cardSummary(library.layerName(layer), fft.layerSummary(layer), badgeTile(theme?.badge || []));
+  const summary = cardSummary(library.layerName(layer), fft.layerSummary(layer, themeLabel), badgeTile(theme?.badge || []));
   return remembered(key, summary, body => {
     if (typeof themeName === 'string' && !theme && view.structure) {
-      body.append(h('p', {className: 'note'}, `Theme ${themeName} isn't on the Pi. Loading this layer switches it to the default theme.`));
+      body.append(h('p', {className: 'note'}, `Theme ${themeLabel(themeName)} isn't on the Pi. Loading this layer switches it to the default theme.`));
     }
-    const detail = library.layerDetail(layer, view.structure);
+    const detail = library.layerDetail(layer, view.structure, themeLabel);
     for (const section of detail.sections) {
       body.append(h('p', {className: 'library-subtitle'}, section.label),
         h('dl', {className: 'value-table library-settings'}, ...section.rows.flatMap(row => [
@@ -273,9 +276,10 @@ function themeCard(item, keys) {
   const key = themeKey(item);
   keys.add(key);
   const note = noteOf(key);
-  return remembered(key, cardSummary(item.name, library.themeLine(item), badgeTile(item.badge)), body => {
+  return remembered(key, cardSummary(item.display_name, library.themeLine(item), badgeTile(item.badge)), body => {
     if (item.description) body.append(h('p', {className: 'library-description'}, item.description));
     const list = [['Kind', library.themeKindLabel(item)], ['Category', themes.categoryLabel(item.category)]];
+    if (!item.builtin) list.push(['ID', item.name]);
     if (item.stops) list.push(['Axis', library.axisLabel(item.axis)]);
     body.append(facts(list));
     if (item.stops) {
@@ -335,7 +339,7 @@ function themeActions(item, key) {
   if (form?.key === key) {
     area.append(categoryForm({
       key,
-      title: `Category of ${item.name}`,
+      title: `Category of ${themes.nameWithId(item)}`,
       initial: library.themeCategoryInput(item),
       suggestions: themes.categorySuggestions(view.themes.items.filter(theme => !theme.builtin)),
       help: `At most ${themes.MAX_CATEGORY} characters. Empty is Custom.`,
@@ -345,8 +349,8 @@ function themeActions(item, key) {
     return area;
   }
   area.append(
-    actionButton('Change category…', () => openForm(key), 'button secondary small', `Change category of theme ${item.name}`),
-    actionButton('Delete…', () => deleteTheme(item, key), 'button secondary small danger-text', `Delete theme ${item.name}`));
+    actionButton('Change category…', () => openForm(key), 'button secondary small', `Change category of theme ${themes.nameWithId(item)}`),
+    actionButton('Delete…', () => deleteTheme(item, key), 'button secondary small danger-text', `Delete theme ${themes.nameWithId(item)}`));
   return area;
 }
 
@@ -493,11 +497,11 @@ async function recategorizeTheme(item, key, text) {
   const category = library.themeBodyCategory(text);
   const ok = await change(() => saveThemes(library.withThemeCategory(view.themes.document, item.name, category)), {
     key,
-    subject: item.name,
+    subject: item.display_name,
     conflictSubject: 'The custom themes file',
     action: 'category',
     kind: 'themes',
-    success: `${item.name} is now in ${themes.categoryLabel(category)}.`,
+    success: `${item.display_name} is now in ${themes.categoryLabel(category)}.`,
   });
   if (ok) openGroupOf('theme', category);
   return ok;
@@ -506,18 +510,18 @@ async function recategorizeTheme(item, key, text) {
 async function deleteTheme(item, key) {
   if (working) return;
   const fallback = library.sharedFallbackTheme(view.structure);
-  const text = library.deleteThemeText(item.name, library.themeReferences(view.presets.entries, item.name), {
+  const text = library.deleteThemeText(themes.nameWithId(item), library.themeReferences(view.presets.entries, item.name), {
     presetsUsable: !view.presets.error,
     fallback: fallback ? `the default theme (${fallback})` : 'the default theme',
   });
   if (!window.confirm(text)) return;
   await change(() => saveThemes(library.withoutTheme(view.themes.document, item.name)), {
     key,
-    subject: item.name,
+    subject: item.display_name,
     conflictSubject: 'The custom themes file',
     action: 'delete',
     kind: 'themes',
-    success: `Deleted theme ${item.name}.`,
+    success: `Deleted theme ${item.display_name}.`,
   });
 }
 

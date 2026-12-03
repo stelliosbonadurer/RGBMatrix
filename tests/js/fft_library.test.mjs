@@ -200,6 +200,33 @@ test('theme references name every saved preset layer that uses the theme', () =>
   assert.equal(library.deletePresetText(entries[0]), "Delete scene Party? This can't be undone.");
 });
 
+test('Library rules use a renamed theme\'s name, its ID where names may repeat, and its last name once deleted (quick-items D-016, D-018)', () => {
+  const named = (id, name) => ({...customTheme(id), display_name: name});
+  const view = library.libraryView({
+    presets: {presets: [], limits: {}},
+    themes: snapshot([named('my_a', 'Dusk'), named('my_b', 'Dusk'), customTheme('my_sun')]),
+  }, catalog);
+  const item = id => view.themes.items.find(theme => theme.name === id);
+  assert.equal(item('my_a').display_name, 'Dusk');
+  assert.equal(library.themeLine(item('my_a')), 'Custom · Custom · my_a');
+  assert.equal(library.themeLine(item('my_b')), 'Custom · Custom · my_b');
+  assert.equal(library.themeLine(item('my_sun')), 'Custom · Custom');
+  assert.equal(library.themeLine(item('ocean')), 'Built-in · Default');
+  const labels = new Map();
+  library.keepThemeLabels(labels, view);
+  const labelOf = id => library.themeLabel(labels, id);
+  assert.deepEqual(['my_b', 'ocean', 'my_gone'].map(labelOf), ['Dusk', 'ocean', 'my_gone']);
+  const rows = library.layerDetail(layerWith('bars', {theme: 'my_a'}), structure, labelOf).sections.flatMap(section => section.rows);
+  const row = rows.find(entry => entry.name === 'theme');
+  assert.deepEqual([row.text, row.changed], ['Dusk', true]);
+  const emptied = library.libraryView({presets: {presets: [], limits: {}}, themes: snapshot([])}, catalog);
+  library.keepThemeLabels(labels, emptied);
+  assert.equal(labelOf('my_a'), 'Dusk');
+  assert.equal(library.themeLabel(new Map(), 'my_a'), 'my_a');
+  // A category change sends the display name back as read.
+  assert.equal(library.withThemeCategory(view.themes.document, 'my_a', 'Night').themes[0].display_name, 'Dusk');
+});
+
 test('theme document edits change one theme and send the rest back as read', () => {
   const odd = {name: 'my_odd', stops: [], extra: 'kept as read'};
   const document = {themes: [customTheme('my_sun'), odd, customTheme('my_sea', 'Water')]};

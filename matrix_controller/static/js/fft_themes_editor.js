@@ -227,7 +227,7 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
           h('span', {className: 'theme-choice-name'}, harmony.label),
           h('span', {className: 'theme-choice-help'}, `${harmony.offsets.length} colors`)));
         button.addEventListener('click', () => {
-          addTheme(themes.harmonyTheme(theme, index + 1, item.stop.color, key, takenNames()));
+          addTheme(themes.harmonyTheme(theme, index + 1, item.stop.color, key, draft.themes));
         });
         return button;
       });
@@ -421,7 +421,7 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
     title.addEventListener('click', toggle);
     chevron.addEventListener('click', toggle);
     del.addEventListener('click', () => {
-      if (!window.confirm(`Delete theme ${theme.name}? Layers that use it switch to the default after you save.`)) return;
+      if (!window.confirm(`Delete theme ${themes.nameWithId(theme)}? Layers that use it switch to the default after you save.`)) return;
       draft.themes = draft.themes.filter(other => other !== theme);
       open.delete(theme);
       renderList();
@@ -430,12 +430,12 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
 
     const nameId = `${id}-name`;
     const nameInput = h('input', {type: 'text', id: nameId, autocomplete: 'off', spellcheck: 'false',
-      autocapitalize: 'off', value: themes.nameSuffix(theme.name)});
+      value: theme.display_name, 'aria-describedby': `${nameId}-help ${nameId}-fixed ${nameId}-error`});
     nameInput.addEventListener('input', () => {
-      theme.name = `${themes.PREFIX}${nameInput.value}`;
+      theme.display_name = themes.nameValue(nameInput.value);
       changed();
     });
-    const nameError = h('p', {className: 'field-error', role: 'alert', hidden: true});
+    const nameError = h('p', {className: 'field-error', id: `${nameId}-error`, role: 'alert', hidden: true});
     const descriptionId = `${id}-description`;
     const descriptionInput = h('input', {type: 'text', id: descriptionId, autocomplete: 'off', value: theme.description});
     descriptionInput.addEventListener('input', () => {
@@ -489,8 +489,10 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
       h('div', {className: 'fields'},
         h('div', {className: 'field'},
           h('div', {className: 'field-head'}, h('label', {className: 'field-label', for: nameId}, 'Name')),
-          h('div', {className: 'prefixed-input'}, h('span', {className: 'input-prefix'}, themes.PREFIX), nameInput),
-          h('p', {className: 'field-help'}, 'Lowercase letters, digits, and underscores. This is the name in the Theme list.'),
+          nameInput,
+          h('p', {className: 'field-help', id: `${nameId}-help`},
+            `Shown in the Theme list, at most ${themes.MAX_DISPLAY_NAME} characters. Scenes and layers that use this theme keep it when you change the name.`),
+          h('p', {className: 'field-help', id: `${nameId}-fixed`}, 'ID, which never changes: ', h('code', {className: 'theme-id'}, theme.name)),
           nameError),
         h('div', {className: 'field'},
           h('div', {className: 'field-head'}, h('label', {className: 'field-label', for: descriptionId}, 'Description')),
@@ -529,19 +531,20 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
         nameInput.focus();
       },
       update() {
-        const name = theme.name || themes.PREFIX;
+        const name = themes.displayName(theme);
         title.textContent = name;
         chevron.setAttribute('aria-label', `${open.has(theme) ? 'Close' : 'Open'} ${name}`);
-        del.setAttribute('aria-label', `Delete ${name}`);
+        del.setAttribute('aria-label', `Delete ${themes.nameWithId(theme)}`);
         swatch.style.background = themes.gradientCss(theme.stops);
         const overflow = theme.overflow.length ? ` · ${theme.overflow.length} overflow` : '';
         const category = themes.categoryLabel(themes.categoryValue(theme.category) || 'custom');
         summary.textContent = `${category} · ${theme.axis === 'height' ? 'by height' : 'by column'} · ` +
-          `${theme.stops.length} colors${overflow}`;
+          `${theme.stops.length} colors${overflow}${name === theme.name ? '' : ` · ${theme.name}`}`;
         const rowErrors = Object.keys(errors).filter(key => key === String(index) || key.startsWith(`${index}.`));
         element.classList.toggle('has-error', rowErrors.length > 0);
         nameError.textContent = errors[`${index}.name`] || '';
         nameError.hidden = !errors[`${index}.name`];
+        nameInput.setAttribute('aria-invalid', String(Boolean(errors[`${index}.name`])));
         descriptionError.textContent = errors[`${index}.description`] || '';
         descriptionError.hidden = !errors[`${index}.description`];
         categoryError.textContent = errors[`${index}.category`] || '';
@@ -577,22 +580,22 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
 
   // ---- New theme: blank or a copy (D-009, D-023) -----------------------------------
 
-  const takenNames = () => draft.themes.map(other => other.name);
   let startDisclosures = null;
 
   function renderStart() {
     const {sources, excluded} = themes.themeSources(builtinThemes?.() || [], draft.themes);
     const blank = h('button', {type: 'button', className: 'button secondary small'}, 'Blank theme');
-    blank.addEventListener('click', () => addTheme(themes.newTheme(takenNames())));
+    blank.addEventListener('click', () => addTheme(themes.newTheme(draft.themes)));
     const groups = themes.groupThemes(sources);
     const disclosures = categoryDisclosures(groups, source => {
       const button = h('button', {type: 'button', className: 'theme-choice theme-source',
-        'aria-label': `Copy ${source.name}`},
+        'aria-label': `Copy ${themes.nameWithId(source)}`},
       badgeTile(source.badge),
       h('span', {className: 'theme-choice-text'},
-        h('span', {className: 'theme-choice-name'}, source.name),
-        source.description ? h('span', {className: 'theme-choice-help'}, source.description) : null));
-      button.addEventListener('click', () => addTheme(themes.copyTheme(source, takenNames())));
+        h('span', {className: 'theme-choice-name'}, source.display_name),
+        source.description ? h('span', {className: 'theme-choice-help'}, source.description) : null,
+        source.display_name !== source.name ? h('span', {className: 'theme-choice-help theme-id'}, source.name) : null));
+      button.addEventListener('click', () => addTheme(themes.copyTheme(source, draft.themes)));
       return button;
     }, {label: 'Themes to copy'});
     startDisclosures?.dispose();
@@ -663,7 +666,7 @@ export function createThemesEditor(snapshot, {onInput, onRemove, onSave, onDisca
     banner,
     selfSaving: true,
     read() {
-      return {document: JSON.parse(JSON.stringify(draft)), errors: {...errors}};
+      return {document: JSON.parse(JSON.stringify(themes.savedDocument(draft))), errors: {...errors}};
     },
     write(document) {
       // Themes stay open by their place in the list (a save or a reload makes new objects).

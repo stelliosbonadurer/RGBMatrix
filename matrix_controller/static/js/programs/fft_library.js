@@ -41,6 +41,7 @@ function builtinThemes(structure) {
       const source = isObject(item.copy_source) ? item.copy_source : null;
       byName.set(item.name, {
         name: item.name,
+        display_name: item.name,
         description: typeof item.description === 'string' ? item.description : '',
         category: typeof item.category === 'string' ? item.category : 'default',
         badge: Array.isArray(item.badge) ? item.badge : [],
@@ -68,6 +69,7 @@ export function libraryView(reply, catalog) {
   const themeError = sectionError(themeSection);
   const custom = themeError ? [] : themes.savedThemeMetadata(themeSection).map(item => ({
     name: item.name,
+    display_name: item.display_name,
     description: item.description,
     category: item.category,
     badge: item.badge,
@@ -172,9 +174,9 @@ export function settingText(field, value) {
 
 // One layer's settings (D-038): the editor's three sections, holding only the
 // fields that apply to its own values, each row {name, label, text, changed,
-// missing}; `text` is an array for a point list. A setting or layer type this
+// missing}; `text` is an array for a point list. `labelOf` names a theme ID. A setting or layer type this
 // catalog doesn't describe is listed raw in `unknown`. Returns {known, sections, unknown}.
-export function layerDetail(layer, structure) {
+export function layerDetail(layer, structure, labelOf = id => id) {
   const settings = isObject(layer?.settings) ? layer.settings : {};
   const descriptor = fft.descriptorFor(structure, layer?.layer_type);
   if (!descriptor) {
@@ -193,7 +195,7 @@ export function layerDetail(layer, structure) {
         return {
           name: field.name,
           label,
-          text: settingText(field, value),
+          text: field.name === 'theme' && typeof value === 'string' ? labelOf(value) : settingText(field, value),
           changed: !missing && !sameSetting(field, value, field.default),
           missing,
         };
@@ -230,8 +232,17 @@ export function sharedFallbackTheme(structure) {
     : null;
 }
 
-// The closed theme card's line.
-export const themeLine = item => [item.builtin ? 'Built-in' : 'Custom', themes.categoryLabel(item.category)].join(' · ');
+// The closed theme card's line. A custom theme's ID shows when its name is another,
+// because names may repeat (quick-items D-018).
+export const themeLine = item => [item.builtin ? 'Built-in' : 'Custom', themes.categoryLabel(item.category),
+  ...(item.builtin || item.display_name === item.name ? [] : [item.name])].join(' · ');
+
+// What the page calls a theme ID: the display name of its last read that had it, or
+// the ID. `labels` is the page's Map; keepThemeLabels adds a read to it.
+export const themeLabel = (labels, id) => labels.get(id) ?? id;
+export function keepThemeLabels(labels, view) {
+  for (const item of view.themes.items) labels.set(item.name, item.display_name);
+}
 
 // A stop as shown: "0.33 · 155, 60, 15".
 export const stopText = stop => `${typeof stop?.position === 'number' ? numberText(stop.position) : '?'} · ${

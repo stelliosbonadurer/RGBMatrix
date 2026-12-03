@@ -192,12 +192,24 @@ const full = () => {
   while (list.length < themes.MAX_STOPS) list = themes.addStop(list);
   return list;
 };
-const theme = changes => ({...themes.newTheme([]), ...changes});
+const theme = (changes = {}) => {
+  const made = themes.newTheme([]);
+  return {...made, display_name: changes.name ?? made.display_name, ...changes};
+};
 const many = (count, changes = {}) => Array.from({length: count}, (_unused, index) =>
   theme({name: `my_t${index}`, ...changes}));
 const cases = {
   new_theme: {themes: [themes.newTheme([])]},
   legacy_without_category: {themes: [(() => { const item = theme({name: 'my_legacy'}); delete item.category; return item; })()]},
+  legacy_without_display_name: themes.savedDocument({themes: [theme({name: 'my_legacy'})]}),
+  longest_display_name: {themes: [theme({display_name: '\u{1f600}'.repeat(themes.MAX_DISPLAY_NAME)})]},
+  equal_display_names: {themes: [theme({display_name: 'Dusk'}), theme({display_name: 'Dusk'})]},
+  no_break_spaces: {themes: [theme({display_name: '\u00a0Dusk\u00a0'})]},
+  display_name_empty: {themes: [theme({display_name: ''})]},
+  display_name_too_long: {themes: [theme({display_name: 'x'.repeat(themes.MAX_DISPLAY_NAME + 1)})]},
+  display_name_edge_space: {themes: [theme({display_name: 'Dusk '})]},
+  display_name_tab: {themes: [theme({display_name: 'Du\tsk'})]},
+  display_name_c1_control: {themes: [theme({display_name: 'Du\u0085sk'})]},
   empty: {themes: []},
   longest_name_and_description: {themes: [theme({name: `my_${'a'.repeat(29)}`, description: '\u00e9'.repeat(80)})]},
   longest_category: {themes: [theme({category: '\u00e9'.repeat(themes.MAX_CATEGORY)})]},
@@ -222,10 +234,10 @@ const catalog = JSON.parse(readFileSync('matrix_controller/static/fft_catalog.js
 const builtins = themes.themeMetadata(catalog.structure, catalog.structure.layers[0].layer_type);
 const copies = [];
 for (const source of themes.themeSources(builtins, []).sources) {
-  copies.push(themes.copyTheme(source, copies.map(item => item.name)));
+  copies.push(themes.copyTheme(source, copies));
 }
 const longest = theme({name: `my_${'a'.repeat(29)}`, category: 'Chill'});
-copies.push(longest, themes.copyTheme(themes.themeSources([], [longest]).sources[0], [longest.name]));
+copies.push(longest, themes.copyTheme(themes.themeSources([], [longest]).sources[0], [longest]));
 cases.copies = {themes: copies};
 // Color tools (fft-authoring-workflow M5): Copy/Complement insertions up to the stop
 // cap, and every harmony generated from chromatic and gray colors.
@@ -239,7 +251,7 @@ cases.derived = {themes: [theme({name: 'my_derived', stops: derived, overflow: [
 const generated = [longest];
 for (const harmony of Object.keys(themes.HARMONIES)) {
   for (const color of [[255, 46, 136], [128, 128, 128], [0, 0, 0], [255, 255, 255]]) {
-    generated.push(themes.harmonyTheme(longest, 16, color, harmony, generated.map(item => item.name)));
+    generated.push(themes.harmonyTheme(longest, 16, color, harmony, generated));
   }
 }
 cases.generated = {themes: generated};
@@ -257,7 +269,7 @@ out.parity = {
 out.limits = {
   MAX_THEMES: themes.MAX_THEMES, MIN_STOPS: themes.MIN_STOPS, MAX_STOPS: themes.MAX_STOPS,
   MAX_OVERFLOW_LAYERS: themes.MAX_OVERFLOW, MAX_DESCRIPTION: themes.MAX_DESCRIPTION,
-  MAX_CATEGORY: themes.MAX_CATEGORY,
+  MAX_CATEGORY: themes.MAX_CATEGORY, MAX_DISPLAY_NAME: themes.MAX_DISPLAY_NAME,
   MAX_DOCUMENT_BYTES: themes.MAX_DOCUMENT_BYTES, AXES: themes.AXES,
 };
 process.stdout.write(JSON.stringify(out));
@@ -281,10 +293,12 @@ class CustomThemeDocumentTests(unittest.TestCase):
         limits = cases.pop("limits")
         parity = cases.pop("parity")
         for name in ("MAX_THEMES", "MIN_STOPS", "MAX_STOPS", "MAX_OVERFLOW_LAYERS",
-                     "MAX_DESCRIPTION", "MAX_CATEGORY", "MAX_DOCUMENT_BYTES"):
+                     "MAX_DESCRIPTION", "MAX_CATEGORY", "MAX_DISPLAY_NAME",
+                     "MAX_DOCUMENT_BYTES"):
             self.assertEqual(limits[name], getattr(custom, name), name)
         self.assertEqual(tuple(limits["AXES"]), custom.AXES)
-        expected = {"new_theme", "legacy_without_category", "empty",
+        expected = {"new_theme", "legacy_without_category", "legacy_without_display_name",
+                    "longest_display_name", "equal_display_names", "no_break_spaces", "empty",
                     "longest_name_and_description", "longest_category", "full_lists",
                     "thirty_two", "near_the_cap", "copies", "derived", "generated"}
         self.assertEqual({name for name, case in cases.items() if case["ok"]}, expected)
@@ -300,6 +314,8 @@ class CustomThemeDocumentTests(unittest.TestCase):
         from my_programs.fft_program.themes import registry
 
         (theme_class,) = custom.parse_custom_themes(parity["document"])
+        # The running FFT reports IDs only; names come from the saved file (D-019).
+        self.assertEqual(parity["metadata"].pop("display_name"), "my_parity")
         self.assertEqual(registry._theme_metadata(theme_class), parity["metadata"])
 
 

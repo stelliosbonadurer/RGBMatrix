@@ -676,11 +676,12 @@ export function locateError(path) {
   return {target: 'layer', index, field: null};
 }
 
-// One closed row's summary line (D-052): theme and range, and "hidden".
-export function layerSummary(layer) {
+// One closed row's summary line (D-052): theme and range, and "hidden". `labelOf`
+// names a theme ID (quick-items D-016).
+export function layerSummary(layer, labelOf = id => id) {
   const settings = layer.settings || {};
   const parts = [];
-  if (typeof settings.theme === 'string') parts.push(settings.theme);
+  if (typeof settings.theme === 'string') parts.push(labelOf(settings.theme));
   if (Number.isFinite(settings.min_freq) && Number.isFinite(settings.max_freq)) {
     parts.push(`${formatHz(settings.min_freq)}–${formatHz(settings.max_freq)}`);
   }

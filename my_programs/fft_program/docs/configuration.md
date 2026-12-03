@@ -447,7 +447,8 @@ lists, each in categories that open and close on their own:
 
 - **Scenes**: the built-in Default, then every saved scene;
 - **Layers**: every saved layer;
-- **Themes**: every built-in and custom theme with its badge.
+- **Themes**: every built-in and custom theme with its badge. A custom theme also shows
+  its ID, because names may repeat.
 
 A scene or layer card shows its category, description, output, and layers (top first, each
 with its theme badge). Opening a layer lists its settings in the editor's three

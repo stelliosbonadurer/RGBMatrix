@@ -466,7 +466,7 @@ reuse one projection of the shared FFT.
 
 | Setting | Type and range | Default | What it changes |
 | --- | --- | --- | --- |
-| `theme` | registered theme name | `ocean` | Chooses bar, overflow, and peak colors. Built-ins are listed below; launch-time custom themes use `my_*` names. |
+| `theme` | registered theme name | `ocean` | Chooses bar, overflow, and peak colors. Built-ins are listed below; launch-time custom themes use their `my_*` IDs, which renaming a theme never changes. |
 | `brightness` | number, 0.1-1.0 | `1` | Scales this layer's RGB colors, including peaks. It does not change height and is separate from panel LED brightness. |
 | `gradient` | boolean | `false` | Uses a per-pixel vertical gradient instead of one color per bar. |
 | `overflow` | boolean | `true` | Allows heights over 1 to wrap through overflow color bands instead of clamping at the top. |

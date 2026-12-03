@@ -14,7 +14,11 @@ const layerType = structure.layers[0].layer_type;
 const builtins = themes.themeChoices(structure, layerType);
 const builtinMetadata = themes.themeMetadata(structure, layerType);
 
-const theme = (changes = {}) => ({...themes.newTheme([]), ...changes});
+// A valid theme; one given an ID and no display name shows its ID, as older files do.
+const theme = (changes = {}) => {
+  const made = themes.newTheme([]);
+  return {...made, display_name: changes.name ?? made.display_name, ...changes};
+};
 const doc = (...list) => ({themes: list});
 
 test('registry metadata categorizes built-ins and exposes only exact copy sources', () => {
@@ -96,13 +100,16 @@ test('reconcile sets a theme the choices lack to the default and says so (D-013)
   };
   const result = presets.reconcile(content, extended);
   assert.deepEqual(result.layers.map(layer => layer.settings.theme), ['ocean', 'my_here', 'ocean']);
-  assert.deepEqual(result.changes.unavailable, [{label: 'Theme', from: 'my_gone', to: 'ocean'}]);
+  assert.deepEqual(result.changes.unavailable, [{field: 'theme', label: 'Theme', from: 'my_gone', to: 'ocean'}]);
   assert.equal(presets.hasChanges(result.changes), true);
   assert.match(presets.reconcileNote('Party', result.changes, {saveTo: 'Party'}),
     /Its theme my_gone isn't available, so it uses ocean\. Save to Party to keep them\./);
+  // The page's last name for it is used when there is one (quick-items D-016).
+  assert.match(presets.reconcileNote('Party', result.changes, {themeLabel: id => (id === 'my_gone' ? 'Dusk' : id)}),
+    /Its theme Dusk isn't available, so it uses ocean\./);
   // A copied layer (reconcileLayer) reports it too.
   const copied = presets.reconcileLayer(content.layers[0], extended, structure.output_backend);
-  assert.deepEqual(copied.unavailable, [{label: 'Theme', from: 'my_gone', to: 'ocean'}]);
+  assert.deepEqual(copied.unavailable, [{field: 'theme', label: 'Theme', from: 'my_gone', to: 'ocean'}]);
 });
 
 test('the relaunch rule needs both a themes change and a custom-themed layer (D-018)', () => {
@@ -125,11 +132,72 @@ test('the fallback note names each theme and its layers', () => {
   ]), "my_x isn't saved on the Pi, so layers a, b and c use ocean. my_y isn't saved on the Pi, so layer (no name) uses ocean.");
 });
 
-test('a new theme is valid and takes the next free name', () => {
-  assert.equal(themes.newTheme([]).name, 'my_theme_1');
-  assert.equal(themes.newTheme([]).category, 'custom');
-  assert.equal(themes.newTheme(['my_theme_1', 'my_theme_2']).name, 'my_theme_3');
-  assert.deepEqual(themes.themeErrors(doc(themes.newTheme([]))), {});
+test('the fallback note and the layer summary use a theme\'s display name when it is known', () => {
+  const labelOf = id => (id === 'my_x' ? 'Dusk' : id);
+  assert.equal(themes.fallbackNote([{layer_id: 'a', theme: 'my_x'}, {layer_id: 'b', theme: 'my_y'}], 'ocean', labelOf),
+    "Dusk isn't saved on the Pi, so layer a uses ocean. my_y isn't saved on the Pi, so layer b uses ocean.");
+  const layer = {visible: true, settings: {theme: 'my_x'}};
+  assert.equal(fft.layerSummary(layer, labelOf), 'Dusk');
+  assert.equal(fft.layerSummary(layer), 'my_x');
+});
+
+test('a new theme is valid, with a random ID and the next free name (quick-items D-017, D-018)', () => {
+  const first = themes.newTheme([]);
+  assert.match(first.name, /^my_[0-9a-f]{16}$/);
+  assert.equal(themes.isCustomName(first.name), true);
+  assert.equal(first.display_name, 'Theme 1');
+  assert.equal(first.category, 'custom');
+  const second = themes.newTheme([first, theme({name: 'my_b', display_name: 'theme 2'})]);
+  assert.equal(second.display_name, 'Theme 3');
+  assert.notEqual(second.name, first.name);
+  assert.deepEqual(themes.themeErrors(doc(first, second)), {});
+});
+
+test('a new ID is never one a theme already has (D-017)', () => {
+  const draws = [new Uint8Array(8), new Uint8Array(8), new Uint8Array(8).fill(255)];
+  assert.equal(themes.newId([{name: `my_${'0'.repeat(16)}`}], () => draws.shift()), `my_${'f'.repeat(16)}`);
+});
+
+test('a rename changes only the display name; swaps and equal names are fine (D-016, D-018)', () => {
+  const saved = doc(theme({name: 'my_a', display_name: 'Dusk'}), theme({name: 'my_b', display_name: 'Dawn'}));
+  const draft = themes.editable(saved);
+  draft.themes[0].display_name = 'Dawn';
+  draft.themes[1].display_name = 'Dusk';
+  assert.deepEqual(themes.themeErrors(draft), {});
+  assert.equal(themes.changedThemeCount(draft, saved), 2);
+  const sent = themes.savedDocument(draft);
+  assert.deepEqual(sent.themes.map(item => [item.name, item.display_name]), [['my_a', 'Dawn'], ['my_b', 'Dusk']]);
+  assert.deepEqual(sent.themes.map(({display_name: _name, ...rest}) => rest),
+    saved.themes.map(({display_name: _name, ...rest}) => rest));
+  draft.themes[1].display_name = 'Dawn';
+  assert.deepEqual(themes.themeErrors(draft), {});
+});
+
+test('a file without display names shows IDs and saves without the field (D-016)', () => {
+  const {display_name: _none, ...old} = theme({name: 'my_old'});
+  const saved = doc(old);
+  const draft = themes.editable(saved);
+  assert.equal(draft.themes[0].display_name, 'my_old');
+  assert.equal(themes.changedThemeCount(draft, saved), 0);
+  assert.deepEqual(themes.savedDocument(draft), saved);
+  assert.equal(themes.savedThemeMetadata({error: null, document: saved})[0].display_name, 'my_old');
+  draft.themes[0].display_name = 'Dusk';
+  assert.equal(themes.savedDocument(draft).themes[0].display_name, 'Dusk');
+  draft.themes[0].display_name = 'my_old'; // back to the ID: the field goes away again
+  assert.deepEqual(themes.savedDocument(draft), saved);
+  assert.equal(themes.displayName({name: 'ocean'}), 'ocean');
+  assert.equal(themes.nameWithId({name: 'ocean'}), 'ocean');
+  assert.equal(themes.nameWithId({name: 'my_a', display_name: 'Dusk'}), 'Dusk (my_a)');
+});
+
+test('the picker groups carry display names, and a built-in keeps its own (D-016)', () => {
+  const saved = themes.savedThemeMetadata({error: null, document: doc(theme({name: 'my_a', display_name: 'Dusk Glow'}))});
+  const info = themes.themeInfo(structure, saved, false);
+  const groups = themes.themeGroups(themes.themeChoices(info, layerType), themes.themeMetadata(info, layerType));
+  const shown = new Map(groups.flatMap(group => group.themes).map(item => [item.name, item.display_name]));
+  assert.equal(shown.get('my_a'), 'Dusk Glow');
+  assert.equal(shown.get('ocean'), 'ocean');
+  assert.equal(themes.themeGroups(['my_live'], [])[0].themes[0].display_name, 'my_live');
 });
 
 test('stops: added in the widest gap, ends fixed, at most 16', () => {
@@ -150,11 +218,18 @@ test('stops: added in the widest gap, ends fixed, at most 16', () => {
 
 test('errors mirror the parser limits', () => {
   const errors = document => themes.themeErrors(document);
-  assert.match(errors(doc(theme({name: 'my_'})))['0.name'], /1 to 29/);
-  assert.match(errors(doc(theme({name: 'my_Bad'})))['0.name'], /lowercase/);
-  assert.match(errors(doc(theme({name: `my_${'a'.repeat(30)}`})))['0.name'], /1 to 29/);
+  for (const name of ['my_', 'my_Bad', `my_${'a'.repeat(30)}`, 'ocean']) {
+    assert.match(errors(doc(theme({name})))['0.name'], /ID isn't valid/, name);
+  }
   assert.deepEqual(errors(doc(theme({name: `my_${'a'.repeat(29)}`}))), {});
-  assert.match(errors(doc(theme({name: 'my_a'}), theme({name: 'my_a'})))['1.name'], /already called my_a/);
+  assert.match(errors(doc(theme({name: 'my_a'}), theme({name: 'my_a'})))['1.name'], /has the ID my_a/);
+  assert.deepEqual(errors(doc(theme({display_name: '😀'.repeat(themes.MAX_DISPLAY_NAME)}))), {});
+  assert.match(errors(doc(theme({display_name: 'x'.repeat(themes.MAX_DISPLAY_NAME + 1)})))['0.name'], /1 to 40/);
+  assert.match(errors(doc(theme({display_name: ''})))['0.name'], /1 to 40/);
+  assert.match(errors(doc(theme({display_name: ' Dusk'})))['0.name'], /whitespace/);
+  for (const bad of ['Du\tsk', 'Du\u0000sk', 'Du\u007fsk', 'Du\u009fsk']) {
+    assert.match(errors(doc(theme({display_name: bad})))['0.name'], /Control/, JSON.stringify(bad));
+  }
   assert.deepEqual(errors(doc(theme({description: '😀'.repeat(80)}))), {}); // code points, as Python
   assert.match(errors(doc(theme({description: 'x'.repeat(81)})))['0.description'], /80/);
   assert.deepEqual(errors(doc(theme({category: 'x'.repeat(themes.MAX_CATEGORY)}))), {});
@@ -200,7 +275,7 @@ test('editable keeps a valid document exactly and counts changed themes', () => 
   assert.equal(themes.changedThemeCount(draft, saved), 2);
   assert.equal(themes.changedThemeCount({themes: []}, saved), 2);
   assert.deepEqual(themes.editable({themes: [{name: 7}]}).themes[0],
-    {name: '', description: '', category: 'custom', axis: 'height', stops: [], overflow: []});
+    {name: '', display_name: '', description: '', category: 'custom', axis: 'height', stops: [], overflow: []});
   const legacy = theme({name: 'my_legacy'});
   delete legacy.category;
   assert.equal(themes.editable(doc(legacy)).themes[0].category, 'custom');
@@ -216,9 +291,7 @@ test('the preview gradient is linear RGB from the stop positions', () => {
     'linear-gradient(to right, #ff0000 0%, #0000ff 100%)');
 });
 
-test('the name suffix is what follows my_', () => {
-  assert.equal(themes.nameSuffix('my_sunset'), 'sunset');
-  assert.equal(themes.nameSuffix('sunset'), 'sunset');
+test('only my_ names are custom theme IDs', () => {
   assert.equal(themes.isCustomName('my_sunset'), true);
   assert.equal(themes.isCustomName('ocean'), false);
 });
@@ -331,21 +404,19 @@ test('category suggestions are the picker headings, Custom always included (D-02
     ['Default', 'Default Vice', 'Custom', 'chill']);
 });
 
-test('copy names are unique, prefixed, and fit the suffix limit (D-023)', () => {
-  assert.equal(themes.copyName('vice_city', []), 'my_vice_city');
-  assert.equal(themes.copyName('vice_city', ['my_vice_city', 'my_vice_city_2']), 'my_vice_city_3');
-  assert.equal(themes.copyName('my_sunset', []), 'my_sunset_copy');
-  assert.equal(themes.copyName('my_sunset', ['my_sunset_copy']), 'my_sunset_copy_2');
-  const long = `my_${'a'.repeat(themes.SUFFIX_MAX)}`;
-  const first = themes.copyName(long, []);
-  const second = themes.copyName(long, [first]);
-  for (const name of [first, second]) {
-    assert.equal(themes.isCustomName(name), true, name);
-  }
-  assert.ok(second.endsWith('_2'));
-  assert.notEqual(first, second);
-  assert.equal(themes.copyName('Weird Name!', []), 'my_weird_name');
-  assert.equal(themes.copyName('', []), 'my_theme');
+test('starting display names are free, trimmed, and fit the limit (D-018)', () => {
+  const named = name => ({name: 'my_x', display_name: name});
+  assert.equal(themes.freeDisplayName('Dusk', [], ' copy'), 'Dusk copy');
+  assert.equal(themes.freeDisplayName('Dusk', [named('dusk COPY')], ' copy'), 'Dusk copy 2');
+  assert.equal(themes.freeDisplayName('Dusk', [named('Dusk copy'), named('Dusk copy 2')], ' copy'), 'Dusk copy 3');
+  assert.equal(themes.freeDisplayName('', [], ' copy'), 'Theme copy');
+  const long = '😀'.repeat(themes.MAX_DISPLAY_NAME);
+  const first = themes.freeDisplayName(long, [], ' complementary');
+  const second = themes.freeDisplayName(long, [named(first)], ' complementary');
+  for (const name of [first, second]) assert.equal(themes.displayNameError(name), null, name);
+  assert.ok(first.endsWith(' complementary'));
+  assert.ok(second.endsWith(' complementary 2'));
+  assert.equal(themes.displayNameError(themes.freeDisplayName('a\tb', [], ' copy')), null);
 });
 
 test('New theme sources: draft customs, then copyable built-ins; code themes excluded', () => {
@@ -370,9 +441,10 @@ test('every copyable built-in copies to an independent, valid custom theme', () 
   assert.ok(sources.length > 0);
   const document = {themes: []};
   for (const source of sources) {
-    const copy = themes.copyTheme(source, document.themes.map(item => item.name));
+    const copy = themes.copyTheme(source, document.themes);
     const meta = builtinMetadata.find(item => item.name === source.name);
-    assert.equal(copy.name, `my_${source.name}`);
+    assert.match(copy.name, /^my_[0-9a-f]{16}$/);
+    assert.equal(copy.display_name, `${source.name} copy`);
     assert.equal(copy.description, `Copy of ${source.name}`);
     assert.equal(copy.category, meta.category);
     assert.equal(copy.axis, meta.copy_source.axis);
@@ -381,15 +453,16 @@ test('every copyable built-in copies to an independent, valid custom theme', () 
     copy.stops[0].color[0] = 1;
     copy.overflow[0]?.push({position: 1, color: [0, 0, 0]});
     assert.notDeepEqual(copy.stops, meta.copy_source.stops);
-    document.themes.push(themes.copyTheme(source, [...document.themes.map(item => item.name), copy.name]));
+    document.themes.push(themes.copyTheme(source, [...document.themes, copy]));
   }
   assert.deepEqual(themes.themeErrors(document), {});
   assert.deepEqual(themes.editable(document), document);
   // A custom copy keeps the draft's own (even unsaved) values exactly.
-  const draft = theme({name: 'my_a', category: 'Chill', axis: 'column'});
-  const copy = themes.copyTheme(themes.themeSources([], [draft]).sources[0], ['my_a']);
-  assert.deepEqual({...copy, name: draft.name, description: draft.description}, draft);
-  assert.equal(copy.name, 'my_a_copy');
+  const draft = theme({name: 'my_a', display_name: 'Dusk', category: 'Chill', axis: 'column'});
+  const copy = themes.copyTheme(themes.themeSources([], [draft]).sources[0], [draft]);
+  assert.deepEqual({...copy, name: draft.name, display_name: 'Dusk', description: draft.description}, draft);
+  assert.equal(copy.display_name, 'Dusk copy');
+  assert.equal(copy.description, 'Copy of Dusk');
   copy.stops[0].color[1] = 99;
   assert.notEqual(draft.stops[0].color[1], 99);
 });
@@ -488,13 +561,15 @@ test('Copy and Complement insert beside the source at a clamped midpoint (D-006,
 });
 
 test('generated themes: offsets, even stops, inherited category/axis, unique names (D-011, D-026)', () => {
-  const source = theme({name: 'my_sunset', category: 'Night Mixes', axis: 'column',
+  const source = theme({name: 'my_sunset', display_name: 'Sunset', category: 'Night Mixes', axis: 'column',
     overflow: [stopsAt(0, 1)]});
   const before = JSON.stringify(source);
   const pink = [255, 46, 136];
-  const complementary = themes.harmonyTheme(source, 1, pink, 'complementary', ['my_sunset']);
+  const complementary = themes.harmonyTheme(source, 1, pink, 'complementary', [source]);
+  assert.match(complementary.name, /^my_[0-9a-f]{16}$/);
   assert.deepEqual(complementary, {
-    name: 'my_sunset_complementary', description: 'Complementary from my_sunset color 1', category: 'Night Mixes',
+    name: complementary.name, display_name: 'Sunset complementary',
+    description: 'Complementary from Sunset color 1', category: 'Night Mixes',
     axis: 'column', stops: [{position: 0, color: pink}, {position: 1, color: [46, 255, 165]}], overflow: [],
   });
   const analogous = themes.harmonyTheme(source, 2, pink, 'analogous', []);
@@ -503,19 +578,14 @@ test('generated themes: offsets, even stops, inherited category/axis, unique nam
     [themes.rotateHue(pink, -30), pink, themes.rotateHue(pink, 30)]);
   const triadic = themes.harmonyTheme(source, 3, [255, 0, 0], 'triadic', []);
   assert.deepEqual(triadic.stops.map(stop => stop.color), [[255, 0, 0], [0, 255, 0], [0, 0, 255]]);
-  assert.equal(triadic.description, 'Triadic from my_sunset color 3');
+  assert.equal(triadic.description, 'Triadic from Sunset color 3');
   assert.equal(JSON.stringify(source), before);
-  assert.equal(themes.harmonyTheme(source, 1, pink, 'triadic', ['my_sunset_triadic']).name, 'my_sunset_triadic_2');
-  // A suffix that itself starts with my_ is still just a base (review finding 3).
-  assert.equal(themes.harmonyTheme(theme({name: 'my_my_sunset'}), 1, pink, 'triadic', []).name, 'my_my_sunset_triadic');
-  assert.equal(themes.harmonyTheme(theme({name: 'my_my'}), 1, pink, 'triadic', []).name, 'my_my_triadic');
-  assert.equal(themes.harmonyTheme(theme({name: 'my_'}), 1, pink, 'triadic', []).name, 'my_triadic');
-  assert.equal(themes.freeName('Vice City', ['my_vice_city']), 'my_vice_city_2');
+  assert.equal(themes.harmonyTheme(source, 1, pink, 'triadic', [triadic]).display_name, 'Sunset triadic 2');
   // A gray makes a gray theme; still a valid theme.
   assert.deepEqual(themes.harmonyTheme(source, 1, [90, 90, 90], 'triadic', []).stops.map(stop => stop.color),
     [[90, 90, 90], [90, 90, 90], [90, 90, 90]]);
   // Long names still fit; a legacy category-less theme lands in custom.
-  const long = theme({name: `my_${'a'.repeat(themes.SUFFIX_MAX)}`});
+  const long = theme({name: 'my_long', display_name: 'a'.repeat(themes.MAX_DISPLAY_NAME)});
   delete long.category;
   const generated = themes.harmonyTheme(long, 16, pink, 'complementary', []);
   assert.equal(themes.isCustomName(generated.name), true);

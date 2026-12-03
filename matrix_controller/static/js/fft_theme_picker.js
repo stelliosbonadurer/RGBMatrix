@@ -168,7 +168,7 @@ export function createThemePicker(parameter, value, {onInput, metadata, memory =
     for (const entry of disclosures?.groups || []) entry.mark.hidden = entry.group !== holder;
     const item = holder?.themes.find(theme => theme.name === current);
     tile.style.background = themes.gradientCss(item?.badge || []);
-    name.textContent = current || 'No theme';
+    name.textContent = item ? item.display_name : current || 'No theme';
     category.textContent = holder ? holder.label : '';
     button.disabled = disabled;
     // A disabled button can't close its panel, so a lock or a send closes it.
@@ -193,7 +193,7 @@ export function createThemePicker(parameter, value, {onInput, metadata, memory =
       radios.push(radio);
       return h('label', {className: 'theme-choice'}, radio, badgeTile(item.badge),
         h('span', {className: 'theme-choice-text'},
-          h('span', {className: 'theme-choice-name'}, item.name),
+          h('span', {className: 'theme-choice-name'}, item.display_name),
           item.description ? h('span', {className: 'theme-choice-help'}, item.description) : null));
     }, {memory, label: `${parameter.label || parameter.name} choices`});
     panel.replaceChildren(disclosures.element);

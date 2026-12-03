@@ -9,17 +9,21 @@ The web service saves the file on the Pi and passes it to each FFT launch in
 
 Layout (fft-themes D-008, D-009; at most 48 KiB as compact JSON, D-012)::
 
-    {"themes": [{"name": "my_sunset", "description": "...", "category": "custom",
-                 "axis": "height",
+    {"themes": [{"name": "my_sunset", "display_name": "Sunset", "description": "...",
+                 "category": "custom", "axis": "height",
                  "stops": [{"position": 0.0, "color": [r, g, b]}, ...],
                  "overflow": [[stop, ...], ...]}]}
 
-Legacy entries without ``category`` remain valid and use ``custom``.
+Legacy entries without ``category`` remain valid and use ``custom``. ``name`` is the
+theme's permanent ID, the value of a layer's theme setting; ``display_name`` is what the
+pages call it (quick-items D-016). It is optional, may repeat, and is only checked here:
+the pages read it from the saved file.
 """
 import json
 import math
 import re
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Any, List, Optional, TextIO, Tuple, Type
 
@@ -35,14 +39,16 @@ MAX_STOPS = 16
 MAX_OVERFLOW_LAYERS = 4
 MAX_DESCRIPTION = 80
 MAX_CATEGORY = 40
+MAX_DISPLAY_NAME = 40
 # Compact JSON, as the supervisor encodes it: fits the web service's 64 KiB request
 # body and stays far below Linux's 128 KiB environment string (fft-themes D-012).
 MAX_DOCUMENT_BYTES = 48 * 1024
 
 _LEGACY_THEME_KEYS = frozenset({"name", "description", "axis", "stops", "overflow"})
-_THEME_KEYS = _LEGACY_THEME_KEYS | {"category"}
+_OPTIONAL_THEME_KEYS = frozenset({"category", "display_name"})
+_THEME_KEYS = _LEGACY_THEME_KEYS | _OPTIONAL_THEME_KEYS
 _STOP_KEYS = frozenset({"position", "color"})
-_CATEGORY_TRIM = " \t\r\n\f\v"
+_TEXT_TRIM = " \t\r\n\f\v"
 
 
 class CustomThemeError(ValueError):
@@ -93,7 +99,7 @@ def normalize_category(value: Any, where: str) -> str:
 
     if not isinstance(value, str):
         raise CustomThemeError(f"{where}.category must be text")
-    category = value.strip(_CATEGORY_TRIM)
+    category = value.strip(_TEXT_TRIM)
     if not category or len(category) > MAX_CATEGORY:
         raise CustomThemeError(
             f"{where}.category must be 1 to {MAX_CATEGORY} characters after trimming"
@@ -101,6 +107,22 @@ def normalize_category(value: Any, where: str) -> str:
     if category != value:
         raise CustomThemeError(f"{where}.category must not start or end with whitespace")
     return category
+
+
+def _check_display_name(value: Any, where: str) -> None:
+    """Refuse a display name the pages wouldn't save (quick-items D-018)."""
+
+    if not isinstance(value, str):
+        raise CustomThemeError(f"{where}.display_name must be text")
+    name = value.strip(_TEXT_TRIM)
+    if not name or len(name) > MAX_DISPLAY_NAME:
+        raise CustomThemeError(
+            f"{where}.display_name must be 1 to {MAX_DISPLAY_NAME} characters after trimming"
+        )
+    if name != value:
+        raise CustomThemeError(f"{where}.display_name must not start or end with whitespace")
+    if any(unicodedata.category(character) == "Cc" for character in name):
+        raise CustomThemeError(f"{where}.display_name must not contain control characters")
 
 
 def parse_custom_themes(document: Any) -> Tuple[Type[ColorStopTheme], ...]:
@@ -130,7 +152,7 @@ def parse_custom_themes(document: Any) -> Tuple[Type[ColorStopTheme], ...]:
             raise CustomThemeError(f"{where} must be an object")
         keys = set(entry)
         if not _LEGACY_THEME_KEYS <= keys or not keys <= _THEME_KEYS:
-            comparable = keys - {"category"}
+            comparable = keys - _OPTIONAL_THEME_KEYS
             raise CustomThemeError(f"{where}: {_key_problem(comparable, _LEGACY_THEME_KEYS)}")
         name = entry["name"]
         if not isinstance(name, str) or not NAME_PATTERN.fullmatch(name):
@@ -141,6 +163,8 @@ def parse_custom_themes(document: Any) -> Tuple[Type[ColorStopTheme], ...]:
         if name in seen:
             raise CustomThemeError(f"theme name {name} is used more than once")
         seen.add(name)
+        if "display_name" in entry:
+            _check_display_name(entry["display_name"], where)
         description = entry["description"]
         if not isinstance(description, str) or len(description) > MAX_DESCRIPTION:
             raise CustomThemeError(

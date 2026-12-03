@@ -28,6 +28,7 @@ from matrix_controller.registry import (
     GRAPH_TRAVERSAL_RENDER_FIELDS,
     build_default_registry,
 )
+from matrix_controller.presets import PresetStore
 from matrix_controller.program_files import ProgramFileError, ProgramFileStore
 from matrix_controller.runtime_transport import PROGRAM_CONFIG_ENVIRONMENT
 from matrix_controller.schema import ValidationError
@@ -291,6 +292,25 @@ class FftCustomThemesFileTests(unittest.TestCase):
         snapshot = self.save(document)
         self.assertEqual((snapshot["revision"], snapshot["source"]), (1, "stored"))
         self.assertEqual(self.store.launch_files("fft"), {"themes": (1, document)})
+
+    def test_a_rename_is_one_ordinary_save_that_leaves_the_records_alone(self) -> None:
+        # quick-items D-016: scenes and layers store the ID, so nothing else changes.
+        self.save({"themes": [custom_theme()]})
+        path = Path(self.directory.name) / "fft-presets.json"
+        records = PresetStore(path, validate_structure=lambda structure: structure)
+        structure = {"output_backend": "direct", "layers": [
+            {"layer_id": "low", "settings": {"theme": "my_sunset"}},
+        ]}
+        records.create({"name": "Party", "structure": structure})
+        records.create({"name": "Glow", "kind": "layer", "structure": structure})
+        before = path.read_bytes()
+        renamed = {"themes": [custom_theme(display_name="Dusk Glow")]}
+        snapshot = self.store.replace(
+            "fft", "themes", {"expected_revision": 1, "document": renamed}
+        )
+        self.assertEqual((snapshot["revision"], snapshot["document"]), (2, renamed))
+        self.assertEqual(self.store.launch_files("fft"), {"themes": (2, renamed)})
+        self.assertEqual(path.read_bytes(), before)
 
     def test_the_fft_parser_is_the_check_and_names_the_problem(self) -> None:
         stop = {"position": 0.5, "color": [1, 2, 3]}

@@ -8,31 +8,42 @@ import {colorToHex, hexToColor} from '../model.js';
 
 export const FILE_NAME = 'themes';
 export const PREFIX = 'my_';
-export const SUFFIX_MAX = 29;
 export const MAX_THEMES = 32;
 export const MIN_STOPS = 2;
 export const MAX_STOPS = 16;
 export const MAX_OVERFLOW = 4;
 export const MAX_DESCRIPTION = 80;
 export const MAX_CATEGORY = 40;
+export const MAX_DISPLAY_NAME = 40;
 export const MAX_DOCUMENT_BYTES = 48 * 1024;
 export const AXES = ['height', 'column'];
 export const AXIS_LABELS = {height: 'By height (bottom to top)', column: 'By column (left to right)'};
 export const CATEGORY_LABELS = {default: 'Default', default_vice: 'Default Vice', custom: 'Custom'};
 
 const NAME_PATTERN = /^my_[a-z0-9_]{1,29}$/;
-const SUFFIX_PATTERN = /^[a-z0-9_]{1,29}$/;
 const NEW_STOPS = [{position: 0, color: [0, 64, 255]}, {position: 1, color: [255, 0, 128]}];
-const CATEGORY_TRIM = /^[ \t\r\n\f\v]+|[ \t\r\n\f\v]+$/g;
+const TEXT_TRIM = /^[ \t\r\n\f\v]+|[ \t\r\n\f\v]+$/g;
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/; // Unicode Cc, as Python's unicodedata
 
 export const isCustomName = name => typeof name === 'string' && NAME_PATTERN.test(name);
 
 const copy = value => JSON.parse(JSON.stringify(value));
 
-export const categoryValue = value => (typeof value === 'string' ? value.replace(CATEGORY_TRIM, '') : '');
+const trimmed = value => (typeof value === 'string' ? value.replace(TEXT_TRIM, '') : '');
+export const categoryValue = trimmed;
+
+// quick-items D-016: a custom theme's `name` is its permanent ID, the value layers
+// store; `display_name` is what the pages call it. Without one it shows its ID, as
+// a built-in shows its name.
+export const nameValue = trimmed;
+export const displayName = theme => trimmed(theme?.display_name) || String(theme?.name ?? '');
 export const categoryLabel = category => (
   Object.hasOwn(CATEGORY_LABELS, category) ? CATEGORY_LABELS[category] : category
 );
+
+// The name and, when it is another text, the ID: for a choice or a confirmation where
+// two themes may have the same name (D-018).
+export const nameWithId = theme => (displayName(theme) === theme?.name ? theme.name : `${displayName(theme)} (${theme?.name})`);
 
 // ---- Theme choices (D-013, D-014) ----------------------------------------------
 
@@ -47,6 +58,7 @@ export function savedThemeMetadata(snapshot) {
     const stops = copy(Array.isArray(theme.stops) ? theme.stops : []);
     return {
       name: theme.name,
+      display_name: displayName(theme),
       description: typeof theme.description === 'string' ? theme.description : '',
       category,
       category_label: categoryLabel(category),
@@ -207,6 +219,7 @@ export function themeGroups(choices, metadata) {
     const item = byName.get(name);
     items.push({
       name,
+      display_name: displayName(item || {name}),
       description: typeof item?.description === 'string' ? item.description : '',
       category: typeof item?.category === 'string' ? item.category : (isCustomName(name) ? 'custom' : OTHER_CATEGORY),
       badge: Array.isArray(item?.badge) ? item.badge : [],
@@ -269,32 +282,45 @@ export const categorySuggestions = items => groupThemes([{category: 'custom'}, .
 
 // ---- New theme from a source (D-009, D-023) ---------------------------------------
 
-// A free custom name for a copy of `source`: my_<built-in> or my_<suffix>_copy,
-// then _2, _3, ... on a clash, cut to the suffix limit.
-export function copyName(source, taken) {
-  const text = String(source ?? '');
-  return freeName(isCustomName(text) ? `${nameSuffix(text)}_copy` : text, taken);
-}
+// Eight random bytes. Not randomUUID: the page is served over plain HTTP.
+const randomBytes = () => globalThis.crypto.getRandomValues(new Uint8Array(8));
 
-// my_<base> made name-safe (lowercase, other characters to _), then _2, _3, ...
-// on a clash, cut to the suffix limit. copyName and generated themes share it.
-export function freeName(text, taken) {
-  let base = String(text ?? '').toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
-  if (!base) base = 'theme';
-  const used = new Set(taken);
-  for (let number = 1; ; number += 1) {
-    const tail = number === 1 ? '' : `_${number}`;
-    const name = `${PREFIX}${base.slice(0, SUFFIX_MAX - tail.length)}${tail}`;
-    if (!used.has(name)) return name;
+// A new theme's permanent ID (quick-items D-017): my_ and 16 hex digits no theme in
+// `existing` has.
+export function newId(existing, bytes = randomBytes) {
+  const used = new Set((existing || []).map(theme => theme.name));
+  for (;;) {
+    const id = `${PREFIX}${[...bytes()].map(byte => byte.toString(16).padStart(2, '0')).join('')}`;
+    if (!used.has(id)) return id;
   }
 }
 
-// An independent editable theme copied from `source` ({name, category, axis,
-// stops, overflow}): every color list deep-copied, the category kept exactly.
-export function copyTheme(source, taken) {
-  const description = `Copy of ${source.name}`;
+// `<text><tail>`, cut in `text` to the display name limit.
+const fitName = (text, tail) => {
+  const stem = [...text].slice(0, MAX_DISPLAY_NAME - [...tail].length).join('');
+  return `${stem.replace(TEXT_TRIM, '')}${tail}`;
+};
+
+// A starting display name: `<text><ending>`, then with 2, 3, ... after it while a
+// theme in `existing` shows the same name ignoring case. Names may repeat (D-018);
+// this only keeps the page from starting two alike.
+export function freeDisplayName(text, existing, ending = '') {
+  const used = new Set((existing || []).map(theme => displayName(theme).toLowerCase()));
+  const base = trimmed(String(text ?? '').replace(new RegExp(CONTROL, 'g'), ' ')) || 'Theme';
+  for (let number = 1; ; number += 1) {
+    const name = fitName(base, number === 1 ? ending : `${ending} ${number}`);
+    if (!used.has(name.toLowerCase())) return name;
+  }
+}
+
+// An independent editable theme copied from `source` ({name, display_name, category,
+// axis, stops, overflow}): every color list deep-copied, the category kept exactly.
+// `existing` is the draft's themes.
+export function copyTheme(source, existing) {
+  const description = `Copy of ${displayName(source)}`;
   return {
-    name: copyName(source.name, taken),
+    name: newId(existing),
+    display_name: freeDisplayName(displayName(source), existing, ' copy'),
     description: [...description].slice(0, MAX_DESCRIPTION).join(''),
     category: typeof source.category === 'string' ? source.category : 'custom',
     axis: AXES.includes(source.axis) ? source.axis : 'height',
@@ -305,11 +331,12 @@ export function copyTheme(source, taken) {
 
 // What New theme can start from: every draft custom theme (unsaved edits too),
 // then every built-in with an exact copy source. `excluded` names the built-ins
-// that have none (code or animated themes). Each source is {name, category,
-// description, badge, axis, stops, overflow}.
+// that have none (code or animated themes). Each source is {name, display_name,
+// category, description, badge, axis, stops, overflow}.
 export function themeSources(builtinMetadata, draftThemes) {
   const sources = (draftThemes || []).map(theme => ({
     name: theme.name,
+    display_name: displayName(theme),
     category: theme.category,
     description: theme.description,
     badge: theme.stops,
@@ -329,6 +356,7 @@ export function themeSources(builtinMetadata, draftThemes) {
     }
     sources.push({
       name: item.name,
+      display_name: item.name,
       category: item.category,
       description: item.description,
       badge: Array.isArray(item.badge) ? item.badge : source.stops,
@@ -358,8 +386,9 @@ const listText = items => (items.length === 1 ? items[0]
 
 // The page message for layers that use the default theme instead of theirs:
 // after a launch (the child's theme_fallbacks, D-013) or after a save removed a
-// theme an unsent layer used (D-017). Each item is {layer_id, theme}.
-export function fallbackNote(items, fallback = 'ocean') {
+// theme an unsent layer used (D-017). Each item is {layer_id, theme}; `labelOf`
+// names a theme ID.
+export function fallbackNote(items, fallback = 'ocean', labelOf = id => id) {
   if (!Array.isArray(items) || !items.length) return '';
   const byTheme = new Map();
   for (const item of items) {
@@ -368,18 +397,19 @@ export function fallbackNote(items, fallback = 'ocean') {
     byTheme.get(theme).push(String(item.layer_id || '').trim() || '(no name)');
   }
   return [...byTheme].map(([theme, layers]) =>
-    `${theme} isn't saved on the Pi, so ${layers.length === 1 ? 'layer' : 'layers'} ${listText(layers)} ` +
+    `${labelOf(theme)} isn't saved on the Pi, so ${layers.length === 1 ? 'layer' : 'layers'} ${listText(layers)} ` +
     `${layers.length === 1 ? 'uses' : 'use'} ${fallback}.`).join(' ');
 }
 
 // ---- The document (D-008, D-015) ---------------------------------------------------
 
-export function newTheme(taken) {
-  const used = new Set(taken);
+export function newTheme(existing) {
+  const used = new Set((existing || []).map(theme => displayName(theme).toLowerCase()));
   let number = 1;
-  while (used.has(`${PREFIX}theme_${number}`)) number += 1;
+  while (used.has(`theme ${number}`)) number += 1;
   return {
-    name: `${PREFIX}theme_${number}`,
+    name: newId(existing),
+    display_name: `Theme ${number}`,
     description: '',
     category: 'custom',
     axis: 'height',
@@ -399,6 +429,7 @@ export function editable(document) {
   return {
     themes: themes.map(theme => ({
       name: typeof theme?.name === 'string' ? theme.name : '',
+      display_name: trimmed(theme?.display_name) || (typeof theme?.name === 'string' ? theme.name : ''),
       description: typeof theme?.description === 'string' ? theme.description : '',
       category: categoryValue(theme?.category ?? 'custom') || 'custom',
       axis: AXES.includes(theme?.axis) ? theme.axis : 'height',
@@ -408,8 +439,18 @@ export function editable(document) {
   };
 }
 
-// The suffix the name input shows (the my_ prefix is drawn in front of it).
-export const nameSuffix = name => (String(name).startsWith(PREFIX) ? String(name).slice(PREFIX.length) : String(name));
+// The document to save: a display name that is only the theme's ID is left out, so a
+// file without a chosen name still loads in versions that don't know the field (D-016).
+export function savedDocument(draft) {
+  return {
+    ...draft,
+    themes: draft.themes.map(theme => {
+      if (theme.display_name !== theme.name) return theme;
+      const {display_name: _same, ...rest} = theme;
+      return rest;
+    }),
+  };
+}
 
 // A new stop in the widest gap, colored as the gradient is there. Returns the
 // list unchanged when it is full.
@@ -541,14 +582,14 @@ export function harmonyStops(color, harmony) {
 }
 
 // A new, independent theme generated from color `number` (from 1) of `theme`:
-// its category kept exactly, its axis, no overflow, and a free name such as
-// my_sunset_triadic (freeName, so a suffix that itself starts with my_ isn't
-// taken for a custom name and given _copy). `theme` is not changed.
-export function harmonyTheme(theme, number, color, harmony, taken) {
+// its category kept exactly, its axis, no overflow, and a starting name such as
+// "Dusk triadic". `existing` is the draft's themes; `theme` is not changed.
+export function harmonyTheme(theme, number, color, harmony, existing) {
   const {label} = HARMONIES[harmony];
-  const description = `${label} from ${theme.name} color ${number}`;
+  const description = `${label} from ${displayName(theme)} color ${number}`;
   return {
-    name: freeName(`${nameSuffix(theme.name)}_${harmony}`, taken),
+    name: newId(existing),
+    display_name: freeDisplayName(displayName(theme), existing, ` ${harmony}`),
     description: [...description].slice(0, MAX_DESCRIPTION).join(''),
     category: typeof theme.category === 'string' ? theme.category : 'custom',
     axis: AXES.includes(theme.axis) ? theme.axis : 'height',
@@ -688,6 +729,16 @@ function stopListError(stops, where) {
   return null;
 }
 
+// A display name's problem, or null (D-018; the parser's rule).
+export function displayNameError(value) {
+  const name = trimmed(value);
+  // Python counts code points, not UTF-16 units.
+  if (!name || [...name].length > MAX_DISPLAY_NAME) return `Use 1 to ${MAX_DISPLAY_NAME} characters.`;
+  if (name !== value) return 'Remove whitespace at the start or end.';
+  if (CONTROL.test(name)) return "Control characters can't be used.";
+  return null;
+}
+
 // The draft's problems, keyed `index.name`, `index.description`, `index.stops`,
 // `index.overflow.n` (n from 0), and `document` for the whole file.
 export function themeErrors(document) {
@@ -696,11 +747,12 @@ export function themeErrors(document) {
   if (themes.length > MAX_THEMES) errors.document = `At most ${MAX_THEMES} themes.`;
   const seen = new Set();
   themes.forEach((theme, index) => {
-    const suffix = nameSuffix(theme.name);
-    if (!theme.name.startsWith(PREFIX) || !SUFFIX_PATTERN.test(suffix)) {
-      errors[`${index}.name`] = `Use 1 to ${SUFFIX_MAX} lowercase letters, digits, or underscores after ${PREFIX}.`;
-    } else if (seen.has(theme.name)) {
-      errors[`${index}.name`] = `Another theme is already called ${theme.name}.`;
+    // The page makes IDs and never edits them, so a bad one came from somewhere else.
+    if (!isCustomName(theme.name)) errors[`${index}.name`] = "This theme's ID isn't valid. Copy it and delete this one.";
+    else if (seen.has(theme.name)) errors[`${index}.name`] = `Another theme has the ID ${theme.name}. Copy this one and delete it.`;
+    else {
+      const problem = displayNameError(theme.display_name ?? theme.name);
+      if (problem) errors[`${index}.name`] = problem;
     }
     seen.add(theme.name);
     // Python counts code points, not UTF-16 units.
@@ -723,7 +775,7 @@ export function themeErrors(document) {
     });
   });
   if (!errors.document) {
-    const size = compactSize(document);
+    const size = compactSize(savedDocument(document));
     if (size > MAX_DOCUMENT_BYTES) {
       errors.document = `The themes are too large to save (${size} of ${MAX_DOCUMENT_BYTES} bytes). Remove some colors or themes.`;
     }

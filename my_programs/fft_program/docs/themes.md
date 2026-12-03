@@ -72,11 +72,20 @@ Custom themes are FFT's program config file, saved by the web service on the Pi
 (`<state directory>/program-files/fft.themes.json`). Edit them in the FFT page's
 **Custom themes** section: **+ New theme** starts a blank theme or a copy of any
 custom theme or of a built-in defined by color stops (the `vice_*` themes; the code-
-drawn built-ins can't be copied and the page says so). Set its name, description,
-category (a new theme starts in Custom; pick a suggested category or type one, up to
-40 characters), color direction, colors, and overflow colors (each list previews as a
-gradient), and press **Save themes**. The section saves on its own; Launch and Send update never save it. The
-API is `GET`/`PUT /api/v1/programs/fft/files/themes`.
+drawn built-ins can't be copied and the page says so). Set its name (1 to 40
+characters; two themes may share one), description, category (a new theme starts in
+Custom; pick a suggested category or type one, up to 40 characters), color direction,
+colors, and overflow colors (each list previews as a gradient), and press **Save
+themes**. The section saves on its own; Launch and Send update never save it. The API
+is `GET`/`PUT /api/v1/programs/fft/files/themes`.
+
+**Renaming.** Every custom theme has a permanent ID that layers, scenes, and saved layers
+store. A new theme gets a random one (`my_` and 16 hex digits); a theme saved before
+display names keeps its old name as its ID and shows it until it is renamed. Changing a
+theme's name and saving changes only what the pages call it, so nothing that uses it
+changes. The editor and the FFT Library show the ID. Messages about a theme that isn't
+saved use the last name the open page saw, otherwise the ID. Like any themes save, a rename makes the next Send update a
+relaunch while a layer uses a custom theme.
 
 Each color has a picker and a text field that takes `255, 46, 136`,
 `rgb(255, 46, 136)`, or `#FF2E88` (the `#` is optional) and shows the color as `R, G, B`; text that isn't a
@@ -112,6 +121,7 @@ registered, are still refused.
   "themes": [
     {
       "name": "my_sunset",
+      "display_name": "Sunset",
       "description": "Purple to gold",
       "axis": "height",
       "stops": [
@@ -126,10 +136,15 @@ registered, are still refused.
 }
 ```
 
-- Names are `my_` plus 1-29 lowercase letters, digits, or underscores, so they never
-  collide with a built-in theme. Names are unique within the file.
-- Every theme has exactly these five fields. `axis` is `height` or `column`;
-  `description` is at most 80 characters.
+- `name` is the ID: `my_` plus 1-29 lowercase letters, digits, or underscores, so it
+  never collides with a built-in theme. IDs are unique within the file.
+- `display_name` is optional: 1-40 characters, no whitespace at the ends, no control
+  characters. The pages leave it out when it is the ID. Older versions refuse a file that
+  has one (launches then use no custom themes), so after rolling back, roll forward again
+  or edit the fields out. After updating, reload FFT pages that were already open: their
+  older code drops every display name when it saves themes.
+- `category` is optional too (default `custom`). Every theme has the other five fields.
+  `axis` is `height` or `column`; `description` is at most 80 characters.
 - `stops` (and each `overflow` list) holds 2-16 stops whose positions run from 0 to 1
   without decreasing; colors are `[r, g, b]` integers 0-255. Overflow layer n uses
   list n and later layers reuse the last list; with `[]` overflow repeats the main

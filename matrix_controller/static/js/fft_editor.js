@@ -86,6 +86,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   let info = null; // the structure whose capabilities the page draws from, saved themes added
   let rawInfo = null; // that structure as the catalog or the run sent it
   let savedThemes = []; // saved custom theme metadata (D-013); none while unusable
+  // Theme ID -> display name, as last saved (quick-items D-016). A theme deleted
+  // while this page is open keeps its name in messages and in a running FFT's choices.
+  const themeLabels = new Map();
+  const themeLabel = id => themeLabels.get(id) ?? String(id);
   let themesRevision = 0; // the saved themes file's revision, for D-018
   let infoLive = false; // rawInfo is a run's structure and that run still runs
   let liveStructure = null; // the snapshot's structure for `snapshot`'s run
@@ -213,6 +217,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   const presetControls = createPresetControls({
     info: () => info,
     catalog: () => catalog,
+    themeLabel,
     replacedCount: () => fft.draftChanges(baseline, readDraft()).content,
     busy: () => busy,
     submits: () => submitCount,
@@ -640,7 +645,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
             ? createDisplayField(field, layer.settings?.[field.name], {onInput})
             : field.name === 'theme' && field.type === 'choice'
               ? createThemePicker(fft.settingParameter(field), layer.settings?.[field.name], {
-                onInput, metadata: () => fftThemes.themeMetadata(info, layer.layer_type)})
+                onInput, metadata: () => (fftThemes.themeMetadata(info, layer.layer_type) || [])
+                  .map(theme => ({...theme, display_name: themeLabel(theme.name)}))})
               : createField(fft.settingParameter(field), layer.settings?.[field.name], {onInput});
           fields.set(field.name, control);
           addCopyButton(control.element, field);
@@ -1181,7 +1187,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       } else {
         adopt(reply, {reloadDraft: fft.draftChanges(baseline, draft).total === 0});
         if (lateLaunch?.runId === expectedRun) {
-          const fallback = fftThemes.fallbackNote(reply.structure?.theme_fallbacks, themeFallback());
+          const fallback = fftThemes.fallbackNote(reply.structure?.theme_fallbacks, themeFallback(), themeLabel);
           if (fallback) onMessage(fallback, 'error');
         }
       }
@@ -1207,7 +1213,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       ? `Sent. ${program.name} restarted with your changes.`
       : `${program.name} is running on the matrix.`;
     // D-013: the run swapped a missing custom theme for the default.
-    const fallback = fftThemes.fallbackNote(reply.structure?.theme_fallbacks, themeFallback());
+    const fallback = fftThemes.fallbackNote(reply.structure?.theme_fallbacks, themeFallback(), themeLabel);
     return fallback ? {text: `${started} ${fallback}`, tone: 'error'} : {text: started};
   }
 
@@ -1414,7 +1420,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       }
     }
     if (loaded) refresh();
-    return fftThemes.fallbackNote(switched.filter(item => item.theme), themeFallback());
+    return fftThemes.fallbackNote(switched.filter(item => item.theme), themeFallback(), themeLabel);
   }
 
   function analyzerStructure() {
@@ -1527,7 +1533,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       row.up.setAttribute('aria-label', `Move ${name || 'layer'} up`);
       row.down.setAttribute('aria-label', `Move ${name || 'layer'} down`);
       row.remove.setAttribute('aria-label', `Remove ${name || 'layer'}`);
-      row.summary.textContent = fft.layerSummary(layer);
+      row.summary.textContent = fft.layerSummary(layer, themeLabel);
       const rowChanges = changes.rows[layer.uid];
       row.unsent.hidden = !rowChanges;
       row.unsent.textContent = rowChanges === 'new' ? 'new' : `${rowChanges}`;
@@ -1697,6 +1703,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     noticeFile(name, fileSnapshot) {
       if (name !== fftThemes.FILE_NAME) return '';
       savedThemes = fftThemes.savedThemeMetadata(fileSnapshot);
+      for (const theme of savedThemes) themeLabels.set(theme.name, theme.display_name);
       themesRevision = fileSnapshot.revision;
       if (!rawInfo) return '';
       setInfo(rawInfo);

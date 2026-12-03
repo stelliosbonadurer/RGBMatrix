@@ -49,6 +49,7 @@ try:
     from themes.custom import (  # noqa: E402
         DEFAULT_PATH as CUSTOM_THEMES_DEFAULT,
         MAX_CATEGORY,
+        MAX_DISPLAY_NAME,
         CustomThemeError,
         load_custom_themes,
         parse_custom_themes,
@@ -418,6 +419,35 @@ class CustomThemeTests(unittest.TestCase):
         ):
             with self.subTest(category=category), self.assertRaisesRegex(CustomThemeError, message):
                 parse_custom_themes({"themes": [_custom(category=category)]})
+
+    def test_display_name_is_optional_checked_and_leaves_the_theme_as_it_is(self) -> None:
+        # quick-items D-016, D-018, D-019: the ID registers; the name is only checked.
+        plain = parse_custom_themes({"themes": [_custom()]})[0]
+        named = parse_custom_themes({"themes": [_custom(display_name="Dusk Glow \U0001f600")]})[0]
+        self.assertEqual((plain.name, named.name), ("my_sunset", "my_sunset"))
+        names, stderr = self.load({"themes": [
+            _custom(display_name="Dusk"), _custom("my_other", display_name="Dusk"),
+        ]})
+        self.assertEqual((names, stderr), (("my_sunset", "my_other"), ""))
+        record = next(item for item in get_theme_metadata() if item["name"] == "my_sunset")
+        self.assertNotIn("display_name", record)
+        self.assertNotIn("Dusk", json.dumps(current_bars_settings_descriptor()))
+
+        for display_name, message in (
+            ("", "1 to 40"),
+            ("   ", "1 to 40"),
+            ("x" * (MAX_DISPLAY_NAME + 1), "1 to 40"),
+            (" Dusk", "must not start or end"),
+            ("Du\tsk", "control characters"),
+            ("Du\x9fsk", "control characters"),
+            (None, "must be text"),
+        ):
+            with self.subTest(display_name=display_name), self.assertRaisesRegex(
+                CustomThemeError, message
+            ):
+                parse_custom_themes({"themes": [_custom(display_name=display_name)]})
+        with self.assertRaisesRegex(CustomThemeError, "missing axis"):
+            parse_custom_themes({"themes": [{"name": "my_a", "display_name": "Dusk"}]})
 
     def test_saved_themes_are_offered_to_layers_and_follow_their_stops(self) -> None:
         overflow = [[{"position": 0.0, "color": [255, 255, 255]},

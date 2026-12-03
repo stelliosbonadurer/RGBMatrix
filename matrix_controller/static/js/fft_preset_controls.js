@@ -519,7 +519,7 @@ export function createPresetControls(host) {
       rules.rememberLoadedPreset(localStorage, preset.preset_id);
     host.replaceDraft(result);
     let noteText = rules.reconcileNote(preset.name, result.changes,
-      {saveTo: preset.builtin ? null : preset.name, backend: result.backend});
+      {saveTo: preset.builtin ? null : preset.name, backend: result.backend, themeLabel: host.themeLabel});
     if (!preset.builtin && !remembered) {
       noteText = [noteText, 'This browser could not remember the loaded scene for a later reload.'].filter(Boolean).join(' ');
     }
@@ -815,7 +815,8 @@ export function createPresetControls(host) {
     sources.set(uid, {presetId: from.preset_id, revision: from.revision});
     closeCopy();
     const changes = {...result, droppedTypes: [], backend: null};
-    const said = rules.reconcileNote(original || name, changes, {backend: lastDraft.backend});
+    const said = rules.reconcileNote(original || name, changes,
+      {backend: lastDraft.backend, themeLabel: host.themeLabel});
     setCopyNote(`Added ${original || name} from ${from.name}${name !== original ? ` as ${name}` : ''}. ` +
       `It is an unsent change, so Discard removes it.${said ? ` ${said}` : ''}`);
   }

@@ -289,7 +289,7 @@ export function reconcileLayer(stored, info, backend) {
     if (hasOwn(given, field.name) && field.type === 'choice' && Array.isArray(field.choices) &&
         !field.choices.includes(given[field.name])) {
       settings[field.name] = copy(field.default);
-      unavailable.push({label: field.label || field.name, from: given[field.name], to: field.default});
+      unavailable.push({field: field.name, label: field.label || field.name, from: given[field.name], to: field.default});
     } else if (hasOwn(given, field.name)) {
       settings[field.name] = copy(given[field.name]);
     } else {
@@ -370,7 +370,7 @@ const list = items => items.join(', ');
 
 // The note after a Load or an Add (D-064): what the page changed, and, for a
 // saved scene, how to keep it. `subject` names it ("Warm bass", "bars 1").
-export function reconcileNote(subject, changes, {saveTo = null, backend = null} = {}) {
+export function reconcileNote(subject, changes, {saveTo = null, backend = null, themeLabel = id => id} = {}) {
   const parts = [];
   if (changes.filled.length) {
     const one = changes.filled.length === 1;
@@ -389,7 +389,8 @@ export function reconcileNote(subject, changes, {saveTo = null, backend = null} 
     parts.push(`Its output ${changes.backend.from ?? '(none)'} isn't available, so it uses ${changes.backend.to}.`);
   }
   for (const item of changes.unavailable || []) {
-    parts.push(`Its ${item.label.toLowerCase()} ${String(item.from)} isn't available, so it uses ${String(item.to)}.`);
+    const from = item.field === 'theme' ? themeLabel(String(item.from)) : String(item.from);
+    parts.push(`Its ${item.label.toLowerCase()} ${from} isn't available, so it uses ${String(item.to)}.`);
   }
   if (changes.analyzer) parts.push(`It now uses the ${changes.analyzer} analyzer.`);
   if (changes.fixed.length) {
