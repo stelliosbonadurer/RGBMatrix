@@ -828,15 +828,15 @@ details.panel[open] > summary { margin-bottom: 12px; }
 .point-row.selected { background: rgb(255 148 77 / 12%); outline: 1px solid rgb(255 148 77 / 45%); }
 .field-warning { color: var(--orange); font-size: 13px; font-weight: 600; }
 
-/* ---- Presets (M5 slice 3, D-063, D-070–D-072) ---------------------------- */
+/* ---- Scenes and saved layers (M5 slice 3, D-063, D-070–D-072) ---------------------------- */
 
 .preset-panel { display: grid; gap: 8px; }
 .preset-panel .section-head { margin-bottom: 0; }
 .preset-panel .note { margin-top: 0; }
 /* One line, so ⋯ stays at the right end and its menu opens on screen. */
-.preset-row, .copy-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.preset-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .preset-row > .button, .preset-row > .preset-menu { flex: none; }
-.preset-row select, .copy-head select {
+.preset-row select {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 44px;
@@ -846,7 +846,7 @@ details.panel[open] > summary { margin-bottom: 12px; }
   background: var(--bg);
   font-size: 16px;
 }
-.preset-row select:disabled, .copy-head select:disabled { opacity: .55; }
+.preset-row select:disabled { opacity: .55; }
 .preset-description { white-space: pre-line; overflow-wrap: anywhere; }
 .preset-actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .preset-actions .button { max-width: 100%; min-width: 0; }
@@ -914,7 +914,6 @@ details.panel[open] > summary { margin-bottom: 12px; }
 
 .copy-area { display: grid; gap: 8px; min-width: 0; }
 .copy-area:has(> .copy-panel[hidden]):has(> .note[hidden]) { display: none; }
-.copy-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .copy-item { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 0; border-top: 1px solid var(--line); }
 .copy-item:first-child { border-top: 0; }
 .copy-name { display: grid; flex: 1; min-width: 0; }
@@ -925,16 +924,15 @@ details.panel[open] > summary { margin-bottom: 12px; }
 .layer-saver .preset-form-slot { justify-self: stretch; }
 .layer-saver .preset-form-slot:empty { display: none; }
 
-/* Categorized full and layer presets (fft-authoring-workflow D-032–D-034). The
+/* Categorized scenes and saved layers (fft-authoring-workflow D-032–D-034). The
    picker reuses the Theme picker's button, panel, and disclosures. */
 .preset-row > .preset-picker-button { flex: 1 1 auto; width: auto; min-width: 0; padding-left: 12px; }
 .preset-picker-button:disabled { opacity: .55; }
 .preset-picker-panel { margin-top: 0; }
 .preset-builtin { padding: 8px 0; }
 .preset-choice .theme-choice-help { white-space: normal; overflow-wrap: anywhere; }
-.copy-section { display: grid; gap: 6px; min-width: 0; padding-top: 8px; border-top: 1px solid var(--line); }
-.copy-section > .subsection-title { margin: 0; }
-.copy-section > .preset-form-slot:empty { display: none; }
+.copy-panel > .preset-form-title { margin: 0; font-size: inherit; }
+.copy-panel > .preset-form-slot:empty { display: none; }
 .layer-preset-item { padding: 4px 0; }
 .layer-preset-item:first-child { border-top: 0; }
 

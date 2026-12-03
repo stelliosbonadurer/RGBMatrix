@@ -1,9 +1,12 @@
 """FFT presets saved on the Pi (web-control-refactor D-008, D-024, D-025, D-071;
 fft-authoring-workflow D-013, D-014, D-028–D-031).
 
-A preset is a name, an optional description, a ``kind``, a ``category``, and a layer
-``structure`` (its layers and output backend). ``kind`` is ``preset`` (a full page)
-or ``layer`` (one layer to insert); it is set at create and never changes. A record
+A record is a name, an optional description, a ``kind``, a ``category``, and a layer
+``structure`` (its layers and output backend). ``kind`` is ``preset`` (a whole page,
+called a **scene** everywhere a person reads it) or ``layer`` (one **saved layer** to
+insert); it is set at create and never changes. The code, the stored kinds, the API
+routes, and the error codes keep the word preset (quick-items D-001), because a
+version that doesn't know a stored kind refuses the whole file. A record
 without ``kind`` or ``category`` is a ``preset`` in ``uncategorized``; kind is never
 guessed from the number of layers (D-013). Both are stored only when they differ
 from those defaults (D-028), so a store of default records keeps exactly the fields
@@ -97,7 +100,7 @@ def _unavailable(message: str) -> PresetError:
 
 
 def _not_found() -> PresetError:
-    return PresetError("preset_not_found", "preset not found", status=HTTPStatus.NOT_FOUND)
+    return PresetError("preset_not_found", "scene or saved layer not found", status=HTTPStatus.NOT_FOUND)
 
 
 def _reject_constant(name: str) -> Any:
@@ -160,12 +163,12 @@ def normalize_preset_category(value: Any) -> str:
 
 
 def _require_layer_shape(kind: str, structure: Mapping[str, Any]) -> None:
-    """A layer preset holds exactly one layer (D-030)."""
+    """A saved layer holds exactly one layer (D-030)."""
 
     if kind == LAYER_KIND:
         layers = structure.get("layers")
         if not isinstance(layers, list) or len(layers) != 1:
-            raise _invalid("a layer preset must hold exactly one layer")
+            raise _invalid("a saved layer must hold exactly one layer")
 
 
 def _record(
@@ -286,7 +289,7 @@ class PresetStore:
             if len(presets) >= MAX_PRESETS:
                 raise PresetError(
                     "limit_exceeded",
-                    f"at most {MAX_PRESETS} presets can be saved",
+                    f"at most {MAX_PRESETS} scenes and saved layers can be saved",
                     status=HTTPStatus.BAD_REQUEST,
                 )
             preset_id = self._new_id_locked(presets)
@@ -298,8 +301,8 @@ class PresetStore:
         with self._lock:
             presets = self._load_locked()
             if isinstance(payload, Mapping) and "kind" in payload:
-                # D-029: converting between full and layer presets is out of scope.
-                raise _invalid("a preset's kind is set when it is created and can't be replaced")
+                # D-029: converting between scenes and saved layers is out of scope.
+                raise _invalid("the kind is set when the record is created and can't be replaced")
             name, description, category, structure = self._content(
                 payload, allowed={"expected_revision"}
             )
@@ -380,16 +383,16 @@ class PresetStore:
         if "parameters" in payload:
             # D-004: analyzer settings belong to the launch, not to a preset.
             raise _invalid(
-                "presets don't hold launch parameters; leave out parameters "
+                "scenes and saved layers don't hold launch parameters; leave out parameters "
                 "(the audio source and analysis window are set at launch)"
             )
         optional = {"description", "category", "kind"}
         unknown = set(payload) - {"name", "description", "category", "structure", *allowed}
         if unknown:
-            raise _invalid(f"unknown preset fields: {', '.join(sorted(unknown))}")
+            raise _invalid(f"unknown fields: {', '.join(sorted(unknown))}")
         missing = {"name", "structure", *allowed} - optional - set(payload)
         if missing:
-            raise _invalid(f"missing preset fields: {', '.join(sorted(missing))}")
+            raise _invalid(f"missing fields: {', '.join(sorted(missing))}")
         name = normalize_preset_name(payload["name"])
         description = normalize_preset_description(payload.get("description", ""))
         category = normalize_preset_category(
@@ -413,7 +416,7 @@ class PresetStore:
         if preset["revision"] != expected:
             raise PresetError(
                 "revision_conflict",
-                "preset changed since it was loaded",
+                "the scene or saved layer changed since it was loaded",
                 status=HTTPStatus.CONFLICT,
                 current_revision=preset["revision"],
             )
@@ -427,7 +430,7 @@ class PresetStore:
             if preset["preset_id"] != exclude and preset["name"].casefold() == folded:
                 raise PresetError(
                     "name_conflict",
-                    "a preset with this name already exists",
+                    "a scene or saved layer with this name already exists",
                     status=HTTPStatus.CONFLICT,
                 )
 
@@ -447,29 +450,29 @@ class PresetStore:
         except FileNotFoundError:
             return []
         except OSError as exc:
-            raise _unavailable("preset file can't be read") from exc
+            raise _unavailable("the scene and layer file can't be read") from exc
         try:
             # NaN and Infinity aren't JSON; Python accepts them unless told not to.
             document = json.loads(raw.decode("utf-8"), parse_constant=_reject_constant)
         except (UnicodeDecodeError, ValueError, RecursionError) as exc:
             # RecursionError: deeply nested input; not a ValueError (as in
             # program_files.py). Without it the library route sends no reply.
-            raise _unavailable("preset file is not valid JSON") from exc
+            raise _unavailable("the scene and layer file is not valid JSON") from exc
         if not isinstance(document, dict) or set(document) != {"version", "presets"}:
-            raise _unavailable("preset file has an unknown layout")
+            raise _unavailable("the scene and layer file has an unknown layout")
         if document["version"] != PRESET_FILE_VERSION or type(document["version"]) is not int:
-            raise _unavailable("preset file has an unsupported version")
+            raise _unavailable("the scene and layer file has an unsupported version")
         presets = document["presets"]
         if not isinstance(presets, list) or len(presets) > MAX_PRESETS:
-            raise _unavailable("preset file has an invalid preset list")
+            raise _unavailable("the scene and layer file has an invalid record list")
         seen_ids: set[str] = set()
         seen_names: set[str] = set()
         for preset in presets:
             if not self._stored_preset_is_valid(preset):
-                raise _unavailable("preset file contains an invalid preset")
+                raise _unavailable("the scene and layer file contains an invalid record")
             folded = preset["name"].casefold()
             if preset["preset_id"] in seen_ids or folded in seen_names:
-                raise _unavailable("preset file contains duplicate presets")
+                raise _unavailable("the scene and layer file contains duplicate records")
             seen_ids.add(preset["preset_id"])
             seen_names.add(folded)
         return presets
@@ -532,8 +535,8 @@ class PresetStore:
         except ValueError:
             # The stored presets load without NaN or Infinity, so this one came from
             # the request; nothing has been written yet.
-            raise _invalid("preset values must be finite numbers") from None
+            raise _invalid("values must be finite numbers") from None
         try:
             write_bytes_atomically(self.path, encoded)
         except OSError as exc:
-            raise _unavailable("preset file can't be written") from exc
+            raise _unavailable("the scene and layer file can't be written") from exc

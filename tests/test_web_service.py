@@ -1450,6 +1450,8 @@ class PresetApiTests(unittest.TestCase):
             server.server_close()
             thread.join(timeout=2)
         self.assertEqual(library["presets"]["code"], "preset_store_unavailable")
+        # The page shows it (quick-items D-001, D-002).
+        self.assertEqual(library["presets"]["error"], "the scene and layer store is unavailable")
         self.assertEqual(library["themes"]["code"], "program_file_unavailable")
 
 

@@ -19,8 +19,8 @@ panel. You don't need a keyboard, SSH, or a monitor.
 - **FFT layer editor.** For each layer, the page shows a bin graph with draggable
   weighting points. It highlights bars too narrow to hold an FFT bin, which would stay
   dark.
-- **Presets stored on the Pi.** Save a layer set under a name, load it from any phone,
-  or copy a single layer out of a preset.
+- **Scenes and layers stored on the Pi.** Save the whole page as a scene and load it
+  from any phone, or save one layer and add it to any scene.
 - **Bluetooth audio.** Pair a phone from the FFT page and the visualizer follows the
   music it plays. The Pi only listens to the stream; it doesn't play it back as a
   speaker.
@@ -214,8 +214,8 @@ Then open `http://raspberrypi.local:8080` from a phone on the same network.
 - **A program page** (`/programs/<id>`): edit the settings and press **Send update**.
   Nothing reaches the panel until you submit.
 - **FFT page:** add, reorder, hide, or edit layers. Drag the points on a layer's graph
-  to shape its weighting. Save or load presets. Under **Analyzer**, pair a Bluetooth
-  phone and switch between the mic and Bluetooth.
+  to shape its weighting. Save or load scenes, and save or add layers. Under
+  **Analyzer**, pair a Bluetooth phone and switch between the mic and Bluetooth.
 - **No known network:** join the `RGB-Matrix-XXXX` Wi-Fi and open
   `http://192.168.50.1:8080/setup`. Its password is in
   `/var/lib/rgb-matrix-network/setup-passphrase` on the Pi.
@@ -265,7 +265,7 @@ FFT.
 
 | Path | Contents |
 | --- | --- |
-| `matrix_controller/` | Web service, supervisor, pairing, presets, Bluetooth, phone pages (`static/`) |
+| `matrix_controller/` | Web service, supervisor, pairing, scenes and layers, Bluetooth, phone pages (`static/`) |
 | `matrix_network/` | Root network helper and recovery-button watcher |
 | `my_programs/fft_program/` | The music visualizer and its docs (`docs/`) |
 | `my_programs/dsa_visualizations/` | Graph traversal and Master Theorem |

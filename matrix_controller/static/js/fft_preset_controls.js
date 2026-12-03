@@ -1,13 +1,14 @@
-// The Music FFT page's presets (web-control-refactor M5 slice 3): the Preset line
-// (D-063, D-071), "Add from a preset…" in the Layers header (D-072), and "Save
-// as layer preset…" in an open layer (D-070). Preset actions reach the Pi at once
-// and aren't part of the draft; Load and Add only change the draft. The rules
-// are in programs/fft_presets.js; fft_editor.js owns the draft and places these.
+// The Music FFT page's scenes and saved layers (web-control-refactor M5 slice 3):
+// the Scenes panel (D-063, D-071), "Add a saved layer…" in the Layers header, and
+// "Save layer…" in an open layer (D-070). Their actions reach the Pi at once and
+// aren't part of the draft; Load and Add only change the draft. The rules are in
+// programs/fft_presets.js; fft_editor.js owns the draft and places these.
 //
-// Full presets and layer presets are separate kinds (fft-authoring-workflow
-// D-013, D-028): the Preset line picks a full preset from categorized groups
-// (D-032); the Add panel adds a layer preset's layer or copies one layer of a
-// full preset (D-033); each layer preset has its own Edit and Delete (D-034).
+// Scenes and saved layers are separate kinds of one stored preset record
+// (fft-authoring-workflow D-013, D-028; the words are quick-items D-002). The Scene
+// line picks a scene from categorized groups (D-032); the Add panel offers saved
+// layers only, never a layer inside a scene (quick-items D-003); each saved layer
+// has its own Edit and Delete (D-034).
 
 import {api} from './api.js';
 import {announceSaved, onSaved, onShownAgain} from './fft_saved_assets.js';
@@ -26,7 +27,7 @@ let controlsCounter = 0;
 //   submits()              counts the editor's submits, so a reply that
 //                          outlived a launch or an update is dropped
 //   replaceDraft(result)   Load: rules.reconcile's {backend, layers, replaced}
-//   addLayer(layer, replaced)  Copy/Add: adds the layer on top and opens it
+//   addLayer(layer, replaced)  Add: puts the layer on top and opens it
 //   refresh()              redraws the editor, which calls refresh(draft) here
 export function createPresetControls(host) {
   const number = ++controlsCounter;
@@ -36,7 +37,7 @@ export function createPresetControls(host) {
   } catch (_error) {
     // Browser-local identity is optional when storage is blocked.
   }
-  // The open preset categories, full and layer groups keyed apart (D-032).
+  // The open categories, scene and saved-layer groups keyed apart (D-032).
   const memory = categoryMemory({memoryKey: rules.CATEGORY_MEMORY_KEY, keyMax: rules.CATEGORY_MEMORY_KEY_MAX});
   let entries = []; // the list: {preset_id, name, description, kind, category, revision}
   let limits = {
@@ -46,13 +47,13 @@ export function createPresetControls(host) {
     max_category_length: rules.CATEGORY_MAX,
   };
   let storeError = null;
-  let selectedId = rules.DEFAULT_ID; // always Default or a full preset
+  let selectedId = rules.DEFAULT_ID; // always Default or a scene
   let loaded = null; // {preset_id, name, description, category, revision, builtin, content}
   let working = false; // a preset request is in flight
   let edited = false;
   let lastDraft = null;
   let lastBusy = true; // the busy state the last refresh drew
-  let form = null; // the Preset line's open form: {kind, ...}
+  let form = null; // the Scene line's open form: {kind, ...}
 
   const descriptorOf = layerType => fft.descriptorFor(host.info(), layerType);
   // Built once per catalog: refresh runs on every drag frame.
@@ -65,7 +66,7 @@ export function createPresetControls(host) {
     return defaultCache.entry;
   };
   const entryOf = id => (id === rules.DEFAULT_ID ? defaultEntry() : entries.find(entry => entry.preset_id === id) || null);
-  // Default or a saved full preset: what the Preset line and Copy can pick.
+  // Default or a saved scene: what the Scene line can pick.
   const fullOf = id => {
     const entry = entryOf(id);
     return entry && !rules.isLayerPreset(entry) ? entry : null;
@@ -111,16 +112,16 @@ export function createPresetControls(host) {
     }
   });
 
-  // ---- The Preset line --------------------------------------------------------
+  // ---- The Scene line --------------------------------------------------------
 
   const pickerId = `fft-preset-picker-${number}`;
   const pickerName = h('span', {className: 'theme-picker-name', id: `${pickerId}-name`});
   const pickerCategory = h('span', {className: 'theme-picker-category', id: `${pickerId}-category`});
-  // Named by "Preset", the selected preset, and its category.
+  // Named by "Scene", the selected scene, and its category.
   const pickerButton = h('button', {type: 'button', id: pickerId, className: 'theme-picker-button preset-picker-button',
     'aria-expanded': 'false', 'aria-controls': `${pickerId}-panel`,
     'aria-labelledby': `${pickerId}-label ${pickerName.id} ${pickerCategory.id}`},
-  h('span', {id: `${pickerId}-label`, hidden: true}, 'Preset'),
+  h('span', {id: `${pickerId}-label`, hidden: true}, 'Scene'),
   h('span', {className: 'theme-picker-text'}, pickerName, pickerCategory),
   h('span', {className: 'theme-picker-chevron', 'aria-hidden': 'true'}, '▾'));
   const pickerPanel = h('div', {className: 'theme-picker-panel preset-picker-panel', id: `${pickerId}-panel`, hidden: true});
@@ -132,7 +133,7 @@ export function createPresetControls(host) {
   const loadButton = h('button', {type: 'button', className: 'button secondary small'}, 'Load');
   const editItem = h('button', {type: 'button', className: 'menu-item', role: 'menuitem'}, 'Edit name, description, and category');
   const deleteItem = h('button', {type: 'button', className: 'menu-item danger-text', role: 'menuitem'}, 'Delete…');
-  const menu = menuOf('More actions for this preset', editItem, deleteItem);
+  const menu = menuOf('More actions for this scene', editItem, deleteItem);
   const description = h('p', {className: 'field-help preset-description', hidden: true});
   const saveNewButton = h('button', {type: 'button', className: 'button secondary small'}, 'Save as new…');
   const saveToLabel = h('span', {className: 'button-label'});
@@ -145,7 +146,7 @@ export function createPresetControls(host) {
   const error = h('p', {className: 'field-error', role: 'alert', hidden: true});
   const line = h('section', {className: 'panel preset-panel', 'aria-labelledby': `fft-presets-${number}`},
     h('div', {className: 'section-head'},
-      h('h2', {className: 'section-title', id: `fft-presets-${number}`}, 'Presets'),
+      h('h2', {className: 'section-title', id: `fft-presets-${number}`}, 'Scenes'),
       h('span', {className: 'section-hint'}, 'saved on the Pi · Load fills the page, nothing is sent'),
       // D-036: same tab; the leave guard (D-038) asks before unsent edits go.
       h('a', {className: 'library-link', href: '/fft-library'}, 'FFT Library ›')),
@@ -208,10 +209,10 @@ export function createPresetControls(host) {
       const builtin = h('div', {className: 'theme-choices preset-builtin', role: 'group', 'aria-label': rules.BUILTIN_LABEL},
         presetChoice(defaultEntry()));
       pickerDisclosures = groups.length
-        ? categoryDisclosures(groups, presetChoice, {memory, label: 'Saved presets', itemsOf: group => group.presets})
+        ? categoryDisclosures(groups, presetChoice, {memory, label: 'Saved scenes', itemsOf: group => group.presets})
         : null;
       pickerPanel.replaceChildren(builtin, pickerDisclosures?.element ??
-        h('p', {className: 'meta'}, storeError ? 'Saved presets are unavailable.' : 'No saved presets yet.'));
+        h('p', {className: 'meta'}, storeError ? rules.STORE_UNAVAILABLE : 'No saved scenes yet.'));
     }
     syncPicker();
   }
@@ -273,8 +274,8 @@ export function createPresetControls(host) {
     if (next.action === 'clear') {
       rules.forgetLoadedPreset(localStorage);
       const noteText = next.reason === 'missing'
-        ? 'The preset remembered by this browser is no longer on the Pi, so its local identity was cleared. The page draft was not changed.'
-        : "This browser's remembered preset identity could not be read, so it was cleared. The page draft was not changed.";
+        ? 'The scene remembered by this browser is no longer on the Pi, so its local identity was cleared. The page draft was not changed.'
+        : "This browser's remembered scene identity could not be read, so it was cleared. The page draft was not changed.";
       say({noteText});
       return;
     }
@@ -285,16 +286,16 @@ export function createPresetControls(host) {
     } catch (failure) {
       if (failure.status === 404) {
         rules.forgetLoadedPreset(localStorage);
-        say({noteText: `${entry?.name || 'The preset'} remembered by this browser was deleted, so its local identity was cleared. The page draft was not changed.`});
+        say({noteText: `${entry?.name || 'The scene'} remembered by this browser was deleted, so its local identity was cleared. The page draft was not changed.`});
       } else {
-        say({errorText: `Could not restore this browser's ${entry?.name || 'preset'} identity: ${failure.message || 'the request failed.'} The page draft was not changed.`});
+        say({errorText: `Could not restore this browser's ${entry?.name || 'scene'} identity: ${failure.message || 'the request failed.'} The page draft was not changed.`});
       }
       return;
     }
-    // A layer preset is never a loaded identity (D-035).
+    // A saved layer is never a loaded identity (D-035).
     if (!rules.rememberedPresetUsable(preset, next.presetId)) {
       rules.forgetLoadedPreset(localStorage);
-      say({noteText: `${entry?.name || 'The preset'} remembered by this browser is unusable, so its local identity was cleared. The page draft was not changed.`});
+      say({noteText: `${entry?.name || 'The scene'} remembered by this browser is unusable, so its local identity was cleared. The page draft was not changed.`});
       return;
     }
     loaded = loadedFrom(preset);
@@ -321,7 +322,7 @@ export function createPresetControls(host) {
       return reply;
     } catch (failure) {
       const text = rules.failureText(failure, name, kind);
-      if (failure.code === 'name_conflict' && target) target.setNameError('Another preset has this name.');
+      if (failure.code === 'name_conflict' && target) target.setNameError(rules.NAME_TAKEN);
       // A 404 refreshes the list, which can close the form, so it is said outside it.
       else if (target && failure.status !== 404) target.setError(text);
       else report({errorText: text});
@@ -451,7 +452,7 @@ export function createPresetControls(host) {
     say();
     if (kind === 'new') {
       form = {kind, ...createForm({
-        title: 'Save the page as a new preset',
+        title: 'Save the page as a new scene',
         submitLabel: 'Save',
         blocked: () => rules.saveBlocked({storeError, draftValid: draftValid(), creating: true,
           count: entries.length, limit: limits.max_presets}),
@@ -468,7 +469,7 @@ export function createPresetControls(host) {
         text: entry.description || '',
         category: rules.categoryInput(entry),
         excludeId: entry.preset_id,
-        blocked: () => (storeError ? 'Saved presets are unavailable.' : null),
+        blocked: () => (storeError ? rules.STORE_UNAVAILABLE : null),
         onSubmit: (values, target) => editEntry(entry.preset_id, values, target),
         onClose: closeForm,
       })};
@@ -505,7 +506,7 @@ export function createPresetControls(host) {
     let noteText = rules.reconcileNote(preset.name, result.changes,
       {saveTo: preset.builtin ? null : preset.name, backend: result.backend});
     if (!preset.builtin && !remembered) {
-      noteText = [noteText, 'This browser could not remember the loaded preset for a later reload.'].filter(Boolean).join(' ');
+      noteText = [noteText, 'This browser could not remember the loaded scene for a later reload.'].filter(Boolean).join(' ');
     }
     say({text: `Loaded ${preset.name}. Nothing changes on the panel until you send it with the button below.`, noteText});
     host.refresh();
@@ -545,7 +546,7 @@ export function createPresetControls(host) {
     // The list's entry now, not when the form opened: Save to may have moved it on.
     const entry = entryOf(presetId);
     if (!entry || entry.builtin) {
-      target.setError('This preset is no longer on the Pi.');
+      target.setError('It is no longer on the Pi.');
       return false;
     }
     const current = await request(() => api.preset(entry.preset_id), entry.name, 'edit', {form: target, report});
@@ -569,7 +570,7 @@ export function createPresetControls(host) {
     menu.open = false;
     const entry = fullOf(selectedId);
     if (!entry || entry.builtin || busyNow()) return;
-    if (!window.confirm(`Delete preset ${entry.name}? This can't be undone.`)) return;
+    if (!window.confirm(`Delete scene ${entry.name}? This can't be undone.`)) return;
     const reply = await request(() => api.deletePreset(entry.preset_id, entry.revision), entry.name, 'delete', {changes: true});
     if (!reply) return;
     forgetIfRemembered(entry.preset_id);
@@ -599,11 +600,11 @@ export function createPresetControls(host) {
   });
   deleteItem.addEventListener('click', deleteSelected);
 
-  // ---- Add from a preset (D-033, D-034; copying from a full preset is D-070, D-072) ----
+  // ---- Add a saved layer (D-033, D-034, quick-items D-003) --------------------------
 
   const copyButton = h('button', {type: 'button', className: 'button secondary small', 'aria-expanded': 'false'},
-    'Add from a preset…');
-  // Layer presets: categorized rows with Add and their own ⋯ menu.
+    'Add a saved layer…');
+  // Saved layers: categorized rows with Add and their own ⋯ menu.
   const layerFormSlot = h('div', {className: 'preset-form-slot'});
   const layerListSlot = h('div', {className: 'layer-preset-list'});
   const layerStatus = h('p', {className: 'meta', role: 'status', 'aria-live': 'polite', hidden: true});
@@ -612,34 +613,18 @@ export function createPresetControls(host) {
   let layerDisclosures = null;
   let layerForm = null; // {presetId, ...form}
   const layerItems = []; // {presetId, add, edit, del, menu} for the drawn rows
-  // One layer of a full preset (D-072).
-  const copySelect = h('select', {'aria-label': 'Full preset with the layer to copy'});
-  const copyDescription = h('p', {className: 'field-help preset-description', hidden: true});
   const copyStatus = h('p', {className: 'meta', hidden: true});
-  const copyList = h('ul', {className: 'copy-list'});
   const copyCancel = h('button', {type: 'button', className: 'link-button'}, 'Cancel');
-  const copyPanel = h('div', {className: 'copy-panel', hidden: true},
-    h('p', {className: 'preset-form-title'}, 'Add a layer from a preset'),
-    h('section', {className: 'copy-section', 'aria-labelledby': `fft-layer-presets-${number}`},
-      h('h3', {className: 'subsection-title', id: `fft-layer-presets-${number}`}, 'Layer presets'),
-      layerFormSlot,
-      layerListSlot,
-      layerStatus,
-      layerError),
-    h('section', {className: 'copy-section', 'aria-labelledby': `fft-copy-full-${number}`},
-      h('h3', {className: 'subsection-title', id: `fft-copy-full-${number}`}, 'Layer from a full preset'),
-      h('div', {className: 'copy-head'}, copySelect),
-      copyDescription,
-      copyStatus,
-      copyList),
+  const copyPanel = h('section', {className: 'copy-panel', 'aria-labelledby': `fft-saved-layers-${number}`, hidden: true},
+    h('h3', {className: 'preset-form-title', id: `fft-saved-layers-${number}`}, 'Add a saved layer'),
+    layerFormSlot,
+    layerListSlot,
+    layerStatus,
+    layerError,
+    copyStatus,
     h('div', {className: 'form-actions'}, copyCancel));
   const copyNote = h('p', {className: 'note', hidden: true});
   const copyArea = h('div', {className: 'copy-area'}, copyPanel, copyNote);
-  let copyId = rules.DEFAULT_ID;
-  let copyPreset = null; // the picked full preset, fetched
-  let copyMessage = '';
-  let copyToken = 0;
-  const copyItems = []; // {button, layer} for the drawn list
 
   function setCopyNote(text) {
     copyNote.textContent = text;
@@ -677,7 +662,7 @@ export function createPresetControls(host) {
       rowMenu);
   }
 
-  // Redraws only when the layer presets' groups changed, so open menus and
+  // Redraws only when the saved layers' groups changed, so open menus and
   // disclosures survive a refresh.
   function renderLayerList() {
     const list = rules.layerPresets(entries);
@@ -697,11 +682,11 @@ export function createPresetControls(host) {
     layerDisclosures?.dispose();
     layerDisclosures = null;
     if (!list.length) {
-      layerListSlot.replaceChildren(h('p', {className: 'meta'}, storeError ? 'Saved presets are unavailable.'
-        : 'No layer presets yet. Save as layer preset… in an open layer saves one.'));
+      layerListSlot.replaceChildren(h('p', {className: 'meta'}, storeError ? rules.STORE_UNAVAILABLE
+        : 'No saved layers yet. Save layer… in an open layer saves one.'));
     } else {
       layerDisclosures = categoryDisclosures(groups, layerRow,
-        {memory, label: 'Layer presets', itemsOf: group => group.presets});
+        {memory, label: 'Saved layers', itemsOf: group => group.presets});
       layerListSlot.replaceChildren(layerDisclosures.element);
       for (const item of layerItems) item.menu.open = openMenuIds.has(item.presetId);
     }
@@ -719,13 +704,13 @@ export function createPresetControls(host) {
     if (!entry) return;
     sayLayer();
     layerForm = {presetId, ...createForm({
-      title: `Edit layer preset ${entry.name}`,
+      title: `Edit saved layer ${entry.name}`,
       submitLabel: 'Save',
       name: entry.name,
       text: entry.description || '',
       category: rules.categoryInput(entry),
       excludeId: presetId,
-      blocked: () => (storeError ? 'Saved presets are unavailable.' : null),
+      blocked: () => (storeError ? rules.STORE_UNAVAILABLE : null),
       onSubmit: (values, target) => editEntry(presetId, values, target, {report: sayLayer}),
       onClose: closeLayerForm,
     })};
@@ -741,27 +726,27 @@ export function createPresetControls(host) {
     if (!fetched) return;
     const layers = Array.isArray(fetched.structure?.layers) ? fetched.structure.layers : [];
     if (!rules.isLayerPreset(fetched) || layers.length !== 1) {
-      sayLayer({errorText: `${entry.name} isn't a layer preset with one layer, so nothing was added.`});
+      sayLayer({errorText: `${entry.name} doesn't hold one saved layer, so nothing was added.`});
       return;
     }
     if (!descriptorOf(layers[0].layer_type)) {
       sayLayer({errorText: `${entry.name} holds a ${layers[0].layer_type} layer, a type this page doesn't know.`});
       return;
     }
-    copyLayer(layers[0], fetched.name, 'Added');
+    copyLayer(layers[0], fetched.name);
   }
 
   async function deleteLayerPreset(presetId) {
     const entry = layerOf(presetId);
     if (!entry || busyNow()) return;
-    if (!window.confirm(`Delete layer preset ${entry.name}? This can't be undone. Layers already added to the page stay.`)) return;
+    if (!window.confirm(`Delete saved layer ${entry.name}? This can't be undone. Layers already added to the page stay.`)) return;
     const reply = await request(() => api.deletePreset(entry.preset_id, entry.revision), entry.name, 'delete',
       {report: sayLayer, changes: true});
     if (!reply) return;
     forgetIfRemembered(entry.preset_id);
     if (layerForm?.presetId === entry.preset_id) closeLayerForm();
     await reloadList();
-    sayLayer({text: `Deleted the layer preset ${entry.name}.`});
+    sayLayer({text: `Deleted the saved layer ${entry.name}.`});
     host.refresh();
   }
 
@@ -770,83 +755,14 @@ export function createPresetControls(host) {
     sayLayer();
     copyPanel.hidden = false;
     copyButton.setAttribute('aria-expanded', 'true');
-    copyId = fullOf(selectedId) ? selectedId : rules.DEFAULT_ID;
     layerDisclosures?.sync();
-    writeCopyOptions();
-    showCopyLayers();
-  }
-
-  function writeCopyOptions() {
-    if (!fullOf(copyId)) copyId = rules.DEFAULT_ID;
-    copySelect.replaceChildren(...[defaultEntry(), ...rules.fullPresets(entries)]
-      .map(entry => h('option', {value: entry.preset_id}, entry.name)));
-    copySelect.value = copyId;
+    refreshCopy();
   }
 
   function closeCopy() {
-    copyToken += 1;
     copyPanel.hidden = true;
     copyButton.setAttribute('aria-expanded', 'false');
-    copyPreset = null;
-    copyList.replaceChildren();
-    copyItems.length = 0;
     if (layerForm) closeLayerForm();
-  }
-
-  async function showCopyLayers() {
-    const token = ++copyToken;
-    const entry = fullOf(copyId);
-    copyDescription.textContent = entry?.description || '';
-    copyDescription.hidden = !entry?.description;
-    copyPreset = null;
-    copyList.replaceChildren();
-    copyItems.length = 0;
-    if (!entry) return;
-    if (entry.builtin) {
-      copyPreset = entry;
-    } else {
-      copyMessage = 'Loading its layers…';
-      refreshCopy();
-      let fetched;
-      try {
-        fetched = await api.preset(entry.preset_id);
-      } catch (failure) {
-        if (token !== copyToken) return;
-        const text = rules.failureText(failure, entry.name, 'load');
-        if (failure.status === 404) {
-          await reloadList();
-          host.refresh();
-          if (token !== copyToken) return;
-          // The picked preset is gone: show Default's layers, and say why.
-          writeCopyOptions();
-          await showCopyLayers();
-          copyMessage = text;
-        } else {
-          copyMessage = text;
-        }
-        refreshCopy();
-        return;
-      }
-      if (token !== copyToken) return;
-      copyPreset = fetched;
-    }
-    copyMessage = '';
-    const layers = Array.isArray(copyPreset.structure?.layers) ? copyPreset.structure.layers : [];
-    if (!layers.length) copyMessage = `${copyPreset.name} has no layers.`;
-    // Top layer first, as the layer list shows them (D-054).
-    for (const layer of fft.displayRows(layers)) {
-      const known = Boolean(descriptorOf(layer.layer_type));
-      const button = h('button', {type: 'button', className: 'button secondary small'}, 'Copy');
-      button.addEventListener('click', () => copyLayer(layer, copyPreset.name));
-      copyItems.push({button, known});
-      copyList.append(h('li', {className: 'copy-item'},
-        h('span', {className: 'copy-name'},
-          h('strong', {}, String(layer.layer_id ?? '')),
-          h('span', {}, known ? fft.layerSummary({visible: layer.visible, settings: layer.settings || {}})
-            : `${layer.layer_type}: a type this page doesn't know`)),
-        button));
-    }
-    refreshCopy();
   }
 
   function refreshCopy() {
@@ -854,12 +770,9 @@ export function createPresetControls(host) {
     const count = lastDraft?.layers.length ?? 0;
     const limit = fft.maxLayers(host.info());
     const full = count >= limit;
-    let text = copyMessage;
-    if (!text && full) text = `${count} of ${limit} layers. Remove one to copy another.`;
+    const text = full ? `${count} of ${limit} layers. Remove one to add another.` : '';
     copyStatus.textContent = text;
     copyStatus.hidden = !text;
-    copySelect.disabled = busy;
-    for (const item of copyItems) item.button.disabled = busy || full || !item.known;
     for (const item of layerItems) {
       item.add.disabled = busy || full || Boolean(storeError);
       item.edit.disabled = busy || Boolean(storeError);
@@ -869,8 +782,8 @@ export function createPresetControls(host) {
     layerForm?.refresh();
   }
 
-  // Adds `stored` (a layer of `from`) on top under a free name; `verb` says how.
-  function copyLayer(stored, from, verb = 'Copied') {
+  // Adds `stored` (the saved layer `from`) on top under a free name.
+  function copyLayer(stored, from) {
     if (!lastDraft || busyNow() || lastDraft.layers.length >= fft.maxLayers(host.info())) return;
     const result = rules.reconcileLayer(stored, host.info(), lastDraft.backend);
     if (!result.layer) return;
@@ -880,21 +793,17 @@ export function createPresetControls(host) {
     closeCopy();
     const changes = {...result, droppedTypes: [], backend: null};
     const said = rules.reconcileNote(original || name, changes, {backend: lastDraft.backend});
-    setCopyNote(`${verb} ${original || name} from ${from}${name !== original ? ` as ${name}` : ''}. ` +
+    setCopyNote(`Added ${original || name} from ${from}${name !== original ? ` as ${name}` : ''}. ` +
       `It is an unsent change, so Discard removes it.${said ? ` ${said}` : ''}`);
   }
 
   copyButton.addEventListener('click', () => (copyPanel.hidden ? openCopy() : closeCopy()));
-  copySelect.addEventListener('change', () => {
-    copyId = copySelect.value;
-    showCopyLayers();
-  });
   copyCancel.addEventListener('click', closeCopy);
 
-  // ---- Save one layer as a layer preset (D-070, D-013) ----------------------------------
+  // ---- Save one layer (D-070, D-013) ----------------------------------
 
   function layerSaver(uid) {
-    const button = h('button', {type: 'button', className: 'button secondary small'}, 'Save as layer preset…');
+    const button = h('button', {type: 'button', className: 'button secondary small'}, 'Save layer…');
     const slot = h('div', {className: 'preset-form-slot'});
     const saved = h('p', {className: 'meta', role: 'status', 'aria-live': 'polite', hidden: true});
     const element = h('div', {className: 'layer-saver'}, button, slot, saved);
@@ -910,7 +819,7 @@ export function createPresetControls(host) {
       const layer = lastDraft?.layers.find(other => other.uid === uid);
       saved.hidden = true;
       saverForm = createForm({
-        title: 'Save this layer as a layer preset',
+        title: 'Save this layer',
         submitLabel: 'Save',
         name: String(layer?.layer_id ?? '').trim(),
         blocked: () => rules.saveBlocked({storeError, draftValid: layerValid, creating: true,
@@ -918,12 +827,12 @@ export function createPresetControls(host) {
         onSubmit: async (values, target) => {
           const layerNow = lastDraft?.layers.find(other => other.uid === uid);
           if (!layerNow) return false;
-          // A layer preset: exactly this layer, with the page's output.
+          // A saved layer: exactly this layer, with the page's output.
           const body = rules.presetBody({...values, kind: rules.LAYER_KIND, backend: lastDraft.backend, layers: [layerNow]});
           const created = await request(() => api.createPreset(body), body.name, 'save', {form: target, changes: true});
           if (!created) return false;
           await reloadList();
-          saved.textContent = `Saved the layer preset ${created.name}. Add from a preset… adds it to any page.`;
+          saved.textContent = `Saved the layer ${created.name} on the Pi. Add a saved layer… adds it to any page.`;
           saved.hidden = false;
           host.refresh();
           return true;
@@ -1032,7 +941,7 @@ export function createPresetControls(host) {
       if (!own || busy) menu.open = false;
       editItem.disabled = busy || Boolean(storeError);
       deleteItem.disabled = busy || Boolean(storeError);
-      storeLine.textContent = storeError ? `Saved presets are unavailable: ${storeError} Default still works.` : '';
+      storeLine.textContent = storeError ? `Saved scenes and layers are unavailable: ${storeError} Default still works.` : '';
       storeLine.hidden = !storeError;
       saveNewButton.disabled = busy || Boolean(storeError) || form?.kind === 'new';
       const saveable = Boolean(loaded && !loaded.builtin);

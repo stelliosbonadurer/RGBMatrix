@@ -208,7 +208,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       outputError),
     outputNote);
 
-  // ---- Presets (D-063, D-070–D-072) ---------------------------------------------
+  // ---- Scenes and saved layers (D-063, D-070) ---------------------------------------------
 
   const presetControls = createPresetControls({
     info: () => info,
@@ -1079,7 +1079,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     refresh();
   }
 
-  // Load (D-063): a preset's output and layers replace the draft; the analyzer
+  // Load (D-063): a scene's output and layers replace the draft; the analyzer
   // settings stay as they are (fft-analysis-window D-004). The baseline stays what
   // runs (or the catalog), so they count as unsent changes.
   function replaceDraft(result) {

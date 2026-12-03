@@ -1,6 +1,6 @@
 // The FFT Library page (fft-authoring-workflow M7 part b: D-012–D-015, D-031,
-// D-036–D-039): the built-in Default, every saved full and layer preset, and every
-// built-in and custom theme as categorized cards. Saved presets and custom themes
+// D-036–D-039): the built-in Default, every saved scene and layer, and every
+// built-in and custom theme as categorized cards. Saved records and custom themes
 // can be recategorized or deleted at their current revision; built-ins are
 // read-only. A 404 or 409 is reported and re-read, never claimed as success.
 // The rules are in programs/fft_library.js.
@@ -94,7 +94,7 @@ async function readOnce() {
   view = library.libraryView(reply, catalog);
   el.status.textContent = library.statusLine(view);
   showMessage(el.message, '');
-  if (!catalog) showMessage(el.message, "Could not read the FFT catalog, so built-in themes and the Default preset aren't shown and settings are listed raw.", 'error');
+  if (!catalog) showMessage(el.message, "Could not read the FFT catalog, so built-in themes and the Default scene aren't shown and settings are listed raw.", 'error');
   render();
   stamp(el.updated);
   el.refresh.disabled = false;
@@ -151,22 +151,22 @@ function presetSection(keys) {
   const parts = [];
   if (view.defaultEntry) parts.push(presetCard(view.defaultEntry, keys));
   if (view.presets.error) {
-    parts.push(sectionError(`Saved presets are unavailable: ${view.presets.error}`,
-      'Nothing here can be changed until the preset store is repaired.'));
+    parts.push(sectionError(`Saved scenes are unavailable: ${view.presets.error}`,
+      'Nothing here can be changed until the scene and layer store is repaired.'));
     return parts;
   }
   const groups = library.presetGroups(view.presets.entries, 'preset');
-  if (groups.length) parts.push(grouped(groups, entry => presetCard(entry, keys), 'Saved presets', group => group.presets));
-  else parts.push(h('p', {className: 'meta'}, 'No saved presets yet. Save the page as a preset on Music FFT.'));
+  if (groups.length) parts.push(grouped(groups, entry => presetCard(entry, keys), 'Saved scenes', group => group.presets));
+  else parts.push(h('p', {className: 'meta'}, 'No saved scenes yet. Save the page as a scene on Music FFT.'));
   return parts;
 }
 
 function layerSection(keys) {
-  if (view.presets.error) return [sectionError(`Saved layer presets are unavailable: ${view.presets.error}`,
-    'Nothing here can be changed until the preset store is repaired.')];
+  if (view.presets.error) return [sectionError(`Saved layers are unavailable: ${view.presets.error}`,
+    'Nothing here can be changed until the scene and layer store is repaired.')];
   const groups = library.presetGroups(view.presets.entries, presets.LAYER_KIND);
-  if (!groups.length) return [h('p', {className: 'meta'}, 'No layer presets yet. Use Save as layer preset… in a layer on Music FFT.')];
-  return [grouped(groups, entry => presetCard(entry, keys), 'Layer presets', group => group.presets)];
+  if (!groups.length) return [h('p', {className: 'meta'}, 'No saved layers yet. Use Save layer… in a layer on Music FFT.')];
+  return [grouped(groups, entry => presetCard(entry, keys), 'Saved layers', group => group.presets)];
 }
 
 function themeSection(keys) {
@@ -323,7 +323,7 @@ function presetActions(entry, key) {
     }));
     return area;
   }
-  const kind = presets.isLayerPreset(entry) ? 'layer preset' : 'preset';
+  const kind = library.kindNoun(entry);
   area.append(
     actionButton('Change category…', () => openForm(key), 'button secondary small', `Change category of ${kind} ${entry.name}`),
     actionButton('Delete…', () => deletePreset(entry, key), 'button secondary small danger-text', `Delete ${kind} ${entry.name}`));

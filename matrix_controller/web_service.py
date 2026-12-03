@@ -863,7 +863,7 @@ def build_handler(
             if preset_store is None:
                 self._send_json(
                     HTTPStatus.SERVICE_UNAVAILABLE,
-                    {"error": "preset store is unavailable", "code": "preset_store_unavailable"},
+                    {"error": "the scene and layer store is unavailable", "code": "preset_store_unavailable"},
                 )
                 return
             try:
@@ -897,7 +897,7 @@ def build_handler(
 
             presets: dict[str, Any]
             if preset_store is None:
-                presets = {"error": "preset store is unavailable", "code": "preset_store_unavailable"}
+                presets = {"error": "the scene and layer store is unavailable", "code": "preset_store_unavailable"}
             else:
                 try:
                     presets = preset_store.records()
@@ -1408,7 +1408,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--preset-file",
         type=Path,
         default=DEFAULT_PRESET_FILE,
-        help="State file holding the FFT presets saved from the web pages",
+        help="State file holding the FFT scenes and layers saved from the web pages",
     )
     parser.add_argument(
         "--matrix-settings-file",

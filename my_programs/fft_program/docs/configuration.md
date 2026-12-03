@@ -61,7 +61,7 @@ value must be one of the choices, or the program stops before it takes the panel
 The window is a launch setting. Changing it on a running FFT relaunches the program
 (the page lists "the analysis window changed" as a reason); if the relaunch fails,
 the program reports that it stopped and nothing pretends the new window is running.
-Saved presets don't store it or the audio source: loading a preset keeps both.
+Saved scenes and layers don't store it or the audio source: loading a scene keeps both.
 
 Each window is a separate, non-overlapping block of audio, so a longer one also
 updates less often and arrives later. There is no separate hop size.
@@ -129,7 +129,7 @@ projection, like the range.
 When you switch a layer's scale on the FFT page, each weighting and floor point keeps
 its frequency in Hz and gets a new position on the new scale, so the curve stays over
 the same frequencies. The end points (positions 0 and 1) don't move. A settings file
-or saved preset without `frequency_scale` gets `log`, which is the old behavior. A
+or saved scene or layer without `frequency_scale` gets `log`, which is the old behavior. A
 `structure.set` document must list every layer setting, so the runtime refuses one
 without it; the FFT page fills it in before sending.
 
@@ -190,7 +190,7 @@ with another value fails to load.
 
 The retired `noise_floor` (raw units, subtracted after weighting) has no exact dBFS
 equivalent, so a settings file that still has it fails to load with a message naming
-`noise_floor_dbfs`. A saved preset that has it loads with −65 dBFS, and the FFT page's
+`noise_floor_dbfs`. A saved scene or layer that has it loads with −65 dBFS, and the FFT page's
 note names the dropped key.
 
 `weight_points` has 1–16 points. `position` runs from 0 (the layer's `min_freq`) to
@@ -212,8 +212,8 @@ rules as `weight_points`, each with an `offset_db` from −30 to +30. A bar's fl
 `noise_floor_dbfs` plus the curve's offset at the bar's position, linear between
 points and flat beyond the first and last, kept between −120 and −20 dBFS. Positions
 are spaced by the layer's frequency scale, like the weighting points. The default, one
-point at 0 dB, is a flat floor at `noise_floor_dbfs`, so a settings file or saved
-preset without `floor_points` behaves as before. The per-bar floor is computed once
+point at 0 dB, is a flat floor at `noise_floor_dbfs`, so a settings file, scene,
+or saved layer without `floor_points` behaves as before. The per-bar floor is computed once
 when a layer is compiled. On the FFT page the floor graph under Noise floor draws each
 bar's floor in dBFS: drag the tab on the left to move `noise_floor_dbfs` and the
 points to shape the curve. For example, raise the treble end if wide treble bars
@@ -354,7 +354,7 @@ when its theme is built, peaks and shadows included, and doesn't change bar heig
 how layers share a bar mapping. At 1.0 the colors are the theme's own; the panel-wide
 `--led-brightness` still applies on top. It dims only: `brightness_boost` sets the
 launch layer's value, and a settings file with a value above 1.0 fails to launch
-rather than being clamped. A preset saved without `brightness` loads at 1.0. The
+rather than being clamped. A scene or layer saved without `brightness` loads at 1.0. The
 `pillow-bulk` backend fixes it at 1.0, because it paints every layer from one color
 table.
 
@@ -389,74 +389,78 @@ Then run with:
 sudo python main.py --settings=my_settings.json --led-rows=64 ...
 ```
 
-## Saved Presets
+## Saved Scenes and Layers
 
-The web control service stores named FFT presets on the Pi. Each holds a name, a
-description, the layer structure, and the output backend; the page also offers a
-built-in Default (one layer and the default output). Presets hold no analyzer
-settings: loading one, or Default, keeps the current audio source and analysis
-window, and changing those is done in the Analyzer section. A preset saved by an
+The web control service stores named FFT scenes and layers on the Pi. A **scene** is
+a whole page to load: a name, a description, every layer, and the output backend. A
+**saved layer** holds exactly one layer to add to a page. The page also offers a
+built-in Default scene (one layer and the default output). Neither holds analyzer
+settings: loading a scene, or Default, keeps the current audio source and analysis
+window, and changing those is done in the Analyzer section. A record saved by an
 older version may still store `parameters` such as an audio source; they are ignored
-and dropped the next time that preset is replaced or recategorized.
+and dropped the next time that record is replaced or recategorized.
 
-Every saved preset also has a kind and a category. A full preset (`preset`) is a whole
-page to load; a layer preset (`layer`) holds exactly one layer to insert. The kind is
-set when the preset is saved and never changes. Categories are free text (1–40
-characters after trimming) shared by both kinds and stored with the spelling you
-enter. A preset saved before kinds and categories existed is a full preset in
-`uncategorized`, even when it has one layer. See the controller's web-service operations guide for the
+The stored data and the API still say preset for both: a scene has the kind `preset`,
+a saved layer has the kind `layer`, and the routes are under `/api/v1/presets`. The
+kind is set when the record is saved and never changes. Scenes and saved layers share
+one list of names and one 32-record limit. Categories are free text (1–40 characters
+after trimming) shared by both kinds and stored with the spelling you enter. A record
+saved before kinds and categories existed is a scene in `uncategorized`, even when it
+has one layer. See the controller's web-service operations guide for the
 `/api/v1/presets` and `/api/v1/fft-library` contracts.
 
 On the Music FFT page:
 
-- The **Presets** panel's picker lists Default first, then each full-preset category
-  as its own group that opens and closes on its own. Pick a preset, then **Load** it;
-  ⋯ edits its name, description, and category, or deletes it. **Save as new…** and
-  **Save to _name_** save the whole page as a full preset; **Save to** keeps the
-  preset's category, and if the category was changed on another device it reports
-  the conflict instead of saving.
-- **Save as layer preset…** in an open layer saves just that layer as a layer preset.
-  Layer presets are never loaded over the page. **Add from a preset…** in the Layers
-  header adds one on top: its **Layer presets** groups list them with **Add** and a ⋯
-  menu (edit name, description, and category, or delete), and **Layer from a full
-  preset** copies one layer of Default or a saved full preset.
+- The **Scenes** panel's picker lists Default first, then each scene category as its
+  own group that opens and closes on its own. Pick a scene, then **Load** it; ⋯ edits
+  its name, description, and category, or deletes it. **Save as new…** and
+  **Save to _name_** save the whole page as a scene; **Save to** keeps the scene's
+  category, and if the category was changed on another device it reports the conflict
+  instead of saving.
+- **Save layer…** in an open layer saves just that layer. Saved layers are never
+  loaded over the page. **Add a saved layer…** in the Layers header lists them in
+  their categories, each with **Add**, which puts it on top, and a ⋯ menu (edit name,
+  description, and category, or delete).
+- **Add a saved layer…** never offers layers inside a scene. To reuse one, load the
+  scene, use **Save layer…** on the layer, then load the scene you were working on and
+  add the saved layer. Loading replaces the page's layers and output, so save unsent
+  edits as a scene first.
 - Every save and edit form has a **Category** field that suggests the categories
   already in use; leave it empty for Uncategorized. Groups match regardless of
   letter case. Which groups are open is remembered by this browser only.
-- An older one-layer preset stays a full preset. To make it a layer preset, load it
-  and use **Save as layer preset…** on its layer.
+- A scene with one layer is still a scene.
 
 ### FFT Library
 
-**FFT Library ›** in the Presets panel opens `/fft-library` in the same tab (with
+**FFT Library ›** in the Scenes panel opens `/fft-library` in the same tab (with
 unsent edits, the page asks before leaving); **‹ Music FFT** goes back. The library
 lists, each in categories that open and close on their own:
 
-- **Presets**: the built-in Default, then every saved full preset;
-- **Layer presets**: every saved layer preset;
+- **Scenes**: the built-in Default, then every saved scene;
+- **Layers**: every saved layer;
 - **Themes**: every built-in and custom theme with its badge.
 
-A preset card shows its category, description, output, and layers (top first, each
+A scene or layer card shows its category, description, output, and layers (top first, each
 with its theme badge). Opening a layer lists its settings in the editor's three
 sections, only those that apply to its values; **changed** marks a value that
 differs from the default. A theme card shows its category, axis, color stops, and
 overflow colors; a built-in drawn by code shows its badge instead of a color list.
 
-Saved presets, layer presets, and custom themes have **Change category…** and
+Saved scenes, saved layers, and custom themes have **Change category…** and
 **Delete…**; Default and built-in themes are read-only. Each change uses the record's
 current revision: if it was changed or deleted elsewhere first, the library says so,
-re-reads, and changes nothing. Deleting a preset also clears this browser's
-remembered loaded preset when it is that one. Deleting a custom theme first lists
-the saved presets and layer presets whose layers use it; they are kept and switch to
+re-reads, and changes nothing. Deleting a scene also clears this browser's
+remembered loaded scene when it is that one. Deleting a custom theme first lists
+the scenes and saved layers whose layers use it; they are kept and switch to
 the default theme when loaded, and a running Music FFT keeps the theme until it next
-launches. When saved presets or the custom-themes file can't be read, that section
+launches. When the saved scenes and layers or the custom-themes file can't be read, that section
 shows why and offers no changes. An unusable custom-themes file can be removed from
-the Music FFT page; an unusable preset store is never overwritten and must be
+the Music FFT page; an unusable scene and layer store is never overwritten and must be
 repaired operationally.
 
 The two pages keep up with each other: a change saved on one is announced to the
 other open tabs of this browser. The library re-reads either saved section; Music
-FFT re-reads presets and its existing poll follows custom-theme file changes. Each
+FFT re-reads scenes and layers, and its existing poll follows custom-theme file changes. Each
 page also re-reads when it is shown again. The Music FFT page never changes its
 draft for this; its open categories are remembered apart from the library's.
 

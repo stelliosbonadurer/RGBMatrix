@@ -11,7 +11,7 @@ The project turns a Raspberry Pi 4 and a 64x64 HUB75 panel into a phone-controll
 display. Three independently useful parts cooperate:
 
 1. **The control plane** in [`matrix_controller/`](../matrix_controller/) serves the
-   phone UI, validates typed requests, stores presets, and owns exactly one
+   phone UI, validates typed requests, stores scenes and saved layers, and owns exactly one
    visualization child process at a time.
 2. **The network plane** in [`matrix_network/`](../matrix_network/) is a small
    privileged helper that manages known networks and the fallback setup access
@@ -345,7 +345,7 @@ swapped on vertical sync.
 ## Complete FFT parameter reference
 
 The tables below describe the supported public contract. Every layer-settings field
-is required in a raw `structure.set` document; the phone UI and preset loader fill in
+is required in a raw `structure.set` document; the phone UI and scene loader fill in
 defaults for users.
 
 ### FFT launch parameters
@@ -546,7 +546,7 @@ A structure update is transactional:
 
 Launch parameters cannot be altered by a structure update. Changing the audio source,
 analysis window, or matrix settings relaunches the child. The FFT keeps no hidden
-runtime state across a relaunch; reusable user configuration lives in presets and
+runtime state across a relaunch; reusable user configuration lives in scenes, saved layers, and
 custom-theme files owned by the web service.
 
 ## Network fallback
@@ -567,7 +567,7 @@ retry networks; the user explicitly requests a retry from the setup page.
 
 | Path | Role |
 | --- | --- |
-| [`matrix_controller/`](../matrix_controller/) | HTTP service, program catalog, supervisor, presets, Bluetooth, pairing, and phone UI |
+| [`matrix_controller/`](../matrix_controller/) | HTTP service, program catalog, supervisor, scenes and saved layers, Bluetooth, pairing, and phone UI |
 | [`matrix_network/`](../matrix_network/) | Privileged NetworkManager policy and recovery-button service |
 | [`my_programs/fft_program/`](../my_programs/fft_program/) | Audio capture, FFT analysis, layer planning, themes, and rendering |
 | [`my_programs/dsa_visualizations/`](../my_programs/dsa_visualizations/) | Graph traversal and Master Theorem visualizations |

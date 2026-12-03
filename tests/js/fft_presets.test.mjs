@@ -87,10 +87,10 @@ test('only a complete matching saved-preset reply can restore identity', () => {
   }
 });
 
-test('a layer preset is never a remembered loaded identity (fft-authoring-workflow D-035)', () => {
+test('a saved layer is never a remembered loaded identity (fft-authoring-workflow D-035)', () => {
   const usable = {preset_id: 'a', name: 'A', revision: 1, structure: {output_backend: 'fast-path', layers: [stored(full)]}};
   assert.equal(presets.rememberedPresetUsable({...usable, kind: 'layer'}, 'a'), false);
-  // Absence is a full preset, even with one layer (D-028).
+  // Absence is a scene, even with one layer (D-028).
   assert.equal(presets.rememberedPresetUsable(usable, 'a'), true);
 });
 
@@ -108,13 +108,13 @@ test('preset recovery clears only invalid or confirmed-missing identity', () => 
 
 test('preset names follow the store rules, and Default is the built-in name', () => {
   const list = [{preset_id: 'a', name: 'Warm bass'}, {preset_id: 'b', name: 'Treble'}];
-  assert.equal(presets.nameError('  ', list), 'Give the preset a name.');
+  assert.equal(presets.nameError('  ', list), 'Give it a name.');
   assert.equal(presets.nameError('x'.repeat(64), list), null);
   assert.match(presets.nameError('x'.repeat(65), list), /at most 64/);
   assert.equal(presets.nameError('😀'.repeat(64), list), null); // characters, not UTF-16 units
   assert.match(presets.nameError('bad\u0007name', list), /control/);
   assert.match(presets.nameError('bad\u0085name', list), /control/); // C1, as unicodedata Cc
-  assert.equal(presets.nameError(' WARM BASS ', list), 'Another preset has this name.');
+  assert.equal(presets.nameError(' WARM BASS ', list), 'Another scene or saved layer has this name.');
   assert.equal(presets.nameError('warm bass', list, {excludeId: 'a'}), null);
   assert.match(presets.nameError('default', list), /built-in/);
   assert.match(presets.nameError('ab', list, {max: 1}), /at most 1/);
@@ -360,14 +360,16 @@ test('the selector, the save guard, and the failure messages', () => {
 
   assert.equal(presets.saveBlocked({}), null);
   assert.equal(presets.saveBlocked({draftValid: false}), 'Fix the marked fields before saving.');
-  assert.match(presets.saveBlocked({creating: true, count: 32, limit: 32}), /32 of 32/);
+  assert.equal(presets.saveBlocked({creating: true, count: 32, limit: 32}),
+    '32 of 32 scenes and saved layers are saved. Delete one to save another.');
   assert.equal(presets.saveBlocked({creating: false, count: 32, limit: 32}), null);
-  assert.match(presets.saveBlocked({storeError: 'x'}), /unavailable/);
+  assert.equal(presets.saveBlocked({storeError: 'x'}), 'Saved scenes and layers are unavailable.');
 
   assert.match(presets.failureText({status: 404}, 'Warm bass', 'load'), /deleted on another device/);
   assert.equal(presets.failureText({status: 409, code: 'revision_conflict'}, 'Warm bass', 'save'),
     'Warm bass was changed on another device. Reload the page to see it; nothing was saved.');
-  assert.match(presets.failureText({status: 400, code: 'limit_exceeded'}, 'X', 'save'), /Delete one/);
+  assert.equal(presets.failureText({status: 400, code: 'limit_exceeded'}, 'X', 'save'),
+    'The Pi holds the most scenes and saved layers it can. Delete one to save another.');
   assert.equal(presets.failureText({status: 503, message: 'preset file can\'t be read'}, 'X', 'delete'),
     'Could not delete X: preset file can\'t be read');
 });
@@ -444,7 +446,7 @@ test('preset category memory keys full and layer groups apart (D-032)', () => {
   assert.ok(presets.categoryMemoryKey('preset', 'x'.repeat(80)).length <= presets.CATEGORY_MEMORY_KEY_MAX);
 });
 
-test('bodies always send the category and only a layer-preset create sends kind (D-029, D-035)', () => {
+test('bodies always send the category and only a saved-layer create sends kind (D-029, D-035)', () => {
   const draft = {backend: 'fast-path', layers: [stored(full)]};
   const fullBody = presets.presetBody({name: 'Warm', description: '', ...draft});
   assert.equal(fullBody.category, 'uncategorized');

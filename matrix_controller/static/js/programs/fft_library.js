@@ -103,7 +103,11 @@ export const themeGroups = view => view.themes.groups.map(group => ({...group, k
 // ---- Cards ------------------------------------------------------------------------
 
 export const kindLabel = entry =>
-  (entry?.builtin ? 'Built-in preset' : presets.isLayerPreset(entry) ? 'Layer preset' : 'Full preset');
+  (entry?.builtin ? 'Built-in scene' : presets.isLayerPreset(entry) ? 'Layer' : 'Scene');
+
+// What a label or confirmation calls a record, where a plain "layer" could mean
+// one in the draft (quick-items D-002).
+export const kindNoun = entry => (presets.isLayerPreset(entry) ? 'saved layer' : 'scene');
 
 export const layersOf = entry => (Array.isArray(entry?.structure?.layers) ? entry.structure.layers : []);
 
@@ -233,7 +237,7 @@ export const themeLine = item => [item.builtin ? 'Built-in' : 'Custom', themes.c
 export const stopText = stop => `${typeof stop?.position === 'number' ? numberText(stop.position) : '?'} · ${
   Array.isArray(stop?.color) ? themes.colorText(stop.color) : '?'}`;
 
-// Every saved preset layer whose Theme is `name`: [{preset_id, name, kind, layers}],
+// Every layer of a saved scene or layer whose Theme is `name`: [{preset_id, name, kind, layers}],
 // in list order, `layers` named in the editor's order.
 export function themeReferences(entries, name) {
   const result = [];
@@ -249,14 +253,15 @@ export function themeReferences(entries, name) {
 export function deleteThemeText(name, references, {presetsUsable = true, fallback = 'the default theme'} = {}) {
   const lines = [`Delete theme ${name}? This can't be undone.`];
   if (!presetsUsable) {
-    lines.push("The saved presets can't be read right now, so the presets that use this theme can't be listed.");
+    lines.push("The saved scenes and layers can't be read right now, so the ones that use this theme can't be listed.");
   } else if (!references.length) {
-    lines.push('No saved preset uses it.');
+    lines.push('No saved scene or layer uses it.');
   } else {
-    lines.push(`${plural(references.length, 'saved preset')} use it. They are kept, and their layers switch to ${fallback} when loaded:`);
+    lines.push(references.length === 1
+      ? `1 saved scene or layer uses it. It is kept, and its layers switch to ${fallback} when loaded:`
+      : `${references.length} saved scenes and layers use it. They are kept, and their layers switch to ${fallback} when loaded:`);
     for (const reference of references) {
-      const kind = reference.kind === presets.LAYER_KIND ? 'layer preset' : 'preset';
-      lines.push(`• ${reference.name} (${kind}): ${reference.layers.join(', ')}`);
+      lines.push(`• ${reference.name} (${kindNoun(reference)}): ${reference.layers.join(', ')}`);
     }
   }
   lines.push('A running Music FFT keeps it until it next launches.');
@@ -264,8 +269,7 @@ export function deleteThemeText(name, references, {presetsUsable = true, fallbac
 }
 
 export function deletePresetText(entry) {
-  const kind = presets.isLayerPreset(entry) ? 'layer preset' : 'preset';
-  return `Delete ${kind} ${entry.name}? This can't be undone.`;
+  return `Delete ${kindNoun(entry)} ${entry.name}? This can't be undone.`;
 }
 
 // The themes document with one theme left out, or with one theme's category
@@ -311,11 +315,11 @@ export function failureText(error, subject, action, {conflictSubject = subject} 
 // The header's line about saved records.
 export function statusLine(view) {
   const parts = [];
-  if (view.presets.error) parts.push('Saved presets unavailable');
+  if (view.presets.error) parts.push('Saved scenes and layers unavailable');
   else {
     const max = Number.isInteger(view.presets.limits.max_presets) ? view.presets.limits.max_presets : presets.PRESET_LIMIT;
     const layers = presets.layerPresets(view.presets.entries).length;
-    parts.push(`${view.presets.entries.length} of ${max} saved (${plural(view.presets.entries.length - layers, 'preset')}, ${plural(layers, 'layer preset')})`);
+    parts.push(`${view.presets.entries.length} of ${max} saved (${plural(view.presets.entries.length - layers, 'scene')}, ${plural(layers, 'layer')})`);
   }
   const custom = view.themes.items.filter(item => !item.builtin).length;
   parts.push(view.themes.error ? 'custom themes unavailable' : plural(custom, 'custom theme'));

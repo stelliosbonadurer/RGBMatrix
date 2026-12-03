@@ -99,7 +99,7 @@ If the saved file can't be used (it was edited by hand, or a later version no lo
 accepts it), the section says why and offers **Remove the saved file**; until then
 launches use no custom themes.
 
-**A missing theme.** A preset or layer can name a custom theme that is no longer
+**A missing theme.** A scene or saved layer can name a custom theme that is no longer
 saved (deleted, or saved on another Pi). Loading it on the page sets that layer to
 `ocean` and says so. A launch structure naming an unregistered `my_*` theme runs that
 layer with `ocean` and reports it in the structure snapshot's `theme_fallbacks`

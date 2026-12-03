@@ -56,7 +56,7 @@ test('the view splits sections, keeps each section error apart, and adds the bui
   // Default and Default Vice lead, then Custom, then the rest.
   assert.deepEqual(view.themes.groups.map(group => group.label).slice(0, 3), ['Default', 'Default Vice', 'Custom']);
   assert.ok(library.themeGroups(view).every(group => group.key.startsWith('theme:')));
-  assert.match(library.statusLine(view), /^2 of 32 saved \(1 preset, 1 layer preset\) · 2 custom themes$/);
+  assert.match(library.statusLine(view), /^2 of 32 saved \(1 scene, 1 layer\) · 2 custom themes$/);
 
   const broken = library.libraryView({
     presets: {error: 'the preset store is unusable', code: 'preset_store_unavailable'},
@@ -66,7 +66,7 @@ test('the view splits sections, keeps each section error apart, and adds the bui
   assert.deepEqual(broken.presets.entries, []);
   assert.equal(broken.themes.error, 'custom themes file is unusable');
   assert.ok(broken.themes.items.length > 0 && broken.themes.items.every(item => item.builtin));
-  assert.match(library.statusLine(broken), /Saved presets unavailable · custom themes unavailable/);
+  assert.match(library.statusLine(broken), /Saved scenes and layers unavailable · custom themes unavailable/);
 
   const noCatalog = library.libraryView(reply, null);
   assert.equal(noCatalog.defaultEntry, null);
@@ -109,13 +109,13 @@ test('preset groups split the kinds and key them apart', () => {
 test('cards describe kind, category, output, and layers top first', () => {
   const entry = record('a', 'Party', {category: 'Shows', layers: [layerWith('bottom'), layerWith('top')]});
   assert.equal(library.presetLine(entry), 'Shows · direct output · 2 layers');
-  assert.deepEqual(library.presetFacts(entry), [['Kind', 'Full preset'], ['Category', 'Shows'], ['Output', 'direct'], ['Layers', '2']]);
+  assert.deepEqual(library.presetFacts(entry), [['Kind', 'Scene'], ['Category', 'Shows'], ['Output', 'direct'], ['Layers', '2']]);
   assert.deepEqual(library.layerRows(entry).map(library.layerName), ['top', 'bottom']);
   const layer = record('b', 'Glow', {kind: 'layer'});
   assert.equal(library.presetLine(layer), 'Uncategorized · direct output · 1 layer');
-  assert.equal(library.kindLabel(layer), 'Layer preset');
+  assert.equal(library.kindLabel(layer), 'Layer');
   const builtin = presets.defaultPreset(catalog);
-  assert.equal(library.kindLabel(builtin), 'Built-in preset');
+  assert.equal(library.kindLabel(builtin), 'Built-in scene');
   assert.equal(library.presetFacts(builtin)[1][0], 'Output');
   assert.match(library.presetLine(builtin), /^Built-in · /);
 });
@@ -189,13 +189,15 @@ test('theme references name every saved preset layer that uses the theme', () =>
   ]);
   const text = library.deleteThemeText('my_sun', references, {fallback: 'the default theme (ocean)'});
   assert.match(text, /^Delete theme my_sun\?/);
-  assert.match(text, /2 saved presets use it\. They are kept, and their layers switch to the default theme \(ocean\) when loaded:/);
-  assert.match(text, /• Party \(preset\): top, low/);
-  assert.match(text, /• Glow \(layer preset\): glow/);
+  assert.match(text, /2 saved scenes and layers use it\. They are kept, and their layers switch to the default theme \(ocean\) when loaded:/);
+  assert.match(text, /• Party \(scene\): top, low/);
+  assert.match(text, /• Glow \(saved layer\): glow/);
   assert.match(text, /A running Music FFT keeps it until it next launches\./);
-  assert.match(library.deleteThemeText('my_sun', []), /No saved preset uses it\./);
+  assert.match(library.deleteThemeText('my_sun', references.slice(1)), /\n1 saved scene or layer uses it\. It is kept, and its layers switch /);
+  assert.match(library.deleteThemeText('my_sun', []), /No saved scene or layer uses it\./);
   assert.match(library.deleteThemeText('my_sun', [], {presetsUsable: false}), /can't be listed/);
-  assert.equal(library.deletePresetText(entries[1]), "Delete layer preset Glow? This can't be undone.");
+  assert.equal(library.deletePresetText(entries[1]), "Delete saved layer Glow? This can't be undone.");
+  assert.equal(library.deletePresetText(entries[0]), "Delete scene Party? This can't be undone.");
 });
 
 test('theme document edits change one theme and send the rest back as read', () => {

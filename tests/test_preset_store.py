@@ -75,6 +75,10 @@ class PresetStoreTests(unittest.TestCase):
             call(*args)
         self.assertEqual(caught.exception.code, code)
         self.assertEqual(caught.exception.status, status)
+        # The page shows these, so they say scene and saved layer (quick-items D-001,
+        # D-002); only the stored kind is named literally.
+        shown = str(caught.exception).replace('"preset"', "")
+        self.assertNotRegex(shown.lower(), r"\bpresets?\b")
         return caught.exception
 
     def test_missing_file_is_an_empty_store_and_reading_creates_nothing(self) -> None:
@@ -532,9 +536,9 @@ class PresetStoreTests(unittest.TestCase):
         document["layers"].append(dict(document["layers"][0], layer_id="b"))
         return document
 
-    def test_existing_records_migrate_as_uncategorized_full_presets(self) -> None:
+    def test_existing_records_migrate_as_uncategorized_scenes(self) -> None:
         # Criterion 1: a file the previous release wrote, including a one-layer
-        # record, loads unchanged and is never guessed to be a layer preset.
+        # record, loads unchanged and is never guessed to be a saved layer.
         one_layer = structure_document()
         raw = json.dumps(
             {
@@ -572,6 +576,49 @@ class PresetStoreTests(unittest.TestCase):
         self.assertEqual(records["presets"], [old, self.store.get("b" * 16)])
         self.assertEqual(records["limits"], self.store.limits())
         self.assertEqual(self.path.read_bytes(), raw)
+
+    def test_records_from_before_scenes_keep_kind_category_and_layout(self) -> None:
+        # quick-items M1 criterion 4: what the release before the words changed
+        # wrote (143aaf3) loads as it was, and a change rewrites only its record.
+        def stored(preset_id: str, name: str, structure: dict, **extra) -> dict:
+            head = {"preset_id": preset_id * 16, "name": name}
+            tail = {"revision": 2, "parameters": {}, "structure": structure}
+            return {**head, **extra, **tail}
+
+        records = [
+            stored("a", "One-layer scene", structure_document()),
+            stored("b", "Show", self._two_layers(), description="kept", category="Shows"),
+            stored("c", "Glow", structure_document(), kind="layer"),
+            stored("d", "Bass", structure_document(), kind="layer", category="Shows"),
+        ]
+        raw = json.dumps({"version": 1, "presets": records}).encode()
+        self.path.parent.mkdir(parents=True)
+        self.path.write_bytes(raw)
+        expected = [
+            ("preset", "uncategorized"),
+            ("preset", "Shows"),
+            ("layer", "uncategorized"),
+            ("layer", "Shows"),
+        ]
+        for listing in (self.store.list(), self.store.records()):
+            self.assertEqual(
+                [(entry["kind"], entry["category"]) for entry in listing["presets"]], expected
+            )
+        self.assertEqual(self.path.read_bytes(), raw)
+        self.store.recategorize("b" * 16, {"expected_revision": 2, "category": "Live"})
+        self.store.replace(
+            "c" * 16,
+            {"expected_revision": 2, "name": "Glow", "structure": structure_document()},
+        )
+        self.store.delete("d" * 16, {"expected_revision": 2})
+        self.assertEqual(
+            self._stored(),
+            [
+                records[0],
+                {**records[1], "category": "Live", "revision": 3},
+                {**records[2], "revision": 3},
+            ],
+        )
 
     def test_default_kind_and_category_are_not_stored(self) -> None:
         # Criterion 2 (D-028): default records keep exactly the previous fields.
@@ -679,7 +726,7 @@ class PresetStoreTests(unittest.TestCase):
         self.assertEqual((reset["kind"], reset["category"]), ("layer", "uncategorized"))
         self.assertEqual(self._stored()[0]["kind"], "layer")
         self.assertNotIn("category", self._stored()[0])
-        # A full preset may still change its layer count.
+        # A scene may still change its layer count.
         full = self._create("Full")
         widened = self.store.replace(
             full["preset_id"],

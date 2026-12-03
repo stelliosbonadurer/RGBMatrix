@@ -1,5 +1,7 @@
-// Music FFT presets on the page (web-control-refactor M5 slice 3: D-063, D-064,
-// D-070–D-072). Pure, so node --test covers it; fft_preset_controls.js draws it.
+// Music FFT scenes and saved layers on the page (web-control-refactor M5 slice 3:
+// D-063, D-064, D-070–D-072). Pure, so node --test covers it;
+// fft_preset_controls.js draws it. The code says preset for either; people read
+// scene for a whole page and (saved) layer for one layer (quick-items D-001, D-002).
 //
 // A stored preset is {preset_id, name, description, kind, category, revision,
 // structure} (matrix_controller/presets.py). The page reads one shape from it, "content":
@@ -75,8 +77,8 @@ export function forgetLoadedPreset(storage) {
   }
 }
 
-// A remembered target must be a complete saved full-preset reply before it becomes
-// the comparison/Save-to identity; a layer preset is never loaded (D-035). This
+// A remembered target must be a complete saved scene reply before it becomes
+// the comparison/Save-to identity; a saved layer is never loaded (D-035). This
 // does not reconcile or apply its content.
 export function rememberedPresetUsable(preset, presetId) {
   return Boolean(preset && preset.preset_id === presetId && preset.preset_id !== DEFAULT_ID && !preset.builtin &&
@@ -104,16 +106,18 @@ export function rememberedPresetListAction(memory, entries, listed) {
 
 // ---- Names and descriptions (presets.py rules) -----------------------------
 
+export const NAME_TAKEN = 'Another scene or saved layer has this name.';
+
 // `presets` are the list entries; `excludeId` is the preset being renamed. The
 // built-in Default keeps its name to itself (a page rule; the store allows it).
 export function nameError(name, presets, {excludeId = null, max = NAME_MAX} = {}) {
   const trimmed = String(name ?? '').trim();
-  if (!trimmed) return 'Give the preset a name.';
+  if (!trimmed) return 'Give it a name.';
   if (length(trimmed) > max) return `Use at most ${max} characters.`;
   if (CONTROL.test(trimmed)) return 'Remove the control characters from the name.';
   if (fold(trimmed) === fold(DEFAULT_NAME)) return `${DEFAULT_NAME} is the built-in entry. Choose another name.`;
   if (presets.some(preset => preset.preset_id !== excludeId && fold(preset.name) === fold(trimmed))) {
-    return 'Another preset has this name.';
+    return NAME_TAKEN;
   }
   return null;
 }
@@ -143,7 +147,7 @@ export const categoryMemoryKey = (kind, groupKey) => `${kind === LAYER_KIND ? LA
 const CATEGORY_TRIM = /^[ \t\r\n\f\v]+|[ \t\r\n\f\v]+$/g;
 export const categoryText = value => (typeof value === 'string' ? value.replace(CATEGORY_TRIM, '') : '');
 
-// Absence is a full preset in Uncategorized; kind is never guessed from layers (D-028).
+// Absence is a scene in Uncategorized; kind is never guessed from layers (D-028).
 export const isLayerPreset = entry => entry?.kind === LAYER_KIND;
 export const categoryOf = entry => (typeof entry?.category === 'string' && entry.category ? entry.category : UNCATEGORIZED);
 export const categoryKey = category => (categoryText(category) || UNCATEGORIZED).toLowerCase();
@@ -216,7 +220,7 @@ export function storedContent(preset) {
 
 // The create/replace body for a draft's content (D-071: name and description).
 // Every body sends its category, since a replace resets an omitted one (D-029);
-// only a layer-preset create sends `kind` (a replace with `kind` is refused).
+// only a saved-layer create sends `kind` (a replace with `kind` is refused).
 export function presetBody({name, description, category, kind, backend, layers}) {
   const body = {
     name: String(name ?? '').trim(),
@@ -364,8 +368,8 @@ export function hasChanges(changes) {
 const count = (number, word) => `${number} ${word}${number === 1 ? '' : 's'}`;
 const list = items => items.join(', ');
 
-// The note after a load or a copy (D-064): what the page changed, and, for a
-// saved preset, how to keep it. `subject` names it ("Warm bass", "bars 1 from Warm bass").
+// The note after a Load or an Add (D-064): what the page changed, and, for a
+// saved scene, how to keep it. `subject` names it ("Warm bass", "bars 1").
 export function reconcileNote(subject, changes, {saveTo = null, backend = null} = {}) {
   const parts = [];
   if (changes.filled.length) {
@@ -395,7 +399,7 @@ export function reconcileNote(subject, changes, {saveTo = null, backend = null} 
   return parts.join(' ');
 }
 
-// ---- Copying a layer (D-070, D-072) ------------------------------------------------
+// ---- Naming an added layer (D-070) ------------------------------------------------
 
 // The layer's own name, or "name 2", "name 3", … when another layer has it,
 // within the layer-name limit.
@@ -418,11 +422,13 @@ export function optionLabel(entry, {loadedId = null, edited = false} = {}) {
   return entry.preset_id === loadedId && edited ? `${entry.name} · edited` : entry.name;
 }
 
+export const STORE_UNAVAILABLE = 'Saved scenes and layers are unavailable.';
+
 // Why saving is refused now, or null. `draftValid` covers the layers being saved.
 export function saveBlocked({storeError = null, draftValid = true, creating = false, count = 0, limit = PRESET_LIMIT}) {
-  if (storeError) return 'Saved presets are unavailable.';
+  if (storeError) return STORE_UNAVAILABLE;
   if (!draftValid) return 'Fix the marked fields before saving.';
-  if (creating && count >= limit) return `${count} of ${limit} presets are saved. Delete one to save another.`;
+  if (creating && count >= limit) return `${count} of ${limit} scenes and saved layers are saved. Delete one to save another.`;
   return null;
 }
 
@@ -432,7 +438,7 @@ export function failureText(error, name, kind) {
   if (error?.code === 'revision_conflict') {
     return `${name} was changed on another device. Reload the page to see it; nothing was saved.`;
   }
-  if (error?.code === 'limit_exceeded') return 'The Pi holds the most presets it can. Delete one to save another.';
+  if (error?.code === 'limit_exceeded') return 'The Pi holds the most scenes and saved layers it can. Delete one to save another.';
   const verb = {load: 'load', save: 'save', edit: 'change', delete: 'delete'}[kind] || kind;
   return `Could not ${verb} ${name}: ${error?.message || 'the request failed.'}`;
 }
