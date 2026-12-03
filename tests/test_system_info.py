@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import unittest
 
-from matrix_controller.connection_info import connection_details, text_positions
+from matrix_controller.connection_info import connection_details, text_positions, wrap_text
 
 
-class SystemInfoTests(unittest.TestCase):
+class ConnectionDetailsTests(unittest.TestCase):
     def test_lan_details_use_active_network_and_address(self) -> None:
         pages = connection_details(
             {"ssid": "Studio", "ipv4": "192.168.1.20", "ap": {"active": False}},
@@ -40,11 +40,75 @@ class SystemInfoTests(unittest.TestCase):
         self.assertEqual(pages[0], ("CONNECTION", "ETHERNET"))
         self.assertEqual(pages[1], ("OPEN URL", "192.168.1.21:8080"))
 
-    def test_short_text_is_centered_and_long_text_wraps_continuously(self) -> None:
+    def test_passphrase_included_in_ap_mode(self) -> None:
+        pages = connection_details(
+            {
+                "ap": {"active": True, "ssid": "RGB-Matrix-ab", "address": "192.168.50.1"},
+            },
+            "123456",
+            ap_passphrase="race-lamp-bolt",
+        )
+        # 4 items: SSID, URL, password, code
+        self.assertEqual(len(pages), 4)
+        self.assertEqual(pages[2], ("WIFI PASSWORD", "race-lamp-bolt"))
+        self.assertEqual(pages[3], ("PAIR CODE", "123456"))
+
+    def test_passphrase_not_shown_in_lan_mode(self) -> None:
+        pages = connection_details(
+            {"ssid": "Studio", "ipv4": "192.168.1.20", "ap": {"active": False}},
+            "012345",
+            ap_passphrase="race-lamp-bolt",
+        )
+        self.assertEqual(len(pages), 3)
+        labels = [label for label, _ in pages]
+        self.assertNotIn("WIFI PASSWORD", labels)
+
+    def test_passphrase_none_gives_three_items_in_ap_mode(self) -> None:
+        pages = connection_details(
+            {"ap": {"active": True, "ssid": "RGB-Matrix-ab", "address": "192.168.50.1"}},
+            "123456",
+            ap_passphrase=None,
+        )
+        self.assertEqual(len(pages), 3)
+
+
+class WrapTextTests(unittest.TestCase):
+    def test_short_text_returned_as_single_line(self) -> None:
+        self.assertEqual(wrap_text("race-lamp-bolt", 4, 64), ("race-lamp-bolt",))
+
+    def test_long_text_splits_at_last_hyphen(self) -> None:
+        # 17 chars at 4px = 68px; wraps at the last hyphen before col 16
+        result = wrap_text("plane-river-tower", 4, 64)
+        self.assertEqual(len(result), 2)
+        self.assertEqual(result[0], "plane-river")
+        self.assertEqual(result[1], "tower")
+
+    def test_exact_fit_is_single_line(self) -> None:
+        # 16 chars × 4px = 64px — exactly fits
+        self.assertEqual(wrap_text("192.168.50.1:808", 4, 64), ("192.168.50.1:808",))
+
+    def test_hard_split_when_no_hyphen(self) -> None:
+        long = "a" * 20
+        result = wrap_text(long, 4, 64)
+        self.assertEqual(len(result), 2)
+        self.assertEqual(result[0], "a" * 16)
+        self.assertEqual(result[1], "a" * 4)
+
+    def test_generated_passphrases_always_fit_on_one_line(self) -> None:
+        from matrix_network.setup_passphrase import generate_wordlist_passphrase
+        for _ in range(50):
+            phrase = generate_wordlist_passphrase()
+            self.assertEqual(wrap_text(phrase, 4, 64), (phrase,))
+
+
+class TextPositionsTests(unittest.TestCase):
+    def test_short_text_is_centered(self) -> None:
         self.assertEqual(
             text_positions("123456", glyph_width=10, viewport_width=64, elapsed=99),
             (2,),
         )
+
+    def test_long_text_returns_two_positions(self) -> None:
         positions = text_positions(
             "192.168.1.204:8080",
             glyph_width=4,

@@ -29,7 +29,8 @@ for import_root in (PROJECT_ROOT, *UPSTREAM_SAMPLE_CANDIDATES):
         sys.path.insert(0, import_root_string)
 
 from matrix_controller.boot_code import DEFAULT_CODE_FILE, read_boot_code
-from matrix_controller.connection_info import connection_details, text_positions
+from matrix_controller.connection_info import connection_details, wrap_text
+from matrix_network.setup_passphrase import DEFAULT_PASSPHRASE_FILE, read_setup_passphrase
 from samplebase import SampleBase
 # Load text rendering before RGBMatrix initialization. The native driver drops root
 # privileges during initialization; this Pi's virtualenv lives below a mode-0700 home
@@ -57,6 +58,14 @@ class SystemInfoDisplay(SampleBase):
         except RuntimeError:
             self._code = "------"
 
+        passphrase_path = Path(
+            os.environ.get("RGBMATRIX_PASSPHRASE_FILE", str(DEFAULT_PASSPHRASE_FILE))
+        )
+        try:
+            self._passphrase: str | None = read_setup_passphrase(passphrase_path)
+        except RuntimeError:
+            self._passphrase = None
+
         font_candidates = (
             PROJECT_ROOT / "rpi-rgb-led-matrix" / "fonts",
             Path.home() / "rpi-rgb-led-matrix" / "fonts",
@@ -71,7 +80,14 @@ class SystemInfoDisplay(SampleBase):
         self._code_font.LoadFont(str(font_directory / "10x20.bdf"))
         self._ssid_color = graphics.Color(70, 200, 255)
         self._url_color = graphics.Color(255, 255, 255)
+        self._pass_color = graphics.Color(80, 220, 80)
         self._code_color = graphics.Color(255, 190, 40)
+        self._label_colors = {
+            "CONNECT WIFI": self._ssid_color,
+            "CONNECTION": self._ssid_color,
+            "OPEN URL": self._url_color,
+            "WIFI PASSWORD": self._pass_color,
+        }
         self._status_url = os.environ.get(
             "RGBMATRIX_CONTROL_STATUS_URL",
             "http://127.0.0.1:8080/api/v1/network/status",
@@ -100,39 +116,38 @@ class SystemInfoDisplay(SampleBase):
         signal.signal(signal.SIGINT, stop)
         canvas = self.matrix.CreateFrameCanvas()
         status: dict = {}
-        values = tuple(value for _label, value in connection_details(status, self._code))
+        details = connection_details(status, self._code, self._passphrase)
         next_status_refresh = 0.0
-        animation_started = time.monotonic()
         try:
             while not self._stopping:
                 now = time.monotonic()
                 if now >= next_status_refresh:
                     status = self._network_status()
-                    values = tuple(
-                        value for _label, value in connection_details(status, self._code)
-                    )
+                    details = connection_details(status, self._code, self._passphrase)
                     next_status_refresh = now + STATUS_REFRESH_SECONDS
 
-                ssid, url, code = values
-                elapsed = now - animation_started
+                # Separate the pairing code (last item, large font) from the info lines.
+                *info_items, code_item = details
+                _code_label, code = code_item
+
+                # Build the list of (text_line, color) pairs, wrapping long values.
+                display_lines: list[tuple[str, object]] = []
+                for label, value in info_items:
+                    color = self._label_colors.get(label, self._url_color)
+                    for line in wrap_text(value, 4, self.matrix.width):
+                        display_lines.append((line, color))
+
                 canvas.Clear()
 
-                # The first two values share one compact fixed-width font. Each line
-                # scrolls independently only when it cannot fit the physical width.
-                for value, baseline, color in (
-                    (ssid, 8, self._ssid_color),
-                    (url, 20, self._url_color),
-                ):
-                    for x in text_positions(
-                        value,
-                        glyph_width=4,
-                        viewport_width=self.matrix.width,
-                        elapsed=elapsed,
-                    ):
-                        graphics.DrawText(canvas, self._info_font, x, baseline, color, value)
+                # Draw info lines with 8-pixel baseline spacing from y=8.
+                for i, (line, color) in enumerate(display_lines):
+                    baseline = 8 + i * 8
+                    text_width = len(line) * 4
+                    x = max(0, (self.matrix.width - text_width) // 2)
+                    graphics.DrawText(canvas, self._info_font, x, baseline, color, line)
 
                 code_x = max(0, (self.matrix.width - len(code) * 10) // 2)
-                graphics.DrawText(canvas, self._code_font, code_x, 54, self._code_color, code)
+                graphics.DrawText(canvas, self._code_font, code_x, 56, self._code_color, code)
                 canvas = self.matrix.SwapOnVSync(canvas)
                 time.sleep(FRAME_SECONDS)
         finally:

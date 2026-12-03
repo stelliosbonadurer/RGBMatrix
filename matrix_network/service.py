@@ -23,6 +23,7 @@ from .controller import NetworkController, NetworkPolicy, validate_credentials
 from .dbus_secrets import NetworkManagerDbusSecrets
 from .models import NetworkOperationError, NetworkValidationError
 from .nmcli import NmcliRunner
+from .setup_passphrase import ensure_setup_passphrase
 
 
 MAX_REQUEST_BYTES = 64 * 1024
@@ -321,14 +322,7 @@ def _read_secret(path: Path) -> str:
 
 
 def _ensure_setup_secret(path: Path) -> str:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if not path.exists():
-        value = secrets.token_urlsafe(15)[:20]
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-            handle.write(value + "\n")
-    os.chmod(path, 0o600)
-    return _read_secret(path)
+    return ensure_setup_passphrase(path)
 
 
 def build_parser() -> argparse.ArgumentParser:
