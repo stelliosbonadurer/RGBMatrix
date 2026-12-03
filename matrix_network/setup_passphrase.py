@@ -12,6 +12,7 @@ import os
 import re
 import secrets
 import tempfile
+import time
 from pathlib import Path
 
 
@@ -21,7 +22,7 @@ DEFAULT_PASSPHRASE_FILE = Path(
 
 _PASSPHRASE_RE = re.compile(r"^[a-z]+-[a-z]+-[a-z]+$")
 
-# 390 common four-letter English words, easy to type and read on a small display.
+# 509 common four-letter English words, easy to type and read on a small display.
 _WORDS = (
     "able", "acid", "aged", "aide", "also", "arch", "area", "army", "arts", "away",
     "baby", "back", "ball", "band", "bank", "bare", "barn", "base", "bath", "beam",
@@ -104,6 +105,42 @@ def read_setup_passphrase(path: Path = DEFAULT_PASSPHRASE_FILE) -> str:
     if not value:
         raise RuntimeError(f"setup passphrase file is empty: {path}")
     return value
+
+
+def wait_for_setup_passphrase(
+    path: Path = DEFAULT_PASSPHRASE_FILE,
+    *,
+    timeout: float = 5.0,
+    retry_interval: float = 0.05,
+) -> str:
+    """Wait briefly for the network service to create *path*, then read it.
+
+    The network and web services are both ``Type=simple`` units.  On first boot,
+    the boot display can therefore start before the network service has created
+    its protected passphrase file.  The display calls this function before its
+    matrix initialization drops root privileges.
+
+    Raises the last :class:`RuntimeError` from :func:`read_setup_passphrase`
+    when the timeout expires.  No passphrase value is included in the error.
+    """
+
+    if timeout < 0:
+        raise ValueError("timeout must be non-negative")
+    if retry_interval <= 0:
+        raise ValueError("retry_interval must be positive")
+
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            value = read_setup_passphrase(path)
+            if is_wordlist_passphrase(value):
+                return value
+            raise RuntimeError(f"setup passphrase is not ready: {path}")
+        except RuntimeError:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            time.sleep(min(retry_interval, remaining))
 
 
 def ensure_setup_passphrase(path: Path = DEFAULT_PASSPHRASE_FILE) -> str:

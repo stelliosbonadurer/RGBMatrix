@@ -2,7 +2,16 @@ from __future__ import annotations
 
 import unittest
 
-from matrix_controller.connection_info import connection_details, text_positions, wrap_text
+from matrix_controller.connection_info import (
+    CODE_BASELINE,
+    CODE_FONT_ASCENT,
+    CODE_FONT_DESCENT,
+    INFO_FONT_DESCENT,
+    connection_details,
+    connection_layout,
+    text_positions,
+    wrap_text,
+)
 
 
 class ConnectionDetailsTests(unittest.TestCase):
@@ -94,11 +103,49 @@ class WrapTextTests(unittest.TestCase):
         self.assertEqual(result[0], "a" * 16)
         self.assertEqual(result[1], "a" * 4)
 
+    def test_every_remainder_line_fits_after_an_early_hyphen(self) -> None:
+        result = wrap_text("home-" + "a" * 27, 4, 64)
+        self.assertEqual(result, ("home", "a" * 16, "a" * 11))
+        self.assertTrue(all(len(line) * 4 <= 64 for line in result))
+
     def test_generated_passphrases_always_fit_on_one_line(self) -> None:
         from matrix_network.setup_passphrase import generate_wordlist_passphrase
         for _ in range(50):
             phrase = generate_wordlist_passphrase()
             self.assertEqual(wrap_text(phrase, 4, 64), (phrase,))
+
+
+class ConnectionLayoutTests(unittest.TestCase):
+    def test_real_ap_layout_fits_without_overlap(self) -> None:
+        details = connection_details(
+            {
+                "ap": {
+                    "active": True,
+                    "ssid": "RGB-Matrix-ABCD",
+                    "address": "192.168.50.1",
+                },
+            },
+            "123456",
+            ap_passphrase="race-lamp-bolt",
+        )
+        info_lines, code_position = connection_layout(details, 64)
+
+        self.assertEqual(
+            [(text, x, baseline) for _label, text, x, baseline in info_lines],
+            [
+                ("RGB-Matrix-ABCD", 2, 8),
+                ("192.168.50.1:808", 0, 16),
+                ("0", 30, 24),
+                ("race-lamp-bolt", 4, 32),
+            ],
+        )
+        self.assertEqual(code_position, ("123456", 2, CODE_BASELINE))
+
+        last_info_bottom = info_lines[-1][3] + INFO_FONT_DESCENT
+        code_top = code_position[2] - CODE_FONT_ASCENT
+        code_bottom = code_position[2] + CODE_FONT_DESCENT
+        self.assertLess(last_info_bottom, code_top)
+        self.assertLessEqual(code_bottom, 64)
 
 
 class TextPositionsTests(unittest.TestCase):

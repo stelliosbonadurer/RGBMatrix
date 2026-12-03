@@ -29,8 +29,8 @@ for import_root in (PROJECT_ROOT, *UPSTREAM_SAMPLE_CANDIDATES):
         sys.path.insert(0, import_root_string)
 
 from matrix_controller.boot_code import DEFAULT_CODE_FILE, read_boot_code
-from matrix_controller.connection_info import connection_details, wrap_text
-from matrix_network.setup_passphrase import DEFAULT_PASSPHRASE_FILE, read_setup_passphrase
+from matrix_controller.connection_info import connection_details, connection_layout
+from matrix_network.setup_passphrase import DEFAULT_PASSPHRASE_FILE, wait_for_setup_passphrase
 from samplebase import SampleBase
 # Load text rendering before RGBMatrix initialization. The native driver drops root
 # privileges during initialization; this Pi's virtualenv lives below a mode-0700 home
@@ -62,7 +62,7 @@ class SystemInfoDisplay(SampleBase):
             os.environ.get("RGBMATRIX_PASSPHRASE_FILE", str(DEFAULT_PASSPHRASE_FILE))
         )
         try:
-            self._passphrase: str | None = read_setup_passphrase(passphrase_path)
+            self._passphrase: str | None = wait_for_setup_passphrase(passphrase_path)
         except RuntimeError:
             self._passphrase = None
 
@@ -126,28 +126,23 @@ class SystemInfoDisplay(SampleBase):
                     details = connection_details(status, self._code, self._passphrase)
                     next_status_refresh = now + STATUS_REFRESH_SECONDS
 
-                # Separate the pairing code (last item, large font) from the info lines.
-                *info_items, code_item = details
-                _code_label, code = code_item
-
-                # Build the list of (text_line, color) pairs, wrapping long values.
-                display_lines: list[tuple[str, object]] = []
-                for label, value in info_items:
-                    color = self._label_colors.get(label, self._url_color)
-                    for line in wrap_text(value, 4, self.matrix.width):
-                        display_lines.append((line, color))
+                info_lines, code_position = connection_layout(details, self.matrix.width)
 
                 canvas.Clear()
 
-                # Draw info lines with 8-pixel baseline spacing from y=8.
-                for i, (line, color) in enumerate(display_lines):
-                    baseline = 8 + i * 8
-                    text_width = len(line) * 4
-                    x = max(0, (self.matrix.width - text_width) // 2)
+                for label, line, x, baseline in info_lines:
+                    color = self._label_colors.get(label, self._url_color)
                     graphics.DrawText(canvas, self._info_font, x, baseline, color, line)
 
-                code_x = max(0, (self.matrix.width - len(code) * 10) // 2)
-                graphics.DrawText(canvas, self._code_font, code_x, 56, self._code_color, code)
+                code, code_x, code_baseline = code_position
+                graphics.DrawText(
+                    canvas,
+                    self._code_font,
+                    code_x,
+                    code_baseline,
+                    self._code_color,
+                    code,
+                )
                 canvas = self.matrix.SwapOnVSync(canvas)
                 time.sleep(FRAME_SECONDS)
         finally:

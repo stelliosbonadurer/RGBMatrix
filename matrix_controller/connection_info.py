@@ -5,6 +5,17 @@ from __future__ import annotations
 from typing import Any
 
 
+INFO_GLYPH_WIDTH = 4
+INFO_FONT_ASCENT = 5
+INFO_FONT_DESCENT = 1
+INFO_FIRST_BASELINE = 8
+INFO_LINE_SPACING = 8
+CODE_GLYPH_WIDTH = 10
+CODE_FONT_ASCENT = 16
+CODE_FONT_DESCENT = 4
+CODE_BASELINE = 56
+
+
 def connection_details(
     status: dict[str, Any],
     code: str,
@@ -40,18 +51,49 @@ def connection_details(
 def wrap_text(text: str, glyph_width: int, viewport_width: int) -> tuple[str, ...]:
     """Split *text* into lines that fit *viewport_width* pixels.
 
-    Returns a one-tuple when the text fits, or a two-tuple split at the last
-    hyphen before the column limit.  Falls back to a hard split when no hyphen
-    is found.  Centered rendering is the caller's responsibility.
+    Each line prefers a split at the last hyphen before the column limit and
+    falls back to a hard split. Centered rendering is the caller's responsibility.
     """
 
     max_chars = viewport_width // glyph_width
-    if len(text) <= max_chars:
-        return (text,)
-    split_at = text.rfind("-", 0, max_chars + 1)
-    if split_at > 0:
-        return (text[:split_at], text[split_at + 1:])
-    return (text[:max_chars], text[max_chars:])
+    lines: list[str] = []
+    remaining = text
+    while len(remaining) > max_chars:
+        split_at = remaining.rfind("-", 0, max_chars + 1)
+        if split_at > 0:
+            lines.append(remaining[:split_at])
+            remaining = remaining[split_at + 1:]
+        else:
+            lines.append(remaining[:max_chars])
+            remaining = remaining[max_chars:]
+    lines.append(remaining)
+    return tuple(lines)
+
+
+def connection_layout(
+    details: tuple[tuple[str, str], ...],
+    viewport_width: int,
+) -> tuple[tuple[tuple[str, str, int, int], ...], tuple[str, int, int]]:
+    """Return stationary info lines and the bottom pairing-code position.
+
+    Info entries are ``(label, text, x, baseline)``. The code entry is
+    ``(text, x, baseline)``. The constants match the fixed BDF fonts loaded by
+    ``system_info``.
+    """
+
+    *info_items, code_item = details
+    info_lines: list[tuple[str, str, int, int]] = []
+    for label, value in info_items:
+        for line in wrap_text(value, INFO_GLYPH_WIDTH, viewport_width):
+            baseline = INFO_FIRST_BASELINE + len(info_lines) * INFO_LINE_SPACING
+            text_width = len(line) * INFO_GLYPH_WIDTH
+            x = max(0, (viewport_width - text_width) // 2)
+            info_lines.append((label, line, x, baseline))
+
+    _code_label, code = code_item
+    code_width = len(code) * CODE_GLYPH_WIDTH
+    code_x = max(0, (viewport_width - code_width) // 2)
+    return tuple(info_lines), (code, code_x, CODE_BASELINE)
 
 
 def text_positions(

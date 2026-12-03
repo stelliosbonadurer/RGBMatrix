@@ -4,12 +4,14 @@ import stat
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from matrix_network.setup_passphrase import (
     ensure_setup_passphrase,
     generate_wordlist_passphrase,
     is_wordlist_passphrase,
     read_setup_passphrase,
+    wait_for_setup_passphrase,
 )
 
 _WORD_PATTERN_RE = __import__("re").compile(r"^[a-z]+-[a-z]+-[a-z]+$")
@@ -75,6 +77,63 @@ class ReadSetupPassphraseTests(unittest.TestCase):
             path.write_text("", encoding="utf-8")
             with self.assertRaises(RuntimeError):
                 read_setup_passphrase(path)
+
+
+class WaitForSetupPassphraseTests(unittest.TestCase):
+    def test_reads_file_created_after_display_start(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "setup-passphrase"
+
+            def create_during_retry(_seconds: float) -> None:
+                path.write_text("race-lamp-bolt\n", encoding="utf-8")
+
+            self.assertFalse(path.exists())
+            with patch(
+                "matrix_network.setup_passphrase.time.sleep",
+                side_effect=create_during_retry,
+            ) as sleep:
+                phrase = wait_for_setup_passphrase(
+                    path,
+                    timeout=1.0,
+                    retry_interval=0.01,
+                )
+
+            self.assertEqual(phrase, "race-lamp-bolt")
+            sleep.assert_called_once_with(0.01)
+
+    def test_raises_when_file_stays_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "setup-passphrase"
+            with self.assertRaises(RuntimeError):
+                wait_for_setup_passphrase(path, timeout=0)
+
+    def test_waits_for_network_service_to_migrate_legacy_value(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "setup-passphrase"
+            path.write_text("aB3xZ_qR7mNpKwTvYs2f\n", encoding="utf-8")
+
+            def migrate_during_retry(_seconds: float) -> None:
+                path.write_text("gold-wave-dark\n", encoding="utf-8")
+
+            with patch(
+                "matrix_network.setup_passphrase.time.sleep",
+                side_effect=migrate_during_retry,
+            ):
+                phrase = wait_for_setup_passphrase(
+                    path,
+                    timeout=1.0,
+                    retry_interval=0.01,
+                )
+
+            self.assertEqual(phrase, "gold-wave-dark")
+
+    def test_rejects_invalid_retry_values(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "setup-passphrase"
+            with self.assertRaises(ValueError):
+                wait_for_setup_passphrase(path, timeout=-1)
+            with self.assertRaises(ValueError):
+                wait_for_setup_passphrase(path, retry_interval=0)
 
 
 class EnsureSetupPassphraseTests(unittest.TestCase):
