@@ -30,11 +30,12 @@ for import_root in (PROJECT_ROOT, PROGRAMS_ROOT):
 
 import numpy as np
 
-from cellular_automata.config_file import find_pattern, load_document
+from cellular_automata.config_file import custom_palette, find_pattern, load_document
 from cellular_automata.engine import LifeEngine
 from cellular_automata.live import LiveControl, start_listener
 from cellular_automata.library import build_index, load_pattern, place_centered, random_board
-from cellular_automata.render import PALETTES, draw_live_cells
+from cellular_automata.palettes import CUSTOM, color_table, resolve
+from cellular_automata.render import draw_cells, plain_table
 from cellular_automata.rle import Pattern, parse_rle
 from cellular_automata.rules import LifeRule, parse_rule
 from cellular_automata.timing import TimingRecorder
@@ -111,6 +112,18 @@ def _start_pattern(
     return pattern, f"saved pattern {args.saved_pattern!r}"
 
 
+def _saved_custom(args: argparse.Namespace, environ: Mapping[str, str]) -> Mapping[str, str] | None:
+    """The saved Custom palette (D-028). The config is needed only for ``custom``;
+    otherwise a file that can't be read just means the default Custom palette."""
+    try:
+        document = load_document(environ.get(PROGRAM_CONFIG_ENVIRONMENT))
+    except (OSError, ValueError):
+        if args.palette == CUSTOM:
+            raise
+        return None
+    return custom_palette(document, args.automaton)
+
+
 def resolve_start(
     args: argparse.Namespace,
     height: int,
@@ -162,10 +175,11 @@ class Runner:
         recorder: TimingRecorder | None = None,
         clock: Callable[[], float] = time.perf_counter,
         log: Callable[[str], None] = print,
-        color: tuple[int, int, int] = PALETTES["white"],
+        palette: str = "white",
+        age_mode: bool = False,
+        custom: Mapping[str, str] | None = None,
     ) -> None:
         self.engine = engine
-        self.color = color
         self.canvas = canvas
         self._swap = swap
         self._recorder = recorder
@@ -175,6 +189,38 @@ class Runner:
         self.reason: str | None = None
         # Life-like rules have two states; M6-M9 automata bring their own count.
         self.states = 2
+        self.automaton = "life"
+        # The saved Custom palette (the config file), or None for the default.
+        self.custom = dict(custom) if custom is not None else None
+        self.palette = palette
+        self.age_mode = bool(age_mode)
+        self._background = (0, 0, 0)
+        self._table: list = []
+        self._apply_palette(palette, self.age_mode, None)
+
+    def _apply_palette(self, name: str, age_mode: bool, custom: Mapping[str, str] | None) -> None:
+        colors = resolve(self.automaton, name, custom if custom is not None else self.custom)
+        if name == CUSTOM and custom is not None:
+            self.custom = dict(custom)
+        self.palette = name
+        self.age_mode = bool(age_mode)
+        self._background = colors["dead"]
+        self._table = color_table(colors, True) if self.age_mode else plain_table(colors["alive"])
+
+    def set_palette(
+        self, name: str, age_mode: bool, custom: Mapping[str, str] | None = None
+    ) -> None:
+        """Change colors without a restart (D-009, D-028); ``ValueError`` if unknown.
+
+        A held run is redrawn at once; a playing one shows it on the next tick.
+        """
+        self._apply_palette(name, age_mode, custom)
+        if self.held:
+            self.show_current()
+
+    def _draw(self) -> int:
+        values = self.engine.ages if self.age_mode else self.engine.board
+        return draw_cells(self.canvas, values, self._table, self._background)
 
     @property
     def generation(self) -> int:
@@ -197,7 +243,7 @@ class Runner:
         return self.engine.history.steps_back_available
 
     def show_current(self) -> None:
-        draw_live_cells(self.canvas, self.engine.board, self.color)
+        self._draw()
         self.canvas = self._swap(self.canvas)
 
     def tick(self) -> bool:
@@ -245,7 +291,7 @@ class Runner:
         started = clock()
         still = self.engine.step()
         stepped = clock()
-        live = draw_live_cells(self.canvas, self.engine.board, self.color)
+        live = self._draw()
         drawn = clock()
         self.canvas = self._swap(self.canvas)
         swapped = clock()
@@ -317,6 +363,8 @@ def main() -> int:
             parse_rule(chosen)
         if args.start in ("library", "saved"):
             _start_pattern(args, os.environ)
+        saved_custom = _saved_custom(args, os.environ)
+        resolve(args.automaton, args.palette, saved_custom)
     except (OSError, ValueError) as exc:
         app.parser.error(str(exc))
 
@@ -336,7 +384,8 @@ def main() -> int:
 
     print(
         f"Cellular automata: {plan.rule.notation}, {plan.source}, "
-        f"{args.speed} generations/s, {args.palette}, {width}x{height}"
+        f"{args.speed} generations/s, {args.palette}{' (age mode)' if args.age_mode else ''}, "
+        f"{width}x{height}"
     )
     for note in plan.notes:
         print(f"Note: {note}")
@@ -344,7 +393,13 @@ def main() -> int:
     engine = LifeEngine(plan.rule, plan.board)
     recorder = TimingRecorder(timing_stream) if timing_stream is not None else None
     runner = Runner(
-        engine, app.canvas, app.matrix.SwapOnVSync, recorder, color=PALETTES[args.palette]
+        engine,
+        app.canvas,
+        app.matrix.SwapOnVSync,
+        recorder,
+        palette=args.palette,
+        age_mode=args.age_mode,
+        custom=saved_custom,
     )
 
     # A managed run gets live controls (M3); a direct run holds as before (A8).
@@ -385,7 +440,8 @@ def main() -> int:
                     "seed": plan.seed,
                     "density": args.density,
                     "speed": args.speed,
-                    "palette": args.palette,
+                    "palette": runner.palette,
+                    "age_mode": runner.age_mode,
                     "width": width,
                     "height": height,
                     "history_capacity": engine.history.capacity,

@@ -675,7 +675,7 @@
     "name": "palette",
     "type": "enum",
     "default": "white",
-    "description": "Live-cell color on a black board.",
+    "description": "Cell colors. Custom uses the colors saved in the pattern editor. Changes apply at once while running.",
     "restart_required": true,
     "cli_flag": "--palette",
     "negative_cli_flag": null,
@@ -683,7 +683,9 @@
     "choices": [
      "white",
      "green",
-     "amber"
+     "amber",
+     "ember",
+     "custom"
     ],
     "maximum_length": 256
    },
@@ -692,6 +694,20 @@
     "--palette",
     "white"
    ]
+  },
+  {
+   "parameter": {
+    "name": "age_mode",
+    "type": "bool",
+    "default": false,
+    "description": "Color cells by how long they have lived, with fading trails where cells died. Changes apply at once while running.",
+    "restart_required": true,
+    "cli_flag": "--age-mode",
+    "negative_cli_flag": null,
+    "true_cli_value": null
+   },
+   "value": false,
+   "argv": []
   },
   {
    "parameter": {

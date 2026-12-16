@@ -11,7 +11,10 @@
 // is told each status the page reads. A module's `choiceFields` are string
 // options drawn as a select whose choices its `applyRules` returns, and its
 // `noticeFile` sees each program-file snapshot before the rules rerun
-// (cellular-automata D-024).
+// (cellular-automata D-024). A module's `liveFields` apply at once while it runs:
+// an edit calls its `applyLive`, which the run takes or refuses, and the live
+// panel's `onLiveValues` keeps them following the run, so they are never unsent
+// changes while it runs (cellular-automata D-028).
 
 import {api} from './api.js';
 import {createFileEditor} from './file_editor.js';
@@ -100,6 +103,7 @@ let previousMst = false;
 let ruleErrors = {};
 let editor = null; // a program module's own draft (Music FFT)
 let live = null; // a program module's live panel (Cellular automata)
+let liveSends = 0; // counts live-field sends, so only the newest one's reply is applied
 const fields = new Map();
 // A module's `fieldActions` buttons (cellular-automata D-013), disabled with the fields.
 const actionButtons = [];
@@ -303,13 +307,59 @@ function writeDraft(values) {
   render();
 }
 
+// D-028: sends the live fields' draft values to the running program. Taken: they
+// become the baseline (no unsent change). Refused: the fields go back to the
+// baseline and the reason shows. Nothing running here: an ordinary draft edit.
+async function sendLiveFields() {
+  if (!extension?.applyLive || pending) return;
+  const {values, parseErrors} = readDraft();
+  const sent = {};
+  for (const name of extension.liveFields) {
+    if (!fields.has(name) || parseErrors[name]) return;
+    sent[name] = values[name];
+  }
+  const turn = ++liveSends;
+  let taken;
+  try {
+    taken = await extension.applyLive(sent);
+  } catch (error) {
+    if (turn !== liveSends) return;
+    for (const name of Object.keys(sent)) fields.get(name).write(baseline[name]);
+    applyRules();
+    render();
+    showMessage(el.message, `Could not change the colors: ${error.message}`, 'error');
+    return;
+  }
+  if (!taken || turn !== liveSends) return;
+  baseline = {...baseline, ...sent};
+  render();
+}
+
+// The run reports its live fields' values: they become the baseline, and a field
+// without an edit of its own follows them (another device, or a page opened mid-run).
+function noticeLiveValues(values) {
+  let moved = false;
+  for (const name of extension?.liveFields || []) {
+    const field = fields.get(name);
+    if (!field || !(name in values) || values[name] === baseline[name]) continue;
+    const clean = field.read().value === baseline[name];
+    baseline = {...baseline, [name]: values[name]};
+    if (clean) field.write(values[name]);
+    moved = true;
+  }
+  if (!moved) return;
+  applyRules();
+  render();
+}
+
 function buildFields() {
   el.options.replaceChildren();
   fields.clear();
   actionButtons.length = 0;
-  const onInput = () => {
+  const onInput = name => {
     applyRules();
     render();
+    if (extension?.liveFields?.includes(name)) sendLiveFields();
   };
   for (const parameter of parameters) {
     const value = baseline[parameter.name];
@@ -679,7 +729,11 @@ el.frameRate.addEventListener('click', () => {
   renderFrameRate();
 });
 // D-048: the page-wide reset covers the options only.
-el.resetDefaults.addEventListener('click', () => writeDraft(defaultsOf(parameters)));
+el.resetDefaults.addEventListener('click', () => {
+  writeDraft(defaultsOf(parameters));
+  // A running program takes its live fields at once, as if each were edited.
+  if (extension?.liveFields) sendLiveFields();
+});
 el.showMatrixFlags.addEventListener('change', render);
 el.options.addEventListener('submit', event => event.preventDefault());
 guardLeaving(unsentCount);
@@ -740,6 +794,7 @@ async function initialize() {
       api,
       h,
       onMessage: (text, tone = 'info') => showMessage(el.message, text, tone),
+      onLiveValues: noticeLiveValues,
     });
     el.optionsPanel.before(live.element);
     live.noticeStatus(status);

@@ -1,12 +1,15 @@
 """A fixed ring of the last N boards, preallocated once (D-006, D-012).
 
 Each entry also keeps its generation number and whether it is an edit (D-023): an
-edit is a new entry with the same generation as the board it edits.
+edit is a new entry with the same generation as the board it edits. ``ages`` holds
+each entry's age byte per cell (D-027, ``palettes``); the engine writes it.
 """
 
 from __future__ import annotations
 
 import numpy as np
+
+from .palettes import ALIVE_BASE
 
 DEFAULT_CAPACITY = 1000
 
@@ -19,12 +22,13 @@ class HistoryRing:
     discards the boards after it (D-006).
     """
 
-    __slots__ = ("frames", "generations", "edited", "_newest", "_count", "_back")
+    __slots__ = ("frames", "ages", "generations", "edited", "_newest", "_count", "_back")
 
     def __init__(self, height: int, width: int, capacity: int = DEFAULT_CAPACITY) -> None:
         if capacity < 2:
             raise ValueError("history needs room for at least two boards")
         self.frames = np.zeros((capacity, height, width), dtype=np.uint8)
+        self.ages = np.zeros((capacity, height, width), dtype=np.uint8)
         self.generations = np.zeros(capacity, dtype=np.int64)
         self.edited = np.zeros(capacity, dtype=bool)
         self._newest = 0
@@ -40,6 +44,8 @@ class HistoryRing:
 
     def reset(self, board: np.ndarray, generation: int = 0) -> None:
         self.frames[0] = board
+        # A starting board is all newborn.
+        self.ages[0] = np.where(board != 0, ALIVE_BASE, 0)
         self.generations[0] = generation
         self.edited[0] = False
         self._newest = 0
@@ -53,6 +59,10 @@ class HistoryRing:
     @property
     def _cursor(self) -> int:
         return (self._newest - self._back) % self.capacity
+
+    @property
+    def current_ages(self) -> np.ndarray:
+        return self.ages[self._cursor]
 
     @property
     def current_generation(self) -> int:

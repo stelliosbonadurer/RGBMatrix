@@ -3,17 +3,44 @@
 // its current frame. It is the page's editor for the program file `config` (the
 // saved patterns), which it saves itself, as the FFT custom themes do. The board
 // model is ca_board.js; the live panel reaches this editor through `hub`.
+//
+// M5 (D-028): the board shows the chosen palette's background and alive colors,
+// and a Colors section previews the palette (with age mode's gradient and trail)
+// and edits the Custom palette, which is saved in the same file.
 
 import {api} from '../api.js';
-import {h} from '../ui.js';
+import {h, showBanner} from '../ui.js';
 import * as model from './ca_board.js';
+import * as palettes from './ca_palettes.js';
 
 const CELL_PIXELS = 8;
-// Cell colors on the editor, by state (M5 follows the palette).
+// Cell colors on the editor for states past 1 (later automata); the background
+// and state 1 follow the palette.
 const STATE_COLORS = ['#05070c', '#f5f7ff', '#ff944d', '#4de7ff', '#65f5a5', '#ff4fa3', '#ffd84d', '#a78bfa',
   '#38bdf8', '#f87171', '#34d399', '#fbbf24', '#c084fc', '#60a5fa', '#fb7185', '#a3e635'];
 
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// The draft after the saved file changed underneath it (another device, M5
+// review): each part this page hasn't edited (the patterns, the palettes) follows
+// the new file, so a later save can't send back a stale copy of it.
+export function rebaseDraft(draft, before, after) {
+  const next = {...after};
+  for (const key of ['patterns', 'palettes']) {
+    if (sameJson(draft?.[key], before?.[key])) continue;
+    if (draft?.[key] === undefined) delete next[key];
+    else next[key] = draft[key];
+  }
+  return next;
+}
+
+// A document's patterns with another document's palettes.
+function withPalettesOf(document, source) {
+  const next = {...document};
+  if (source?.palettes) next.palettes = source.palettes;
+  else delete next.palettes;
+  return next;
+}
 
 export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}) {
   let saved = snapshot.document;
@@ -34,6 +61,12 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
   const board = () => (mode === 'frame' ? frame.board : drawing);
   const editable = () => mode === 'draw' || mode === 'frame';
   const frameDirty = () => mode === 'frame' && !model.sameBoard(frame.board, frame.base);
+  const paletteName = () => hub.values?.palette || 'white';
+  const ageMode = () => Boolean(hub.values?.age_mode);
+  const colors = () => palettes.paletteColors(paletteName(), automaton(), draft);
+  const savedCustom = () => palettes.customColors(saved, automaton());
+  const draftCustom = () => palettes.customColors(draft, automaton());
+  const colorsDirty = () => !sameJson(draftCustom(), savedCustom());
   const ruleForSave = () => (mode === 'frame' && frame.rule ? frame.rule : model.chosenRule(hub.values, drawingRule || 'B3/S23'));
 
   // ---- Elements ----
@@ -69,11 +102,21 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
   const saveButton = h('button', {type: 'button', className: 'button small primary'}, 'Save pattern');
   const saveError = h('p', {className: 'field-error', role: 'alert', hidden: true});
   const savedList = h('ul', {className: 'ca-saved'});
+  // Discard here drops only the pattern change; unsaved colors have their own Revert.
   const pendingRow = h('div', {className: 'banner-actions', hidden: true},
     h('span', {className: 'meta'}, 'Saved patterns have a change that was not sent.'),
     h('button', {type: 'button', className: 'button small primary', onClick: () => onSave()}, 'Save'),
-    h('button', {type: 'button', className: 'button small ghost', onClick: () => onDiscard()}, 'Discard'),
+    h('button', {type: 'button', className: 'button small ghost', onClick: () => {
+      if (!colorsDirty()) {
+        onDiscard();
+        return;
+      }
+      draft = withPalettesOf(saved, draft);
+      showBanner(banner, '');
+      update();
+    }}, 'Discard'),
   );
+
 
   const boardArea = h('div', {className: 'ca-board-area'},
     h('div', {className: 'ca-tools'}, drawButton, eraseButton, statePicker, mirrorSelect, clearButton, revertButton, playButton),
@@ -87,11 +130,82 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     h('div', {className: 'ca-row'}, nameInput, saveButton),
     saveError,
   );
+  // ---- Colors (D-028) ----
+  const colorsLine = h('p', {className: 'meta ca-colors-line'});
+  const preview = h('div', {className: 'ca-preview', role: 'img'});
+  const pickers = {};
+  const pickerRows = palettes.ROLES.map(role => {
+    const label = palettes.ROLE_LABELS[role];
+    pickers[role] = h('input', {type: 'color', className: 'ca-color', 'aria-label': `Custom ${label.toLowerCase()} color`});
+    pickers[role].addEventListener('input', () => {
+      draft = palettes.withCustom(draft, automaton(), {...draftCustom(), [role]: pickers[role].value});
+      update();
+    });
+    return h('label', {className: 'ca-color-row'}, pickers[role], h('span', {}, label));
+  });
+  const saveColorsButton = h('button', {type: 'button', className: 'button small primary'}, 'Save colors');
+  const revertColorsButton = h('button', {type: 'button', className: 'button small ghost'}, 'Revert colors');
+  const copyColorsButton = h('button', {type: 'button', className: 'button small ghost'}, 'Start from the chosen palette');
+  const customDetails = h('details', {className: 'ca-custom'},
+    h('summary', {}, 'Custom palette'),
+    h('p', {className: 'meta'}, 'Choose Palette: custom above to use these. Saved colors reach a running custom palette at once.'),
+    h('div', {className: 'ca-colors'}, ...pickerRows),
+    h('div', {className: 'ca-row'}, saveColorsButton, revertColorsButton, copyColorsButton),
+  );
+  saveColorsButton.addEventListener('click', () => {
+    message.textContent = 'Saving colors…';
+    onSave();
+  });
+  revertColorsButton.addEventListener('click', () => {
+    draft = withPalettesOf(draft, saved);
+    update();
+  });
+  copyColorsButton.addEventListener('click', () => {
+    const name = paletteName() === palettes.CUSTOM ? 'white' : paletteName();
+    draft = palettes.withCustom(draft, automaton(), palettes.paletteColors(name, automaton()));
+    message.textContent = `Custom palette set to ${name}'s colors. Save colors to keep them.`;
+    update();
+  });
+
+  let previewKey = null;
+  function renderColors() {
+    const current = colors();
+    const strip = palettes.previewStrip(current, ageMode());
+    const name = paletteName();
+    const label = name.charAt(0).toUpperCase() + name.slice(1);
+    const unsaved = colorsDirty() ? ' · custom colors not saved' : '';
+    colorsLine.textContent = `${label} palette · age mode ${ageMode() ? 'on' : 'off'}${unsaved}`;
+    const key = JSON.stringify([current.dead, strip]);
+    if (key !== previewKey) {
+      previewKey = key;
+      preview.style.background = current.dead; // the CSSOM, which the page's CSP allows
+      preview.setAttribute('aria-label', ageMode()
+        ? `${label} palette: alive cells shift from ${current.newborn} to ${current.old}; trails fade from ${current.trail}`
+        : `${label} palette: alive cells ${current.alive} on ${current.dead}`);
+      preview.replaceChildren(...strip.map(color => {
+        const swatch = h('span', {className: 'ca-preview-cell'});
+        swatch.style.background = color;
+        return swatch;
+      }));
+    }
+    const custom = draftCustom();
+    for (const role of palettes.ROLES) {
+      if (pickers[role].value !== custom[role]) pickers[role].value = custom[role];
+      pickers[role].disabled = locked;
+    }
+    saveColorsButton.disabled = locked || busy || !colorsDirty();
+    revertColorsButton.disabled = !colorsDirty();
+    copyColorsButton.disabled = locked;
+  }
+
   const element = h('section', {className: 'panel ca-editor', 'aria-labelledby': 'ca-editor-title'},
     h('h2', {className: 'section-title', id: 'ca-editor-title'}, 'Pattern editor'),
     banner, note, remove, modeLine, playing, boardArea,
     h('h3', {className: 'ca-subtitle'}, 'Saved patterns'),
-    savedList, pendingRow, message,
+    savedList, pendingRow,
+    h('h3', {className: 'ca-subtitle'}, 'Colors'),
+    colorsLine, preview, customDetails,
+    message,
   );
 
   // ---- Drawing the board ----
@@ -101,7 +215,8 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     canvas.height = current.height * CELL_PIXELS;
     const context = canvas.getContext('2d');
     if (!context) return;
-    context.fillStyle = STATE_COLORS[0];
+    const {dead, alive} = colors();
+    context.fillStyle = dead;
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = '#141a28';
     for (let x = 1; x < current.width; x += 1) context.fillRect(x * CELL_PIXELS, 0, 1, canvas.height);
@@ -113,7 +228,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
       for (let x = 0; x < current.width; x += 1) {
         const value = current.cells[y * current.width + x];
         if (!value) continue;
-        context.fillStyle = STATE_COLORS[value] || STATE_COLORS[1];
+        context.fillStyle = value === 1 ? alive : STATE_COLORS[value] || alive;
         context.fillRect(x * CELL_PIXELS + 1, y * CELL_PIXELS + 1, CELL_PIXELS - 1, CELL_PIXELS - 1);
       }
     }
@@ -284,7 +399,8 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
       });
       del.addEventListener('click', () => {
         if (typeof window !== 'undefined' && window.confirm && !window.confirm(`Delete the saved pattern "${item.name}"?`)) return;
-        draft = model.withoutPattern(saved, item.automaton, item.name);
+        // From the draft, so unsaved custom colors go with it rather than being lost.
+        draft = model.withoutPattern(draft, item.automaton, item.name);
         message.textContent = `Deleting "${item.name}"…`;
         onSave();
       });
@@ -298,7 +414,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     let next = null;
     try {
       if (problem) throw new Error(problem);
-      next = model.withPattern(saved, {name, automaton: automaton(), rle: model.encodeRle(board(), ruleForSave())});
+      next = model.withPattern(draft, {name, automaton: automaton(), rle: model.encodeRle(board(), ruleForSave())});
       if (!model.fitsOneRequest(next, 0)) throw new Error('The saved patterns would be too large to send. Delete a pattern first.');
     } catch (error) {
       saveError.textContent = error.message;
@@ -342,9 +458,11 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     const exists = Boolean(model.findPattern(saved, automaton(), nameInput.value));
     saveButton.textContent = exists ? 'Replace pattern' : mode === 'frame' ? 'Save frame as pattern' : 'Save pattern';
     saveButton.disabled = locked || busy || !editing;
-    pendingRow.hidden = changeCount() === 0;
+    // Unsaved colors have their own Save in the Colors section.
+    pendingRow.hidden = changeCount() === 0 || sameJson(draft.patterns, saved.patterns);
     renderStatePicker();
     renderSaved();
+    renderColors();
     drawBoard();
     hub.live?.redraw?.();
   }
@@ -365,6 +483,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
       update();
     },
     setSaved(document) {
+      if (!sameJson(document, saved)) draft = rebaseDraft(draft, saved, document);
       saved = document;
       update();
     },
@@ -424,6 +543,8 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
       frame = null;
       update();
     },
+    // The form's values changed (`applyRules`): the palette or automaton may have.
+    noticeValues: () => update(),
     // For the local UI run and tests.
     board: () => model.cloneBoard(board()),
     mode: () => mode,

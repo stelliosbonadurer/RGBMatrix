@@ -21,6 +21,12 @@ another device has since stepped is refused rather than applied over it. Any oth
 action adds the frame too when ``args.frame`` is true and the run is paused
 afterward, so a step needs one request; a board too large to encode is then left
 out rather than failing an action that already happened.
+
+Colors (M5, D-028): ``set_palette`` with ``args.palette``, ``args.age_mode``, and
+for ``custom`` optionally ``args.colors`` (the five roles) changes colors at once,
+playing or paused, without moving the revision (the board is unchanged, so an
+edit in progress can still be sent). The snapshot reports ``palette`` and
+``age_mode``.
 """
 
 from __future__ import annotations
@@ -36,7 +42,7 @@ from .frame_codec import can_encode, decode_frame, encode_frame
 
 PROTOCOL_VERSION = 1
 VISUALIZATION_ID = "cellular_automata"
-ACTIONS = ("pause", "play", "step_forward", "step_back", "get_frame", "set_frame")
+ACTIONS = ("pause", "play", "step_forward", "step_back", "get_frame", "set_frame", "set_palette")
 _PAUSED_ONLY = frozenset({"step_forward", "step_back", "get_frame", "set_frame"})
 LISTENER_RETRY_SECONDS = 0.25
 
@@ -63,8 +69,12 @@ class LiveRunner(Protocol):
     def rule_notation(self) -> str: ...
 
     states: int
+    palette: str
+    age_mode: bool
 
     def edit(self, board: np.ndarray) -> None: ...
+
+    def set_palette(self, name: str, age_mode: bool, custom: Any = None) -> None: ...
 
     def pause(self) -> None: ...
 
@@ -98,6 +108,8 @@ class LiveControl:
                 "steps_back": runner.steps_back,
                 "edited": runner.edited,
                 "rule": runner.rule_notation,
+                "palette": runner.palette,
+                "age_mode": runner.age_mode,
             },
         }
 
@@ -135,6 +147,22 @@ class LiveControl:
             runner.play()
         elif action == "step_forward":
             runner.step_forward()
+        elif action == "set_palette":
+            name = args.get("palette")
+            age_mode = args.get("age_mode")
+            colors = args.get("colors")
+            if not isinstance(name, str) or type(age_mode) is not bool:
+                raise RuntimeControlError(
+                    "invalid_value", "palette must be a name and age_mode a boolean", path="palette"
+                )
+            if colors is not None and name != "custom":
+                raise RuntimeControlError("invalid_value", "colors go with the custom palette", path="colors")
+            try:
+                runner.set_palette(name, age_mode, colors)
+            except ValueError as exc:
+                raise RuntimeControlError("invalid_value", str(exc), path="palette") from None
+            # The board is unchanged, so a frame being edited stays current.
+            return self.snapshot()
         elif action == "step_back":
             if not runner.step_back():
                 raise RuntimeControlError(

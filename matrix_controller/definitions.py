@@ -443,6 +443,8 @@ CELLULAR_AUTOMATA_RULE_CHOICES: tuple[str, ...] = (
     "maze",
     "custom",
 )
+# ``palettes.BUILTIN["life"]`` plus ``custom`` (D-016, D-028), pinned by a test.
+CELLULAR_AUTOMATA_PALETTE_CHOICES: tuple[str, ...] = ("white", "green", "amber", "ember", "custom")
 CELLULAR_AUTOMATA_SEED_MAXIMUM = 2**32 - 1
 CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
     *MATRIX_PARAMETERS,
@@ -519,8 +521,17 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "--palette",
         "enum",
         "white",
-        "Live-cell color on a black board.",
-        choices=("white", "green", "amber"),
+        "Cell colors. Custom uses the colors saved in the pattern editor. Changes "
+        "apply at once while running.",
+        choices=CELLULAR_AUTOMATA_PALETTE_CHOICES,
+    ),
+    ParameterSpec(
+        "age_mode",
+        "--age-mode",
+        "bool",
+        False,
+        "Color cells by how long they have lived, with fading trails where cells "
+        "died. Changes apply at once while running.",
     ),
 )
 

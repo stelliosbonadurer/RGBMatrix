@@ -42,7 +42,9 @@ def make_runner(*argv: str, capacity: int | None = None) -> tuple[ca_main.Runner
         return canvases[len(swaps) % 2]
 
     messages: list[str] = []
-    runner = ca_main.Runner(engine, canvases[0], swap, log=messages.append)
+    runner = ca_main.Runner(
+        engine, canvases[0], swap, log=messages.append, palette=args.palette, age_mode=args.age_mode
+    )
     runner.swaps = swaps  # type: ignore[attr-defined]
     return runner, messages
 
@@ -92,7 +94,7 @@ class LiveControlTests(unittest.TestCase):
             snapshot["state"],
             {
                 "generation": 3, "paused": False, "reason": None, "steps_back": 3,
-                "edited": False, "rule": "B3/S23",
+                "edited": False, "rule": "B3/S23", "palette": "white", "age_mode": False,
             },
         )
 

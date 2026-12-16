@@ -5,7 +5,9 @@ written (``ProgramFileSpec``), so this module imports no NumPy. The child reads 
 same document from ``RGB_MATRIX_PROGRAM_CONFIG`` (or the tracked default) and finds
 a saved pattern with :func:`find_pattern`.
 
-Document: ``{"patterns": [{"name": str, "automaton": str, "rle": str}, ...]}``.
+Document: ``{"patterns": [{"name": str, "automaton": str, "rle": str}, ...],
+"palettes": {automaton: {role: "#rrggbb", ...}}}``. ``palettes`` (M5, D-028) holds
+each automaton's Custom palette and may be absent.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Mapping
 
+from .palettes import check_palette
 from .rle_text import scan_rle
 from .rule_notation import parse_counts
 
@@ -79,8 +82,18 @@ def _check_pattern(index: int, pattern: Any) -> tuple[str, str]:
 
 def validate_document(document: Any) -> None:
     """Raise ``ValueError`` for a document the program can't use."""
-    if not isinstance(document, Mapping) or set(document) != {"patterns"}:
-        raise ValueError("the config must be an object with only 'patterns'")
+    if not isinstance(document, Mapping) or "patterns" not in document or not set(document) <= {
+        "patterns",
+        "palettes",
+    }:
+        raise ValueError("the config must be an object with 'patterns' and optionally 'palettes'")
+    palettes = document.get("palettes", {})
+    if not isinstance(palettes, Mapping):
+        raise ValueError("palettes must be an object")
+    for automaton, colors in palettes.items():
+        if automaton not in AUTOMATON_STATES:
+            raise ValueError(f"palettes: unknown automaton {automaton!r}")
+        check_palette(colors, f"the custom {automaton} palette")
     patterns = document["patterns"]
     if not isinstance(patterns, list):
         raise ValueError("patterns must be a list")
@@ -107,3 +120,7 @@ def find_pattern(document: Mapping[str, Any], automaton: str, name: str) -> Mapp
         if pattern["automaton"] == automaton and pattern["name"] == name:
             return pattern
     raise ValueError(f"no saved {automaton} pattern named {name!r}; save it on the program page")
+
+
+def custom_palette(document: Mapping[str, Any], automaton: str) -> Mapping[str, str] | None:
+    return document.get("palettes", {}).get(automaton)

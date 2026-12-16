@@ -262,11 +262,12 @@ def build_default_registry(
                 supports_live_control=True,
                 parameter_validator=_validate_cellular_automata,
                 matrix_parameters=MATRIX_PARAMETERS,
-                # The page draws its own pattern editor for this file (D-024, D-026).
+                # The page draws its own editor for this file: saved patterns and
+                # the Custom palette (D-024, D-026, D-028).
                 program_files=(
                     ProgramFileSpec(
                         name="config",
-                        label="Saved patterns",
+                        label="Patterns and colors",
                         default_path=(
                             root
                             / "my_programs"

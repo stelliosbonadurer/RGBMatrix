@@ -4,6 +4,7 @@
 
 import {createPatternEditor} from './ca_editor.js';
 import {patternNames} from './ca_board.js';
+import {CUSTOM, customColors} from './ca_palettes.js';
 
 export const id = 'cellular_automata';
 
@@ -29,21 +30,43 @@ export const fieldActions = {
 // string field named here as a select, with the choices `applyRules` returns).
 export const choiceFields = ['saved_pattern'];
 
-// The page's editor for the saved-pattern file (D-024 to D-026).
+// D-028: the palette and age mode apply at once while this program runs.
+// program.js calls `applyLive` when one changes: true when the run took it, false
+// when nothing runs here (an ordinary draft edit then). They never count as
+// changed since launch, and they follow the run's values (`onLiveValues`).
+export const liveFields = ['palette', 'age_mode'];
+
+export async function applyLive(values, shared = hub) {
+  if (!shared.live) return false;
+  return shared.live.setPalette(values.palette, Boolean(values.age_mode));
+}
+
+const automatonOf = shared => shared.values?.automaton || 'life';
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// The page's editor for the saved-pattern file (D-024 to D-026), which also
+// holds the Custom palette (D-028).
 export const fileEditors = {
   config: (snapshot, options) => createPatternEditor(snapshot, {...options, hub}),
 };
 export const fileText = {
   config: {
-    noun: 'saved patterns',
-    saved: 'Saved patterns updated on the Pi.',
-    outsideChange: 'Saved patterns were changed on another device.',
+    noun: 'saved patterns and colors',
+    saved: 'Saved patterns and colors updated on the Pi.',
+    outsideChange: 'Saved patterns or colors were changed on another device.',
   },
 };
 
 // program.js passes each snapshot of a program file before it reruns the rules.
-export function noticeFile(name, snapshot) {
-  if (name === 'config') hub.savedDocument = snapshot.document;
+// Custom colors saved while a run shows them are sent to it at once.
+export function noticeFile(name, snapshot, shared = hub) {
+  if (name !== 'config') return;
+  const before = shared.savedDocument;
+  shared.savedDocument = snapshot.document;
+  const automaton = automatonOf(shared);
+  if (before && !sameJson(customColors(before, automaton), customColors(snapshot.document, automaton))) {
+    shared.live?.resendCustom?.();
+  }
 }
 
 // The saved names to offer for an automaton; a running value no longer saved
@@ -68,6 +91,7 @@ export function applyRules(values, _previousMst, shared = hub) {
     }
   }
   shared.values = next;
+  shared.editor?.noticeValues?.();
   const hidden = new Set();
   const start = next.start;
   if (start !== 'random') {
@@ -153,7 +177,7 @@ const keyOf = snapshot => `${snapshot.run_id}:${snapshot.revision}`;
 const SENDS_EDIT = new Set(['play', 'step_forward']);
 
 // The panel's state and requests, without the DOM. `api` is api.js's object.
-export function createLiveController({api, onChange = () => {}, onMessage = () => {}, shared = hub}) {
+export function createLiveController({api, onChange = () => {}, onMessage = () => {}, onLiveValues = () => {}, shared = hub}) {
   let status = null;
   let snapshot = null;
   let busy = false;
@@ -162,8 +186,42 @@ export function createLiveController({api, onChange = () => {}, onMessage = () =
 
   const unsentEdit = () => Boolean(shared.editor?.unsentFrame());
 
-  function tellEditor(reply) {
+  // `liveValues: false` for a poll that may predate a palette change in flight:
+  // its palette could put the field back for a moment (M5 review).
+  function tellEditor(reply, {liveValues = true} = {}) {
     shared.editor?.noticeReply(reply);
+    const state = reply?.state;
+    if (liveValues && state && typeof state.palette === 'string') {
+      onLiveValues({palette: state.palette, age_mode: Boolean(state.age_mode)});
+    }
+  }
+
+  let paletteSends = 0; // set_palette requests started
+  let palettesInFlight = 0;
+
+  // D-028: a color change works playing or paused and leaves the revision as it
+  // is, so it never waits on, or spoils, a step or an edit.
+  async function setPalette(palette, ageMode) {
+    if (!runningHere(status)) return false;
+    const args = {palette, age_mode: ageMode};
+    if (palette === CUSTOM) args.colors = customColors(shared.savedDocument, automatonOf(shared));
+    actions += 1;
+    paletteSends += 1;
+    palettesInFlight += 1;
+    let reply;
+    try {
+      reply = await api.runtimeAction(status.run_id, null, 'set_palette', args);
+    } finally {
+      palettesInFlight -= 1;
+    }
+    // Only a reply for the run shown now, and no older than what is shown: a
+    // step's reply may have come back first (M5 review).
+    if (stateFor(status, reply) && (!snapshot || !(reply.revision < snapshot.revision))) {
+      snapshot = reply;
+      tellEditor(reply);
+    }
+    onChange();
+    return true;
   }
 
   // A paused run whose frame the editor doesn't hold yet (a page opened while
@@ -189,6 +247,8 @@ export function createLiveController({api, onChange = () => {}, onMessage = () =
     if (fetching || busy) return;
     fetching = true;
     const started = actions;
+    const palettesAtStart = paletteSends;
+    const paletteWasInFlight = palettesInFlight > 0;
     try {
       const reply = await api.runtime();
       // An older read still fills in after a failed action cleared the snapshot.
@@ -200,7 +260,8 @@ export function createLiveController({api, onChange = () => {}, onMessage = () =
       onChange();
     }
     if (stateFor(status, snapshot)) {
-      tellEditor(snapshot);
+      const current = !paletteWasInFlight && palettesInFlight === 0 && paletteSends === palettesAtStart;
+      tellEditor(snapshot, {liveValues: current});
       await loadFrame();
     }
   }
@@ -209,6 +270,18 @@ export function createLiveController({api, onChange = () => {}, onMessage = () =
     view: () => liveView(status, snapshot, {busy, unsentEdit: unsentEdit()}),
     busy: () => busy,
     redraw: () => onChange(),
+    state: () => stateFor(status, snapshot),
+    setPalette,
+    // The saved Custom colors changed: a run showing them gets the new ones.
+    async resendCustom() {
+      const state = stateFor(status, snapshot);
+      if (state?.palette !== CUSTOM) return;
+      try {
+        await setPalette(CUSTOM, Boolean(state.age_mode));
+      } catch (error) {
+        onMessage(`Could not send the new colors to the run: ${error.message}`, 'error');
+      }
+    },
     // Returns the fetch it started, if any, so tests can wait for it.
     noticeStatus(next) {
       status = next;
@@ -261,7 +334,7 @@ export function createLiveController({api, onChange = () => {}, onMessage = () =
 
 // The DOM around the controller. `h` is ui.js's element helper, passed in so this
 // module stays importable by node --test.
-export function createLivePanel({api, h, onMessage}) {
+export function createLivePanel({api, h, onMessage, onLiveValues}) {
   const line = h('p', {className: 'meta', 'aria-live': 'polite'});
   const back = h('button', {type: 'button', className: 'button small secondary', 'aria-label': 'Step back one generation'}, '⏮ Step back');
   const toggle = h('button', {type: 'button', className: 'button small primary'}, 'Pause');
@@ -282,7 +355,7 @@ export function createLivePanel({api, h, onMessage}) {
     back.disabled = view.back.disabled;
     forward.disabled = view.forward.disabled;
   };
-  const controller = createLiveController({api, onChange: draw, onMessage});
+  const controller = createLiveController({api, onChange: draw, onMessage, onLiveValues});
   toggle.addEventListener('click', () => controller.act(toggle.dataset.action));
   back.addEventListener('click', () => controller.act('step_back'));
   forward.addEventListener('click', () => controller.act('step_forward'));

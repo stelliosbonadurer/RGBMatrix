@@ -24,6 +24,7 @@ from my_programs.cellular_automata.library import (
     place_centered,
 )
 from my_programs.cellular_automata.rle import parse_rle
+from my_programs.cellular_automata.palettes import palette_names
 from my_programs.cellular_automata.render import PALETTES
 from my_programs.cellular_automata.rule_notation import PRESETS, parse_counts
 from my_programs.cellular_automata.rules import parse_rule
@@ -209,11 +210,12 @@ class LaunchChoiceTests(unittest.TestCase):
             CELLULAR_AUTOMATA_RULE_CHOICES, ("pattern", *PRESETS, "custom")
         )
 
-    def test_palette_choices_are_the_renderer_palettes(self) -> None:
+    def test_palette_choices_are_the_builtin_palettes_and_custom(self) -> None:
         palette = next(
             p for p in application_parameters("cellular_automata") if p.name == "palette"
         )
-        self.assertEqual(palette.choices, tuple(PALETTES))
+        self.assertEqual(palette.choices, (*PALETTES, "custom"))
+        self.assertEqual(palette.choices, palette_names("life"))
 
     def test_rule_notation_matches_parse_rule(self) -> None:
         for text in ("life", "B36/S23", "s23/b3", "23/3", "B2/S"):

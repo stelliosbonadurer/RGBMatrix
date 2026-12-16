@@ -355,6 +355,47 @@ process.stdout.write(JSON.stringify(out));
 """
 
 
+_CA_PALETTE_SCRIPT = r"""
+const palettes = await import(process.argv[1]);
+const colors = palettes.paletteColors('custom', 'life', {palettes: {life: {
+  dead: '#101010', alive: '#ff0000', newborn: '#00ff00', old: '#0000ff', trail: '#7f3f21'}}});
+const ages = Array.from({length: 40}, (_unused, index) => palettes.ageColor(colors, index + 1));
+const trail = Array.from({length: palettes.TRAIL_GENERATIONS}, (_unused, index) => palettes.trailColor(colors, index + 1));
+console.log(JSON.stringify({
+  BUILTIN: palettes.BUILTIN, CUSTOM_DEFAULT: palettes.CUSTOM_DEFAULT, ROLES: palettes.ROLES,
+  AGE_SPAN: palettes.AGE_SPAN, TRAIL_GENERATIONS: palettes.TRAIL_GENERATIONS, colors, ages, trail,
+}));
+"""
+
+
+class CellularAutomataPaletteTests(unittest.TestCase):
+    def test_page_palettes_and_age_colors_agree_with_the_program(self) -> None:
+        from my_programs.cellular_automata import palettes
+
+        node = _node()
+        if node is None:
+            self.skipTest("Node 22 or newer is not installed")
+        module = (STATIC / "js" / "programs" / "ca_palettes.js").as_uri()
+        result = subprocess.run(
+            [node, "--input-type=module", "-e", _CA_PALETTE_SCRIPT, module],
+            cwd=ROOT, capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        out = json.loads(result.stdout)
+        self.assertEqual(out["BUILTIN"], palettes.BUILTIN)
+        self.assertEqual(out["CUSTOM_DEFAULT"], palettes.CUSTOM_DEFAULT)
+        self.assertEqual(tuple(out["ROLES"]), palettes.ROLES)
+        self.assertEqual(out["AGE_SPAN"], palettes.AGE_SPAN)
+        self.assertEqual(out["TRAIL_GENERATIONS"], palettes.TRAIL_GENERATIONS)
+        table = palettes.color_table({role: palettes.parse_hex(out["colors"][role]) for role in palettes.ROLES}, True)
+        hexed = lambda rgb: "#%02x%02x%02x" % rgb  # noqa: E731
+        for age, color in enumerate(out["ages"], start=1):
+            self.assertEqual(color, hexed(table[min(palettes.ALIVE_BASE + age - 1, 255)]), age)
+        for since, color in enumerate(out["trail"], start=1):
+            expected = table[since]
+            self.assertEqual(color, hexed(expected) if expected else out["colors"]["dead"], since)
+
+
 class CellularAutomataEditorTests(unittest.TestCase):
     def test_page_patterns_and_frames_agree_with_the_program(self) -> None:
         import numpy as np

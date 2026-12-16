@@ -53,18 +53,18 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(public["name"], "Cellular automata")
         self.assertTrue(public["supports_live_control"])
         self.assertFalse(public["requires_audio"])
-        self.assertEqual(public["files"], [{"name": "config", "label": "Saved patterns"}])
+        self.assertEqual(public["files"], [{"name": "config", "label": "Patterns and colors"}])
         by_name = {item["name"]: item for item in public["parameters"]}
         self.assertEqual(
             list(by_name),
-            ["automaton", "start", "pattern", "saved_pattern", "rule", "custom_rule", "density", "seed", "speed", "palette"],
+            ["automaton", "start", "pattern", "saved_pattern", "rule", "custom_rule", "density", "seed", "speed", "palette", "age_mode"],
         )
         self.assertEqual(
             {name: item["default"] for name, item in by_name.items()},
             {
                 "automaton": "life", "start": "random", "pattern": "classic/glider",
                 "saved_pattern": "", "rule": "pattern", "custom_rule": "B3/S23", "density": 30, "seed": 0,
-                "speed": 10, "palette": "white",
+                "speed": 10, "palette": "white", "age_mode": False,
             },
         )
         self.assertEqual(by_name["automaton"]["choices"], ["life"])
@@ -75,7 +75,7 @@ class RegistryTests(unittest.TestCase):
             by_name["rule"]["choices"],
             ["pattern", "life", "highlife", "day-and-night", "seeds", "maze", "custom"],
         )
-        self.assertEqual(by_name["palette"]["choices"], ["white", "green", "amber"])
+        self.assertEqual(by_name["palette"]["choices"], ["white", "green", "amber", "ember", "custom"])
         self.assertEqual((by_name["density"]["minimum"], by_name["density"]["maximum"]), (1, 99))
         self.assertEqual((by_name["seed"]["minimum"], by_name["seed"]["maximum"]), (0, 2**32 - 1))
         self.assertEqual((by_name["speed"]["minimum"], by_name["speed"]["maximum"]), (1, 30))

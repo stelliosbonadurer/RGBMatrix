@@ -1,43 +1,67 @@
-"""Draw a board onto a canvas: clear, then one ``SetPixel`` per live cell (D-011).
+"""Draw a board onto a canvas: the background, then one ``SetPixel`` per lit cell.
 
-The canvas is passed in, so this module needs no ``rgbmatrix``. Its cost grows with
-the number of live cells; the perf measurement times the dense case.
+D-011, extended by M5 (D-027, D-028): a black background is ``Clear()``, any other
+is ``Fill``; then each cell whose value has a color in ``table`` is set. The values
+are the board (plain mode: state 1 is alive) or the age bytes (age mode, which also
+lights trails). The canvas is passed in, so this module needs no ``rgbmatrix``. Its
+cost grows with the number of lit cells; the perf measurement times the dense case.
 """
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Protocol, Sequence
 
 import numpy as np
 
-LIVE_COLOR = (255, 255, 255)
-# Built-in Life palettes, a live-cell color on black (D-016). M5 keeps these names.
-# The launch choices in matrix_controller/definitions.py are pinned to these keys.
-PALETTES: dict[str, tuple[int, int, int]] = {
-    "white": LIVE_COLOR,
-    "green": (0, 255, 64),
-    "amber": (255, 150, 0),
-}
+from .palettes import BUILTIN, Color, parse_hex
+
+BLACK: Color = (0, 0, 0)
+# The built-in Life palettes' alive colors (D-016 names); launch choices are
+# pinned to ``palettes.BUILTIN`` plus ``custom``.
+PALETTES: dict[str, Color] = {name: parse_hex(colors["alive"]) for name, colors in BUILTIN["life"].items()}
+LIVE_COLOR: Color = PALETTES["white"]
 
 
 class Canvas(Protocol):
     def Clear(self) -> None: ...
 
+    def Fill(self, red: int, green: int, blue: int) -> None: ...
+
     def SetPixel(self, x: int, y: int, red: int, green: int, blue: int) -> None: ...
 
 
-def draw_live_cells(
-    canvas: Canvas, board: np.ndarray, color: tuple[int, int, int] = LIVE_COLOR
-) -> int:
-    """Draw ``board`` and return how many cells were lit.
+def plain_table(alive: Color) -> list[Color | None]:
+    """A board's table: state 1 is ``alive``; nothing else is drawn."""
+    return [None, alive]
 
-    Per call it allocates the live-cell row and column index arrays
-    (``np.nonzero``) and their two Python lists: the named per-frame allocations.
+
+def draw_cells(
+    canvas: Canvas,
+    values: np.ndarray,
+    table: Sequence[Color | None],
+    background: Color = BLACK,
+) -> int:
+    """Draw and return how many cells were lit.
+
+    Per call it allocates the nonzero row and column index arrays, the values at
+    them, and their Python lists: the named per-frame allocations.
     """
-    canvas.Clear()
-    rows, cols = np.nonzero(board)
-    red, green, blue = color
+    if background == BLACK:
+        canvas.Clear()
+    else:
+        canvas.Fill(*background)
+    rows, cols = np.nonzero(values)
     set_pixel = canvas.SetPixel
-    for y, x in zip(rows.tolist(), cols.tolist()):
-        set_pixel(x, y, red, green, blue)
-    return len(rows)
+    limit = len(table)
+    lit = 0
+    for y, x, value in zip(rows.tolist(), cols.tolist(), values[rows, cols].tolist()):
+        color = table[value] if value < limit else None
+        if color is not None:
+            set_pixel(x, y, *color)
+            lit += 1
+    return lit
+
+
+def draw_live_cells(canvas: Canvas, board: np.ndarray, color: Color = LIVE_COLOR) -> int:
+    """The M1 drawing: ``color`` cells on black."""
+    return draw_cells(canvas, board, plain_table(color))

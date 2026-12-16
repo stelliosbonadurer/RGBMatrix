@@ -17,6 +17,7 @@ import numpy as np
 
 import launch_rgbmatrix
 from my_programs.cellular_automata import main as ca_main
+from my_programs.cellular_automata.render import PALETTES
 from my_programs.cellular_automata.timing import TimingRecorder
 from matrix_controller.registry import build_default_registry
 from matrix_controller.schema import ValidationError
@@ -27,10 +28,16 @@ class FakeCanvas:
         self.lit: set[tuple[int, int]] = set()
         self.colors: set[tuple[int, int, int]] = set()
         self.clears = 0
+        self.fill: tuple[int, int, int] | None = None
 
     def Clear(self) -> None:
         self.clears += 1
         self.lit.clear()
+        self.fill = None
+
+    def Fill(self, red: int, green: int, blue: int) -> None:
+        self.lit.clear()
+        self.fill = (red, green, blue)
 
     def SetPixel(self, x: int, y: int, red: int, green: int, blue: int) -> None:
         self.lit.add((x, y))
@@ -148,7 +155,7 @@ class RunnerTests(unittest.TestCase):
         messages: list[str] = []
         runner = ca_main.Runner(
             engine, canvases[0], swap, recorder, clock=FakeClock(), log=messages.append,
-            color=ca_main.PALETTES[args.palette],
+            palette=args.palette, age_mode=args.age_mode,
         )
         return runner, engine, swaps, messages
 
@@ -177,12 +184,12 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(messages, ["Still board at generation 131 (empty); holding it."])
 
     def test_palette_sets_the_live_cell_color(self) -> None:
-        for name in ("white", "green", "amber"):
+        for name in ("white", "green", "amber", "ember"):
             with self.subTest(palette=name):
                 runner, _engine, swaps, _ = self._runner("--seed", "4", "--palette", name)
                 runner.show_current()
-                self.assertEqual(swaps[-1].colors, {ca_main.PALETTES[name]})
-        self.assertEqual(ca_main.PALETTES["white"], (255, 255, 255))
+                self.assertEqual(swaps[-1].colors, {PALETTES[name]})
+        self.assertEqual(PALETTES["white"], (255, 255, 255))
 
     def test_records_one_sample_per_generation(self) -> None:
         stream = io.StringIO()

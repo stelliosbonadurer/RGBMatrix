@@ -1311,3 +1311,18 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .ca-saved { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .ca-saved-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ca-saved-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ca-preview {
+  display: flex;
+  gap: 4px;
+  padding: 8px;
+  margin: 8px 0;
+  border: 1px solid var(--line, #243049);
+  border-radius: 8px;
+  max-width: 512px;
+}
+.ca-preview-cell { flex: 1 1 0; height: 22px; border-radius: 3px; }
+.ca-custom summary { cursor: pointer; color: var(--muted); }
+.ca-custom[open] { display: grid; gap: 8px; }
+.ca-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.ca-color-row { display: flex; align-items: center; gap: 8px; }
+.ca-color { width: 44px; height: 36px; padding: 2px; border-radius: 6px; flex: none; }
