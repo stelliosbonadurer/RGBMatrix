@@ -1,0 +1,172 @@
+{
+ "patterns": [
+  {
+   "id": "classic/glider",
+   "rle": "x = 3, y = 3, rule = B3/S23\nbob$2bo$3o!"
+  },
+  {
+   "id": "classic/lwss",
+   "rle": "x = 5, y = 4, rule = B3/S23\nbo2bo$o4b$o3bo$4o!"
+  },
+  {
+   "id": "classic/gosper-gun",
+   "rle": "x = 36, y = 9, rule = B3/S23\n24bo$22bobo$12b2o6b2o12b2o$11bo3bo4b2o12b2o$2o8bo5bo3b2o$2o8bo3bob2o4bobo$10bo5bo7bo$11bo3bo$12b2o!"
+  },
+  {
+   "id": "classic/r-pentomino",
+   "rle": "x = 3, y = 3, rule = B3/S23\nb2o$2ob$bo!"
+  },
+  {
+   "id": "classic/acorn",
+   "rle": "x = 7, y = 3, rule = B3/S23\nbo5b$3bo3b$2o2b3o!"
+  },
+  {
+   "id": "classic/diehard",
+   "rle": "x = 8, y = 3, rule = B3/S23\n6bob$2o6b$bo3b3o!"
+  },
+  {
+   "id": "classic/pulsar",
+   "rle": "x = 13, y = 13, rule = B3/S23\n2b3o3b3o2$o4bobo4bo$o4bobo4bo$o4bobo4bo$2b3o3b3o2$2b3o3b3o$o4bobo4bo$o4bobo4bo$o4bobo4bo2$2b3o3b3o!"
+  },
+  {
+   "id": "classic/pentadecathlon",
+   "rle": "x = 10, y = 3, rule = B3/S23\n2bo4bo2b$2ob4ob2o$2bo4bo!"
+  },
+  {
+   "id": "applications/1-per-gen",
+   "rle": "x = 17, y = 15, rule = B3/S23\n8boo$7boo$9bo$11boo$10bo$$9bobboo$boo5boo4bo$oo5bo5bo$bbo4bobo3boo$4bo\nbbo4boobo$4boo7boo$8bo4boboo$7bobobboboo$8bo!"
+  },
+  {
+   "id": "c2-extended/c2-0002",
+   "rle": "x = 8, y = 31, rule = B3/S23\n5bobo$4bobbo$3boo$bbo$b4o$o4bo$obbo$obbo$bo$bb4obo$3bo3bo$4bo$4bobo$$\n3b3o$3boo$3b3o$$4bobo$4bo$3bo3bo$bb4obo$bo$obbo$obbo$o4bo$b4o$bbo$3boo\n$4bobbo$5bobo!"
+  },
+  {
+   "id": "c2-extended/c2-0004",
+   "rle": "x = 5, y = 4, rule = B3/S23\n4o$o3bo$o$bobbo!"
+  },
+  {
+   "id": "c2-extended/c2-0112",
+   "rle": "x = 51, y = 63, rule = B3/S23\n14bobo$7bo5bobbo$4b4o4boo$4boo5bo$bbo7b4o$bb4o3bo4bo$bo7bobbo$3obbo3bo\nbbo$b3o6bo$bbo8b4obo20bo$3b3obo4bo3bo11b6obo3bo$3bobboo5bo14bo5bo3b3o$\n4b3o6bobo12bo5bo5bo7b3o$6bo22bo3bo3boobo7bo$4bo7b3o16bo5b3o9bo$4bobo5b\noo16boo$3bo8b3o14b4o$4bobo21booboo$4bo8bobo13boo$6bo5bobbo25b3o$4b3o5b\no28bo$3b3o5bobbo12boo13bo$4boo5boo12bo4bo$5boobbobo12bo$6boobobo12bo5b\no$11bo12b6o$6boobobobbo19b3o$5boobboboo21bo$4boo5bobbo20bo$3boobobbobo\n19bo$bbobb3obobobbobbo10bo3bo$bbo8bobbobbo10bo3bo$bbobb3obobobbobbo10b\no3bo$3boobobbobo9boo6b3o$4boo5bobbo6boo$5boobboboo$6boobobobbo$11bo$6b\noobobo$5boobbobo6b5o6boo$4boo5boo5bo4bo4boob4o$3b3o5bobbo3bo10b6o$4b3o\n5bo6bo3bo6b4o$6bo5bobbo5bo$4bo8bobo$4bobo$3bo8b3o$4bobo5boo$4bo7b3o$6b\no$4b3o6bobo$3bobboo5bo$3b3obo4bo3bo$bbo8b4obo$b3o6bo$3obbo3bobbo$bo7bo\nbbo$bb4o3bo4bo$bbo7b4o$4boo5bo$4b4o4boo$7bo5bobbo$14bobo!"
+  },
+  {
+   "id": "c2-extended/c2-0180",
+   "rle": "x = 54, y = 43, rule = B3/S23\n14bobbo$5boo6bo$4booboo4bo3bo$5b4o4b4o$6boo3$8bo7b3o14boo$7boo9bo13boo\nboo$6boobo6b3o14b4o$7bobo3b3o18boo$8boo$30boo13boo$44boob4o$29boo14b6o\n$5boo22bo5boo9b4o$4booboo25boo$5b4o27bo$6boo7b4o$15bo3bo$15bo$16bobbo\n$$bboo$b4o21boo$ooboo11bo8boo$boo5bobbo3boboo8bo$7bo3bo4b5o$6boo4bo4bo\nbbo$7bo3bo4b5o12bo$boo5bobbo3boboo13bobo$ooboo11bo15bobo$b4o32boob3o$\nbboo32bo5bo9bo$14b3o20bo3boo8bo$13b5o33b3o$12boob3o20boo$13boo$$21b4o$\n21bo3bo$21bo$22bobbo!"
+  },
+  {
+   "id": "c2-extended/c2-0212",
+   "rle": "x = 29, y = 33, rule = B3/S23\n23b5o$23bo4bo$23bo$24bo3bo$5bo20bo$3bo3bo$bbo$bbo4bo$bb5o3$6b3o$$bo3b\n4o$o3b4o$obbo$ooboo8boobobboo$bb4o6bobob5o$6bob3obo$bb4o6bobob5o$ooboo\n8boobobboo$obbo$o3b4o$bo3b4o$$6b3o3$bb5o$bbo4bo$bbo$3bo3bo$5bo!"
+  },
+  {
+   "id": "c2-extended/c2-0292",
+   "rle": "x = 24, y = 31, rule = B3/S23\n19b4o$19bo3bo$19bo$bb5o13bobbo$bbo4bo$bbo$3bo$5bobo$7bo$$5boo$4oboobo$\nobb4o$o3b4o8boobobboo$b3obboo7bobob5o$6boo3b3obo$b3obboo7bobob5o$o3b4o\n8boobobboo$obb4o$4oboobo$5boo$$7bo$5bobo$3bo$bbo$bbo4bo$bb5o13bobbo$\n19bo$19bo3bo$19b4o!"
+  },
+  {
+   "id": "c2-extended/c2-0332",
+   "rle": "x = 25, y = 29, rule = B3/S23\n5bo$3bo3bo$bbo$bbo4bo7b4o$bb5o8bo3bo$15bo$16bobbo$6b3o$20b3o$bo3b4o10b\nobbo$o3b4o10bo3boo$obbo14bo4boo$ooboo7bobo3bo3bobo$bb4o4boo3boobb5o$6b\no3boo3boo$bb4o4boo3boobb5o$ooboo7bobo3bo3bobo$obbo14bo4boo$o3b4o10bo3b\noo$bo3b4o10bobbo$20b3o$6b3o$16bobbo$15bo$bb5o8bo3bo$bbo4bo7b4o$bbo$3bo\n3bo$5bo!"
+  },
+  {
+   "id": "c2-extended/c2-0428",
+   "rle": "x = 47, y = 29, rule = B3/S23\n5bo35boo$3bo3bo32boob4o$bbo21b4o13b6o$bbo4bo15b6o13b4o$bb5o15boob4o$\n23boo$$6b3o$$bo3b4o$o3b4o$obbo18bo$ooboo10boobobbobo$bb4o8bobob4obo$6b\no3b3obo$bb4o8bobob4obo$ooboo10boobobbobo$obbo18bo$o3b4o$bo3b4o$$6b3o$$\n23boo$bb5o15boob4o$bbo4bo15b6o13b4o$bbo21b4o13b6o$3bo3bo32boob4o$5bo\n35boo!"
+  },
+  {
+   "id": "c2-extended/c2-0564",
+   "rle": "x = 48, y = 49, rule = B3/S23\n43b4o$42b6o$41boob4o$42boo9$3boo$bboob3o$3b5o$4b3o6b5o$8bo4bo4bo$8bo4b\no$6bo7bo3bo$5bo3bo6bo$boobbo3bo$ooboobbo9b3o$boo3bo10bobbo$bboobbo4boo\n5b3o$7bobbobbo$bboobbo4boo5b3o$boo3bo10bobbo$ooboobbo9b3o$boobbo3bo$5b\no3bo6bo$6bo7bo3bo$8bo4bo$8bo4bo4bo$4b3o6b5o$3b5o$bboob3o$3boo9$42boo$\n41boob4o$42b6o$43b4o!"
+  },
+  {
+   "id": "fuses/d-3333333",
+   "rle": "x = 47, y = 26, rule = B3/S23\nbo$obo$bobo$bbobo$3bobo$4bobo$5bobo$6bobo$7bobo$8bobo31bobobo$9bobo28b\no$10bobo33bo$11bobo25bo$12bobo15bobobo7bobobo$13bobo22bo$14bobo13bo15b\no$15bobo19bo$16bobo11bobobo7bobobo$17bobo$18bobo$19bobo$20bobo$21bobo$\n25bo$22boobbo$26bo!"
+  },
+  {
+   "id": "interactions/grow-ss-10c23",
+   "rle": "x = 41, y = 37, rule = B3/S23\nbbo13bo7bo13bo$b3o11b3o5b3o11b3o$oobo5bo4boobo5boboo4bo5boboo$3o5b3o3b\n3o7b3o3b3o5b3o$boo5boboo3boo7boo3boobo5boo4$11bo17bo$b3o5b3o17b3o5b3o$\nbobbo5bo19bo5bobbo$bo5bobbo19bobbo5bo$bo5b3o21b3o5bo$bbobo31bobo3$17bo\n5bo$16b3o3b3o$16bobooboobo$17b3ob3o$17b3ob3o$17boo3boo4$11boo15boo$11b\noo15boo3$17bo5bo$16b3o3b3o$15boobo3boboo$16booboboboo$18bo3bo$18bo3bo$\n11boo15boo$11boo15boo!"
+  },
+  {
+   "id": "interactions/rakecrystal2",
+   "rle": "x = 21, y = 27, rule = B3/S23\n5bobo$4bobbo$3boo$bbo$b4o$o4bo$obbo5b3o$obbo5bo9bo$bo7bobo7boo$bb4obo\n11bo$3bo3bobbo$4bo$4b5o3bo$11bo$4b5obbo5bo$4bo6b6o$3bo3bo$bb4obo$bo7bo\n$obbo5bo$obbo5boobo$o4bo6bo$b4o$bbo$3boo$4bobbo$5bobo!"
+  },
+  {
+   "id": "misc/1xtumbler",
+   "rle": "x = 36, y = 1, rule = B3/S23\n5obb3o3b3ob7ob5obb4o!"
+  },
+  {
+   "id": "misc/heisenburp-92",
+   "rle": "x = 51, y = 46, rule = B3/S23\n20b3o3bo$13boo3b5obbobo$13boobboo3boo3bo$18boo3bobbo$19bo3b3o9bo$$19bo\n3b3o13boo$18boo3bobbo$13boobboo3boo3bo$13boo3b5obbobo14boo$20b3o3bo15b\noo10$24bo$24boo$23bobo$42b3o3b3o$42bobbobobbo$42booboboboo$42boo5boo5$\n44booboo$42bobbobobbo$42bobo3bobo$42b3o3b3o$42boo5boo$42boo5boo$42boo\n5boo6$bo$boo$obo!"
+  },
+  {
+   "id": "misc/move-fishhook",
+   "rle": "x = 10, y = 10, rule = B3/S23\n6boo$6bobo$8bo$8boo3$oo$boo$oo$o!"
+  },
+  {
+   "id": "misc/pond-burn-16",
+   "rle": "x = 58, y = 34, rule = B3/S23\n16boo$12b4oboo$5boo5b6o$b4oboo5b4o$b6o16boo$bb4o20bo$14boo3boo6bo$16bo\nbbo7bo$13boob12o$13b3oboobboo$15bobo$16bo$25boo$boo6boo12booboo$obbo4b\nobbo4boo5b4o$obbo4bobbo5boo5boo$boo6boo5bo29boo$42b4oboo$20boo13boo5b\n6o$21boo8b4oboo5b4o$20bo10b6o16boo$32b4o20bo$24boo18boo3boo6bo$5b3o17b\noo19bobbo7bo$7bo16bo18boob12o$6bo25bo10b3oboobboo$31boo12bobo$32boo12b\no$55boo$45boo6booboo$29b4o10bo4bo4b4o$28b6o15bo4boo$28b4oboo8bo5bo$32b\noo10b6o!"
+  },
+  {
+   "id": "misc/refl-stable-180",
+   "rle": "x = 63, y = 56, rule = B3/S23\nobo$boo$bo20$32bo$31bobo$31bobo$32bo$27bo$28boo$27boo9$41boo$41boo$$\n23boo$22bobo$22bo$21boo$52boo$51bobbobboo$51bobo4bobbo$32boo18bo5bobob\no$31bobo21boobobbo$31bo23bobbo$30boo20bo4bo$52b5o$$54bo$53bobo$54bo!"
+  },
+  {
+   "id": "osc/o0017",
+   "rle": "x = 54, y = 14, rule = B3/S23\noo3boboo41bo$bo3boobo12bo19bo7bobo$o8boo9bobo17bobo6bobo$oo8bo9bobo3b\noo12bobo5boobboo$9bo7booboboo3bo9booboboo3bobbobo$oo7boo7bobo6boboo7bo\nbo6boboobbo$bo5boo7bobbobob3obobbo5bobbobob3obo3bobo$o7bo7boobobo4bobo\n7boobobo4bobboobo$oo5bo11bobobboobboo9bobobboo4bo$7boo10bobo3bobo11bob\no3bobobbo$oo3boo13boobobobo12boobobob3o$bo4bo15bobobo15bobo$o4bo16bobo\n17bobb3o$oo3boo16boo16boo4bo!"
+  },
+  {
+   "id": "osc/o0045-gun",
+   "rle": "x = 49, y = 42, rule = B3/S23\n21boo$21bo$18boobo$18bobo4boo$25bo$23bobo$23boo5$17bobbo$13boobbobbo$\n13boobbobbo7boo$28boo4boo3bobbo3boo$3bo30b5o4b5o$3b3o28boo3bobbo3boo$\n6bo21b3o$5boo$o$3o25b3o$3bo7b3o$bbo32bobo$bboo32boo$11b3o22bo3$12boo$\n12boo7bobbobboo$21bobbobboo$21bobbo3$48bo$46bobo$17boo28boo$16bobo$16b\no$15boo4bobo$20boboo$20bo$19boo!"
+  },
+  {
+   "id": "osc/o0051",
+   "rle": "x = 62, y = 33, rule = B3/S23\nbboboo5boo$bboobo6bo$oo9bo22boo21boo$bo9boo21boo21boo$o$oo9boo18boo27b\noo$bboboo6bo18boo5bobb3o5b3obbo5boo$bboobo5bo25b3ob3o5b3ob3o$6boo3boo\n23bobbo13bobbo$7bo27boo19boo$6bo4boo23boo17boo$6boo4bo$bboboo5bo23boo\n19boo$bboobo5boo22boo19boo$35boo19boo6$35boo19boo$35boo19boo$35boo19b\noo$$36boo17boo$35boo19boo$36bobbo13bobbo$37b3ob3o5b3ob3o$31boo5bobb3o\n5b3obbo5boo$31boo27boo$$34boo21boo$34boo21boo!"
+  },
+  {
+   "id": "osc/o0063",
+   "rle": "x = 44, y = 26, rule = B3/S23\n24boo16boo$25bo7boo7bo$bboobo4boobo11bobo3bo4bo3bobo$bboboo4boboo12boo\nbbo6bobboo$oo12boo13bo8bo$o13bo14bo8bo$bo13bo13bo8bo$oo12boo10boobbo6b\nobboo$bboobo4boobo11bobo3bo4bo3bobo$bboboo4boboo11bo7boo7bo$oo4boo6boo\n8boo16boo$o5bo7bo18bo$bo5bo7bo13boo3bo$oo4boo6boo13bo4bo$bboobo4boobo\n16b4o$bboboo4boboo13b3o$27bobboob3o$29bo4bobo$30b3obobo$27b3obboobboo$\n27bobbobbobbo$29bobbobobo$30b5oboo$35bo$30b4obo$30bobboo!"
+  },
+  {
+   "id": "osc/o0075",
+   "rle": "x = 61, y = 27, rule = B3/S23\n39bo$39bo$38b3o3$38b3o$oboo6boboo25bo$oobo6boobo25bo$4boobboo29bo$5bo\n3bo29bo$4bo3bo29b3o$4boobboo$bboo6boboo$3bo6boobo24b3o$bbo11boo23bo$bb\noo11bo8b4o11bo$oo12bo8b6o$bo12boo6b8o$o9boboo7boo6boo$oo8boobo8b8o$23b\n6o$24b4o$$47bobbo4bobbo$42bobb3obb6obb3o$43bo3bobbo4bobbo$41b3o!"
+  },
+  {
+   "id": "osc-supported/s0018",
+   "rle": "x = 39, y = 48, rule = B3/S23\n36bo$36bobo$bo34boo$bbo$3o29bo$31bo$31b3o$6bo$4bobo$5boo20bo$27bobo$\n10bo16boo$11bo$9b3o11bo$22bo$22b3o$15bo$13bobo$14boo5$20boobboo$19bobb\noboo$15boo3boo$15boo3$23boo$22boo$19bo4bo$19boo$18bobo7bo$27boo$27bobo\n$14boo$15boo$14bo17boo$31boo$10bo22bo$10boo$9bobo25bo$36boo$36bobo$5b\noo$6boo$5bo!"
+  },
+  {
+   "id": "osc-supported/s0021",
+   "rle": "x = 55, y = 37, rule = B3/S23\n26bo$24bobo26bo$25boo25bo$52b3o$$30bo$31boo$30boo15bobo$47boo$48bo$36b\no$37bo$12boo21b3o4bo$13bo28bobo$13bobo26boo$14boo8boo$23bobo$23bobo$\n23boo5boo$29bobo$29bobo$29boo8boo$11boo26bobo$10bobo28bo$12bo4b3o21boo\n$17bo$18bo$6bo$6boo$5bobo15boo$22boo$24bo$$3o$bbo25boo$bo26bobo$28bo!"
+  },
+  {
+   "id": "osc-supported/s0026",
+   "rle": "x = 43, y = 24, rule = B3/S23\n41bo$16boo22bo$16bo23b3o$14bobo$13bobo$9boo3bo6b3o$9boo9bo3bo$19bo5bo\n8bo$13b3o4bo3bo9bobo$15bo5b3o10boo$14bo3$28bo$7boo10b3o5bo$6bobo9bo3bo\n4b3o$8bo8bo5bo$18bo3bo9boo$19b3o6bo3boo$27bobo$26bobo$3o23bo$bbo22boo$\nbo!"
+  },
+  {
+   "id": "osc-supported/s0031",
+   "rle": "x = 56, y = 56, rule = B3/S23\nbo$bbo$3o28bo$30bobo$31bo$$29b5o$29bo4bo$8bo23bobbo$9boo21boobobbo$8b\noo19bo5bobobo$28bobo4bobbo$28bobbobboo$29boo3$17bo$15bobo$16boo$25b3o$\n25bobo$25bobbo$26bobo$26b3o9$27b3o$27bobo$27bobbo$28bobo$28b3o$38boo$\n38bobo$38bo3$25boo$20boobbobbo$17bobbo4bobo$16bobobo5bo19boo$17bobbob\noo21boo$20bobbo23bo$21bo4bo$22b5o$$24bo$23bobo$24bo28b3o$53bo$54bo!"
+  },
+  {
+   "id": "osc-supported/s0036",
+   "rle": "x = 63, y = 47, rule = B3/S23\n52bo$52bobo$52boo$$bbo$obo$boo$$36bo$34b3o6bo$33bo9bobo$33boo8boo$$11b\no$9bobo$10boo$30b3o$29bo3bo$28bo5bo$29bo3bo$30b3o$$20bo21boo$18bobo21b\nobo$19boo21bo$$30b3o$29bo3bo$28bo5bo$29bo3bo$30b3o$51boo$51bobo$51bo$$\n18boo8boo$17bobo9bo$19bo6b3o$26bo$$60boo$60bobo$60bo$$9boo$8bobo$10bo!"
+  },
+  {
+   "id": "synthesis/make-blockarray",
+   "rle": "x = 59, y = 57, rule = B3/S23\nbo45bobo$bbo3bo40boo$3o4bo32bobo5bo$5b3o5bo26boo$14bo26bo5bo$12b3o31bo\n$42bo3b3o$41bo$41b3o$56bo$56bobo$23bo32boo$24boo21bobo$23boo22boo$48bo\n3$40bo$40bobo$40boo3$39bobo$39boo$40bo$$16booboobooboo$16booboobooboo\n$$16booboobooboo$16booboobooboo5$30boo$29bobo$31bo5$48bo$23boo22boo4b\noo$24boo21bobobboo$23bo30bo3$41b3o$41bo$42bo3b3o$12b3o31bo$14bo26bo5bo\n$5b3o5bo26boo$3o4bo32bobo5bo$bbo3bo40boo$bo45bobo!"
+  },
+  {
+   "id": "velocity-2c5/2c5waveguide",
+   "rle": "x = 64, y = 59, rule = B3/S23\n26bo$18bo5booboo$17b3o4boobboboo$16bo5booboo5boo$16b3o3boboo6booboo$\n18boobbo7boo5boo$9bo13b3o11booboo$8b3o4b5o5boo8boo5boo$8bo3boob4o3bo4b\no14booboo$5b5o4bo7bo4bo12boo5boo$3boob4obbobboo8b3o19booboo$6bobb3o13b\noo18boo5boo$7bo4bo39booboo$9b6o11boo22boo5boo$4bob3o6bo41booboo$11bo3b\noo38boo5boo$4bobo4bo3bo46boo$3b3o4bo4bo44boo$3bo6b6o$10bo4bo$10boboo$\n11boo$4bo6b3o$3b3obb3o$bboobboo6boo$3bobbo3b3ob3o$3bo7bobb3o$3bo6boobb\noo$4boo$10boo$10b3o$7boo3boo$6boboo4bo$6b4oboobbo$8b3o4bo$6bobob4oboo$\n6bo8boo$6boboboob3o$6bo3bobbo$5booboboo$5boo3bo$7boboo$7bo$$5boo$4boo$\n7bo$bb6ob3o$oo5bo4bo$3o4boobobo$oobbob3obo$bbob3o$bboob3obbo$boboobbob\no$$6boo$5b5o$5boobbo$8bo!"
+  },
+  {
+   "id": "velocity-c2/stretch-p16wick",
+   "rle": "x = 24, y = 33, rule = B3/S23\n16bo$16b4o$18boo$21bo$18b4o$11bo10bo$7bo3b3o4bobb3o$4b4o5boo5b3o$4boo\n8bo6bo$bbo11bobob3o$bb4o10boobbo$bo12bo3boo$3obbo4boo3b4o$b3o5boo$bbo\n6bobo3b4o$3b3obobobobbo3boo$3bobboo8boobbo$4boo3bobbobobob3o$5b4o3bobo\n6bo$13boo5b3o$5b4o3boo4bobb3o$4boo3bo12bo$3bobboo10b4o$3b3obobo11bo$bb\no6bo8boo$b3o5boo5b4o$3obbo4b3o3bo$bo10bo$bb4o$bbo$4boo$4b4o$7bo!"
+  },
+  {
+   "id": "velocity-c3/puffer-c3p9",
+   "rle": "x = 24, y = 29, rule = B3/S23\n6bo10bo$5b4o6b4o$4bo3boo4boo3bo$4bobo10bobo$5b4ob4ob4o$6booboobbooboo$\n6bobobobbobobo$6bo10bo$5booboo4booboo$9bo4bo$boobobobobobboboboboboo$b\noo3bo3bobbo3bo3boo$bobo3boobobboboo3bobo$8bo6bo$5boo3bobbo3boo$4bobob\noo4boobobo$bb3obo10bob3o$boobobo10boboboo$o3bobo10bobo3bo$6boboo4boobo\n$6boboo4boobo$5bo4bobbo4bo$8bo6bo$11boo$bboob3obo4bob3oboo$bboo3bobbo\nbbobbo3boo$bobbo4boboobo4bobbo$8b8o$9b6o!"
+  },
+  {
+   "id": "velocity-other/ships-2c7",
+   "rle": "x = 37, y = 52, rule = B3/S23\n11bo12bo$11bo12bo$10bobo10bobo$11bo12bo$11bo12bo$12bo3b4o3bo$16b4o$12b\n4o4b4o$$14bo6bo$15boobboo18$bo12bo7bo12bo$bo12bo7bo12bo$obo10bobo5bobo\n10bobo$bo12bo7bo12bo$bo12bo7bo12bo$bbo3b4o3bo9bo3b4o3bo$6b4o8bo8b4o$bb\n4o4b4obb5obb4o4b4o$15bobobobo$4bo6bo13bo6bo$5boobboo6bobo6boobboo$14bo\nbbobobbo$14bobbobobbo$14bobo3bobo3$14boo5boo$14boo5boo$$16booboo$15bob\nobobo$15bobobobo$17bobo$15boo3boo!"
+  },
+  {
+   "id": "wicks/w00023",
+   "rle": "x = 48, y = 57, rule = B3/S23\nbboobo4boobo$bboboo4boboo22boo$6boo6boo20boo$6bo7bo25boboo$7bo7bo24bo\nbbo$6boo6boo24boobo$bboobo4boobo32boo$bboboo4boboo32boo$oo12boo16boo$o\n13bo17boo$bo13bo20boboo$oo12boo20bobbo$bboobo4boobo22boobo$bboboo4bob\noo28boo$42boo$28boo$28boo$32boboo$32bobbo$32boobo$38boo$38boo$24boo$\n24boo$28boboo$28bobbo$28boobo$34boo$34boo$20boo$20boo$24boboo$24bobbo$\n24boobo$30boo$30boo$16boo$16boo$20boboo$20bobbo$20boobo$26boo$26boo$\n12boo$12boo$16boboo$16bobbo$16boobo$22boo$22boo$8boo$8boo$12boboo$12bo\nbbo$12boobo$18boo$18boo!"
+  }
+ ]
+}

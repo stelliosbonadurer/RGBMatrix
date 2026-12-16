@@ -1,10 +1,18 @@
-// Cellular automata's page rules (cellular-automata M2, D-013 to D-015). Pure, so
-// node --test covers it; program.js applies the result to the form. The server
+// Cellular automata's page rules (cellular-automata M2, D-013 to D-015). Pure,
+// so node --test covers it; program.js applies the result to the form. The server
 // still checks the custom rule on every launch.
+
+import {createPatternEditor} from './ca_editor.js';
+import {patternNames} from './ca_board.js';
 
 export const id = 'cellular_automata';
 
 export const SEED_MAXIMUM = 2 ** 32 - 1;
+
+// The pattern editor, the live panel, and the form rules share this (M4). The
+// editor registers itself as `editor`, the panel as `live`; `values` is the
+// form's last draft and `savedDocument` the saved-pattern file as last loaded.
+export const hub = {editor: null, live: null, values: null, savedDocument: null, selectAfterSave: null};
 
 // A uniform seed in 0..2^32-1. `fill` is crypto.getRandomValues, replaceable in tests.
 export function randomSeed(fill = array => crypto.getRandomValues(array)) {
@@ -17,25 +25,77 @@ export const fieldActions = {
   seed: [{label: 'New seed', value: () => randomSeed()}],
 };
 
-// Shows only the fields the chosen start and rule use (D-014, D-015). Hidden
-// values are kept and still sent; the program ignores them.
-export function applyRules(values) {
+// D-024: the saved-pattern name is a menu of the saved names (program.js draws a
+// string field named here as a select, with the choices `applyRules` returns).
+export const choiceFields = ['saved_pattern'];
+
+// The page's editor for the saved-pattern file (D-024 to D-026).
+export const fileEditors = {
+  config: (snapshot, options) => createPatternEditor(snapshot, {...options, hub}),
+};
+export const fileText = {
+  config: {
+    noun: 'saved patterns',
+    saved: 'Saved patterns updated on the Pi.',
+    outsideChange: 'Saved patterns were changed on another device.',
+  },
+};
+
+// program.js passes each snapshot of a program file before it reruns the rules.
+export function noticeFile(name, snapshot) {
+  if (name === 'config') hub.savedDocument = snapshot.document;
+}
+
+// The saved names to offer for an automaton; a running value no longer saved
+// stays listed so it isn't silently changed.
+export function savedChoices(document, automaton, current) {
+  const names = patternNames(document, automaton);
+  const choices = ['', ...names];
+  if (current && !names.includes(current)) choices.push(current);
+  return choices;
+}
+
+// Shows only the fields the chosen start and rule use (D-014, D-015, D-024).
+// Hidden values are kept and still sent; the program ignores them.
+export function applyRules(values, _previousMst, shared = hub) {
+  const next = {...values};
+  const select = shared.selectAfterSave;
+  if (select) {
+    shared.selectAfterSave = null;
+    if (patternNames(shared.savedDocument, next.automaton).includes(select)) {
+      next.start = 'saved';
+      next.saved_pattern = select;
+    }
+  }
+  shared.values = next;
   const hidden = new Set();
-  const library = values.start === 'library';
-  if (library) {
+  const start = next.start;
+  if (start !== 'random') {
     hidden.add('density');
     hidden.add('seed');
-  } else {
-    hidden.add('pattern');
   }
-  if (values.rule !== 'custom') hidden.add('custom_rule');
+  if (start !== 'library') hidden.add('pattern');
+  if (start !== 'saved') hidden.add('saved_pattern');
+  if (next.rule !== 'custom') hidden.add('custom_rule');
   const help = {};
-  if (values.rule === 'pattern') {
-    help.rule = library
+  if (next.rule === 'pattern') {
+    help.rule = start === 'library'
       ? "Uses the library pattern's own rule."
-      : 'A random start has no pattern, so this runs Life (B3/S23).';
+      : start === 'saved'
+        ? "Uses the saved pattern's own rule."
+        : 'A random start has no pattern, so this runs Life (B3/S23).';
   }
-  return {values: {...values}, mst: false, hidden, disabledChoices: {}, errors: {}, help};
+  const errors = {};
+  const choices = {saved_pattern: savedChoices(shared.savedDocument, next.automaton, next.saved_pattern)};
+  if (start === 'saved' && !next.saved_pattern) {
+    errors.saved_pattern = choices.saved_pattern.length > 1
+      ? 'Choose a saved pattern.'
+      : 'No saved patterns yet. Draw one in the pattern editor below and save it.';
+  }
+  if (start === 'saved') {
+    help.saved_pattern = 'Patterns you saved in the pattern editor below.';
+  }
+  return {values: next, mst: false, hidden, disabledChoices: {}, errors, help, choices};
 }
 
 // Live controls (cellular-automata M3, D-017 to D-019). program.js calls
@@ -43,6 +103,10 @@ export function applyRules(values) {
 // shows only while this program is the running one. While playing it reads the
 // run's snapshot on the page's poll; while paused the last action's reply is
 // exact, so it doesn't poll. Steps work only while paused (D-018).
+//
+// M4 (D-023): a paused run's frame is in the pattern editor. Play and Step
+// forward send unsent edits first (`set_frame`); Step back is disabled while
+// there are any; pausing and stepping ask for the frame in the same reply.
 
 const stepWord = count => `${count} step${count === 1 ? '' : 's'}`;
 
@@ -58,7 +122,7 @@ function stateFor(status, snapshot) {
 }
 
 // What the panel shows. Pure, for node --test.
-export function liveView(status, snapshot, {busy = false} = {}) {
+export function liveView(status, snapshot, {busy = false, unsentEdit = false} = {}) {
   if (!runningHere(status)) return {visible: false};
   const state = stateFor(status, snapshot);
   if (!state) {
@@ -72,24 +136,54 @@ export function liveView(status, snapshot, {busy = false} = {}) {
   }
   const paused = Boolean(state.paused);
   const mode = !paused ? 'playing' : state.reason === 'still' ? 'paused: still board' : 'paused';
+  const edited = state.edited ? ' (edited)' : '';
+  const unsent = paused && unsentEdit ? ' · unsent edit' : '';
   return {
     visible: true,
-    line: `Generation ${state.generation} · ${mode} · ${stepWord(state.steps_back)} back`,
+    line: `Generation ${state.generation}${edited} · ${mode} · ${stepWord(state.steps_back)} back${unsent}`,
     toggle: paused
       ? {label: 'Play', action: 'play', disabled: busy}
       : {label: 'Pause', action: 'pause', disabled: busy},
-    back: {disabled: busy || !paused || state.steps_back <= 0},
+    back: {disabled: busy || !paused || state.steps_back <= 0 || unsentEdit},
     forward: {disabled: busy || !paused},
   };
 }
 
+const keyOf = snapshot => `${snapshot.run_id}:${snapshot.revision}`;
+const SENDS_EDIT = new Set(['play', 'step_forward']);
+
 // The panel's state and requests, without the DOM. `api` is api.js's object.
-export function createLiveController({api, onChange = () => {}, onMessage = () => {}}) {
+export function createLiveController({api, onChange = () => {}, onMessage = () => {}, shared = hub}) {
   let status = null;
   let snapshot = null;
   let busy = false;
   let fetching = false;
   let actions = 0; // a reply to an older read never overwrites a newer action's
+
+  const unsentEdit = () => Boolean(shared.editor?.unsentFrame());
+
+  function tellEditor(reply) {
+    shared.editor?.noticeReply(reply);
+  }
+
+  // A paused run whose frame the editor doesn't hold yet (a page opened while
+  // paused, or a still board found by polling).
+  async function loadFrame() {
+    const state = stateFor(status, snapshot);
+    if (!state?.paused || !shared.editor || shared.editor.frameKey() === keyOf(snapshot) || busy) return;
+    busy = true;
+    onChange();
+    try {
+      snapshot = await api.runtimeAction(status.run_id, null, 'get_frame', {});
+      tellEditor(snapshot);
+    } catch (error) {
+      onMessage(`Could not load the paused board: ${error.message}`, 'error');
+      shared.editor?.noticeFrameError?.(error.message);
+    } finally {
+      busy = false;
+      onChange();
+    }
+  }
 
   async function fetchSnapshot() {
     if (fetching || busy) return;
@@ -105,16 +199,23 @@ export function createLiveController({api, onChange = () => {}, onMessage = () =
       fetching = false;
       onChange();
     }
+    if (stateFor(status, snapshot)) {
+      tellEditor(snapshot);
+      await loadFrame();
+    }
   }
 
-  return {
-    view: () => liveView(status, snapshot, {busy}),
+  const controller = {
+    view: () => liveView(status, snapshot, {busy, unsentEdit: unsentEdit()}),
+    busy: () => busy,
+    redraw: () => onChange(),
     // Returns the fetch it started, if any, so tests can wait for it.
     noticeStatus(next) {
       status = next;
       let fetch = null;
       if (!runningHere(status)) {
         snapshot = null;
+        shared.editor?.noticeStopped();
       } else {
         const state = stateFor(status, snapshot);
         if (!state || !state.paused) fetch = fetchSnapshot();
@@ -127,10 +228,25 @@ export function createLiveController({api, onChange = () => {}, onMessage = () =
       busy = true;
       actions += 1;
       onChange();
+      let step = action;
       try {
-        snapshot = await api.runtimeAction(status.run_id, null, action, {});
+        const rows = SENDS_EDIT.has(action) ? shared.editor?.unsentFrame() : null;
+        if (rows) {
+          step = 'set_frame';
+          // The revision of the frame that was edited: refused if another
+          // device has acted since (M4 review).
+          snapshot = await api.runtimeAction(status.run_id, shared.editor.frameRevision(), 'set_frame', {rows});
+          tellEditor(snapshot);
+          step = action;
+        }
+        snapshot = await api.runtimeAction(status.run_id, null, action, action === 'play' ? {} : {frame: true});
+        tellEditor(snapshot);
       } catch (error) {
-        onMessage(`Could not ${action.replace('_', ' ')}: ${error.message}`, 'error');
+        const what = step === 'set_frame' ? 'send your edit' : action.replace('_', ' ');
+        const conflict = step === 'set_frame' && (error.code === 'revision_conflict' || error.status === 409);
+        onMessage(conflict
+          ? 'Your edit was not sent: the run changed on another device. The board now shows its current frame.'
+          : `Could not ${what}: ${error.message}`, 'error');
         snapshot = null; // read it again rather than show a guess
       } finally {
         busy = false;
@@ -139,6 +255,8 @@ export function createLiveController({api, onChange = () => {}, onMessage = () =
       if (!snapshot) await fetchSnapshot();
     },
   };
+  shared.live = controller;
+  return controller;
 }
 
 // The DOM around the controller. `h` is ui.js's element helper, passed in so this

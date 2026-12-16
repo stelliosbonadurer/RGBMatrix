@@ -1,7 +1,14 @@
-"""Cellular automata patterns: the RLE parser, the classics, and the library index."""
+"""Cellular automata patterns: the RLE parser, the classics, and the library index.
+
+``matrix_controller/static/ca_patterns.json`` gives the page every library pattern's
+RLE (cellular-automata D-025). Regenerate it with
+``python -m tests.test_cellular_automata_patterns --write``.
+"""
 
 from __future__ import annotations
 
+import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,6 +35,43 @@ from matrix_controller.definitions import (
 
 # The jslife files that fit 64x64 today (SCOPE.md); a change here is a library change.
 JSLIFE_FITTING_COUNT = 34
+PAGE_LIBRARY = Path(__file__).resolve().parents[1] / "matrix_controller" / "static" / "ca_patterns.json"
+
+
+def _rle_without_comments(text: str) -> str:
+    lines = [line.rstrip() for line in text.splitlines()]
+    return "\n".join(line for line in lines if line and not line.lstrip().startswith("#"))
+
+
+def build_page_library() -> dict:
+    """Every library id in ``build_index()`` order with its RLE, comments dropped."""
+    patterns = []
+    for entry in build_index():
+        text = CLASSICS[entry.id] if entry.path is None else entry.path.read_text(encoding="utf-8", errors="replace")
+        patterns.append({"id": entry.id, "rle": _rle_without_comments(text)})
+    return {"patterns": patterns}
+
+
+def render_page_library() -> str:
+    return json.dumps(build_page_library(), indent=1) + "\n"
+
+
+class PageLibraryTests(unittest.TestCase):
+    """A5 (D-025): the page's copy of the library matches the index."""
+
+    def test_the_page_library_is_current(self) -> None:
+        self.assertEqual(
+            PAGE_LIBRARY.read_text(encoding="utf-8"),
+            render_page_library(),
+            "regenerate with: python -m tests.test_cellular_automata_patterns --write",
+        )
+
+    def test_every_entry_parses_to_the_library_board(self) -> None:
+        for item in build_page_library()["patterns"]:
+            with self.subTest(item["id"]):
+                np.testing.assert_array_equal(parse_rle(item["rle"]).cells, load_pattern(item["id"]).cells)
+        ids = [item["id"] for item in build_page_library()["patterns"]]
+        self.assertEqual(tuple(ids), CELLULAR_AUTOMATA_PATTERN_IDS)
 
 
 class ParserTests(unittest.TestCase):
@@ -151,9 +195,6 @@ class LibraryTests(unittest.TestCase):
                 load_pattern(pattern_id)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class LaunchChoiceTests(unittest.TestCase):
     """cellular-automata M2: the page's menus stay pinned to the program (D-015, D-016)."""
@@ -180,3 +221,11 @@ class LaunchChoiceTests(unittest.TestCase):
                 birth, survive = parse_counts(text)
                 rule = parse_rule(text)
                 self.assertEqual((birth, survive), (rule.birth, rule.survive))
+
+
+if __name__ == "__main__":
+    if "--write" in sys.argv:
+        PAGE_LIBRARY.write_text(render_page_library(), encoding="utf-8")
+        print(f"wrote {PAGE_LIBRARY}")
+    else:
+        unittest.main()

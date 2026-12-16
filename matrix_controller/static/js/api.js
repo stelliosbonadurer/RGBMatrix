@@ -65,6 +65,8 @@ export const api = {
   // Music FFT (M5): the layer catalog while stopped (D-049), the running
   // snapshot, and structure.set.
   fftCatalog: () => request('GET', '/static/fft_catalog.json'),
+  // Cellular automata's library patterns as RLE (cellular-automata D-025).
+  caPatterns: () => request('GET', '/static/ca_patterns.json'),
   runtime: () => request('GET', '/api/v1/runtime'),
   // One running layer's levels before the floor, in dBFS (fft-frequency-projection
   // D-016). Each call starts a new window; the floor graph polls it at about 4 Hz.

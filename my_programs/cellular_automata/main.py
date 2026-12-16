@@ -19,7 +19,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Mapping
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PROGRAMS_ROOT = PROJECT_ROOT / "my_programs"
@@ -30,15 +30,21 @@ for import_root in (PROJECT_ROOT, PROGRAMS_ROOT):
 
 import numpy as np
 
+from cellular_automata.config_file import find_pattern, load_document
 from cellular_automata.engine import LifeEngine
 from cellular_automata.live import LiveControl, start_listener
 from cellular_automata.library import build_index, load_pattern, place_centered, random_board
 from cellular_automata.render import PALETTES, draw_live_cells
+from cellular_automata.rle import Pattern, parse_rle
 from cellular_automata.rules import LifeRule, parse_rule
 from cellular_automata.timing import TimingRecorder
 from dsa_visualizations.native_matrix import NativeMatrixApp
 from matrix_controller.definitions import application_parameters
-from matrix_controller.runtime_transport import FrameBoundaryRuntimeBridge, RuntimeControlClient
+from matrix_controller.runtime_transport import (
+    PROGRAM_CONFIG_ENVIRONMENT,
+    FrameBoundaryRuntimeBridge,
+    RuntimeControlClient,
+)
 
 # D-012's speed, density, and seed ranges live in the parameter specs.
 DEFAULT_DENSITY = next(
@@ -93,14 +99,35 @@ class StartPlan:
     notes: list[str] = field(default_factory=list)
 
 
-def resolve_start(args: argparse.Namespace, height: int, width: int) -> StartPlan:
-    """The first board and the rule (D-010: the pattern's rule unless one is chosen)."""
-    chosen = rule_text(args)
+def _start_pattern(
+    args: argparse.Namespace, environ: Mapping[str, str]
+) -> tuple[Pattern, str]:
+    """The library or saved pattern this launch starts from, and its label."""
     if args.start == "library":
-        pattern = load_pattern(args.pattern)
+        return load_pattern(args.pattern), f"pattern {args.pattern}"
+    document = load_document(environ.get(PROGRAM_CONFIG_ENVIRONMENT))
+    saved = find_pattern(document, args.automaton, args.saved_pattern)
+    pattern = parse_rle(saved["rle"], f"saved pattern {args.saved_pattern!r}")
+    return pattern, f"saved pattern {args.saved_pattern!r}"
+
+
+def resolve_start(
+    args: argparse.Namespace,
+    height: int,
+    width: int,
+    environ: Mapping[str, str] = os.environ,
+) -> StartPlan:
+    """The first board and the rule (D-010: the pattern's rule unless one is chosen).
+
+    A saved pattern (D-024) comes from the config the supervisor passed in
+    ``RGB_MATRIX_PROGRAM_CONFIG``, or the tracked default on a direct run.
+    """
+    chosen = rule_text(args)
+    if args.start in ("library", "saved"):
+        pattern, label = _start_pattern(args, environ)
         board = place_centered(pattern.cells, height, width)
         pattern_rule = parse_rule(pattern.rule or "B3/S23")
-        plan = StartPlan(board, pattern_rule, f"pattern {args.pattern}")
+        plan = StartPlan(board, pattern_rule, label)
         if chosen is not None:
             plan.rule = parse_rule(chosen)
             if plan.rule != pattern_rule:
@@ -146,10 +173,24 @@ class Runner:
         self._log = log
         self.held = False
         self.reason: str | None = None
+        # Life-like rules have two states; M6-M9 automata bring their own count.
+        self.states = 2
 
     @property
     def generation(self) -> int:
         return self.engine.generation
+
+    @property
+    def edited(self) -> bool:
+        return self.engine.edited
+
+    @property
+    def board(self) -> np.ndarray:
+        return self.engine.board
+
+    @property
+    def rule_notation(self) -> str:
+        return self.engine.rule.notation
 
     @property
     def steps_back(self) -> int:
@@ -191,6 +232,12 @@ class Runner:
         self.reason = "user"
         self.show_current()
         return True
+
+    def edit(self, board: np.ndarray) -> None:
+        """Make an edited board the present while held, and show it (D-023)."""
+        if self.engine.edit(board):
+            self.reason = "user"
+            self.show_current()
 
     def _advance(self) -> bool:
         """Step, draw, and swap one generation; True on a still board."""
@@ -268,9 +315,9 @@ def main() -> int:
         chosen = rule_text(args)
         if chosen is not None:
             parse_rule(chosen)
-        if args.start == "library":
-            load_pattern(args.pattern)
-    except ValueError as exc:
+        if args.start in ("library", "saved"):
+            _start_pattern(args, os.environ)
+    except (OSError, ValueError) as exc:
         app.parser.error(str(exc))
 
     # Opened before the matrix drops root, so the descriptor stays writable.
@@ -284,7 +331,7 @@ def main() -> int:
     height, width = app.height, app.width
     try:
         plan = resolve_start(args, height, width)
-    except ValueError as exc:
+    except (OSError, ValueError) as exc:
         app.parser.error(str(exc))
 
     print(

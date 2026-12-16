@@ -63,7 +63,7 @@ class ArgumentTests(unittest.TestCase):
 
     def test_out_of_range_values_are_rejected(self) -> None:
         for argv in (("--speed", "0"), ("--speed", "31"), ("--density", "0"), ("--density", "100"), ("--seed", "-1"), ("--seed", str(2**32)), ("--speed", "fast"),
-            ("--rule", "B3/S23"), ("--palette", "pink"), ("--pattern", "nope"), ("--start", "saved"),
+            ("--rule", "B3/S23"), ("--palette", "pink"), ("--pattern", "nope"), ("--start", "drawn"), ("--saved-pattern", "x" * 41),
         ):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit, msg=argv):
                 parse(*argv)

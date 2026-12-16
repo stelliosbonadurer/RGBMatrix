@@ -319,6 +319,99 @@ class CustomThemeDocumentTests(unittest.TestCase):
         self.assertEqual(registry._theme_metadata(theme_class), parity["metadata"])
 
 
+# The pattern editor's documents and frames, built the way the page does; the
+# program must read them alike (cellular-automata M4, A2 and A3).
+_CA_CASES_SCRIPT = r"""
+const board = await import(process.argv[1]);
+const make = (width, height, cells) => {
+  const b = board.createBoard(width, height);
+  for (const [x, y, state] of cells) board.paint(b, x, y, state);
+  return b;
+};
+const glider = make(64, 64, [[10, 10, 1], [11, 11, 1], [9, 12, 1], [10, 12, 1], [11, 12, 1], [40, 50, 1]]);
+const mirrored = board.createBoard();
+board.stroke(mirrored, [3, 3], [20, 9], 1, 'both');
+const dense = board.createBoard();
+for (let index = 0; index < dense.cells.length; index += 3) dense.cells[index] = 1;
+const multi = make(64, 64, [[0, 0, 1], [1, 0, 2], [63, 63, 3], [5, 30, 2]]);
+const out = {
+  rle: {
+    glider: board.encodeRle(glider, 'B3/S23'),
+    mirrored: board.encodeRle(mirrored, 'B36/S23'),
+    dense: board.encodeRle(dense, 'B3/S23'),
+    empty: board.encodeRle(board.createBoard(), 'B3/S23'),
+    multi: board.encodeRle(multi, 'B3/S23'),
+  },
+  boards: {glider: Array.from(glider.cells), mirrored: Array.from(mirrored.cells), dense: Array.from(dense.cells), multi: Array.from(multi.cells)},
+  frame: board.encodeFrame(multi),
+  constants: {
+    PRESETS: board.PRESETS, AUTOMATON_STATES: board.AUTOMATON_STATES, MAX_PATTERNS: board.MAX_PATTERNS,
+    MAX_NAME_LENGTH: board.MAX_NAME_LENGTH, CHUNK_DIGITS: board.CHUNK_DIGITS, MAX_CHUNKS: board.MAX_CHUNKS,
+    SIZE: board.SIZE,
+  },
+  names: Object.fromEntries(['ok', '', 'x'.repeat(41), ' a', 'a\u0085b', 'été'].map(name => [name, board.nameProblem(name) === ''])),
+};
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+class CellularAutomataEditorTests(unittest.TestCase):
+    def test_page_patterns_and_frames_agree_with_the_program(self) -> None:
+        import numpy as np
+
+        from my_programs.cellular_automata import config_file, frame_codec, rule_notation
+        from my_programs.cellular_automata.library import place_centered
+        from my_programs.cellular_automata.rle import parse_rle
+
+        node = _node()
+        if node is None:
+            self.skipTest("Node 22 or newer is not installed")
+        module = (STATIC / "js" / "programs" / "ca_board.js").as_uri()
+        result = subprocess.run(
+            [node, "--input-type=module", "-e", _CA_CASES_SCRIPT, module],
+            cwd=ROOT, capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        out = json.loads(result.stdout)
+        constants = out["constants"]
+        self.assertEqual(constants["PRESETS"], rule_notation.PRESETS)
+        self.assertEqual(constants["AUTOMATON_STATES"], config_file.AUTOMATON_STATES)
+        self.assertEqual(constants["MAX_PATTERNS"], config_file.MAX_PATTERNS)
+        self.assertEqual(constants["MAX_NAME_LENGTH"], config_file.MAX_NAME_LENGTH)
+        self.assertEqual(constants["SIZE"], config_file.BOARD_SIZE)
+        self.assertEqual(constants["CHUNK_DIGITS"], frame_codec.CHUNK_DIGITS)
+        self.assertEqual(constants["MAX_CHUNKS"], frame_codec.MAX_CHUNKS)
+        for name, cells in out["boards"].items():
+            with self.subTest(rle=name):
+                states = 4 if name == "multi" else 2
+                pattern = parse_rle(out["rle"][name], name, max_state=states - 1)
+                board = place_centered(pattern.cells, 64, 64)
+                expected = np.array(cells, dtype=np.uint8).reshape(64, 64)
+                # Encoding trims to the live area, so compare the live cells' shape.
+                rows, cols = np.nonzero(expected)
+                trimmed = expected[rows.min() : rows.max() + 1, cols.min() : cols.max() + 1]
+                np.testing.assert_array_equal(pattern.cells, trimmed)
+                self.assertEqual(int(np.count_nonzero(board)), int(np.count_nonzero(expected)))
+                if states == 2:
+                    config_file.validate_document(
+                        {"patterns": [{"name": name, "automaton": "life", "rle": out["rle"][name]}]}
+                    )
+        self.assertEqual(int(np.count_nonzero(parse_rle(out["rle"]["empty"]).cells)), 0)
+        frame = {"width": 64, "height": 64, "rows": out["frame"]}
+        np.testing.assert_array_equal(
+            frame_codec.decode_frame(frame, 64, 64, 4),
+            np.array(out["boards"]["multi"], dtype=np.uint8).reshape(64, 64),
+        )
+        self.assertEqual(frame_codec.encode_frame(frame_codec.decode_frame(frame, 64, 64, 4))["rows"], out["frame"])
+        for name, ok in out["names"].items():
+            with self.subTest(name=name):
+                try:
+                    config_file.check_name(name)
+                    accepted = True
+                except ValueError:
+                    accepted = False
+                self.assertEqual(accepted, ok)
+
 if __name__ == "__main__":
     if "--write-fixture" in sys.argv:
         write_fixture()

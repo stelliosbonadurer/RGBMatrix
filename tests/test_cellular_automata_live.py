@@ -47,7 +47,15 @@ def make_runner(*argv: str, capacity: int | None = None) -> tuple[ca_main.Runner
     return runner, messages
 
 
-def action(name: str) -> dict:
+M3_KEYS = ("generation", "paused", "reason", "steps_back")
+
+
+def m3_state(state: dict) -> dict:
+    """The M3 fields of a snapshot's state; M4 adds ``edited`` and ``rule``."""
+    return {key: state[key] for key in M3_KEYS}
+
+
+def action(name: str, args: dict | None = None) -> dict:
     """The payload the supervisor sends for ``POST /api/v1/runtime/actions``."""
     return {
         "command": {
@@ -56,7 +64,7 @@ def action(name: str) -> dict:
             "expected_revision": None,
             "action": name,
             "target": None,
-            "args": {},
+            "args": args or {},
         }
     }
 
@@ -67,7 +75,7 @@ class LiveControlTests(unittest.TestCase):
         self.live = LiveControl(self.runner, run_id="7")
 
     def act(self, name: str) -> dict:
-        return self.live.apply("command", action(name))["state"]
+        return m3_state(self.live.apply("command", action(name))["state"])
 
     def refused(self, name: str) -> RuntimeControlError:
         with self.assertRaises(RuntimeControlError) as caught:
@@ -82,7 +90,10 @@ class LiveControlTests(unittest.TestCase):
         self.assertEqual(snapshot["visualization_id"], "cellular_automata")
         self.assertEqual(
             snapshot["state"],
-            {"generation": 3, "paused": False, "reason": None, "steps_back": 3},
+            {
+                "generation": 3, "paused": False, "reason": None, "steps_back": 3,
+                "edited": False, "rule": "B3/S23",
+            },
         )
 
     def test_pause_stops_generations_and_play_resumes(self) -> None:
@@ -165,7 +176,7 @@ class AutoPauseTests(unittest.TestCase):
             pass
 
     def state(self) -> dict:
-        return self.live.apply("snapshot", {})["state"]
+        return m3_state(self.live.apply("snapshot", {})["state"])
 
     def test_a_still_board_pauses_with_reason_still(self) -> None:
         self.run_to_still()

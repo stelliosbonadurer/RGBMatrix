@@ -28,7 +28,6 @@ _NINE = np.uint8(9)
 class LifeEngine:
     __slots__ = (
         "history",
-        "generation",
         "_rule",
         "_table",
         "_padded",
@@ -51,7 +50,6 @@ class LifeEngine:
         height, width = board.shape
         self.history = HistoryRing(height, width, history_capacity)
         self.history.reset(board)
-        self.generation = 0
         self._rule = rule
         self._table = rule.table()
 
@@ -76,6 +74,15 @@ class LifeEngine:
         return self._rule
 
     @property
+    def generation(self) -> int:
+        """The current entry's generation; an edit keeps the one it edited (D-023)."""
+        return self.history.current_generation
+
+    @property
+    def edited(self) -> bool:
+        return self.history.current_edited
+
+    @property
     def board(self) -> np.ndarray:
         """The current board, a view into history; don't modify it."""
         return self.history.current
@@ -87,7 +94,6 @@ class LifeEngine:
         recomputed.
         """
         if self.history.forward():
-            self.generation += 1
             return self._is_still()
 
         source = self.history.current
@@ -113,14 +119,23 @@ class LifeEngine:
 
         target = self.history.push_slot()
         np.copyto(target, self._next_board)
-        self.generation += 1
         return self._unchanged(target, source)
 
     def step_back(self) -> bool:
-        """Show the previous generation; False at the oldest kept one."""
-        if not self.history.back():
+        """Show the previous entry; False at the oldest kept one."""
+        return self.history.back()
+
+    def edit(self, board: np.ndarray) -> bool:
+        """Make ``board`` the present as an edited entry (D-006, D-023).
+
+        The entries after the current one are dropped; the new entry keeps the
+        current generation number. An unchanged board adds nothing: False.
+        """
+        current = self.history.current
+        if self._unchanged(board, current):
             return False
-        self.generation -= 1
+        generation = self.history.current_generation
+        np.copyto(self.history.push_slot(generation, edited=True), board)
         return True
 
     def _is_still(self) -> bool:

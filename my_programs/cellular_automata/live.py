@@ -8,9 +8,19 @@ through :meth:`LiveControl.apply`, so only that loop ever touches the engine.
 Protocol (D-018 to D-020): ``snapshot``, and ``command`` carrying an ``action`` of
 ``pause``, ``play``, ``step_forward``, or ``step_back``. Each action replies with
 the snapshot. Steps are refused while playing. ``expected_revision`` is not
-enforced, because the generation moves up to 30 times a second while playing; the
-supervisor's run id guards against a stale run. ``stats`` is refused, so the FFT
-frame-rate sampler stops asking this run.
+enforced for these, because the generation moves up to 30 times a second while
+playing; the supervisor's run id guards against a stale run. ``stats`` is refused,
+so the FFT frame-rate sampler stops asking this run.
+
+Frame editing (M4, D-022, D-023): ``get_frame`` adds the current board to the
+reply as ``frame`` (``frame_codec``); ``set_frame`` with ``args.rows`` makes an
+edited board the present. Both are refused while playing (D-008: no live board on
+the page). ``set_frame`` alone enforces ``expected_revision`` (the revision of the
+frame the page edited; revisions move only on actions), so an edit of a board
+another device has since stepped is refused rather than applied over it. Any other
+action adds the frame too when ``args.frame`` is true and the run is paused
+afterward, so a step needs one request; a board too large to encode is then left
+out rather than failing an action that already happened.
 """
 
 from __future__ import annotations
@@ -18,11 +28,16 @@ from __future__ import annotations
 import threading
 from typing import Any, Callable, Protocol
 
+import numpy as np
+
 from matrix_controller.runtime_transport import RuntimeControlError
+
+from .frame_codec import can_encode, decode_frame, encode_frame
 
 PROTOCOL_VERSION = 1
 VISUALIZATION_ID = "cellular_automata"
-ACTIONS = ("pause", "play", "step_forward", "step_back")
+ACTIONS = ("pause", "play", "step_forward", "step_back", "get_frame", "set_frame")
+_PAUSED_ONLY = frozenset({"step_forward", "step_back", "get_frame", "set_frame"})
 LISTENER_RETRY_SECONDS = 0.25
 
 
@@ -37,6 +52,19 @@ class LiveRunner(Protocol):
 
     @property
     def steps_back(self) -> int: ...
+
+    @property
+    def edited(self) -> bool: ...
+
+    @property
+    def board(self) -> np.ndarray: ...
+
+    @property
+    def rule_notation(self) -> str: ...
+
+    states: int
+
+    def edit(self, board: np.ndarray) -> None: ...
 
     def pause(self) -> None: ...
 
@@ -68,6 +96,8 @@ class LiveControl:
                 "paused": runner.held,
                 "reason": runner.reason,
                 "steps_back": runner.steps_back,
+                "edited": runner.edited,
+                "rule": runner.rule_notation,
             },
         }
 
@@ -90,22 +120,56 @@ class LiveControl:
                 "action is not supported",
                 path=action if isinstance(action, str) else None,
             )
+        args = command.get("args")
+        if not isinstance(args, dict):
+            args = {}
         runner = self.runner
+        if action in _PAUSED_ONLY and not runner.held:
+            verb = "stepping" if action.startswith("step") else "editing"
+            raise RuntimeControlError("invalid_value", f"pause before {verb}", path=action)
+        if action == "get_frame":
+            return self._with_frame(self.snapshot())
         if action == "pause":
             runner.pause()
         elif action == "play":
             runner.play()
-        else:
-            if not runner.held:
-                raise RuntimeControlError("invalid_value", "pause before stepping", path=action)
-            if action == "step_forward":
-                runner.step_forward()
-            elif not runner.step_back():
+        elif action == "step_forward":
+            runner.step_forward()
+        elif action == "step_back":
+            if not runner.step_back():
                 raise RuntimeControlError(
                     "invalid_value", "no older generation is kept", path=action
                 )
+        else:
+            expected = command.get("expected_revision")
+            if type(expected) is int and expected != self.revision:
+                raise RuntimeControlError(
+                    "revision_conflict",
+                    "the run changed on another device; load its board again",
+                    path=action,
+                )
+            height, width = runner.board.shape
+            try:
+                board = decode_frame(args, height, width, runner.states)
+            except ValueError as exc:
+                raise RuntimeControlError("invalid_value", str(exc), path="rows") from None
+            runner.edit(board)
         self.revision += 1
-        return self.snapshot()
+        reply = self.snapshot()
+        if runner.held and action == "set_frame":
+            return self._with_frame(reply)
+        if runner.held and args.get("frame") is True:
+            height, width = runner.board.shape
+            if can_encode(height, width):
+                return self._with_frame(reply)
+        return reply
+
+    def _with_frame(self, reply: dict[str, Any]) -> dict[str, Any]:
+        try:
+            reply["frame"] = encode_frame(self.runner.board)
+        except ValueError as exc:
+            raise RuntimeControlError("invalid_value", str(exc), path="frame") from None
+        return reply
 
 
 def start_listener(

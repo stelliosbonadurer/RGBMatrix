@@ -8,7 +8,10 @@
 // replace the generic editor for a file; one with `selfSaving` has its own Save
 // and Discard and is never saved by a submit (fft-themes D-014, D-016). A module's
 // `createLivePanel` (cellular-automata D-017) draws a panel above the options and
-// is told each status the page reads.
+// is told each status the page reads. A module's `choiceFields` are string
+// options drawn as a select whose choices its `applyRules` returns, and its
+// `noticeFile` sees each program-file snapshot before the rules rerun
+// (cellular-automata D-024).
 
 import {api} from './api.js';
 import {createFileEditor} from './file_editor.js';
@@ -137,6 +140,11 @@ function unsentCount() {
 // saved file (the FFT Theme choices, D-013). Returns its message, or ''.
 function setSnapshot(name, entry, snapshot) {
   entry.snapshot = snapshot;
+  if (!editor && extension?.noticeFile) {
+    extension.noticeFile(name, snapshot);
+    if (fields.size) applyRules();
+    return '';
+  }
   return editor?.noticeFile?.(name, snapshot) || '';
 }
 
@@ -149,6 +157,7 @@ function applyRules() {
   const result = extension.applyRules(values, previousMst);
   previousMst = result.mst;
   for (const [name, field] of fields) {
+    if (result.choices?.[name]) field.setChoices(result.choices[name]);
     if (result.values[name] !== values[name] && !parseErrors[name]) field.write(result.values[name]);
     field.setHidden(result.hidden.has(name));
     field.setDisabledChoices(result.disabledChoices[name] || []);
@@ -280,7 +289,15 @@ function render() {
 }
 
 function writeDraft(values) {
-  for (const [name, field] of fields) field.write(values[name]);
+  for (const [name, field] of fields) {
+    // A choice field must offer the value before it is written, or a select
+    // reads it back as '' (cellular-automata M4 review).
+    const choices = field.parameter.choices || [];
+    if (extension?.choiceFields?.includes(name) && !choices.includes(values[name])) {
+      field.setChoices([...choices, values[name]]);
+    }
+    field.write(values[name]);
+  }
   previousMst = mstOf(values);
   applyRules();
   render();
@@ -295,7 +312,12 @@ function buildFields() {
     render();
   };
   for (const parameter of parameters) {
-    const field = createField(parameter, baseline[parameter.name], {onInput});
+    const value = baseline[parameter.name];
+    // A choice field starts with its own value; the rules fill in the rest.
+    const shown = extension?.choiceFields?.includes(parameter.name)
+      ? {...parameter, type: 'enum', choices: [...new Set(['', value ?? ''])]}
+      : parameter;
+    const field = createField(shown, value, {onInput});
     fields.set(parameter.name, field);
     // A module's buttons write a value into the draft, as typing would.
     for (const action of extension?.fieldActions?.[parameter.name] || []) {

@@ -1,28 +1,25 @@
-"""Parse RLE pattern text (the format of the jslife ``.lif`` files).
+"""Parse RLE pattern text (the format of the jslife ``.lif`` files) into a board.
 
 Fixes the legacy decoder (``legacy_scripts/gameoflife.py``): a run count before ``$``
 skips that many rows, the ``rule =`` header is returned, ``!`` ends the pattern, and
 a live cell outside the declared ``x``/``y`` is an error rather than silently kept.
+The scan itself is ``rle_text`` (NumPy-free, shared with the controller's check).
 """
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
 import numpy as np
 
-_HEADER = re.compile(
-    r"^\s*x\s*=\s*(\d+)\s*,\s*y\s*=\s*(\d+)\s*(?:,\s*rule\s*=\s*(\S+))?\s*$",
-    re.IGNORECASE,
-)
-_DEAD = frozenset("b.")
-_ALIVE = frozenset("oA")
+from .rle_text import parse_header, scan_rle
+
+__all__ = ["Pattern", "parse_header", "parse_rle"]
 
 
 @dataclass(frozen=True)
 class Pattern:
-    """Cells as a ``(height, width)`` uint8 array of 0 and 1, and the header's rule."""
+    """Cells as a ``(height, width)`` uint8 array of states, and the header's rule."""
 
     cells: np.ndarray
     rule: str | None
@@ -36,60 +33,19 @@ class Pattern:
         return int(self.cells.shape[0])
 
 
-def parse_header(line: str) -> tuple[int, int, str | None] | None:
-    """``(x, y, rule)`` from an ``x = .., y = ..`` line, or None for any other line."""
-    match = _HEADER.match(line)
-    if match is None:
-        return None
-    return int(match.group(1)), int(match.group(2)), match.group(3)
+def parse_rle(text: str, source: str = "<rle>", max_state: int = 1) -> Pattern:
+    """The pattern as a board; a state above ``max_state`` is an error.
 
-
-def parse_rle(text: str, source: str = "<rle>") -> Pattern:
-    lines = text.splitlines()
-    header = None
-    body_start = 0
-    for index, line in enumerate(lines):
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        header = parse_header(stripped)
-        if header is None:
-            raise ValueError(f"{source}: expected an 'x = .., y = ..' header, got {stripped!r}")
-        body_start = index + 1
-        break
-    if header is None:
-        raise ValueError(f"{source}: no 'x = .., y = ..' header")
-    width, height, rule = header
-    cells = np.zeros((height, width), dtype=np.uint8)
-
-    x = y = 0
-    run = ""
-    for line in lines[body_start:]:
-        if line.lstrip().startswith("#"):
-            continue
-        for char in line:
-            if char.isspace():
-                continue
-            if char.isdigit():
-                run += char
-                continue
-            count = int(run) if run else 1
-            run = ""
-            if char == "!":
-                return Pattern(cells=cells, rule=rule)
-            if char == "$":
-                y += count
-                x = 0
-            elif char in _DEAD:
-                x += count
-            elif char in _ALIVE:
-                if y >= height or x + count > width:
-                    raise ValueError(
-                        f"{source}: live cell at row {y}, columns {x}-{x + count - 1} "
-                        f"is outside the declared {width}x{height}"
-                    )
-                cells[y, x : x + count] = 1
-                x += count
-            else:
-                raise ValueError(f"{source}: unexpected character {char!r} in pattern")
-    return Pattern(cells=cells, rule=rule)
+    Life-like rules have two states, so ``max_state`` defaults to 1: the engine's
+    lookup table has no row for a third state.
+    """
+    scanned = scan_rle(text, source)
+    if scanned.max_state > max_state:
+        raise ValueError(
+            f"{source}: state {scanned.max_state} is not used by this automaton "
+            f"(states 0-{max_state})"
+        )
+    cells = np.zeros((scanned.height, scanned.width), dtype=np.uint8)
+    for row, column, count, state in scanned.runs:
+        cells[row, column : column + count] = state
+    return Pattern(cells=cells, rule=scanned.rule)

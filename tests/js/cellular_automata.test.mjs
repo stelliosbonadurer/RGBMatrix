@@ -17,6 +17,7 @@ const defaults = {
   automaton: 'life',
   start: 'random',
   pattern: 'classic/glider',
+  saved_pattern: '',
   rule: 'pattern',
   custom_rule: 'B3/S23',
   density: 30,
@@ -31,7 +32,7 @@ test('the module answers for the registry id', () => {
 
 test('a random start hides the pattern and the custom rule', () => {
   const result = applyRules(defaults);
-  assert.deepEqual([...result.hidden].sort(), ['custom_rule', 'pattern']);
+  assert.deepEqual([...result.hidden].sort(), ['custom_rule', 'pattern', 'saved_pattern']);
   assert.match(result.help.rule, /Life/);
   assert.deepEqual(result.values, defaults);
   assert.equal(result.mst, false);
@@ -40,7 +41,7 @@ test('a random start hides the pattern and the custom rule', () => {
 
 test('a library start hides density and seed and shows the pattern', () => {
   const result = applyRules({...defaults, start: 'library'});
-  assert.deepEqual([...result.hidden].sort(), ['custom_rule', 'density', 'seed']);
+  assert.deepEqual([...result.hidden].sort(), ['custom_rule', 'density', 'saved_pattern', 'seed']);
   assert.match(result.help.rule, /pattern's own rule/);
 });
 
@@ -154,7 +155,8 @@ test('an action sends the run id, no revision, and shows the reply at once', asy
   const controller = createLiveController({api, onChange: () => changes.push(controller.view().toggle?.disabled)});
   await controller.noticeStatus(running);
   await controller.act('pause');
-  assert.deepEqual(api.calls[1], ['action', 7, null, 'pause', {}]);
+  // M4: pausing asks for the frame in the same reply (D-023).
+  assert.deepEqual(api.calls[1], ['action', 7, null, 'pause', {frame: true}]);
   assert.ok(changes.includes(true), 'busy while the request is in flight');
   await controller.act('step_back');
   assert.equal(controller.view().line, 'Generation 11 · paused · 12 steps back');

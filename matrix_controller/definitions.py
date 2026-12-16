@@ -459,8 +459,8 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "--start",
         "enum",
         "random",
-        "Start from a random board or a library pattern.",
-        choices=("random", "library"),
+        "Start from a random board, a library pattern, or a pattern you saved.",
+        choices=("random", "library", "saved"),
     ),
     ParameterSpec(
         "pattern",
@@ -469,6 +469,14 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "classic/glider",
         "Library pattern, centered on the board. Only patterns that fit 64x64 are listed.",
         choices=CELLULAR_AUTOMATA_PATTERN_IDS,
+    ),
+    ParameterSpec(
+        "saved_pattern",
+        "--saved-pattern",
+        "string",
+        "",
+        "A pattern saved from the editor, centered on the board.",
+        maximum_length=40,
     ),
     ParameterSpec(
         "rule",

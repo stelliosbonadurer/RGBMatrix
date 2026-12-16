@@ -451,14 +451,15 @@
     "name": "start",
     "type": "enum",
     "default": "random",
-    "description": "Start from a random board or a library pattern.",
+    "description": "Start from a random board, a library pattern, or a pattern you saved.",
     "restart_required": true,
     "cli_flag": "--start",
     "negative_cli_flag": null,
     "true_cli_value": null,
     "choices": [
      "random",
-     "library"
+     "library",
+     "saved"
     ],
     "maximum_length": 256
    },
@@ -528,6 +529,24 @@
    "argv": [
     "--pattern",
     "classic/glider"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "saved_pattern",
+    "type": "string",
+    "default": "",
+    "description": "A pattern saved from the editor, centered on the board.",
+    "restart_required": true,
+    "cli_flag": "--saved-pattern",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "maximum_length": 40
+   },
+   "value": "",
+   "argv": [
+    "--saved-pattern",
+    ""
    ]
   },
   {

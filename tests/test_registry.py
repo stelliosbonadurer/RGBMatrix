@@ -47,27 +47,29 @@ class RegistryTests(unittest.TestCase):
                 spec.validate_parameters({"led_brightness": 50})
 
     def test_cellular_automata_entry_matches_the_m2_contract(self) -> None:
-        # cellular-automata M2 A1 (D-013 to D-016); live control since M3 A1.
+        # cellular-automata M2 A1 (D-013 to D-016); live control since M3 A1; the
+        # saved start and the config file since M4 (D-024).
         public = self.registry.get("cellular_automata").as_public_dict()
         self.assertEqual(public["name"], "Cellular automata")
         self.assertTrue(public["supports_live_control"])
         self.assertFalse(public["requires_audio"])
-        self.assertEqual(public["files"], [])
+        self.assertEqual(public["files"], [{"name": "config", "label": "Saved patterns"}])
         by_name = {item["name"]: item for item in public["parameters"]}
         self.assertEqual(
             list(by_name),
-            ["automaton", "start", "pattern", "rule", "custom_rule", "density", "seed", "speed", "palette"],
+            ["automaton", "start", "pattern", "saved_pattern", "rule", "custom_rule", "density", "seed", "speed", "palette"],
         )
         self.assertEqual(
             {name: item["default"] for name, item in by_name.items()},
             {
                 "automaton": "life", "start": "random", "pattern": "classic/glider",
-                "rule": "pattern", "custom_rule": "B3/S23", "density": 30, "seed": 0,
+                "saved_pattern": "", "rule": "pattern", "custom_rule": "B3/S23", "density": 30, "seed": 0,
                 "speed": 10, "palette": "white",
             },
         )
         self.assertEqual(by_name["automaton"]["choices"], ["life"])
-        self.assertEqual(by_name["start"]["choices"], ["random", "library"])
+        self.assertEqual(by_name["start"]["choices"], ["random", "library", "saved"])
+        self.assertEqual(by_name["saved_pattern"]["maximum_length"], 40)
         self.assertEqual(len(by_name["pattern"]["choices"]), 42)
         self.assertEqual(
             by_name["rule"]["choices"],

@@ -1,4 +1,8 @@
-"""A fixed ring of the last N boards, preallocated once (D-006, D-012)."""
+"""A fixed ring of the last N boards, preallocated once (D-006, D-012).
+
+Each entry also keeps its generation number and whether it is an edit (D-023): an
+edit is a new entry with the same generation as the board it edits.
+"""
 
 from __future__ import annotations
 
@@ -15,12 +19,14 @@ class HistoryRing:
     discards the boards after it (D-006).
     """
 
-    __slots__ = ("frames", "_newest", "_count", "_back")
+    __slots__ = ("frames", "generations", "edited", "_newest", "_count", "_back")
 
     def __init__(self, height: int, width: int, capacity: int = DEFAULT_CAPACITY) -> None:
         if capacity < 2:
             raise ValueError("history needs room for at least two boards")
         self.frames = np.zeros((capacity, height, width), dtype=np.uint8)
+        self.generations = np.zeros(capacity, dtype=np.int64)
+        self.edited = np.zeros(capacity, dtype=bool)
         self._newest = 0
         self._count = 1
         self._back = 0
@@ -32,8 +38,10 @@ class HistoryRing:
     def __len__(self) -> int:
         return self._count
 
-    def reset(self, board: np.ndarray) -> None:
+    def reset(self, board: np.ndarray, generation: int = 0) -> None:
         self.frames[0] = board
+        self.generations[0] = generation
+        self.edited[0] = False
         self._newest = 0
         self._count = 1
         self._back = 0
@@ -41,6 +49,18 @@ class HistoryRing:
     @property
     def current(self) -> np.ndarray:
         return self.frames[(self._newest - self._back) % self.capacity]
+
+    @property
+    def _cursor(self) -> int:
+        return (self._newest - self._back) % self.capacity
+
+    @property
+    def current_generation(self) -> int:
+        return int(self.generations[self._cursor])
+
+    @property
+    def current_edited(self) -> bool:
+        return bool(self.edited[self._cursor])
 
     @property
     def previous(self) -> np.ndarray | None:
@@ -73,12 +93,20 @@ class HistoryRing:
         self._back -= 1
         return True
 
-    def push_slot(self) -> np.ndarray:
-        """Make room for a new newest board after ``current`` and return its slot."""
+    def push_slot(self, generation: int | None = None, edited: bool = False) -> np.ndarray:
+        """Make room for a new newest board after ``current`` and return its slot.
+
+        The entry is labeled ``generation`` (default: the current one plus 1) and
+        marked ``edited`` (D-023).
+        """
+        if generation is None:
+            generation = self.current_generation + 1
         if self._back:
             self._newest = (self._newest - self._back) % self.capacity
             self._count -= self._back
             self._back = 0
         self._newest = (self._newest + 1) % self.capacity
         self._count = min(self._count + 1, self.capacity)
+        self.generations[self._newest] = generation
+        self.edited[self._newest] = edited
         return self.frames[self._newest]

@@ -114,12 +114,17 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
         "js/programs/cellular_automata.js",
         _JAVASCRIPT,
     ),
+    "/static/js/programs/ca_board.js": ("js/programs/ca_board.js", _JAVASCRIPT),
+    "/static/js/programs/ca_editor.js": ("js/programs/ca_editor.js", _JAVASCRIPT),
     "/static/js/programs/graph_traversal.js": (
         "js/programs/graph_traversal.js",
         _JAVASCRIPT,
     ),
     # Generated from the FFT code by tests/test_fft_catalog.py (D-049).
     "/static/fft_catalog.json": ("fft_catalog.json", "application/json; charset=utf-8"),
+    # Generated from the pattern library by tests/test_cellular_automata_patterns.py
+    # (cellular-automata D-025).
+    "/static/ca_patterns.json": ("ca_patterns.json", "application/json; charset=utf-8"),
 }
 
 
