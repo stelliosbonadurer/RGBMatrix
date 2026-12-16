@@ -346,7 +346,10 @@ swapped on vertical sync.
 
 The tables below describe the supported public contract. Every layer-settings field
 is required in a raw `structure.set` document; the phone UI and scene loader fill in
-defaults for users.
+defaults for users. The layer-setting tables, from "Range & weighting"
+through "Dynamic theme", are generated from `current_bars_settings_descriptor()`
+in [`core/layer_plan.py`](../my_programs/fft_program/core/layer_plan.py). Edit the
+descriptor, then run `python -m tests.test_fft_settings_reference --write`.
 
 ### FFT launch parameters
 
@@ -420,19 +423,20 @@ The complete live document has this shape:
 The entire encoded launch structure is limited to 32 KiB. A raw structure replaces
 the whole current layer list and backend; it is not a patch.
 
-### Range and spectral projection
+### Range & weighting
 
+<!-- BEGIN GENERATED fft-settings:range -->
 | Setting | Type and range | Default | What it changes |
 | --- | --- | --- | --- |
-| `min_freq` | number, 1-24000 Hz | `100` | Lower edge of the first bar. |
-| `max_freq` | number, 1-24000 Hz | `6300` | Upper edge of the last bar. Must exceed `min_freq` and cannot exceed the device's Nyquist frequency $f_s/2$. |
-| `frequency_scale` | `log` or `linear` | `log` | Uses equal frequency ratios or equal Hz widths for bar edges and curve positions. |
-| `aggregation` | `mean`, `band_energy`, or `max` | `mean` | Combines all FFT bins assigned to each bar. |
-| `noise_floor_dbfs` | number, -120 to -20 dBFS | `-65` | Base full-scale floor subtracted before weighting. Raising it hides more quiet input. |
-| `floor_points` | 1-16 unique-position points | `[0, 0 dB]` | Shapes the floor across the range. Each point has `position` 0-1 and `offset_db` -30 to +30. |
-| `weight_points` | 1-16 unique-position points | see below | Multiplies projected bars across the range. Each point has `position` 0-1 and `weight` 0-100. |
+| `min_freq` | number, 1-24000 | `100` | Lowest frequency in Hz shown by the leftmost bar. |
+| `max_freq` | number, 1-24000 | `6300` | Highest frequency in Hz shown by the rightmost bar. It must be above Min Hz and at most half the sample rate. |
+| `frequency_scale` | `log` or `linear` | `log` | How the bars divide the range. log: each bar covers the same musical interval, so bass bars are narrow and treble bars wide. linear: each bar covers the same number of Hz. Weighting and floor points are placed along this scale. |
+| `noise_floor_dbfs` | number, -120 to -20 | `-65` | Level subtracted from every bar before weighting, in dB below full scale. Raise it (toward -20) if bars move with no audio; lower it (toward -120) to show quieter sound. The floor points below shape it per bar. |
+| `floor_points` | 1-16 points | `[{"position": 0.0, "offset_db": 0.0}]` | Noise floor curve: each bar's floor is the noise floor plus the offset at its position, linear between points and flat beyond the first and last, kept between -120 and -20 dBFS. One point at 0 dB is a flat floor. Points are sorted by position, and two points can't share one. Each point has `position` 0-1 and `offset_db` -30 to 30. |
+| `aggregation` | `mean`, `band_energy`, or `max` | `mean` | How the FFT bins in one bar combine: mean (their average), band_energy (their total energy, so wide treble bars read higher), or max (the loudest bin). Each reads a full-scale tone as 0 dBFS in a bar that holds the tone. |
+| `weight_points` | 1-16 points | see below | Frequency weighting curve: linear between points, flat beyond the first and last. Points are sorted by position, and two points can't share one. Each point has `position` 0-1 and `weight` 0-100. |
 
-The default weighting points are:
+The default `weight_points` are:
 
 ```json
 [
@@ -443,57 +447,83 @@ The default weighting points are:
   {"position": 1.0, "weight": 10.0}
 ]
 ```
+<!-- END GENERATED fft-settings:range -->
 
-Points are sorted by position when accepted, duplicate positions are rejected, and
-the curve is flat outside its first and last point. `min_freq`, `max_freq`,
-`frequency_scale`, `aggregation`, `noise_floor_dbfs`, `floor_points`, and
-`weight_points` together identify a projection. Layers with the same seven values
-reuse one projection of the shared FFT.
+`min_freq`, `max_freq`, `frequency_scale`, `aggregation`, `noise_floor_dbfs`,
+`floor_points`, and `weight_points` together identify a projection. Layers with the
+same seven values reuse one projection of the shared FFT.
 
 ### Level
 
+<!-- BEGIN GENERATED fft-settings:level -->
 | Setting | Type and range | Default | What it changes |
 | --- | --- | --- | --- |
-| `gain` | number, 0.1-10 | `1.5` | Multiplies bar height before the response exponent. |
-| `response_curve` | number, 0.25-4 | `1` | Exponent applied after gain. Below 1 lifts quieter bars; above 1 emphasizes louder bars. |
-| `auto_level` | boolean | `true` | Uses the recent peak envelope as the level divisor. Off uses a fixed reference. |
-| `auto_level_headroom` | number, 1-10 | `2` | Multiplies the auto-level divisor; higher values make bars shorter. Used only when auto level is on. |
-| `auto_level_attack_seconds` | number, 0.01-30 s | `20` | Envelope time constant when input becomes louder. Lower adapts sooner. |
-| `auto_level_release_seconds` | number, 0.01-30 s | `10` | Envelope time constant when input becomes quieter. Lower lifts a quiet passage sooner. |
-| `auto_level_max_boost_db` | number, 0-120 dB | `68` | Caps how far auto level can raise quiet input. |
+| `gain` | number, 0.1-10 | `1.5` | Multiplies bar height after auto level: 2 is twice as tall, 0.5 half. With overflow on, taller bars wrap into the next color. |
+| `response_curve` | number, 0.25-4 | `1` | Shapes bar height after auto level and gain (height = level ^ curve). Below 1 lifts quiet bars toward loud ones; above 1 makes loud bars stand out more. 1 is linear. |
+| `auto_level` | boolean | `true` | On: bar height follows the music's recent loudness. Off: a fixed reference, so quiet music stays short and loud music tall; set the size with Gain. |
+| `auto_level_headroom` | number, 1-10 | `2` | Room above the recent loudness before a bar reaches full height. Higher gives shorter bars and fewer that fill the panel. Used only when `auto_level` is `true`. |
+| `auto_level_attack_seconds` | number, 0.01-30 | `20` | Time constant for adapting to louder music, in seconds. Lower reins in a sudden loud passage sooner; higher lets it fill the panel longer. Used only when `auto_level` is `true`. |
+| `auto_level_release_seconds` | number, 0.01-30 | `10` | Time constant for adapting to quieter music, in seconds. Lower brings a quiet passage back up sooner; higher keeps it short longer. Used only when `auto_level` is `true`. |
+| `auto_level_max_boost_db` | number, 0-120 | `68` | Most auto level may raise quiet music, in dB. Higher keeps quiet passages tall; lower lets them stay short. Used only when `auto_level` is `true`. |
+<!-- END GENERATED fft-settings:level -->
 
-### Look and color
+Auto level divides each bar by the recent peak envelope, and `auto_level_headroom`
+multiplies that divisor. With auto level off, a fixed reference is the divisor. Attack and
+release keep tracking the envelope while auto level is off, so the level is ready
+when it is switched back on.
 
+### Look
+
+<!-- BEGIN GENERATED fft-settings:look -->
 | Setting | Type and range | Default | What it changes |
 | --- | --- | --- | --- |
-| `theme` | registered theme name | `ocean` | Chooses bar, overflow, and peak colors. Built-ins are listed below; launch-time custom themes use their `my_*` IDs, which renaming a theme never changes. |
-| `brightness` | number, 0.1-1.0 | `1` | Scales this layer's RGB colors, including peaks. It does not change height and is separate from panel LED brightness. |
-| `gradient` | boolean | `false` | Uses a per-pixel vertical gradient instead of one color per bar. |
-| `overflow` | boolean | `true` | Allows heights over 1 to wrap through overflow color bands instead of clamping at the top. |
-| `bars` | boolean | `true` | Draws bars. Disable it for a peaks-only layer. |
-| `full` | boolean | `false` | Lights every pixel and crossfades between theme colors around the bar height. |
-| `spread_radius` | integer, 0-16 columns | `0` | Maximum distance over which a column can lift its neighbors. Zero disables spread. |
-| `spread_falloff` | number, 0-1 | `0.5` | Height retained per column of spread distance. Used when radius is nonzero. |
+| `theme` | one of the choices below | `ocean` | Color theme for this layer: it sets the bar, overflow, and peak colors. |
+| `brightness` | number, 0.1-1 (page: 10-100 %) | `1` | Scales this layer's colors, peaks included. It doesn't change bar height. 100 % is the theme's own colors; the panel's LED brightness still applies on top. |
+| `gradient` | boolean | `false` | On: each pixel gets its own color along the bar. Off: one color per bar. |
+| `overflow` | boolean | `true` | On: loud bars wrap past the top in layered colors. Off: bars stop at the top. |
+| `bars` | boolean | `true` | Draw the bars. Turn off to show only the peak markers. |
+| `full` | boolean | `false` | Light the whole column, crossfading at the bar height. |
+| `spread_radius` | integer, 0-16 | `0` | How many columns to each side a bar lifts its neighbors toward its height. Higher spreads wider; 0 is off. |
+| `spread_falloff` | number, 0-1 | `0.5` | Fraction of a bar's visible height kept per column of distance, 0 to 1. Higher gives broader, flatter shoulders; 0 lifts nothing. Used only when `spread_radius` is 1-16. |
 
-Built-in themes are `autumn`, `dynamic`, `dynamic_lateral_gradient`, `forest`,
-`ocean`, `rainbow`, `vice_city`, `vice_orange`, `vice_pink`, `vice_purple`,
-`vice_skyline`, `vice_teal`, and `warm`. Custom theme definitions are loaded at
-launch, not hot-reloaded. A saved layer that names a missing valid `my_*` theme falls
-back to `ocean` at launch and reports that fallback in the runtime snapshot.
+The `theme` choices are `autumn`, `dynamic`, `dynamic_lateral_gradient`, `forest`, `ocean`, `rainbow`, `vice_city`, `vice_orange`, `vice_pink`, `vice_purple`, `vice_skyline`, `vice_teal`, and `warm`.
+<!-- END GENERATED fft-settings:look -->
 
-### Motion, peaks, and dynamic themes
+Besides the built-in choices above, a layer can name a custom theme by its `my_*` ID,
+which renaming a theme never changes. Custom theme
+definitions are loaded at launch, not hot-reloaded. A saved layer that names a missing
+valid `my_*` theme falls back to `ocean` at launch and reports that fallback in the
+runtime snapshot.
 
+### Peaks
+
+<!-- BEGIN GENERATED fft-settings:peaks -->
 | Setting | Type and range | Default | What it changes |
 | --- | --- | --- | --- |
-| `shadow_enabled` | boolean | `false` | Retains fading pixels behind shrinking bars. |
-| `smoothing_rise_seconds` | number, 0-5 s | `0.2` | Time constant for movement toward a higher value; zero is immediate. |
-| `smoothing_fall_seconds` | number, 0-5 s | `0.2` | Time constant for movement toward a lower value; zero is immediate. |
-| `peak_enabled` | boolean | `false` | Draws one recent-maximum marker per column. |
-| `peak_color_mode` | `white`, `bar`, `contrast`, or `peak` | `contrast` | Selects white, the bar color, a contrast color, or the theme's peak color. |
-| `peak_hold_seconds` | number, 0-10 s | `0.09` | Time a marker stays at a newly reached height. |
-| `peak_fall_rate` | number, 0-50 panel heights/s | `7` | Downward speed after the hold; zero never falls. |
-| `dynamic_cycle_speed` | number, 0-5 | `0.06` | Color-cycle speed for `dynamic` themes; ignored by static themes. |
-| `dynamic_frozen` | boolean | `false` | Pauses color cycling for `dynamic` themes. |
+| `peak_enabled` | boolean | `false` | Show a marker that holds at each bar's recent peak. |
+| `peak_color_mode` | `white`, `bar`, `contrast`, or `peak` | `contrast` | Peak marker color: white, the bar's color, a contrasting color, or the theme's peak color. Used only when `peak_enabled` is `true`. |
+| `peak_hold_seconds` | number, 0-10 | `0.09` | Seconds a peak marker stays put before falling. Higher holds longer. Used only when `peak_enabled` is `true`. |
+| `peak_fall_rate` | number, 0-50 | `7` | How fast a peak marker drops after its hold, in panel heights per second. Higher falls faster; 0 never falls. Used only when `peak_enabled` is `true`. |
+<!-- END GENERATED fft-settings:peaks -->
+
+### Motion
+
+<!-- BEGIN GENERATED fft-settings:motion -->
+| Setting | Type and range | Default | What it changes |
+| --- | --- | --- | --- |
+| `shadow_enabled` | boolean | `false` | Let pixels fade out over a few frames instead of switching off. |
+| `smoothing_rise_seconds` | number, 0-5 | `0.2` | Time constant for bars rising toward a louder value, in seconds. Lower is snappier; 0 is instant. |
+| `smoothing_fall_seconds` | number, 0-5 | `0.2` | Time constant for bars falling toward a quieter value, in seconds. Higher leaves a longer tail; 0 is instant. |
+<!-- END GENERATED fft-settings:motion -->
+
+### Dynamic theme
+
+<!-- BEGIN GENERATED fft-settings:dynamic -->
+| Setting | Type and range | Default | What it changes |
+| --- | --- | --- | --- |
+| `dynamic_cycle_speed` | number, 0-5 | `0.06` | Color cycling speed for the dynamic themes; ignored by other themes. Used only when `theme` is `dynamic` or `dynamic_lateral_gradient`. |
+| `dynamic_frozen` | boolean | `false` | Pause color cycling for the dynamic themes. Used only when `theme` is `dynamic` or `dynamic_lateral_gradient`. |
+<!-- END GENERATED fft-settings:dynamic -->
 
 ### `pillow-bulk` restrictions
 

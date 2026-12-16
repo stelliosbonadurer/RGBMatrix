@@ -1156,7 +1156,7 @@
           "copy_source": null
          }
         ],
-        "help": "Color theme for this layer's bars."
+        "help": "Color theme for this layer: it sets the bar, overflow, and peak colors."
        },
        {
         "name": "brightness",
@@ -1384,7 +1384,7 @@
         "min": 1.0,
         "max": 24000.0,
         "default": 6300.0,
-        "help": "Highest frequency in Hz shown by the rightmost bar; at most half the sample rate."
+        "help": "Highest frequency in Hz shown by the rightmost bar. It must be above Min Hz and at most half the sample rate."
        },
        {
         "name": "frequency_scale",
