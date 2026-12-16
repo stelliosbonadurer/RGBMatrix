@@ -18,10 +18,13 @@ Pi's ``python3 -`` over SSH, so nothing is installed there and the gates come fr
 this tool's version. Evidence stays on the Pi. Only progress and the Markdown
 results table are printed here, and nothing is written on the Mac.
 
-Exit codes: 0 success, 1 a gate failed, 2 refused (bad arguments, no host, dirty
-or mismatched Pi checkout), 3 an operation failed after Pi state changed, 130
-interrupted on the Mac, 255 SSH itself failed. ``deploy`` and ``check`` never roll
-back on their own. They print the previous SHA.
+Exit codes: 0 success, 1 a gate failed or the check stopped early, 2 refused before
+the checkout or service changed (bad arguments, no host, a dirty or mismatched Pi
+checkout, an existing evidence directory; for ``deploy`` the Pi's ``deploy`` ref may
+already have moved), 3 an operation failed after Pi state changed (an unhealthy
+service after a restart, or an FFT process still alive), 130 interrupted on the Mac,
+255 SSH itself failed. ``deploy`` and ``check`` never roll back on their own. They
+print the previous SHA.
 """
 
 from __future__ import annotations
