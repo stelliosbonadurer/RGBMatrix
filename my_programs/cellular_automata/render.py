@@ -11,6 +11,13 @@ from typing import Protocol
 import numpy as np
 
 LIVE_COLOR = (255, 255, 255)
+# Built-in Life palettes, a live-cell color on black (D-016). M5 keeps these names.
+# The launch choices in matrix_controller/definitions.py are pinned to these keys.
+PALETTES: dict[str, tuple[int, int, int]] = {
+    "white": LIVE_COLOR,
+    "green": (0, 255, 64),
+    "amber": (255, 150, 0),
+}
 
 
 class Canvas(Protocol):

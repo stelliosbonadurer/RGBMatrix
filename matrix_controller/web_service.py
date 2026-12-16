@@ -110,6 +110,10 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/programs/fft_bluetooth.js": ("js/programs/fft_bluetooth.js", _JAVASCRIPT),
     "/static/js/programs/fft_themes.js": ("js/programs/fft_themes.js", _JAVASCRIPT),
     "/static/js/programs/fft_library.js": ("js/programs/fft_library.js", _JAVASCRIPT),
+    "/static/js/programs/cellular_automata.js": (
+        "js/programs/cellular_automata.js",
+        _JAVASCRIPT,
+    ),
     "/static/js/programs/graph_traversal.js": (
         "js/programs/graph_traversal.js",
         _JAVASCRIPT,

@@ -18,7 +18,7 @@ class RegistryTests(unittest.TestCase):
     def test_initial_allowlist_is_stable_and_sorted(self) -> None:
         self.assertEqual(
             [item.visualization_id for item in self.registry.list()],
-            ["fft", "graph_traversal", "master_theorem", "sorts", "system_info"],
+            ["cellular_automata", "fft", "graph_traversal", "master_theorem", "sorts", "system_info"],
         )
 
     def test_listing_does_not_import_hardware_applications(self) -> None:
@@ -26,7 +26,7 @@ class RegistryTests(unittest.TestCase):
         # If a future definition imports either application, this test environment's
         # missing rgbmatrix binding will make the regression visible.
         listing = [item.as_public_dict() for item in self.registry.list()]
-        self.assertEqual(len(listing), 5)
+        self.assertEqual(len(listing), 6)
         by_id = {item["id"]: item for item in listing}
         self.assertEqual(by_id["system_info"]["parameters"], [])
         self.assertTrue(all(by_id[item]["parameters"] for item in by_id if item != "system_info"))
@@ -45,6 +45,51 @@ class RegistryTests(unittest.TestCase):
                 ValidationError, "shared matrix settings.*led_brightness"
             ):
                 spec.validate_parameters({"led_brightness": 50})
+
+    def test_cellular_automata_entry_matches_the_m2_contract(self) -> None:
+        # cellular-automata M2 A1 (D-013 to D-016).
+        public = self.registry.get("cellular_automata").as_public_dict()
+        self.assertEqual(public["name"], "Cellular automata")
+        self.assertFalse(public["supports_live_control"])
+        self.assertFalse(public["requires_audio"])
+        self.assertEqual(public["files"], [])
+        by_name = {item["name"]: item for item in public["parameters"]}
+        self.assertEqual(
+            list(by_name),
+            ["automaton", "start", "pattern", "rule", "custom_rule", "density", "seed", "speed", "palette"],
+        )
+        self.assertEqual(
+            {name: item["default"] for name, item in by_name.items()},
+            {
+                "automaton": "life", "start": "random", "pattern": "classic/glider",
+                "rule": "pattern", "custom_rule": "B3/S23", "density": 30, "seed": 0,
+                "speed": 10, "palette": "white",
+            },
+        )
+        self.assertEqual(by_name["automaton"]["choices"], ["life"])
+        self.assertEqual(by_name["start"]["choices"], ["random", "library"])
+        self.assertEqual(len(by_name["pattern"]["choices"]), 42)
+        self.assertEqual(
+            by_name["rule"]["choices"],
+            ["pattern", "life", "highlife", "day-and-night", "seeds", "maze", "custom"],
+        )
+        self.assertEqual(by_name["palette"]["choices"], ["white", "green", "amber"])
+        self.assertEqual((by_name["density"]["minimum"], by_name["density"]["maximum"]), (1, 99))
+        self.assertEqual((by_name["seed"]["minimum"], by_name["seed"]["maximum"]), (0, 2**32 - 1))
+        self.assertEqual((by_name["speed"]["minimum"], by_name["speed"]["maximum"]), (1, 30))
+
+    def test_cellular_automata_refuses_a_bad_custom_rule(self) -> None:
+        spec = self.registry.get("cellular_automata")
+        for rule in ("B9/S23", "B33/S2", "life please", ""):
+            with self.subTest(rule=rule), self.assertRaisesRegex(ValidationError, "custom_rule"):
+                spec.validate_parameters({"rule": "custom", "custom_rule": rule})
+        self.assertEqual(
+            spec.validate_parameters({"rule": "custom", "custom_rule": "S23/B36"})["custom_rule"],
+            "S23/B36",
+        )
+        for bad in ({"seed": 2**32}, {"pattern": "nope"}, {"palette": "pink"}, {"automaton": "wireworld"}):
+            with self.subTest(bad=bad), self.assertRaises(ValidationError):
+                spec.validate_parameters(bad)
 
     def test_public_parameters_carry_their_cli_flags(self) -> None:
         cycles = self.registry.get("graph_traversal").parameter("allow_cycles").as_public_dict()

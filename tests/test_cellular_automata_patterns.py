@@ -17,7 +17,14 @@ from my_programs.cellular_automata.library import (
     place_centered,
 )
 from my_programs.cellular_automata.rle import parse_rle
+from my_programs.cellular_automata.render import PALETTES
+from my_programs.cellular_automata.rule_notation import PRESETS, parse_counts
 from my_programs.cellular_automata.rules import parse_rule
+from matrix_controller.definitions import (
+    CELLULAR_AUTOMATA_PATTERN_IDS,
+    CELLULAR_AUTOMATA_RULE_CHOICES,
+    application_parameters,
+)
 
 # The jslife files that fit 64x64 today (SCOPE.md); a change here is a library change.
 JSLIFE_FITTING_COUNT = 34
@@ -146,3 +153,30 @@ class LibraryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LaunchChoiceTests(unittest.TestCase):
+    """cellular-automata M2: the page's menus stay pinned to the program (D-015, D-016)."""
+
+    def test_pattern_choices_equal_the_library_index_in_order(self) -> None:
+        self.assertEqual(
+            list(CELLULAR_AUTOMATA_PATTERN_IDS), [entry.id for entry in build_index()]
+        )
+
+    def test_rule_choices_are_pattern_the_presets_and_custom(self) -> None:
+        self.assertEqual(
+            CELLULAR_AUTOMATA_RULE_CHOICES, ("pattern", *PRESETS, "custom")
+        )
+
+    def test_palette_choices_are_the_renderer_palettes(self) -> None:
+        palette = next(
+            p for p in application_parameters("cellular_automata") if p.name == "palette"
+        )
+        self.assertEqual(palette.choices, tuple(PALETTES))
+
+    def test_rule_notation_matches_parse_rule(self) -> None:
+        for text in ("life", "B36/S23", "s23/b3", "23/3", "B2/S"):
+            with self.subTest(text=text):
+                birth, survive = parse_counts(text)
+                rule = parse_rule(text)
+                self.assertEqual((birth, survive), (rule.birth, rule.survive))

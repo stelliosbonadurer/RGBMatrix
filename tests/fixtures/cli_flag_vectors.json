@@ -427,6 +427,255 @@
   },
   {
    "parameter": {
+    "name": "automaton",
+    "type": "enum",
+    "default": "life",
+    "description": "Which automaton runs. Life-like rules for now; more arrive in later updates.",
+    "restart_required": true,
+    "cli_flag": "--automaton",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "choices": [
+     "life"
+    ],
+    "maximum_length": 256
+   },
+   "value": "life",
+   "argv": [
+    "--automaton",
+    "life"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "start",
+    "type": "enum",
+    "default": "random",
+    "description": "Start from a random board or a library pattern.",
+    "restart_required": true,
+    "cli_flag": "--start",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "choices": [
+     "random",
+     "library"
+    ],
+    "maximum_length": 256
+   },
+   "value": "random",
+   "argv": [
+    "--start",
+    "random"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "pattern",
+    "type": "enum",
+    "default": "classic/glider",
+    "description": "Library pattern, centered on the board. Only patterns that fit 64x64 are listed.",
+    "restart_required": true,
+    "cli_flag": "--pattern",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "choices": [
+     "classic/glider",
+     "classic/lwss",
+     "classic/gosper-gun",
+     "classic/r-pentomino",
+     "classic/acorn",
+     "classic/diehard",
+     "classic/pulsar",
+     "classic/pentadecathlon",
+     "applications/1-per-gen",
+     "c2-extended/c2-0002",
+     "c2-extended/c2-0004",
+     "c2-extended/c2-0112",
+     "c2-extended/c2-0180",
+     "c2-extended/c2-0212",
+     "c2-extended/c2-0292",
+     "c2-extended/c2-0332",
+     "c2-extended/c2-0428",
+     "c2-extended/c2-0564",
+     "fuses/d-3333333",
+     "interactions/grow-ss-10c23",
+     "interactions/rakecrystal2",
+     "misc/1xtumbler",
+     "misc/heisenburp-92",
+     "misc/move-fishhook",
+     "misc/pond-burn-16",
+     "misc/refl-stable-180",
+     "osc/o0017",
+     "osc/o0045-gun",
+     "osc/o0051",
+     "osc/o0063",
+     "osc/o0075",
+     "osc-supported/s0018",
+     "osc-supported/s0021",
+     "osc-supported/s0026",
+     "osc-supported/s0031",
+     "osc-supported/s0036",
+     "synthesis/make-blockarray",
+     "velocity-2c5/2c5waveguide",
+     "velocity-c2/stretch-p16wick",
+     "velocity-c3/puffer-c3p9",
+     "velocity-other/ships-2c7",
+     "wicks/w00023"
+    ],
+    "maximum_length": 256
+   },
+   "value": "classic/glider",
+   "argv": [
+    "--pattern",
+    "classic/glider"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "rule",
+    "type": "enum",
+    "default": "pattern",
+    "description": "Birth/survival rule. 'pattern' uses the library pattern's own rule, or Life for a random start.",
+    "restart_required": true,
+    "cli_flag": "--rule",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "choices": [
+     "pattern",
+     "life",
+     "highlife",
+     "day-and-night",
+     "seeds",
+     "maze",
+     "custom"
+    ],
+    "maximum_length": 256
+   },
+   "value": "pattern",
+   "argv": [
+    "--rule",
+    "pattern"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "custom_rule",
+    "type": "string",
+    "default": "B3/S23",
+    "description": "Custom rule in B/S notation, for example B36/S23.",
+    "restart_required": true,
+    "cli_flag": "--custom-rule",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "maximum_length": 32
+   },
+   "value": "B3/S23",
+   "argv": [
+    "--custom-rule",
+    "B3/S23"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "density",
+    "type": "int",
+    "default": 30,
+    "description": "Random start: percent of cells alive.",
+    "restart_required": true,
+    "cli_flag": "--density",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 1,
+    "maximum": 99
+   },
+   "value": 30,
+   "argv": [
+    "--density",
+    "30"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "seed",
+    "type": "int",
+    "default": 0,
+    "description": "Random start: the same seed gives the same run.",
+    "restart_required": true,
+    "cli_flag": "--seed",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 0,
+    "maximum": 4294967295
+   },
+   "value": 0,
+   "argv": [
+    "--seed",
+    "0"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "seed",
+    "type": "int",
+    "default": 0,
+    "description": "Random start: the same seed gives the same run.",
+    "restart_required": true,
+    "cli_flag": "--seed",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 0,
+    "maximum": 4294967295
+   },
+   "value": 2147483647,
+   "argv": [
+    "--seed",
+    "2147483647"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "speed",
+    "type": "int",
+    "default": 10,
+    "description": "Generations per second.",
+    "restart_required": true,
+    "cli_flag": "--speed",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 1,
+    "maximum": 30
+   },
+   "value": 10,
+   "argv": [
+    "--speed",
+    "10"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "palette",
+    "type": "enum",
+    "default": "white",
+    "description": "Live-cell color on a black board.",
+    "restart_required": true,
+    "cli_flag": "--palette",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "choices": [
+     "white",
+     "green",
+     "amber"
+    ],
+    "maximum_length": 256
+   },
+   "value": "white",
+   "argv": [
+    "--palette",
+    "white"
+   ]
+  },
+  {
+   "parameter": {
     "name": "audio_source",
     "type": "enum",
     "default": "usb-mic",

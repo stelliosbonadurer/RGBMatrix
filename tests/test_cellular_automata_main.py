@@ -18,11 +18,14 @@ import numpy as np
 import launch_rgbmatrix
 from my_programs.cellular_automata import main as ca_main
 from my_programs.cellular_automata.timing import TimingRecorder
+from matrix_controller.registry import build_default_registry
+from matrix_controller.schema import ValidationError
 
 
 class FakeCanvas:
     def __init__(self) -> None:
         self.lit: set[tuple[int, int]] = set()
+        self.colors: set[tuple[int, int, int]] = set()
         self.clears = 0
 
     def Clear(self) -> None:
@@ -31,6 +34,7 @@ class FakeCanvas:
 
     def SetPixel(self, x: int, y: int, red: int, green: int, blue: int) -> None:
         self.lit.add((x, y))
+        self.colors.add((red, green, blue))
 
 
 class FakeClock:
@@ -52,33 +56,45 @@ def parse(*argv: str) -> argparse.Namespace:
 class ArgumentTests(unittest.TestCase):
     def test_defaults_match_d012(self) -> None:
         args = parse()
-        self.assertEqual((args.speed, args.density, args.seed, args.rule, args.pattern), (10, 30, None, None, None))
+        self.assertEqual(
+            (args.speed, args.density, args.seed, args.rule, args.start, args.palette),
+            (10, 30, None, "pattern", "random", "white"),
+        )
 
     def test_out_of_range_values_are_rejected(self) -> None:
-        for argv in (("--speed", "0"), ("--speed", "31"), ("--density", "0"), ("--density", "100"), ("--seed", "-1"), ("--speed", "fast")):
+        for argv in (("--speed", "0"), ("--speed", "31"), ("--density", "0"), ("--density", "100"), ("--seed", "-1"), ("--seed", str(2**32)), ("--speed", "fast"),
+            ("--rule", "B3/S23"), ("--palette", "pink"), ("--pattern", "nope"), ("--start", "saved"),
+        ):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit, msg=argv):
                 parse(*argv)
-        args = parse("--speed", "30", "--density", "99", "--seed", "0")
-        self.assertEqual((args.speed, args.density, args.seed), (30, 99, 0))
+        args = parse("--speed", "30", "--density", "99", "--seed", str(2**32 - 1))
+        self.assertEqual((args.speed, args.density, args.seed), (30, 99, 2**32 - 1))
 
 
 class RuleChoiceTests(unittest.TestCase):
-    """D-010: the pattern's rule unless --rule is given."""
+    """D-010, D-014: the pattern's rule unless a preset or custom rule is chosen."""
 
     def test_pattern_runs_under_its_own_rule(self) -> None:
-        plan = ca_main.resolve_start(parse("--pattern", "classic/glider"), 64, 64)
+        plan = ca_main.resolve_start(parse("--start", "library", "--pattern", "classic/glider"), 64, 64)
         self.assertEqual(plan.rule.notation, "B3/S23")
         self.assertEqual(plan.notes, [])
         self.assertEqual(int(plan.board.sum()), 5)
 
     def test_explicit_rule_overrides_with_a_note(self) -> None:
-        plan = ca_main.resolve_start(parse("--pattern", "classic/glider", "--rule", "highlife"), 64, 64)
+        plan = ca_main.resolve_start(parse("--start", "library", "--pattern", "classic/glider", "--rule", "highlife"), 64, 64
+        )
         self.assertEqual(plan.rule.notation, "B36/S23")
         self.assertEqual(len(plan.notes), 1)
         self.assertIn("overrides the pattern's B3/S23", plan.notes[0])
 
     def test_explicit_rule_equal_to_the_pattern_adds_no_note(self) -> None:
-        plan = ca_main.resolve_start(parse("--pattern", "classic/glider", "--rule", "S23/B3"), 64, 64)
+        plan = ca_main.resolve_start(parse(
+                "--start", "library", "--pattern", "classic/glider",
+                "--rule", "custom", "--custom-rule", "S23/B3",
+            ),
+            64,
+            64,
+        )
         self.assertEqual(plan.notes, [])
 
     def test_random_start_runs_life_and_records_its_seed(self) -> None:
@@ -89,6 +105,28 @@ class RuleChoiceTests(unittest.TestCase):
         again = ca_main.resolve_start(parse("--seed", "9"), 64, 64)
         self.assertTrue(np.array_equal(plan.board, again.board))
 
+    def test_random_start_takes_a_preset_or_custom_rule(self) -> None:
+        self.assertEqual(ca_main.resolve_start(parse("--seed", "1", "--rule", "seeds"), 64, 64).rule.notation, "B2/S")
+        custom = parse("--seed", "1", "--rule", "custom", "--custom-rule", "b36/s23")
+        self.assertEqual(ca_main.resolve_start(custom, 64, 64).rule.notation, "B36/S23")
+
+    def test_custom_rule_is_ignored_unless_chosen(self) -> None:
+        args = parse("--seed", "1", "--rule", "highlife", "--custom-rule", "garbage")
+        self.assertEqual(ca_main.resolve_start(args, 64, 64).rule.notation, "B36/S23")
+
+    def test_pattern_without_library_start_is_noted(self) -> None:
+        plan = ca_main.resolve_start(parse("--pattern", "classic/diehard", "--seed", "1"), 64, 64)
+        self.assertEqual(plan.notes, ["--pattern classic/diehard is ignored without --start library"])
+        self.assertIn("random", plan.source)
+        self.assertEqual(ca_main.resolve_start(parse("--seed", "1"), 64, 64).notes, [])
+
+    def test_library_start_ignores_density_and_seed(self) -> None:
+        one = ca_main.resolve_start(parse("--start", "library", "--seed", "1", "--density", "90"), 64, 64)
+        two = ca_main.resolve_start(parse("--start", "library", "--seed", "2"), 64, 64)
+        self.assertEqual(one.source, "pattern classic/glider")
+        self.assertIsNone(one.seed)
+        self.assertTrue(np.array_equal(one.board, two.board))
+
     def test_missing_seed_is_chosen_and_reported(self) -> None:
         plan = ca_main.resolve_start(parse(), 64, 64)
         self.assertIsInstance(plan.seed, int)
@@ -97,7 +135,8 @@ class RuleChoiceTests(unittest.TestCase):
 
 class RunnerTests(unittest.TestCase):
     def _runner(self, *argv: str, recorder=None):
-        plan = ca_main.resolve_start(parse(*argv), 64, 64)
+        args = parse(*argv)
+        plan = ca_main.resolve_start(args, 64, 64)
         engine = ca_main.LifeEngine(plan.rule, plan.board)
         swaps = []
         canvases = [FakeCanvas(), FakeCanvas()]
@@ -107,7 +146,10 @@ class RunnerTests(unittest.TestCase):
             return canvases[len(swaps) % 2]
 
         messages: list[str] = []
-        runner = ca_main.Runner(engine, canvases[0], swap, recorder, clock=FakeClock(), log=messages.append)
+        runner = ca_main.Runner(
+            engine, canvases[0], swap, recorder, clock=FakeClock(), log=messages.append,
+            color=ca_main.PALETTES[args.palette],
+        )
         return runner, engine, swaps, messages
 
     def test_draws_exactly_the_live_cells(self) -> None:
@@ -120,7 +162,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(drawn.clears, 1)
 
     def test_still_board_holds_the_frame_and_stops_stepping(self) -> None:
-        runner, engine, swaps, messages = self._runner("--pattern", "classic/diehard")
+        runner, engine, swaps, messages = self._runner("--start", "library", "--pattern", "classic/diehard")
         runner.show_current()
         ticks = 0
         while runner.tick():
@@ -133,6 +175,14 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(runner.tick())
         self.assertEqual((len(swaps), engine.generation), (swap_count, 131))
         self.assertEqual(messages, ["Still board at generation 131 (empty); holding it."])
+
+    def test_palette_sets_the_live_cell_color(self) -> None:
+        for name in ("white", "green", "amber"):
+            with self.subTest(palette=name):
+                runner, _engine, swaps, _ = self._runner("--seed", "4", "--palette", name)
+                runner.show_current()
+                self.assertEqual(swaps[-1].colors, {ca_main.PALETTES[name]})
+        self.assertEqual(ca_main.PALETTES["white"], (255, 255, 255))
 
     def test_records_one_sample_per_generation(self) -> None:
         stream = io.StringIO()
@@ -219,6 +269,58 @@ class TimingRecorderTests(unittest.TestCase):
         self.assertIsNone(summary["generations_per_second"])
 
 
+class ControllerArgvTests(unittest.TestCase):
+    """A2: the argv the controller builds parses here into the page's choices."""
+
+    def _parse_controller_argv(self, values: dict) -> argparse.Namespace:
+        definition = build_default_registry().get("cellular_automata")
+        matrix = {parameter.name: parameter.default for parameter in definition.matrix_parameters}
+        argv = definition.build_argv("/fixed/python", values, matrix_values=matrix)
+        self.assertEqual(argv[1], str(Path(ca_main.__file__).resolve()))
+        app = ca_main.NativeMatrixApp()
+        ca_main.add_arguments(app.parser)
+        return app.parser.parse_args(argv[2:])
+
+    def test_defaults_launch_life_from_seed_zero(self) -> None:
+        args = self._parse_controller_argv({})
+        plan = ca_main.resolve_start(args, 64, 64)
+        self.assertEqual((plan.rule.notation, plan.seed, args.speed, args.palette), ("B3/S23", 0, 10, "white"))
+        self.assertTrue(np.array_equal(plan.board, ca_main.random_board(64, 64, 30, 0)))
+
+    def test_custom_setup_round_trips(self) -> None:
+        args = self._parse_controller_argv({
+            "start": "library", "pattern": "classic/gosper-gun", "rule": "custom",
+            "custom_rule": "B36/S23", "speed": 30, "palette": "amber", "seed": 2**32 - 1,
+        })
+        plan = ca_main.resolve_start(args, 64, 64)
+        self.assertEqual(plan.rule.notation, "B36/S23")
+        self.assertEqual(plan.source, "pattern classic/gosper-gun")
+        self.assertEqual((args.speed, args.palette, args.seed), (30, "amber", 2**32 - 1))
+        self.assertEqual(int(plan.board.sum()), 36)
+
+    def test_random_setup_round_trips(self) -> None:
+        args = self._parse_controller_argv({"rule": "maze", "density": 55, "seed": 123, "palette": "green"})
+        plan = ca_main.resolve_start(args, 64, 64)
+        self.assertEqual((plan.rule.notation, plan.seed), ("B3/S12345", 123))
+        self.assertTrue(np.array_equal(plan.board, ca_main.random_board(64, 64, 55, 123)))
+
+    def test_bad_custom_rule_is_refused_before_launch(self) -> None:
+        definition = build_default_registry().get("cellular_automata")
+        with self.assertRaisesRegex(ValidationError, "custom_rule.*B9/S23"):
+            definition.validate_parameters({"rule": "custom", "custom_rule": "B9/S23"})
+        # Hidden but still passed, so it is checked whatever the rule is: a value
+        # like "-3/23" would otherwise make this parser exit after an accepted launch.
+        for rule in ("life", "pattern"):
+            with self.subTest(rule=rule), self.assertRaisesRegex(ValidationError, "custom_rule"):
+                definition.validate_parameters({"rule": rule, "custom_rule": "-3/23"})
+
+    def test_every_accepted_custom_rule_parses_here(self) -> None:
+        for text in ("B36/S23", "S23/B3", "23/3", "B2/S", "/", "life"):
+            with self.subTest(text=text):
+                args = self._parse_controller_argv({"rule": "highlife", "custom_rule": text})
+                self.assertEqual(args.custom_rule, text)
+
+
 class MainTests(unittest.TestCase):
     def test_list_patterns_prints_every_id_without_the_matrix(self) -> None:
         out = io.StringIO()
@@ -245,7 +347,7 @@ class MainTests(unittest.TestCase):
         self.assertEqual(seen, [True])
 
     def test_bad_rule_or_pattern_fails_before_the_matrix(self) -> None:
-        for extra in (["--rule", "B9/S23"], ["--pattern", "nope"]):
+        for extra in (["--rule", "custom", "--custom-rule", "B9/S23"], ["--start", "library", "--pattern", "nope"]):
             with patch.object(sys, "argv", ["main.py", *extra]), patch.object(
                 ca_main.NativeMatrixApp, "initialize_matrix", side_effect=AssertionError
             ), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

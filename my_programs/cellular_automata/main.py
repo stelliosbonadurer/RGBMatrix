@@ -29,58 +29,34 @@ import numpy as np
 
 from cellular_automata.engine import LifeEngine
 from cellular_automata.library import build_index, load_pattern, place_centered, random_board
-from cellular_automata.render import draw_live_cells
-from cellular_automata.rules import PRESETS, LifeRule, parse_rule
+from cellular_automata.render import PALETTES, draw_live_cells
+from cellular_automata.rules import LifeRule, parse_rule
 from cellular_automata.timing import TimingRecorder
 from dsa_visualizations.native_matrix import NativeMatrixApp
+from matrix_controller.definitions import application_parameters
 
-# D-012: approved launch defaults.
-SPEED_RANGE = (1, 30)
-DEFAULT_SPEED = 10
-DENSITY_RANGE = (1, 99)
-DEFAULT_DENSITY = 30
+# D-012's speed, density, and seed ranges live in the parameter specs.
+DEFAULT_DENSITY = next(
+    p.default for p in application_parameters("cellular_automata") if p.name == "density"
+)
+PATTERN_DEFAULT = next(
+    p.default for p in application_parameters("cellular_automata") if p.name == "pattern"
+)
 DEFAULT_RULE = "life"
 HOLD_POLL_SECONDS = 0.1
 
 
-def _bounded_int(name: str, low: int, high: int) -> Callable[[str], int]:
-    def parse(text: str) -> int:
-        try:
-            value = int(text)
-        except ValueError:
-            raise argparse.ArgumentTypeError(f"{name} must be a whole number") from None
-        if not low <= value <= high:
-            raise argparse.ArgumentTypeError(f"{name} must be {low}-{high}, got {value}")
-        return value
-
-    return parse
-
-
 def add_arguments(parser: argparse.ArgumentParser) -> None:
-    presets = ", ".join(PRESETS)
-    parser.add_argument(
-        "--rule",
-        help=f"Preset ({presets}) or B/S rule such as B36/S23. Default: the "
-        "pattern's own rule, or life for a random start.",
-    )
-    parser.add_argument("--pattern", help="Library pattern id; omit for a random start.")
-    parser.add_argument(
-        "--density",
-        type=_bounded_int("density", *DENSITY_RANGE),
-        default=DEFAULT_DENSITY,
-        help="Random start: percent of live cells, 1-99 (default 30).",
-    )
-    parser.add_argument(
-        "--seed",
-        type=_bounded_int("seed", 0, 2**32 - 1),
-        help="Random start: seed; the same seed gives the same run (default: chosen and printed).",
-    )
-    parser.add_argument(
-        "--speed",
-        type=_bounded_int("speed", *SPEED_RANGE),
-        default=DEFAULT_SPEED,
-        help="Generations per second, 1-30 (default 10).",
-    )
+    """The managed program's options (one contract with the page), plus two CLI-only ones.
+
+    Run directly, a missing ``--seed`` is chosen and printed (D-012), so its argparse
+    default is None; the controller always passes one (D-013).
+    """
+    for parameter in application_parameters("cellular_automata"):
+        if parameter.name == "seed":
+            parameter.add_to_argparse(parser, argument_default=None)
+        else:
+            parameter.add_to_argparse(parser)
     parser.add_argument(
         "--list-patterns", action="store_true", help="Print the library pattern ids and exit."
     )
@@ -88,6 +64,15 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         "--timing-out",
         help="Write per-generation timing JSON here when the run ends (Pi measurement).",
     )
+
+
+def rule_text(args: argparse.Namespace) -> str | None:
+    """The rule to parse, or None for the pattern's own rule (D-010, D-014)."""
+    if args.rule == "pattern":
+        return None
+    if args.rule == "custom":
+        return args.custom_rule
+    return args.rule
 
 
 @dataclass
@@ -100,23 +85,30 @@ class StartPlan:
 
 
 def resolve_start(args: argparse.Namespace, height: int, width: int) -> StartPlan:
-    """The first board and the rule (D-010: the pattern's rule unless --rule is given)."""
-    if args.pattern:
+    """The first board and the rule (D-010: the pattern's rule unless one is chosen)."""
+    chosen = rule_text(args)
+    if args.start == "library":
         pattern = load_pattern(args.pattern)
         board = place_centered(pattern.cells, height, width)
         pattern_rule = parse_rule(pattern.rule or "B3/S23")
         plan = StartPlan(board, pattern_rule, f"pattern {args.pattern}")
-        if args.rule:
-            plan.rule = parse_rule(args.rule)
+        if chosen is not None:
+            plan.rule = parse_rule(chosen)
             if plan.rule != pattern_rule:
                 plan.notes.append(
-                    f"--rule {plan.rule.notation} overrides the pattern's {pattern_rule.notation}"
+                    f"rule {plan.rule.notation} overrides the pattern's {pattern_rule.notation}"
                 )
         return plan
+    if args.pattern != PATTERN_DEFAULT:
+        plan_notes = [f"--pattern {args.pattern} is ignored without --start library"]
+    else:
+        plan_notes = []
     seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
     board = random_board(height, width, args.density, seed)
-    rule = parse_rule(args.rule or DEFAULT_RULE)
-    return StartPlan(board, rule, f"random {args.density}% seed {seed}", seed=seed)
+    rule = parse_rule(chosen or DEFAULT_RULE)
+    return StartPlan(
+        board, rule, f"random {args.density}% seed {seed}", seed=seed, notes=plan_notes
+    )
 
 
 class Runner:
@@ -130,8 +122,10 @@ class Runner:
         recorder: TimingRecorder | None = None,
         clock: Callable[[], float] = time.perf_counter,
         log: Callable[[str], None] = print,
+        color: tuple[int, int, int] = PALETTES["white"],
     ) -> None:
         self.engine = engine
+        self.color = color
         self.canvas = canvas
         self._swap = swap
         self._recorder = recorder
@@ -140,7 +134,7 @@ class Runner:
         self.held = False
 
     def show_current(self) -> None:
-        draw_live_cells(self.canvas, self.engine.board)
+        draw_live_cells(self.canvas, self.engine.board, self.color)
         self.canvas = self._swap(self.canvas)
 
     def tick(self) -> bool:
@@ -151,7 +145,7 @@ class Runner:
         started = clock()
         still = self.engine.step()
         stepped = clock()
-        live = draw_live_cells(self.canvas, self.engine.board)
+        live = draw_live_cells(self.canvas, self.engine.board, self.color)
         drawn = clock()
         self.canvas = self._swap(self.canvas)
         swapped = clock()
@@ -208,9 +202,10 @@ def main() -> int:
 
     # Validate everything the panel doesn't decide before taking the matrix.
     try:
-        if args.rule:
-            parse_rule(args.rule)
-        if args.pattern:
+        chosen = rule_text(args)
+        if chosen is not None:
+            parse_rule(chosen)
+        if args.start == "library":
             load_pattern(args.pattern)
     except ValueError as exc:
         app.parser.error(str(exc))
@@ -231,14 +226,16 @@ def main() -> int:
 
     print(
         f"Cellular automata: {plan.rule.notation}, {plan.source}, "
-        f"{args.speed} generations/s, {width}x{height}"
+        f"{args.speed} generations/s, {args.palette}, {width}x{height}"
     )
     for note in plan.notes:
         print(f"Note: {note}")
 
     engine = LifeEngine(plan.rule, plan.board)
     recorder = TimingRecorder(timing_stream) if timing_stream is not None else None
-    runner = Runner(engine, app.canvas, app.matrix.SwapOnVSync, recorder)
+    runner = Runner(
+        engine, app.canvas, app.matrix.SwapOnVSync, recorder, color=PALETTES[args.palette]
+    )
 
     previous_sigterm = signal.getsignal(signal.SIGTERM)
     signal.signal(signal.SIGTERM, _request_exit)
@@ -260,6 +257,7 @@ def main() -> int:
                     "seed": plan.seed,
                     "density": args.density,
                     "speed": args.speed,
+                    "palette": args.palette,
                     "width": width,
                     "height": height,
                     "history_capacity": engine.history.capacity,

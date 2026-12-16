@@ -385,6 +385,138 @@ GRAPH_TRAVERSAL_PARAMETERS: tuple[ParameterSpec, ...] = (
 )
 
 
+# Cellular automata (cellular-automata M2). The library ids in ``build_index()``
+# order: classics, then the jslife files that fit 64x64 (D-015). Data only, so the
+# controller never scans ~700 files; test_cellular_automata_patterns pins it.
+CELLULAR_AUTOMATA_PATTERN_IDS: tuple[str, ...] = (
+    "classic/glider",
+    "classic/lwss",
+    "classic/gosper-gun",
+    "classic/r-pentomino",
+    "classic/acorn",
+    "classic/diehard",
+    "classic/pulsar",
+    "classic/pentadecathlon",
+    "applications/1-per-gen",
+    "c2-extended/c2-0002",
+    "c2-extended/c2-0004",
+    "c2-extended/c2-0112",
+    "c2-extended/c2-0180",
+    "c2-extended/c2-0212",
+    "c2-extended/c2-0292",
+    "c2-extended/c2-0332",
+    "c2-extended/c2-0428",
+    "c2-extended/c2-0564",
+    "fuses/d-3333333",
+    "interactions/grow-ss-10c23",
+    "interactions/rakecrystal2",
+    "misc/1xtumbler",
+    "misc/heisenburp-92",
+    "misc/move-fishhook",
+    "misc/pond-burn-16",
+    "misc/refl-stable-180",
+    "osc/o0017",
+    "osc/o0045-gun",
+    "osc/o0051",
+    "osc/o0063",
+    "osc/o0075",
+    "osc-supported/s0018",
+    "osc-supported/s0021",
+    "osc-supported/s0026",
+    "osc-supported/s0031",
+    "osc-supported/s0036",
+    "synthesis/make-blockarray",
+    "velocity-2c5/2c5waveguide",
+    "velocity-c2/stretch-p16wick",
+    "velocity-c3/puffer-c3p9",
+    "velocity-other/ships-2c7",
+    "wicks/w00023",
+)
+# ``pattern`` uses the pattern's own rule, Life for a random start (D-010, D-014).
+# The presets are ``rule_notation.PRESETS``, pinned by a test.
+CELLULAR_AUTOMATA_RULE_CHOICES: tuple[str, ...] = (
+    "pattern",
+    "life",
+    "highlife",
+    "day-and-night",
+    "seeds",
+    "maze",
+    "custom",
+)
+CELLULAR_AUTOMATA_SEED_MAXIMUM = 2**32 - 1
+CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
+    *MATRIX_PARAMETERS,
+    ParameterSpec(
+        "automaton",
+        "--automaton",
+        "enum",
+        "life",
+        "Which automaton runs. Life-like rules for now; more arrive in later updates.",
+        choices=("life",),
+    ),
+    ParameterSpec(
+        "start",
+        "--start",
+        "enum",
+        "random",
+        "Start from a random board or a library pattern.",
+        choices=("random", "library"),
+    ),
+    ParameterSpec(
+        "pattern",
+        "--pattern",
+        "enum",
+        "classic/glider",
+        "Library pattern, centered on the board. Only patterns that fit 64x64 are listed.",
+        choices=CELLULAR_AUTOMATA_PATTERN_IDS,
+    ),
+    ParameterSpec(
+        "rule",
+        "--rule",
+        "enum",
+        "pattern",
+        "Birth/survival rule. 'pattern' uses the library pattern's own rule, or Life "
+        "for a random start.",
+        choices=CELLULAR_AUTOMATA_RULE_CHOICES,
+    ),
+    ParameterSpec(
+        "custom_rule",
+        "--custom-rule",
+        "string",
+        "B3/S23",
+        "Custom rule in B/S notation, for example B36/S23.",
+        maximum_length=32,
+    ),
+    ParameterSpec(
+        "density",
+        "--density",
+        "int",
+        30,
+        "Random start: percent of cells alive.",
+        1,
+        99,
+    ),
+    ParameterSpec(
+        "seed",
+        "--seed",
+        "int",
+        0,
+        "Random start: the same seed gives the same run.",
+        0,
+        CELLULAR_AUTOMATA_SEED_MAXIMUM,
+    ),
+    ParameterSpec("speed", "--speed", "int", 10, "Generations per second.", 1, 30),
+    ParameterSpec(
+        "palette",
+        "--palette",
+        "enum",
+        "white",
+        "Live-cell color on a black board.",
+        choices=("white", "green", "amber"),
+    ),
+)
+
+
 def application_parameters(visualization_id: str) -> tuple[ParameterSpec, ...]:
     """Return only parameters owned by an application's parser extension.
 
@@ -394,6 +526,7 @@ def application_parameters(visualization_id: str) -> tuple[ParameterSpec, ...]:
     """
 
     all_parameters = {
+        "cellular_automata": CELLULAR_AUTOMATA_PARAMETERS,
         "fft": FFT_PARAMETERS,
         "graph_traversal": GRAPH_TRAVERSAL_PARAMETERS,
         "master_theorem": MASTER_THEOREM_PARAMETERS,

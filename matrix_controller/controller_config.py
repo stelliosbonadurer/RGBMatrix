@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from .definitions import (
+    CELLULAR_AUTOMATA_PARAMETERS,
     FFT_PARAMETERS,
     GRAPH_TRAVERSAL_PARAMETERS,
     MASTER_THEOREM_PARAMETERS,
@@ -148,6 +149,7 @@ def load_controller_config(path: Path | None) -> ControllerConfig:
     boot_visualization = boot.get("visualization_id", "system_info")
     allowed_visualizations = {
         "system_info",
+        "cellular_automata",
         "fft",
         "graph_traversal",
         "sorts",
@@ -156,7 +158,7 @@ def load_controller_config(path: Path | None) -> ControllerConfig:
     if boot_visualization is not None and boot_visualization not in allowed_visualizations:
         raise ControllerConfigError(
             "boot.visualization_id must be system_info, fft, graph_traversal, "
-            "sorts, master_theorem, or null"
+            "sorts, master_theorem, cellular_automata, or null"
         )
 
     matrix = _require_object(root.get("matrix", {}), "matrix")
@@ -167,6 +169,9 @@ def load_controller_config(path: Path | None) -> ControllerConfig:
     matrix_names = {parameter.name for parameter in MATRIX_PARAMETERS}
     parameters_by_visualization = {
         "system_info": (),
+        "cellular_automata": tuple(
+            p for p in CELLULAR_AUTOMATA_PARAMETERS if p.name not in matrix_names
+        ),
         "fft": tuple(p for p in FFT_PARAMETERS if p.name not in matrix_names),
         "graph_traversal": tuple(
             p for p in GRAPH_TRAVERSAL_PARAMETERS if p.name not in matrix_names

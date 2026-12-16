@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from .definitions import (
+    CELLULAR_AUTOMATA_PARAMETERS,
     FFT_PARAMETERS,
     GRAPH_TRAVERSAL_PARAMETERS,
     MASTER_THEOREM_PARAMETERS,
@@ -41,6 +42,22 @@ def _validate_graph_traversal(parameters: Mapping[str, Any]) -> None:
         )
     except ValueError as exc:
         raise ValidationError(str(exc)) from exc
+
+
+def _validate_cellular_automata(parameters: Mapping[str, Any]) -> None:
+    """Refuse an unparsable custom rule before launch (D-014).
+
+    Checked whatever the rule is: a hidden value is still passed, and one starting
+    with ``-`` would make the child's parser fail after the launch was accepted.
+    ``rule_notation`` imports no NumPy, so the controller stays hardware-free.
+    """
+
+    from my_programs.cellular_automata.rule_notation import parse_counts
+
+    try:
+        parse_counts(parameters["custom_rule"])
+    except ValueError as exc:
+        raise ValidationError(f"parameter 'custom_rule': {exc}") from exc
 
 
 # Graph Traversal's render config (web-control-refactor D-039, D-045). The editor
@@ -206,6 +223,23 @@ def build_default_registry(
     defaults = parameter_defaults or {}
     return Registry(
         (
+            VisualizationSpec(
+                visualization_id="cellular_automata",
+                display_name="Cellular automata",
+                description=(
+                    "Life-like automata on a wrapping board, from a random start or a "
+                    "library pattern."
+                ),
+                script_path=root / "my_programs" / "cellular_automata" / "main.py",
+                working_directory=root / "my_programs" / "cellular_automata",
+                parameters=_program_parameters(
+                    CELLULAR_AUTOMATA_PARAMETERS,
+                    defaults.get("cellular_automata", {}),
+                ),
+                supports_live_control=False,
+                parameter_validator=_validate_cellular_automata,
+                matrix_parameters=MATRIX_PARAMETERS,
+            ),
             VisualizationSpec(
                 visualization_id="system_info",
                 display_name="Connection Info",

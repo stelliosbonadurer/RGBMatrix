@@ -26,11 +26,13 @@ import {
   runningValues,
 } from './model.js';
 import * as fftEditor from './fft_editor.js';
+import * as cellularAutomata from './programs/cellular_automata.js';
 import * as graphTraversal from './programs/graph_traversal.js';
 import {relaunchText} from './programs/fft.js';
 import {
   createField,
   guardLeaving,
+  h,
   plural,
   poll,
   renderFlags,
@@ -41,7 +43,11 @@ import {
 } from './ui.js';
 
 // Per-program rules (D-042) and the FFT page's editor (M5).
-const EXTENSIONS = {[graphTraversal.id]: graphTraversal, [fftEditor.id]: fftEditor};
+const EXTENSIONS = {
+  [cellularAutomata.id]: cellularAutomata,
+  [graphTraversal.id]: graphTraversal,
+  [fftEditor.id]: fftEditor,
+};
 
 const $ = id => document.getElementById(id);
 const el = {
@@ -89,6 +95,8 @@ let previousMst = false;
 let ruleErrors = {};
 let editor = null; // a program module's own draft (Music FFT)
 const fields = new Map();
+// A module's `fieldActions` buttons (cellular-automata D-013), disabled with the fields.
+const actionButtons = [];
 // File name -> {snapshot (the saved document, as last loaded), editor, text}.
 const files = new Map();
 
@@ -177,6 +185,7 @@ function render() {
     field.setError(errors[name] || null);
     field.setDisabled(Boolean(pending));
   }
+  for (const button of actionButtons) button.disabled = Boolean(pending);
   // The outside-relaunch banner only matters while there are edits to keep.
   if (changed.size === 0 && !el.changedBanner.hidden) showBanner(el.changedBanner, '');
   let fileChangeCount = 0;
@@ -277,6 +286,7 @@ function writeDraft(values) {
 function buildFields() {
   el.options.replaceChildren();
   fields.clear();
+  actionButtons.length = 0;
   const onInput = () => {
     applyRules();
     render();
@@ -284,6 +294,16 @@ function buildFields() {
   for (const parameter of parameters) {
     const field = createField(parameter, baseline[parameter.name], {onInput});
     fields.set(parameter.name, field);
+    // A module's buttons write a value into the draft, as typing would.
+    for (const action of extension?.fieldActions?.[parameter.name] || []) {
+      const button = h('button', {type: 'button', className: 'button small secondary field-action'}, action.label);
+      button.addEventListener('click', () => {
+        field.write(action.value());
+        onInput(parameter.name);
+      });
+      actionButtons.push(button);
+      field.input.after(button);
+    }
     el.options.append(field.element);
   }
   el.noOptions.hidden = parameters.length > 0;
