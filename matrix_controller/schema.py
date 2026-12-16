@@ -236,6 +236,9 @@ class VisualizationSpec:
     parameters: tuple[ParameterSpec, ...]
     requires_audio: bool = False
     supports_live_control: bool = False
+    # Only FFT takes a launch layer structure (web-control-refactor D-016); live
+    # control alone doesn't imply one (cellular-automata M3 review).
+    accepts_launch_structure: bool = False
     parameter_validator: Callable[[Mapping[str, Any]], None] | None = None
     matrix_parameters: tuple[ParameterSpec, ...] = ()
     # At most one: the override reaches the child in a single environment

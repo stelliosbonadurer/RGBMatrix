@@ -195,6 +195,8 @@ class SupervisorTests(unittest.TestCase):
         self.supervisor.start("fft", {})
         cases = (
             ("sorts", {"layers": []}, "does not accept a launch structure"),
+            # Live control without a layer structure (cellular-automata M3 review).
+            ("cellular_automata", {"layers": []}, "does not accept a launch structure"),
             ("fft", ["layers"], "must be a JSON object"),
             ("fft", {"bad": float("nan")}, "plain JSON"),
             ("fft", {"pad": "x" * MAX_LAUNCH_STRUCTURE_BYTES}, "at most"),

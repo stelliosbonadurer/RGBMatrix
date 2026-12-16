@@ -153,7 +153,7 @@ class VisualizationSupervisor:
         normalized = spec.validate_parameters(parameters)
         encoded_structure: str | None = None
         if structure is not None:
-            if not spec.supports_live_control:
+            if not spec.accepts_launch_structure:
                 raise ValidationError(
                     f"{visualization_id} does not accept a launch structure"
                 )

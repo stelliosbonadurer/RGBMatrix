@@ -6,7 +6,9 @@
 // `createEditor` (Music FFT, M5) owns its own draft and submit instead of the
 // options form; this file keeps the shell around it. A module's `fileEditors`
 // replace the generic editor for a file; one with `selfSaving` has its own Save
-// and Discard and is never saved by a submit (fft-themes D-014, D-016).
+// and Discard and is never saved by a submit (fft-themes D-014, D-016). A module's
+// `createLivePanel` (cellular-automata D-017) draws a panel above the options and
+// is told each status the page reads.
 
 import {api} from './api.js';
 import {createFileEditor} from './file_editor.js';
@@ -94,6 +96,7 @@ let polling = false;
 let previousMst = false;
 let ruleErrors = {};
 let editor = null; // a program module's own draft (Music FFT)
+let live = null; // a program module's live panel (Cellular automata)
 const fields = new Map();
 // A module's `fieldActions` buttons (cellular-automata D-013), disabled with the fields.
 const actionButtons = [];
@@ -547,6 +550,7 @@ async function terminate() {
     status = await api.stop();
     knownRunKey = runKey(status, programId);
     if (editor) editor.noticeStatus(status);
+    live?.noticeStatus(status);
     showMessage(el.message, `${program.name} was stopped. The matrix is free.`);
   } catch (error) {
     showMessage(el.message, `Could not terminate: ${error.message}`, 'error');
@@ -563,6 +567,7 @@ async function refreshStatus() {
     status = null;
   }
   if (status && editor) editor.noticeStatus(status);
+  live?.noticeStatus(status);
   render();
 }
 
@@ -579,6 +584,7 @@ async function refresh() {
   // through a launch) owns the result; its own reply updates the page.
   if (pending || fileBusy || started !== submits) return;
   status = next;
+  live?.noticeStatus(status);
   // D-062: the FFT layers never follow another device; the editor only loads
   // the snapshot of the run it expects.
   if (status && editor) editor.noticeStatus(status);
@@ -706,6 +712,15 @@ async function initialize() {
   } else {
     buildFields();
     await loadFiles();
+  }
+  if (extension?.createLivePanel) {
+    live = extension.createLivePanel({
+      api,
+      h,
+      onMessage: (text, tone = 'info') => showMessage(el.message, text, tone),
+    });
+    el.optionsPanel.before(live.element);
+    live.noticeStatus(status);
   }
   try {
     matrix = await api.matrixSettings();

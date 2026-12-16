@@ -369,6 +369,9 @@ h1 {
 .field-label { flex: 1; font-weight: 650; }
 /* A program module's button beside a field (cellular-automata D-013). */
 .field-action { margin-top: 8px; }
+/* A program module's live panel (cellular-automata D-017). */
+.live-buttons { display: flex; gap: 8px; margin-top: 12px; }
+.live-buttons .button { flex: 1; }
 .changed-marker { color: var(--pink); font-size: 12px; }
 .field.changed .field-label { color: var(--pink); }
 

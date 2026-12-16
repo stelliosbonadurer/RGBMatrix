@@ -47,10 +47,10 @@ class RegistryTests(unittest.TestCase):
                 spec.validate_parameters({"led_brightness": 50})
 
     def test_cellular_automata_entry_matches_the_m2_contract(self) -> None:
-        # cellular-automata M2 A1 (D-013 to D-016).
+        # cellular-automata M2 A1 (D-013 to D-016); live control since M3 A1.
         public = self.registry.get("cellular_automata").as_public_dict()
         self.assertEqual(public["name"], "Cellular automata")
-        self.assertFalse(public["supports_live_control"])
+        self.assertTrue(public["supports_live_control"])
         self.assertFalse(public["requires_audio"])
         self.assertEqual(public["files"], [])
         by_name = {item["name"]: item for item in public["parameters"]}

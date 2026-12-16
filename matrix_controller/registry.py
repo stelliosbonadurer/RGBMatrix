@@ -236,7 +236,7 @@ def build_default_registry(
                     CELLULAR_AUTOMATA_PARAMETERS,
                     defaults.get("cellular_automata", {}),
                 ),
-                supports_live_control=False,
+                supports_live_control=True,
                 parameter_validator=_validate_cellular_automata,
                 matrix_parameters=MATRIX_PARAMETERS,
             ),
@@ -259,6 +259,7 @@ def build_default_registry(
                 parameters=_program_parameters(FFT_PARAMETERS, defaults.get("fft", {})),
                 requires_audio=True,
                 supports_live_control=True,
+                accepts_launch_structure=True,
                 matrix_parameters=MATRIX_PARAMETERS,
                 # No generic editor fields: the FFT page draws its own themes
                 # editor for this file (fft-themes D-016, amending D-011).

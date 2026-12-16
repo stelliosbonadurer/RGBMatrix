@@ -294,6 +294,8 @@ class LiveCapabilityTests(unittest.TestCase):
     def test_only_interactive_visualizations_request_runtime_control(self) -> None:
         registry = build_default_registry()
         self.assertTrue(registry.get("fft").supports_live_control)
+        self.assertTrue(registry.get("cellular_automata").supports_live_control)
+        self.assertFalse(registry.get("graph_traversal").supports_live_control)
         self.assertFalse(registry.get("system_info").supports_live_control)
         self.assertFalse(registry.get("sorts").supports_live_control)
         self.assertFalse(registry.get("master_theorem").supports_live_control)

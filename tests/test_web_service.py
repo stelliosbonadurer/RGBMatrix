@@ -968,6 +968,18 @@ class WebServiceTests(unittest.TestCase):
         ):
             self.assertIn(endpoint, body["endpoints"])
 
+    def test_runtime_routes_are_unchanged_by_cellular_automata(self) -> None:
+        # cellular-automata M3 A1: live controls reuse FFT's three runtime routes.
+        _, body = self.request("/api/v1")
+        self.assertEqual(
+            [entry for entry in body["endpoints"] if "/api/v1/runtime" in entry],
+            [
+                "GET /api/v1/runtime",
+                "GET /api/v1/runtime/levels",
+                "POST /api/v1/runtime/actions",
+            ],
+        )
+
     def test_bluetooth_without_a_controller_is_unavailable(self) -> None:
         status, body = self.request("/api/v1/bluetooth", token="secret-token")
         self.assertEqual(status, 200)

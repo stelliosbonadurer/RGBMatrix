@@ -3,16 +3,19 @@
 
 The plain M1 entry point: ``launch_rgbmatrix.py`` lists and starts it. A still board
 (a generation equal to the one before) stops stepping and holds that frame, dark
-when everything died, until the program is stopped (D-004, D-007).
+when everything died (D-004, D-007). Launched by the controller, the run also takes
+live controls from the program page: pause, play, and step (M3, ``live.py``).
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import platform
 import secrets
 import signal
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,12 +31,14 @@ for import_root in (PROJECT_ROOT, PROGRAMS_ROOT):
 import numpy as np
 
 from cellular_automata.engine import LifeEngine
+from cellular_automata.live import LiveControl, start_listener
 from cellular_automata.library import build_index, load_pattern, place_centered, random_board
 from cellular_automata.render import PALETTES, draw_live_cells
 from cellular_automata.rules import LifeRule, parse_rule
 from cellular_automata.timing import TimingRecorder
 from dsa_visualizations.native_matrix import NativeMatrixApp
 from matrix_controller.definitions import application_parameters
+from matrix_controller.runtime_transport import FrameBoundaryRuntimeBridge, RuntimeControlClient
 
 # D-012's speed, density, and seed ranges live in the parameter specs.
 DEFAULT_DENSITY = next(
@@ -44,6 +49,10 @@ PATTERN_DEFAULT = next(
 )
 DEFAULT_RULE = "life"
 HOLD_POLL_SECONDS = 0.1
+# A managed run serves runtime operations at least this often (D-020).
+SERVE_SLICE_SECONDS = 0.02
+# Below the supervisor's 1 s request timeout, as FFT does.
+BRIDGE_RESPONSE_SECONDS = 0.75
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -112,7 +121,11 @@ def resolve_start(args: argparse.Namespace, height: int, width: int) -> StartPla
 
 
 class Runner:
-    """Steps, draws, and swaps one generation per ``tick``; holds on a still board."""
+    """Steps, draws, and swaps one generation per ``tick``; holds on a still board.
+
+    ``held`` means paused. A still board holds with reason ``still`` (D-004,
+    D-007); a managed run can also pause, play, and step (M3, D-018, D-019).
+    """
 
     def __init__(
         self,
@@ -132,15 +145,55 @@ class Runner:
         self._clock = clock
         self._log = log
         self.held = False
+        self.reason: str | None = None
+
+    @property
+    def generation(self) -> int:
+        return self.engine.generation
+
+    @property
+    def steps_back(self) -> int:
+        return self.engine.history.steps_back_available
 
     def show_current(self) -> None:
         draw_live_cells(self.canvas, self.engine.board, self.color)
         self.canvas = self._swap(self.canvas)
 
     def tick(self) -> bool:
-        """One generation; False (and nothing drawn) while holding a still board."""
+        """One generation; False (and nothing drawn) while held."""
         if self.held:
             return False
+        if self._advance():
+            self.held = True
+            self.reason = "still"
+            live = int(np.count_nonzero(self.engine.board))
+            state = "empty" if live == 0 else f"{live} live cells"
+            self._log(f"Still board at generation {self.engine.generation} ({state}); holding it.")
+        return True
+
+    def pause(self) -> None:
+        if not self.held:
+            self.held = True
+            self.reason = "user"
+
+    def play(self) -> None:
+        self.held = False
+        self.reason = None
+
+    def step_forward(self) -> None:
+        """One generation while held; a still result keeps reason ``still`` (D-019)."""
+        self.reason = "still" if self._advance() else "user"
+
+    def step_back(self) -> bool:
+        """Show the previous generation while held; False at the oldest kept one."""
+        if not self.engine.step_back():
+            return False
+        self.reason = "user"
+        self.show_current()
+        return True
+
+    def _advance(self) -> bool:
+        """Step, draw, and swap one generation; True on a still board."""
         clock = self._clock
         started = clock()
         still = self.engine.step()
@@ -151,11 +204,7 @@ class Runner:
         swapped = clock()
         if self._recorder is not None:
             self._recorder.record(started, stepped - started, drawn - stepped, swapped - drawn, live)
-        if still:
-            self.held = True
-            state = "empty" if live == 0 else f"{live} live cells"
-            self._log(f"Still board at generation {self.engine.generation} ({state}); holding it.")
-        return True
+        return still
 
 
 def run_paced(
@@ -164,26 +213,40 @@ def run_paced(
     clock: Callable[[], float] = time.perf_counter,
     sleep: Callable[[float], None] = time.sleep,
     max_ticks: int | None = None,
+    serve: Callable[[], Any] | None = None,
 ) -> None:
     """Tick at ``speed`` generations per second until interrupted.
 
     A late generation moves the deadline to now instead of skipping a period
     (L-006). ``max_ticks`` bounds the loop in tests.
+
+    ``serve`` (a managed run) applies pending runtime operations. It runs before
+    each tick and after every slice of at most ``SERVE_SLICE_SECONDS`` of waiting,
+    so a request is answered within the supervisor's timeout at any speed
+    (D-020). Leaving a hold restarts the period, so playing never bursts.
     """
     period = 1.0 / speed
     deadline = clock()
     ticks = 0
     while max_ticks is None or ticks < max_ticks:
         ticks += 1
+        if serve is not None:
+            serve()
         if not runner.tick():
-            sleep(HOLD_POLL_SECONDS)
+            sleep(HOLD_POLL_SECONDS if serve is None else SERVE_SLICE_SECONDS)
+            deadline = clock()
             continue
         deadline += period
         delay = deadline - clock()
-        if delay > 0:
+        if delay <= 0:
+            deadline = clock()
+        elif serve is None:
             sleep(delay)
         else:
-            deadline = clock()
+            while delay > 0:
+                sleep(min(delay, SERVE_SLICE_SECONDS))
+                serve()
+                delay = deadline - clock()
 
 
 def _request_exit(_signum, _frame) -> None:
@@ -237,14 +300,32 @@ def main() -> int:
         engine, app.canvas, app.matrix.SwapOnVSync, recorder, color=PALETTES[args.palette]
     )
 
+    # A managed run gets live controls (M3); a direct run holds as before (A8).
+    runtime_client = RuntimeControlClient.from_environment()
+    bridge: FrameBoundaryRuntimeBridge | None = None
+    serve: Callable[[], Any] | None = None
+    stop_listener = threading.Event()
+    listener: threading.Thread | None = None
+    if runtime_client is not None:
+        bridge = FrameBoundaryRuntimeBridge(max_pending=8, response_timeout=BRIDGE_RESPONSE_SECONDS)
+        live = LiveControl(runner, run_id=os.environ.get("RGB_MATRIX_RUN_ID", "local"))
+        serve = lambda: bridge.process_pending(live.apply, max_items=4)  # noqa: E731
+
     previous_sigterm = signal.getsignal(signal.SIGTERM)
     signal.signal(signal.SIGTERM, _request_exit)
     try:
         runner.show_current()
-        run_paced(runner, args.speed)
+        if runtime_client is not None and bridge is not None:
+            listener = start_listener(runtime_client.serve, bridge.handle, stop_listener)
+        run_paced(runner, args.speed, serve=serve)
     except KeyboardInterrupt:
         pass
     finally:
+        stop_listener.set()
+        if bridge is not None:
+            bridge.close()
+        if listener is not None:
+            listener.join(timeout=1.0)
         # A second signal while the timing JSON is written would truncate it.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         signal.signal(signal.SIGINT, signal.SIG_IGN)

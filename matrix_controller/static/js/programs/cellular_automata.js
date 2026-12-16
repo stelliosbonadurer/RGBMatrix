@@ -37,3 +37,136 @@ export function applyRules(values) {
   }
   return {values: {...values}, mst: false, hidden, disabledChoices: {}, errors: {}, help};
 }
+
+// Live controls (cellular-automata M3, D-017 to D-019). program.js calls
+// `createLivePanel` once and `noticeStatus` after each status it reads. The panel
+// shows only while this program is the running one. While playing it reads the
+// run's snapshot on the page's poll; while paused the last action's reply is
+// exact, so it doesn't poll. Steps work only while paused (D-018).
+
+const stepWord = count => `${count} step${count === 1 ? '' : 's'}`;
+
+function runningHere(status) {
+  return status?.visualization_id === id && status?.state === 'running';
+}
+
+// The snapshot's state, when it belongs to the run `status` names.
+function stateFor(status, snapshot) {
+  if (!runningHere(status) || !snapshot || String(snapshot.run_id) !== String(status.run_id)) return null;
+  const state = snapshot.state;
+  return state && Number.isInteger(state.generation) ? state : null;
+}
+
+// What the panel shows. Pure, for node --test.
+export function liveView(status, snapshot, {busy = false} = {}) {
+  if (!runningHere(status)) return {visible: false};
+  const state = stateFor(status, snapshot);
+  if (!state) {
+    return {
+      visible: true,
+      line: 'Connecting to the run…',
+      toggle: {label: 'Pause', action: 'pause', disabled: true},
+      back: {disabled: true},
+      forward: {disabled: true},
+    };
+  }
+  const paused = Boolean(state.paused);
+  const mode = !paused ? 'playing' : state.reason === 'still' ? 'paused: still board' : 'paused';
+  return {
+    visible: true,
+    line: `Generation ${state.generation} · ${mode} · ${stepWord(state.steps_back)} back`,
+    toggle: paused
+      ? {label: 'Play', action: 'play', disabled: busy}
+      : {label: 'Pause', action: 'pause', disabled: busy},
+    back: {disabled: busy || !paused || state.steps_back <= 0},
+    forward: {disabled: busy || !paused},
+  };
+}
+
+// The panel's state and requests, without the DOM. `api` is api.js's object.
+export function createLiveController({api, onChange = () => {}, onMessage = () => {}}) {
+  let status = null;
+  let snapshot = null;
+  let busy = false;
+  let fetching = false;
+  let actions = 0; // a reply to an older read never overwrites a newer action's
+
+  async function fetchSnapshot() {
+    if (fetching || busy) return;
+    fetching = true;
+    const started = actions;
+    try {
+      const reply = await api.runtime();
+      // An older read still fills in after a failed action cleared the snapshot.
+      if (!busy && (started === actions || !snapshot)) snapshot = reply;
+    } catch (_error) {
+      // Not connected yet, or the run ended; the next poll asks again.
+    } finally {
+      fetching = false;
+      onChange();
+    }
+  }
+
+  return {
+    view: () => liveView(status, snapshot, {busy}),
+    // Returns the fetch it started, if any, so tests can wait for it.
+    noticeStatus(next) {
+      status = next;
+      let fetch = null;
+      if (!runningHere(status)) {
+        snapshot = null;
+      } else {
+        const state = stateFor(status, snapshot);
+        if (!state || !state.paused) fetch = fetchSnapshot();
+      }
+      onChange();
+      return fetch;
+    },
+    async act(action) {
+      if (busy || !runningHere(status)) return;
+      busy = true;
+      actions += 1;
+      onChange();
+      try {
+        snapshot = await api.runtimeAction(status.run_id, null, action, {});
+      } catch (error) {
+        onMessage(`Could not ${action.replace('_', ' ')}: ${error.message}`, 'error');
+        snapshot = null; // read it again rather than show a guess
+      } finally {
+        busy = false;
+        onChange();
+      }
+      if (!snapshot) await fetchSnapshot();
+    },
+  };
+}
+
+// The DOM around the controller. `h` is ui.js's element helper, passed in so this
+// module stays importable by node --test.
+export function createLivePanel({api, h, onMessage}) {
+  const line = h('p', {className: 'meta', 'aria-live': 'polite'});
+  const back = h('button', {type: 'button', className: 'button small secondary', 'aria-label': 'Step back one generation'}, '⏮ Step back');
+  const toggle = h('button', {type: 'button', className: 'button small primary'}, 'Pause');
+  const forward = h('button', {type: 'button', className: 'button small secondary', 'aria-label': 'Step forward one generation'}, 'Step forward ⏭');
+  const element = h('section', {className: 'panel live-controls', 'aria-labelledby': 'live-controls-title', hidden: true},
+    h('h2', {className: 'section-title', id: 'live-controls-title'}, 'Live controls'),
+    line,
+    h('div', {className: 'live-buttons'}, back, toggle, forward),
+  );
+  const draw = () => {
+    const view = controller.view();
+    element.hidden = !view.visible;
+    if (!view.visible) return;
+    line.textContent = view.line;
+    toggle.textContent = view.toggle.label;
+    toggle.dataset.action = view.toggle.action;
+    toggle.disabled = view.toggle.disabled;
+    back.disabled = view.back.disabled;
+    forward.disabled = view.forward.disabled;
+  };
+  const controller = createLiveController({api, onChange: draw, onMessage});
+  toggle.addEventListener('click', () => controller.act(toggle.dataset.action));
+  back.addEventListener('click', () => controller.act('step_back'));
+  forward.addEventListener('click', () => controller.act('step_forward'));
+  return {element, noticeStatus: next => controller.noticeStatus(next)};
+}
