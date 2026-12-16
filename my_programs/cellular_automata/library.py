@@ -1,0 +1,89 @@
+"""The pattern library: built-in classics plus the jslife ``.lif`` files that fit.
+
+A file larger than the board is left out of the index, never cropped or wrapped
+(D-002). The index reads only each file's header line.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from .classics import CLASSICS
+from .rle import Pattern, parse_header, parse_rle
+
+JSLIFE_ROOT = Path(__file__).resolve().parents[2] / "gameoflife_patterns" / "jslife"
+
+
+@dataclass(frozen=True)
+class LibraryEntry:
+    """``id`` is ``classic/<name>`` or the jslife path without ``.lif``."""
+
+    id: str
+    width: int
+    height: int
+    rule: str | None
+    path: Path | None = None
+
+
+def _header_of(text: str) -> tuple[int, int, str | None] | None:
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
+            return parse_header(stripped)
+    return None
+
+
+def build_index(
+    root: Path = JSLIFE_ROOT, max_width: int = 64, max_height: int = 64
+) -> list[LibraryEntry]:
+    """Classics first, then jslife files by id; only patterns that fit the board."""
+    entries = []
+    for pattern_id, text in CLASSICS.items():
+        header = _header_of(text)
+        assert header is not None, pattern_id
+        width, height, rule = header
+        if width <= max_width and height <= max_height:
+            entries.append(LibraryEntry(pattern_id, width, height, rule))
+    for path in sorted(root.rglob("*.lif")):
+        header = _header_of(path.read_text(encoding="utf-8", errors="replace"))
+        if header is None:
+            continue
+        width, height, rule = header
+        if width <= max_width and height <= max_height:
+            pattern_id = path.relative_to(root).with_suffix("").as_posix()
+            entries.append(LibraryEntry(pattern_id, width, height, rule, path))
+    return entries
+
+
+def load_pattern(pattern_id: str, root: Path = JSLIFE_ROOT) -> Pattern:
+    text = CLASSICS.get(pattern_id)
+    if text is not None:
+        return parse_rle(text, pattern_id)
+    path = (root / pattern_id).with_suffix(".lif")
+    parts = Path(pattern_id).parts
+    if not pattern_id or Path(pattern_id).is_absolute() or ".." in parts or not path.is_file():
+        raise ValueError(f"unknown pattern {pattern_id!r}; see --list-patterns")
+    return parse_rle(path.read_text(encoding="utf-8", errors="replace"), pattern_id)
+
+
+def place_centered(cells: np.ndarray, height: int, width: int) -> np.ndarray:
+    """A new ``(height, width)`` board with the pattern centered; it must fit."""
+    pattern_height, pattern_width = cells.shape
+    if pattern_height > height or pattern_width > width:
+        raise ValueError(
+            f"pattern is {pattern_width}x{pattern_height}; the board is {width}x{height}"
+        )
+    board = np.zeros((height, width), dtype=np.uint8)
+    top = (height - pattern_height) // 2
+    left = (width - pattern_width) // 2
+    board[top : top + pattern_height, left : left + pattern_width] = cells
+    return board
+
+
+def random_board(height: int, width: int, density_percent: int, seed: int) -> np.ndarray:
+    """Each cell alive with probability ``density_percent / 100``; same seed, same board."""
+    rng = np.random.default_rng(seed)
+    return (rng.random((height, width)) < density_percent / 100.0).astype(np.uint8)

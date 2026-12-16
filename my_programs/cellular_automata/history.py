@@ -1,0 +1,84 @@
+"""A fixed ring of the last N boards, preallocated once (D-006, D-012)."""
+
+from __future__ import annotations
+
+import numpy as np
+
+DEFAULT_CAPACITY = 1000
+
+
+class HistoryRing:
+    """Boards from oldest to newest, with a cursor that can step back and forward.
+
+    The engine writes each new generation straight into the slot ``push_slot``
+    returns, so a step copies nothing. Pushing while the cursor is in the past
+    discards the boards after it (D-006).
+    """
+
+    __slots__ = ("frames", "_newest", "_count", "_back")
+
+    def __init__(self, height: int, width: int, capacity: int = DEFAULT_CAPACITY) -> None:
+        if capacity < 2:
+            raise ValueError("history needs room for at least two boards")
+        self.frames = np.zeros((capacity, height, width), dtype=np.uint8)
+        self._newest = 0
+        self._count = 1
+        self._back = 0
+
+    @property
+    def capacity(self) -> int:
+        return int(self.frames.shape[0])
+
+    def __len__(self) -> int:
+        return self._count
+
+    def reset(self, board: np.ndarray) -> None:
+        self.frames[0] = board
+        self._newest = 0
+        self._count = 1
+        self._back = 0
+
+    @property
+    def current(self) -> np.ndarray:
+        return self.frames[(self._newest - self._back) % self.capacity]
+
+    @property
+    def previous(self) -> np.ndarray | None:
+        """The board before ``current``, or None at the oldest."""
+        if not self.can_back:
+            return None
+        return self.frames[(self._newest - self._back - 1) % self.capacity]
+
+    @property
+    def can_back(self) -> bool:
+        return self._back < self._count - 1
+
+    @property
+    def can_forward(self) -> bool:
+        return self._back > 0
+
+    @property
+    def steps_back_available(self) -> int:
+        return self._count - 1 - self._back
+
+    def back(self) -> bool:
+        if not self.can_back:
+            return False
+        self._back += 1
+        return True
+
+    def forward(self) -> bool:
+        if not self.can_forward:
+            return False
+        self._back -= 1
+        return True
+
+    def push_slot(self) -> np.ndarray:
+        """Make room for a new newest board after ``current`` and return its slot."""
+        if self._back:
+            self._newest = (self._newest - self._back) % self.capacity
+            self._count -= self._back
+            self._back = 0
+        self._newest = (self._newest + 1) % self.capacity
+        self._count = min(self._count + 1, self.capacity)
+        return self.frames[self._newest]

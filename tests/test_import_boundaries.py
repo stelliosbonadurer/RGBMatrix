@@ -16,6 +16,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 FFT_ROOT = ROOT / "my_programs" / "fft_program"
 DSA_ROOT = ROOT / "my_programs" / "dsa_visualizations"
+CA_ROOT = ROOT / "my_programs" / "cellular_automata"
+# The two cellular-automata files that drive the panel; everything else is pure.
+CA_PANEL_ENTRY_POINTS = frozenset({"main.py", "legacy_baseline.py"})
 
 HARDWARE_AND_AUDIO = frozenset({"rgbmatrix", "numpy", "sounddevice"})
 
@@ -48,6 +51,10 @@ def _search_roots(path: Path) -> list[Path]:
     # ``core``, ``config``, and ``themes`` as top-level names.
     if FFT_ROOT in path.parents:
         return [ROOT, FFT_ROOT]
+    # The cellular-automata entry points put my_programs/ on sys.path and import
+    # ``cellular_automata.*`` and ``dsa_visualizations.*`` as top-level names.
+    if CA_ROOT in path.parents:
+        return [ROOT, ROOT / "my_programs"]
     return [ROOT]
 
 
@@ -201,6 +208,30 @@ class ImportBoundaryTests(unittest.TestCase):
             "DSA programs must not import upstream samplebase (it needs the ignored "
             "rpi-rgb-led-matrix checkout). Use native_matrix.py.",
         )
+
+    def test_cellular_automata_modules_import_no_hardware_or_audio(self) -> None:
+        problems = []
+        for path in _python_files(CA_ROOT):
+            if path.name in CA_PANEL_ENTRY_POINTS:
+                continue
+            seen = _reachable(path)
+            for reached, (_parent, external) in seen.items():
+                for bad in sorted(external & {"rgbmatrix", "sounddevice", "samplebase"}):
+                    problems.append(f"{bad} via {_chain(seen, reached)}")
+        self.assertEqual(
+            problems,
+            [],
+            "The cellular-automata engine, rules, patterns, and renderer must run "
+            "without the panel. Only main.py and legacy_baseline.py drive it.",
+        )
+
+    def test_cellular_automata_does_not_import_upstream_samplebase(self) -> None:
+        users = sorted(
+            _rel(path)
+            for path in _python_files(CA_ROOT)
+            if "samplebase" in _resolve(path)[1]
+        )
+        self.assertEqual(users, [], "Use dsa_visualizations/native_matrix.py, not samplebase.")
 
     def test_weighting_helpers_import_no_numpy_or_core(self) -> None:
         start = FFT_ROOT / "config" / "weighting.py"
