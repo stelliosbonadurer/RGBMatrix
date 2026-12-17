@@ -32,7 +32,7 @@ test('the module answers for the registry id', () => {
 
 test('a random start hides the pattern and the custom rule', () => {
   const result = applyRules(defaults);
-  assert.deepEqual([...result.hidden].sort(), ['custom_rule', 'cyclic_colors', 'cyclic_neighborhood', 'cyclic_threshold', 'pattern', 'saved_pattern']);
+  assert.deepEqual([...result.hidden].sort(), ['custom_rule', 'cyclic_colors', 'cyclic_neighborhood', 'cyclic_threshold', 'pattern', 'saved_pattern', 'starter']);
   assert.match(result.help.rule, /Life/);
   assert.deepEqual(result.values, defaults);
   assert.equal(result.mst, false);
@@ -41,7 +41,7 @@ test('a random start hides the pattern and the custom rule', () => {
 
 test('a library start hides density and seed and shows the pattern', () => {
   const result = applyRules({...defaults, start: 'library'});
-  assert.deepEqual([...result.hidden].sort(), ['custom_rule', 'cyclic_colors', 'cyclic_neighborhood', 'cyclic_threshold', 'density', 'saved_pattern', 'seed']);
+  assert.deepEqual([...result.hidden].sort(), ['custom_rule', 'cyclic_colors', 'cyclic_neighborhood', 'cyclic_threshold', 'density', 'saved_pattern', 'seed', 'starter']);
   assert.match(result.help.rule, /pattern's own rule/);
 });
 

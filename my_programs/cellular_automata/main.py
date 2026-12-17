@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Run a cellular automaton on the panel from random, a library pattern, or a saved one.
+"""Run a cellular automaton on the panel from random, a library pattern, a Wireworld
+starter circuit, or a saved pattern.
 
-Life-like rules, Brian's Brain, and the cyclic automaton (M6, D-030 to D-034).
+Life-like rules, Brian's Brain, and the cyclic automaton (M6, D-030 to D-034), and
+Wireworld from its starter circuits (M7, D-036 to D-038).
 
 The plain M1 entry point: ``launch_rgbmatrix.py`` lists and starts it. A still board
 (a generation equal to the one before) stops stepping and holds that frame, dark
@@ -45,8 +47,9 @@ from cellular_automata.library import (
 from cellular_automata.palettes import CUSTOM, palette_names, render_plan, resolve
 from cellular_automata.render import draw_cells
 from cellular_automata.rle import Pattern, parse_rle
-from cellular_automata.rule_notation import BRIANS_BRAIN, LIFE
-from cellular_automata.rules import BrainRule, CyclicRule, LifeRule, parse_rule
+from cellular_automata.rule_notation import BRIANS_BRAIN, LIFE, WIREWORLD, check_start
+from cellular_automata.rules import BrainRule, CyclicRule, LifeRule, WireRule, parse_rule
+from cellular_automata.starters import STARTERS
 from cellular_automata.timing import TimingRecorder
 from dsa_visualizations.native_matrix import NativeMatrixApp
 from matrix_controller.definitions import application_parameters
@@ -68,6 +71,9 @@ PALETTE_DEFAULT = next(
 )
 RULE_DEFAULT = next(
     p.default for p in application_parameters("cellular_automata") if p.name == "rule"
+)
+START_DEFAULT = next(
+    p.default for p in application_parameters("cellular_automata") if p.name == "start"
 )
 DEFAULT_RULE = "life"
 HOLD_POLL_SECONDS = 0.1
@@ -104,6 +110,16 @@ def default_palette(args: argparse.Namespace) -> None:
         args.palette = palette_names(args.automaton)[0]
 
 
+def default_start(args: argparse.Namespace) -> str | None:
+    """A direct Wireworld run with the default random start runs the chosen starter
+    circuit (D-037), as the palette falls back (D-033); the note to print, or None.
+    The registry refuses a random Wireworld launch, so a managed one never gets here."""
+    if args.automaton == WIREWORLD and args.start == START_DEFAULT == "random":
+        args.start = "starter"
+        return f"Wireworld has no random start; running the {args.starter} starter circuit"
+    return None
+
+
 def rule_text(args: argparse.Namespace) -> str | None:
     """The rule to parse, or None for the pattern's own rule (D-010, D-014)."""
     if args.rule == "pattern":
@@ -113,7 +129,7 @@ def rule_text(args: argparse.Namespace) -> str | None:
     return args.rule
 
 
-Rule = LifeRule | BrainRule | CyclicRule
+Rule = LifeRule | BrainRule | CyclicRule | WireRule
 
 
 @dataclass
@@ -125,7 +141,7 @@ class StartPlan:
     notes: list[str] = field(default_factory=list)
 
 
-def fixed_rule(args: argparse.Namespace) -> BrainRule | CyclicRule | None:
+def fixed_rule(args: argparse.Namespace) -> BrainRule | CyclicRule | WireRule | None:
     """The rule of an automaton whose launch fields decide it (D-034); None for Life.
 
     ``ValueError`` for cyclic options the engine can't run.
@@ -134,24 +150,26 @@ def fixed_rule(args: argparse.Namespace) -> BrainRule | CyclicRule | None:
         return None
     if args.automaton == BRIANS_BRAIN:
         return BrainRule()
+    if args.automaton == WIREWORLD:
+        return WireRule()
     return CyclicRule(args.cyclic_colors, args.cyclic_threshold, args.cyclic_neighborhood)
 
 
 def _start_pattern(
     args: argparse.Namespace, environ: Mapping[str, str], states: int = 2
 ) -> tuple[Pattern, str]:
-    """The library or saved pattern this launch starts from, and its label.
+    """The library, starter, or saved pattern this launch starts from, and its label.
 
-    The library holds Life patterns only (D-034). A saved pattern using a state
-    the run doesn't have is refused, never wrapped.
+    The library holds Life patterns only (D-034) and the starter circuits are
+    Wireworld's (D-037): ``check_start``. A saved pattern using a state the run
+    doesn't have is refused, never wrapped.
     """
+    check_start(args.automaton, args.start)
     if args.start == "library":
-        if args.automaton != LIFE:
-            raise ValueError(
-                f"the library holds Life patterns; start {args.automaton} from random "
-                "or a saved pattern"
-            )
         return load_pattern(args.pattern), f"pattern {args.pattern}"
+    if args.start == "starter":
+        label = f"starter circuit {args.starter}"
+        return parse_rle(STARTERS[args.starter], label, max_state=states - 1), label
     document = load_document(environ.get(PROGRAM_CONFIG_ENVIRONMENT))
     saved = find_pattern(document, args.automaton, args.saved_pattern)
     label = f"saved pattern {args.saved_pattern!r}"
@@ -182,6 +200,7 @@ def resolve_start(
     A saved pattern (D-024) comes from the config the supervisor passed in
     ``RGB_MATRIX_PROGRAM_CONFIG``, or the tracked default on a direct run.
     """
+    check_start(args.automaton, args.start)
     fixed = fixed_rule(args)
     if fixed is not None:
         return _resolve_fixed(args, fixed, height, width, environ)
@@ -212,20 +231,21 @@ def resolve_start(
 
 def _resolve_fixed(
     args: argparse.Namespace,
-    rule: BrainRule | CyclicRule,
+    rule: BrainRule | CyclicRule | WireRule,
     height: int,
     width: int,
     environ: Mapping[str, str],
 ) -> StartPlan:
-    """Brian's Brain or cyclic: the launch fields give the rule (D-034)."""
+    """Brian's Brain, cyclic, or Wireworld: the launch fields give the rule (D-034).
+
+    ``resolve_start`` has already refused a start the automaton has no board for.
+    """
     notes = []
     if args.rule != RULE_DEFAULT:
         notes.append(f"--rule {args.rule} is for Life-like rules and is ignored")
-    if args.start == "saved":
+    if args.start in ("saved", "starter"):
         pattern, label = _start_pattern(args, environ, rule.states)
         return StartPlan(place_centered(pattern.cells, height, width), rule, label, notes=notes)
-    if args.start == "library":
-        _start_pattern(args, environ, rule.states)  # raises: Life patterns only
     seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
     if args.automaton == BRIANS_BRAIN:
         board = random_board(height, width, args.density, seed)
@@ -436,14 +456,16 @@ def main() -> int:
         return 0
 
     default_palette(args)
+    start_note = default_start(args)
 
     # Validate everything the panel doesn't decide before taking the matrix.
     try:
+        check_start(args.automaton, args.start)
         fixed = fixed_rule(args)
         chosen = rule_text(args)
         if chosen is not None and fixed is None:
             parse_rule(chosen)
-        if args.start in ("library", "saved"):
+        if args.start in ("library", "saved", "starter"):
             _start_pattern(args, os.environ, fixed.states if fixed is not None else 2)
         saved_custom = _saved_custom(args, os.environ)
         resolve(args.automaton, args.palette, saved_custom)
@@ -469,7 +491,7 @@ def main() -> int:
         f"{args.speed} generations/s, {args.palette}{' (age mode)' if args.age_mode else ''}, "
         f"{width}x{height}"
     )
-    for note in plan.notes:
+    for note in ([start_note] if start_note else []) + plan.notes:
         print(f"Note: {note}")
 
     engine = Engine(plan.rule, plan.board)

@@ -457,10 +457,15 @@ CELLULAR_AUTOMATA_PALETTE_CHOICES: tuple[str, ...] = (
     "rainbow",
     "ocean",
     "sunset",
+    "classic",
+    "copper",
+    "circuit",
     "custom",
 )
-# ``rule_notation.AUTOMATA`` and ``NEIGHBORHOOD_SIZES`` (D-030, D-032), pinned by a test.
-CELLULAR_AUTOMATA_AUTOMATA: tuple[str, ...] = ("life", "brians-brain", "cyclic")
+# ``rule_notation.AUTOMATA``, ``NEIGHBORHOOD_SIZES``, and ``STARTER_NAMES`` (D-030,
+# D-032, D-038), pinned by a test.
+CELLULAR_AUTOMATA_AUTOMATA: tuple[str, ...] = ("life", "brians-brain", "cyclic", "wireworld")
+CELLULAR_AUTOMATA_STARTERS: tuple[str, ...] = ("clock", "diode", "or-gate")
 CELLULAR_AUTOMATA_NEIGHBORHOODS: tuple[str, ...] = ("von-neumann", "moore")
 CELLULAR_AUTOMATA_SEED_MAXIMUM = 2**32 - 1
 CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
@@ -471,8 +476,9 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "enum",
         "life",
         "Which automaton runs: Life-like rules, Brian's Brain (firing cells leave "
-        "dying trails and form swarms), or the cyclic automaton (colors chase each "
-        "other into spirals).",
+        "dying trails and form swarms), the cyclic automaton (colors chase each "
+        "other into spirals), or Wireworld (electrons flow along wires through "
+        "circuits).",
         choices=CELLULAR_AUTOMATA_AUTOMATA,
     ),
     ParameterSpec(
@@ -480,8 +486,9 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "--start",
         "enum",
         "random",
-        "Start from a random board, a library pattern (Life only), or a pattern you saved.",
-        choices=("random", "library", "saved"),
+        "Start from a random board, a library pattern (Life only), a starter circuit "
+        "(Wireworld only, which has no random start), or a pattern you saved.",
+        choices=("random", "library", "starter", "saved"),
     ),
     ParameterSpec(
         "pattern",
@@ -490,6 +497,16 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "classic/glider",
         "Library pattern, centered on the board. Only patterns that fit 64x64 are listed.",
         choices=CELLULAR_AUTOMATA_PATTERN_IDS,
+    ),
+    ParameterSpec(
+        "starter",
+        "--starter",
+        "enum",
+        "clock",
+        "Wireworld starter circuit, centered on the board: a clock loop sending "
+        "electrons down a wire, diodes passing them one way only, or an OR gate "
+        "joining two clocks.",
+        choices=CELLULAR_AUTOMATA_STARTERS,
     ),
     ParameterSpec(
         "saved_pattern",

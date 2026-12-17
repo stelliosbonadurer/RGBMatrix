@@ -348,6 +348,7 @@ const out = {
     PRESETS: board.PRESETS, AUTOMATON_STATES: board.AUTOMATON_STATES, MAX_PATTERNS: board.MAX_PATTERNS,
     MAX_NAME_LENGTH: board.MAX_NAME_LENGTH, CHUNK_DIGITS: board.CHUNK_DIGITS, MAX_CHUNKS: board.MAX_CHUNKS,
     SIZE: board.SIZE, BRIANS_BRAIN_NOTATION: board.BRIANS_BRAIN_NOTATION,
+    WIREWORLD_NOTATION: board.WIREWORLD_NOTATION,
     NEIGHBORHOOD_SIZES: board.NEIGHBORHOOD_SIZES, CYCLIC_COLORS_RANGE: board.CYCLIC_COLORS_RANGE,
   },
   cyclicNotation: [board.cyclicNotation(12, 1, 'von-neumann'), board.cyclicNotation(5, 3, 'moore')],
@@ -447,6 +448,7 @@ class CellularAutomataEditorTests(unittest.TestCase):
         self.assertEqual(constants["CHUNK_DIGITS"], frame_codec.CHUNK_DIGITS)
         self.assertEqual(constants["MAX_CHUNKS"], frame_codec.MAX_CHUNKS)
         self.assertEqual(constants["BRIANS_BRAIN_NOTATION"], rule_notation.BRIANS_BRAIN_NOTATION)
+        self.assertEqual(constants["WIREWORLD_NOTATION"], rule_notation.WIREWORLD_NOTATION)
         self.assertEqual(constants["NEIGHBORHOOD_SIZES"], rule_notation.NEIGHBORHOOD_SIZES)
         self.assertEqual(tuple(constants["CYCLIC_COLORS_RANGE"]), rule_notation.CYCLIC_COLORS_RANGE)
         self.assertEqual(
@@ -483,6 +485,39 @@ class CellularAutomataEditorTests(unittest.TestCase):
                 except ValueError:
                     accepted = False
                 self.assertEqual(accepted, ok)
+
+class CellularAutomataStartTests(unittest.TestCase):
+    def test_page_disabled_starts_match_the_program_check(self) -> None:
+        # M7 review: disabledStarts is a copy of rule_notation.check_start (D-037).
+        from matrix_controller.definitions import application_parameters
+        from my_programs.cellular_automata.rule_notation import AUTOMATA, check_start
+
+        node = _node()
+        if node is None:
+            self.skipTest("Node 22 or newer is not installed")
+        module = (STATIC / "js" / "programs" / "cellular_automata.js").as_uri()
+        script = (
+            "const m = await import(process.argv[1]);"
+            "process.stdout.write(JSON.stringify(Object.fromEntries("
+            "JSON.parse(process.argv[2]).map(a => [a, m.disabledStarts(a)]))));"
+        )
+        result = subprocess.run(
+            [node, "--input-type=module", "-e", script, module, json.dumps(AUTOMATA)],
+            cwd=ROOT, capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        disabled = json.loads(result.stdout)
+        starts = next(p.choices for p in application_parameters("cellular_automata") if p.name == "start")
+        for automaton in AUTOMATA:
+            for start in starts:
+                with self.subTest(automaton=automaton, start=start):
+                    try:
+                        check_start(automaton, start)
+                        refused = False
+                    except ValueError:
+                        refused = True
+                    self.assertEqual(start in disabled[automaton], refused)
+
 
 if __name__ == "__main__":
     if "--write-fixture" in sys.argv:

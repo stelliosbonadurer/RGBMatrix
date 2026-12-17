@@ -28,6 +28,7 @@ from my_programs.cellular_automata.palettes import all_palette_names, palette_na
 from my_programs.cellular_automata.render import PALETTES
 from my_programs.cellular_automata.rule_notation import AUTOMATA, PRESETS, parse_counts
 from my_programs.cellular_automata.rules import parse_rule
+from my_programs.cellular_automata.starters import STARTERS
 from matrix_controller.definitions import (
     CELLULAR_AUTOMATA_PATTERN_IDS,
     CELLULAR_AUTOMATA_RULE_CHOICES,
@@ -45,11 +46,15 @@ def _rle_without_comments(text: str) -> str:
 
 
 def build_page_library() -> dict:
-    """Every library id in ``build_index()`` order with its RLE, comments dropped."""
+    """Every library id in ``build_index()`` order with its RLE, comments dropped, then
+    Wireworld's starter circuits as ``wireworld/<name>`` (D-038). Each entry names
+    its automaton, so the editor lists the shown automaton's."""
     patterns = []
     for entry in build_index():
         text = CLASSICS[entry.id] if entry.path is None else entry.path.read_text(encoding="utf-8", errors="replace")
-        patterns.append({"id": entry.id, "rle": _rle_without_comments(text)})
+        patterns.append({"id": entry.id, "automaton": "life", "rle": _rle_without_comments(text)})
+    for name, text in STARTERS.items():
+        patterns.append({"id": f"wireworld/{name}", "automaton": "wireworld", "rle": text})
     return {"patterns": patterns}
 
 
@@ -68,11 +73,15 @@ class PageLibraryTests(unittest.TestCase):
         )
 
     def test_every_entry_parses_to_the_library_board(self) -> None:
-        for item in build_page_library()["patterns"]:
+        life = [item for item in build_page_library()["patterns"] if item["automaton"] == "life"]
+        for item in life:
             with self.subTest(item["id"]):
                 np.testing.assert_array_equal(parse_rle(item["rle"]).cells, load_pattern(item["id"]).cells)
-        ids = [item["id"] for item in build_page_library()["patterns"]]
-        self.assertEqual(tuple(ids), CELLULAR_AUTOMATA_PATTERN_IDS)
+        self.assertEqual(tuple(item["id"] for item in life), CELLULAR_AUTOMATA_PATTERN_IDS)
+        # Then the starter circuits (D-038), each with its own automaton.
+        starters = [item for item in build_page_library()["patterns"] if item["automaton"] != "life"]
+        self.assertEqual([item["id"] for item in starters], [f"wireworld/{name}" for name in STARTERS])
+        self.assertEqual({item["automaton"] for item in starters}, {"wireworld"})
 
 
 class ParserTests(unittest.TestCase):

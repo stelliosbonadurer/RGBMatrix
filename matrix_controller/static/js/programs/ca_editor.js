@@ -13,6 +13,10 @@
 // offers the automaton's states, and the Custom palette edits the automaton's own
 // roles. A paused frame uses the run's automaton and states, which the snapshot
 // reports, even if the form has since chosen another.
+//
+// M7 (D-038, D-040): Wireworld's picker names head, tail, and wire and starts on
+// wire, and the library list shows the shown automaton's entries (Wireworld's
+// starter circuits), or Life's for an automaton that has none.
 
 import {api} from '../api.js';
 import {h, showBanner} from '../ui.js';
@@ -20,12 +24,33 @@ import * as model from './ca_board.js';
 import * as palettes from './ca_palettes.js';
 
 const CELL_PIXELS = 8;
-const STATE_NAMES = {'brians-brain': ['Off', 'Firing', 'Dying']};
+const STATE_NAMES = {'brians-brain': ['Off', 'Firing', 'Dying'], wireworld: ['Empty', 'Head', 'Tail', 'Wire']};
+// The state drawing starts on for an automaton (D-040): a circuit is mostly wire.
+const FIRST_STATES = {wireworld: 3};
 const capitalized = text => text.charAt(0).toUpperCase() + text.slice(1);
 
 // The state picker's label for a state of an automaton.
 export function stateName(automaton, state) {
   return STATE_NAMES[automaton]?.[state] || `State ${state}`;
+}
+
+export const firstState = automaton => FIRST_STATES[automaton] || 1;
+
+// The rule a drawing is saved with (M7 review): the loaded pattern's header rule
+// stands in for Life's "pattern" choice only when it was loaded for the form's
+// automaton, so a Wireworld starter's rule never lands on a Life pattern.
+export function drawingRuleFor(values, loaded) {
+  const automaton = values?.automaton || 'life';
+  const fallback = loaded?.rule && loaded.automaton === automaton ? loaded.rule : 'B3/S23';
+  return model.chosenRule(values, fallback);
+}
+
+// The library entries the editor lists for an automaton (D-038): its own, or
+// Life's when it has none. An entry without an automaton is Life's.
+export function libraryFor(entries, automaton) {
+  const of = entry => entry.automaton || 'life';
+  const own = entries.filter(entry => of(entry) === automaton);
+  return own.length ? own : entries.filter(entry => of(entry) === 'life');
 }
 
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -58,12 +83,14 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
   let busy = false; // a save or launch is in flight
   let mode = 'draw'; // 'draw' | 'loading' | 'frame' | 'playing'
   let drawing = model.createBoard();
-  let drawingRule = null; // the rule of the last pattern loaded into the drawing
+  let drawingRule = null; // {rule, automaton} of the last pattern loaded into the drawing
   let frame = null; // {board, base, key, generation, edited, rule}
   let tool = 'draw';
   let paintState = 1;
+  let pickerFor = null; // the automaton the state picker was drawn for
   let mirror = 'off';
   let library = null;
+  let libraryShownFor = null;
 
   // A paused frame belongs to the run's automaton (D-035); a drawing, the form's.
   const automaton = () => (mode === 'frame' ? frame.automaton : hub.values?.automaton || 'life');
@@ -85,7 +112,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
   const savedCustom = () => palettes.customColors(saved, automaton());
   const draftCustom = () => palettes.customColors(draft, automaton());
   const colorsDirty = () => !sameJson(draftCustom(), savedCustom());
-  const ruleForSave = () => (mode === 'frame' && frame.rule ? frame.rule : model.chosenRule(hub.values, drawingRule || 'B3/S23'));
+  const ruleForSave = () => (mode === 'frame' && frame.rule ? frame.rule : drawingRuleFor(hub.values, drawingRule));
 
   // ---- Elements ----
   const banner = h('div', {className: 'banner', hidden: true});
@@ -203,6 +230,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     if (shown === 'brians-brain') {
       return `${label} palette: firing ${current.firing}, dying ${current.dying} on ${current.dead}${ageMode() ? `; trails fade from ${current.trail}` : ''}`;
     }
+    if (shown === 'wireworld') return `${label} palette: heads ${current.head}, tails ${current.tail}, wire ${current.wire} on ${current.dead}`;
     return ageMode()
       ? `${label} palette: alive cells shift from ${current.newborn} to ${current.old}; trails fade from ${current.trail}`
       : `${label} palette: alive cells ${current.alive} on ${current.dead}`;
@@ -216,7 +244,9 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     const name = paletteName();
     const label = capitalized(name);
     const unsaved = colorsDirty() ? ' · custom colors not saved' : '';
-    const detail = palettes.hasAgeMode(automaton()) ? `age mode ${ageMode() ? 'on' : 'off'}` : `${states()} colors`;
+    const detail = palettes.hasAgeMode(automaton())
+      ? `age mode ${ageMode() ? 'on' : 'off'}`
+      : `${states()} ${automaton() === 'cyclic' ? 'colors' : 'states'}`;
     colorsLine.textContent = `${label} palette · ${detail}${unsaved}`;
     const key = JSON.stringify([background, strip, automaton()]);
     if (key !== previewKey) {
@@ -342,6 +372,11 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
 
   function renderStatePicker() {
     const count = states();
+    const shown = automaton();
+    if (shown !== pickerFor) {
+      pickerFor = shown;
+      paintState = firstState(shown);
+    }
     statePicker.hidden = count <= 2;
     if (statePicker.hidden) {
       paintState = 1;
@@ -350,7 +385,6 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     }
     if (paintState >= count) paintState = 1;
     const fills = stateColors();
-    const shown = automaton();
     statePicker.replaceChildren(...Array.from({length: count - 1}, (_unused, index) => {
       const state = index + 1;
       const swatch = h('span', {className: 'ca-swatch'});
@@ -377,7 +411,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
         frame.board = placed;
       } else {
         drawing = placed;
-        drawingRule = pattern.rule;
+        drawingRule = {rule: pattern.rule, automaton: automaton()};
       }
       errorLine.hidden = true;
       update();
@@ -405,10 +439,19 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     const item = library?.find(entry => entry.id === librarySelect.value);
     if (item && placePattern(item.rle, saveError)) message.textContent = `Loaded ${item.id} from the library.`;
   });
+  // Redrawn only when the shown automaton changes, so a choice isn't reset.
+  function renderLibrary() {
+    if (!library || libraryShownFor === automaton()) return;
+    libraryShownFor = automaton();
+    const entries = libraryFor(library, libraryShownFor);
+    const prompt = entries.some(entry => entry.automaton === 'wireworld') ? 'Load a starter circuit…' : 'Load a library pattern…';
+    librarySelect.replaceChildren(h('option', {value: ''}, prompt),
+      ...entries.map(entry => h('option', {value: entry.id}, entry.id)));
+    libraryLoad.disabled = true;
+  }
   api.caPatterns().then(reply => {
     library = Array.isArray(reply.patterns) ? reply.patterns : [];
-    librarySelect.replaceChildren(h('option', {value: ''}, 'Load a library pattern…'),
-      ...library.map(entry => h('option', {value: entry.id}, entry.id)));
+    renderLibrary();
   }).catch(error => {
     librarySelect.replaceChildren(h('option', {value: ''}, `Library unavailable: ${error.message}`));
   });
@@ -509,6 +552,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     // Unsaved colors have their own Save in the Colors section.
     pendingRow.hidden = changeCount() === 0 || sameJson(draft.patterns, saved.patterns);
     renderStatePicker();
+    renderLibrary();
     renderSaved();
     renderColors();
     drawBoard();

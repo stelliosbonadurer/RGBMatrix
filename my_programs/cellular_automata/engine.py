@@ -2,8 +2,9 @@
 
 One engine runs every 2-D automaton (D-030); the rule picks the kernel that builds
 each cell's table index. Life counts live neighbors straight from the padded
-board; Brian's Brain counts a firing mask written over the same flat buffer; the
-cyclic automaton compares each neighbor with the cell's successor state.
+board; Brian's Brain and Wireworld count a mask of state-1 cells (firing cells,
+electron heads) written over the same flat buffer (D-036); the cyclic automaton
+compares each neighbor with the cell's successor state.
 
 Hot path (A10). The board is copied into a padded buffer whose border holds the
 opposite edges (wrapping). The padded buffer is also read as one flat run of
@@ -24,7 +25,7 @@ entry's ages and the new board, by one lookup in a 512-entry table indexed by
 second table that keeps ages instead of advancing them. Life's tables read states
 0 and 1; Brian's Brain's (768 entries) give firing ``ALIVE_BASE`` and dying the byte
 after it, so a cell that stopped dying starts a trail (D-031). The cyclic automaton
-has no age mode and skips the age step (its age bytes stay 0).
+and Wireworld have no age mode and skip the age step (their age bytes stay 0).
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ import numpy as np
 
 from .history import DEFAULT_CAPACITY, HistoryRing
 from .palettes import ALIVE_BASE, TRAIL_GENERATIONS
-from .rule_notation import BRIANS_BRAIN, CYCLIC
+from .rule_notation import BRIANS_BRAIN, CYCLIC, WIREWORLD
 
 # NumPy scalars: a Python int here costs a ~1 KB cast buffer per step.
 _NINE = np.uint8(9)
@@ -119,7 +120,8 @@ class Engine:
         board: np.ndarray,
         history_capacity: int = DEFAULT_CAPACITY,
     ) -> None:
-        """``rule`` is a ``rules`` rule: ``LifeRule``, ``BrainRule``, or ``CyclicRule``."""
+        """``rule`` is a ``rules`` rule: ``LifeRule``, ``BrainRule``, ``CyclicRule``, or
+        ``WireRule``."""
         height, width = board.shape
         self.history = HistoryRing(height, width, history_capacity)
         self.history.reset(board)
@@ -136,8 +138,10 @@ class Engine:
         self._padded = flat[: (height + 2) * row].reshape(height + 2, row)
         neighbors = _VON_NEUMANN if getattr(rule, "neighborhood", "moore") == "von-neumann" else _MOORE
         offsets = tuple(dy * row + dx for dy, dx in neighbors)
-        # Brian's Brain counts firing cells: a 0/1 mask of the whole padded buffer.
-        counted = np.zeros_like(flat) if automaton == BRIANS_BRAIN else flat
+        # Brian's Brain counts firing cells and Wireworld electron heads (state 1):
+        # a 0/1 mask of the whole padded buffer.
+        counts_heads = automaton in (BRIANS_BRAIN, WIREWORLD)
+        counted = np.zeros_like(flat) if counts_heads else flat
         self._mask = counted
         self._neighbor_views = tuple(counted[first + o : first + o + cells] for o in offsets)
         self._center = flat[first : first + cells]
@@ -160,8 +164,11 @@ class Engine:
             self._kernel = self._cyclic_index
             self._age_tables = None
         elif automaton == BRIANS_BRAIN:
-            self._kernel = self._brain_index
+            self._kernel = self._head_index
             self._age_tables = (_BRAIN_AGE_STEP, _BRAIN_AGE_EDIT)
+        elif automaton == WIREWORLD:
+            self._kernel = self._head_index
+            self._age_tables = None
         else:
             self._kernel = self._life_index
             self._age_tables = (_AGE_STEP, _AGE_EDIT)
@@ -236,8 +243,9 @@ class Engine:
         np.multiply(self._center, _NINE, out=self._index)
         np.add(self._index, self._counts, out=self._index)
 
-    def _brain_index(self) -> None:
-        """``state * 9 + firing neighbors``, counted on the firing mask."""
+    def _head_index(self) -> None:
+        """``state * 9 + state-1 neighbors`` (firing cells, electron heads), counted
+        on the mask."""
         np.equal(self._flat, _ONE, out=self._mask_flags)
         self._count()
         np.multiply(self._center, _NINE, out=self._index)

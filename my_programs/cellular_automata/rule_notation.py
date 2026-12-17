@@ -21,10 +21,39 @@ PRESETS = {
 LIFE = "life"
 BRIANS_BRAIN = "brians-brain"
 CYCLIC = "cyclic"
-AUTOMATA = (LIFE, BRIANS_BRAIN, CYCLIC)
+WIREWORLD = "wireworld"
+AUTOMATA = (LIFE, BRIANS_BRAIN, CYCLIC, WIREWORLD)
 
 # Brian's Brain in Generations notation (D-031).
 BRIANS_BRAIN_NOTATION = "B2/S/C3"
+# Wireworld by Golly's rule name (D-036).
+WIREWORLD_NOTATION = "WireWorld"
+
+# Wireworld's starter circuits (D-038), the ``starter`` choices; the RLE is
+# ``starters.STARTERS`` (pinned by a test).
+STARTER_NAMES = ("clock", "diode", "or-gate")
+
+
+def check_start(automaton: str, start: str) -> None:
+    """``ValueError`` for a start the automaton has no board for (D-034, D-037).
+
+    The library holds Life patterns; the starter circuits are Wireworld's, and
+    Wireworld has no random start (a random soup is not a circuit).
+    """
+    if start == "library" and automaton != LIFE:
+        raise ValueError(
+            f"the library holds Life patterns; start {automaton} from "
+            f"{'a starter circuit' if automaton == WIREWORLD else 'random'} or a saved pattern"
+        )
+    if start == "starter" and automaton != WIREWORLD:
+        raise ValueError(
+            f"starter circuits are Wireworld's; start {automaton} from random, "
+            f"{'the library, ' if automaton == LIFE else ''}or a saved pattern"
+        )
+    if start == "random" and automaton == WIREWORLD:
+        raise ValueError(
+            "Wireworld has no random start; start from a starter circuit or a saved pattern"
+        )
 
 # Cyclic neighborhoods (D-032): neighbors per cell at range 1.
 NEIGHBORHOOD_SIZES = {"von-neumann": 4, "moore": 8}

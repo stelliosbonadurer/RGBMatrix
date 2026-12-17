@@ -1,4 +1,4 @@
-"""Palettes and age colors (cellular-automata M5 and M6, D-009, D-027, D-028, D-033).
+"""Palettes and age colors (cellular-automata M5 to M7, D-009, D-027, D-028, D-033, D-039).
 
 NumPy-free: the controller checks custom palettes with :func:`check_palette`
 before a save, and the page holds a copy of :data:`BUILTIN`, :data:`AUTOMATON_ROLES`,
@@ -11,7 +11,8 @@ alive cell shifts from one to the other over :data:`AGE_SPAN` generations) and
 Brian's Brain: ``dead``, ``firing``, ``dying``, and ``trail`` (age mode: a cell that
 stopped dying fades out). Cyclic: four gradient stops; a run with N colors samples
 the loop stop 1 → 2 → 3 → 4 → 1 at N even steps (:func:`cyclic_colors`), and state 0
-is the background. Cyclic has no age mode.
+is the background. Wireworld (D-039): ``dead``, ``head``, ``tail``, and ``wire``.
+Cyclic and Wireworld have no age mode.
 
 The age byte (``history.HistoryRing.ages``): 0 is dead with no trail; 1 to
 ``TRAIL_GENERATIONS`` is dead that many generations ago; ``ALIVE_BASE`` and up is
@@ -29,10 +30,12 @@ Color = tuple[int, int, int]
 ROLES = ("dead", "alive", "newborn", "old", "trail")
 BRAIN_ROLES = ("dead", "firing", "dying", "trail")
 CYCLIC_ROLES = ("stop1", "stop2", "stop3", "stop4")
+WIRE_ROLES = ("dead", "head", "tail", "wire")
 AUTOMATON_ROLES: dict[str, tuple[str, ...]] = {
     "life": ROLES,
     "brians-brain": BRAIN_ROLES,
     "cyclic": CYCLIC_ROLES,
+    "wireworld": WIRE_ROLES,
 }
 # Automata with an age mode (D-009); the others draw plain whatever it says.
 AGE_MODE_AUTOMATA = frozenset({"life", "brians-brain"})
@@ -59,6 +62,12 @@ BUILTIN: dict[str, dict[str, dict[str, str]]] = {
         "rainbow": {"stop1": "#ff0000", "stop2": "#ffd000", "stop3": "#00e0ff", "stop4": "#a000ff"},
         "ocean": {"stop1": "#000c30", "stop2": "#0050b0", "stop3": "#00c8ff", "stop4": "#c0fff0"},
         "sunset": {"stop1": "#1a0033", "stop2": "#a0105a", "stop3": "#ff7030", "stop4": "#ffe080"},
+    },
+    # The wire is always lit, so it is dimmer than the electrons (D-039).
+    "wireworld": {
+        "classic": {"dead": "#000000", "head": "#3c78ff", "tail": "#ff3c28", "wire": "#8c6400"},
+        "copper": {"dead": "#000000", "head": "#ffffff", "tail": "#ffb070", "wire": "#6e3214"},
+        "circuit": {"dead": "#000000", "head": "#ffff64", "tail": "#3cff78", "wire": "#0a5028"},
     },
 }
 # A new Custom palette starts as a copy of the automaton's first built-in.
@@ -125,6 +134,8 @@ def state_colors(automaton: str, colors: Mapping[str, Color], states: int) -> li
         return cyclic_colors(colors, states)
     if automaton == "brians-brain":
         return [colors["dead"], colors["firing"], colors["dying"]]
+    if automaton == "wireworld":
+        return [colors["dead"], colors["head"], colors["tail"], colors["wire"]]
     return [colors["dead"], colors["alive"]]
 
 

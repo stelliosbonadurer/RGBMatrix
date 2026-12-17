@@ -48,7 +48,8 @@ class RegistryTests(unittest.TestCase):
 
     def test_cellular_automata_entry_matches_the_m2_contract(self) -> None:
         # cellular-automata M2 A1 (D-013 to D-016); live control since M3 A1; the
-        # saved start and the config file since M4 (D-024).
+        # saved start and the config file since M4 (D-024); Wireworld's starter since M7
+        # (D-037).
         public = self.registry.get("cellular_automata").as_public_dict()
         self.assertEqual(public["name"], "Cellular automata")
         self.assertTrue(public["supports_live_control"])
@@ -58,21 +59,22 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(
             list(by_name),
             [
-                "automaton", "start", "pattern", "saved_pattern", "rule", "custom_rule", "cyclic_colors",
+                "automaton", "start", "pattern", "starter", "saved_pattern", "rule", "custom_rule", "cyclic_colors",
                 "cyclic_threshold", "cyclic_neighborhood", "density", "seed", "speed", "palette", "age_mode",
             ],
         )
         self.assertEqual(
             {name: item["default"] for name, item in by_name.items()},
             {
-                "automaton": "life", "start": "random", "pattern": "classic/glider",
+                "automaton": "life", "start": "random", "pattern": "classic/glider", "starter": "clock",
                 "saved_pattern": "", "rule": "pattern", "custom_rule": "B3/S23", "cyclic_colors": 12,
                 "cyclic_threshold": 1, "cyclic_neighborhood": "von-neumann", "density": 30, "seed": 0,
                 "speed": 10, "palette": "white", "age_mode": False,
             },
         )
-        self.assertEqual(by_name["automaton"]["choices"], ["life", "brians-brain", "cyclic"])
-        self.assertEqual(by_name["start"]["choices"], ["random", "library", "saved"])
+        self.assertEqual(by_name["automaton"]["choices"], ["life", "brians-brain", "cyclic", "wireworld"])
+        self.assertEqual(by_name["start"]["choices"], ["random", "library", "starter", "saved"])
+        self.assertEqual(by_name["starter"]["choices"], ["clock", "diode", "or-gate"])
         self.assertEqual(by_name["saved_pattern"]["maximum_length"], 40)
         self.assertEqual(len(by_name["pattern"]["choices"]), 42)
         self.assertEqual(
@@ -81,7 +83,10 @@ class RegistryTests(unittest.TestCase):
         )
         self.assertEqual(
             by_name["palette"]["choices"],
-            ["white", "green", "amber", "ember", "electric", "flame", "neon", "rainbow", "ocean", "sunset", "custom"],
+            [
+                "white", "green", "amber", "ember", "electric", "flame", "neon", "rainbow", "ocean", "sunset",
+                "classic", "copper", "circuit", "custom",
+            ],
         )
         self.assertEqual((by_name["cyclic_colors"]["minimum"], by_name["cyclic_colors"]["maximum"]), (3, 16))
         self.assertEqual((by_name["cyclic_threshold"]["minimum"], by_name["cyclic_threshold"]["maximum"]), (1, 8))

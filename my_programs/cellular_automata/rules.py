@@ -1,4 +1,4 @@
-"""The automata's rules and their next-state lookup tables (D-010, D-030 to D-032).
+"""The automata's rules and their next-state lookup tables (D-010, D-030 to D-032, D-036).
 
 Each rule names its ``automaton``, its number of ``states``, its ``notation`` (the
 snapshot's ``rule``), and a ``table()`` the engine indexes. ``engine.Engine`` picks
@@ -17,12 +17,14 @@ from .rule_notation import (
     CYCLIC,
     LIFE,
     PRESETS,
+    WIREWORLD,
+    WIREWORLD_NOTATION,
     check_cyclic,
     cyclic_notation,
     parse_counts,
 )
 
-__all__ = ["PRESETS", "BrainRule", "CyclicRule", "LifeRule", "parse_rule"]
+__all__ = ["PRESETS", "BrainRule", "CyclicRule", "LifeRule", "WireRule", "parse_rule"]
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,25 @@ class CyclicRule:
             table[2 * state] = state
             table[2 * state + 1] = (state + 1) % self.colors
         return table
+
+
+@dataclass(frozen=True)
+class WireRule:
+    """Wireworld (D-036): 0 empty, 1 electron head, 2 electron tail, 3 wire; Moore
+    neighbors. A wire cell becomes a head when 1 or 2 neighbors are heads."""
+
+    automaton = WIREWORLD
+    states = 4
+    notation = WIREWORLD_NOTATION
+
+    def table(self) -> np.ndarray:
+        """Next state indexed by ``state * 9 + head_neighbors`` (36 entries)."""
+        table = np.zeros(36, dtype=np.uint8)
+        table[9:18] = 2  # a head becomes a tail
+        table[18:27] = 3  # a tail becomes wire
+        table[27:36] = 3
+        table[28] = table[29] = 1  # wire with one or two head neighbors
+        return table  # empty stays empty
 
 
 def parse_rule(text: str) -> LifeRule:

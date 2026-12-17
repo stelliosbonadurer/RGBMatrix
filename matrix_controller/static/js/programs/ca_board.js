@@ -13,9 +13,11 @@ export const PRESETS = {
 };
 // States per automaton, as config_file.AUTOMATON_STATES (pinned the same way);
 // a cyclic run has its own number of colors, at most 16.
-export const AUTOMATON_STATES = {life: 2, 'brians-brain': 3, cyclic: 16};
-// Brian's Brain's notation and the cyclic neighborhood sizes, as rule_notation.py.
+export const AUTOMATON_STATES = {life: 2, 'brians-brain': 3, cyclic: 16, wireworld: 4};
+// Brian's Brain's and Wireworld's notations and the cyclic neighborhood sizes, as
+// rule_notation.py.
 export const BRIANS_BRAIN_NOTATION = 'B2/S/C3';
+export const WIREWORLD_NOTATION = 'WireWorld';
 export const NEIGHBORHOOD_SIZES = {'von-neumann': 4, moore: 8};
 export const CYCLIC_COLORS_RANGE = [3, 16];
 export const MAX_PATTERNS = 64;
@@ -300,9 +302,10 @@ export function statesFor(values) {
 }
 
 // The rule a launch would use from these values; `fallback` for Life's "pattern".
-// Brian's Brain and cyclic take theirs from their fields (D-034).
+// Brian's Brain, cyclic, and Wireworld take theirs from their fields (D-034).
 export function chosenRule(values, fallback = 'B3/S23') {
   if (values?.automaton === 'brians-brain') return BRIANS_BRAIN_NOTATION;
+  if (values?.automaton === 'wireworld') return WIREWORLD_NOTATION;
   if (values?.automaton === 'cyclic') {
     return cyclicNotation(statesFor(values), values.cyclic_threshold, values.cyclic_neighborhood);
   }

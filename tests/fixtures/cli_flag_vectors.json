@@ -430,7 +430,7 @@
     "name": "automaton",
     "type": "enum",
     "default": "life",
-    "description": "Which automaton runs: Life-like rules, Brian's Brain (firing cells leave dying trails and form swarms), or the cyclic automaton (colors chase each other into spirals).",
+    "description": "Which automaton runs: Life-like rules, Brian's Brain (firing cells leave dying trails and form swarms), the cyclic automaton (colors chase each other into spirals), or Wireworld (electrons flow along wires through circuits).",
     "restart_required": true,
     "cli_flag": "--automaton",
     "negative_cli_flag": null,
@@ -438,7 +438,8 @@
     "choices": [
      "life",
      "brians-brain",
-     "cyclic"
+     "cyclic",
+     "wireworld"
     ],
     "maximum_length": 256
    },
@@ -453,7 +454,7 @@
     "name": "start",
     "type": "enum",
     "default": "random",
-    "description": "Start from a random board, a library pattern (Life only), or a pattern you saved.",
+    "description": "Start from a random board, a library pattern (Life only), a starter circuit (Wireworld only, which has no random start), or a pattern you saved.",
     "restart_required": true,
     "cli_flag": "--start",
     "negative_cli_flag": null,
@@ -461,6 +462,7 @@
     "choices": [
      "random",
      "library",
+     "starter",
      "saved"
     ],
     "maximum_length": 256
@@ -531,6 +533,29 @@
    "argv": [
     "--pattern",
     "classic/glider"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "starter",
+    "type": "enum",
+    "default": "clock",
+    "description": "Wireworld starter circuit, centered on the board: a clock loop sending electrons down a wire, diodes passing them one way only, or an OR gate joining two clocks.",
+    "restart_required": true,
+    "cli_flag": "--starter",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "choices": [
+     "clock",
+     "diode",
+     "or-gate"
+    ],
+    "maximum_length": 256
+   },
+   "value": "clock",
+   "argv": [
+    "--starter",
+    "clock"
    ]
   },
   {
@@ -753,6 +778,9 @@
      "rainbow",
      "ocean",
      "sunset",
+     "classic",
+     "copper",
+     "circuit",
      "custom"
     ],
     "maximum_length": 256

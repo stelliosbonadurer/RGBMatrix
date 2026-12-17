@@ -47,7 +47,8 @@ def _validate_graph_traversal(parameters: Mapping[str, Any]) -> None:
 def _validate_cellular_automata(parameters: Mapping[str, Any]) -> None:
     """Refuse an unparsable custom rule or saved-pattern name before launch, and
     (M6, D-032 to D-034) cyclic options the engine can't run, a library start for an
-    automaton other than Life, and another automaton's palette.
+    automaton other than Life, and another automaton's palette; and (M7, D-037) a
+    starter start for an automaton other than Wireworld, or a random Wireworld start.
 
     Checked whatever the rule is (D-014): a hidden value is still passed, and one
     starting with ``-`` would make the child's parser fail after the launch was
@@ -61,8 +62,8 @@ def _validate_cellular_automata(parameters: Mapping[str, Any]) -> None:
     from my_programs.cellular_automata.palettes import palette_names
     from my_programs.cellular_automata.rule_notation import (
         CYCLIC,
-        LIFE,
         check_cyclic,
+        check_start,
         parse_counts,
     )
 
@@ -81,10 +82,10 @@ def _validate_cellular_automata(parameters: Mapping[str, Any]) -> None:
             )
         except ValueError as exc:
             raise ValidationError(f"parameter 'cyclic_threshold': {exc}") from exc
-    if automaton != LIFE and parameters["start"] == "library":
-        raise ValidationError(
-            "parameter 'start': the library holds Life patterns; start from random or saved"
-        )
+    try:
+        check_start(automaton, parameters["start"])
+    except ValueError as exc:
+        raise ValidationError(f"parameter 'start': {exc}") from exc
     if parameters["palette"] not in palette_names(automaton):
         choices = ", ".join(palette_names(automaton))
         raise ValidationError(

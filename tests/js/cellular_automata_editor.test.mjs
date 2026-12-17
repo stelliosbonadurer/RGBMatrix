@@ -181,7 +181,7 @@ const document = {patterns: [{name: 'spinner', automaton: 'life', rle: 'x = 3, y
 test('a saved start shows only the saved-pattern menu, filled from the file', () => {
   const shared = {savedDocument: document};
   const result = applyRules(values, false, shared);
-  assert.deepEqual([...result.hidden].sort(), ['custom_rule', 'cyclic_colors', 'cyclic_neighborhood', 'cyclic_threshold', 'density', 'pattern', 'seed']);
+  assert.deepEqual([...result.hidden].sort(), ['custom_rule', 'cyclic_colors', 'cyclic_neighborhood', 'cyclic_threshold', 'density', 'pattern', 'seed', 'starter']);
   assert.deepEqual(result.choices.saved_pattern, ['', 'spinner']);
   assert.equal(result.errors.saved_pattern, 'Choose a saved pattern.');
   assert.match(result.help.rule, /saved pattern's own rule/);

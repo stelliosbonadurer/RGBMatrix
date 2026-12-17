@@ -84,21 +84,39 @@ export function savedChoices(document, automaton, current) {
   return choices;
 }
 
+// The starts an automaton has no board for (rule_notation.check_start, D-034,
+// D-037): the library is Life's, the starter circuits Wireworld's, and Wireworld
+// has no random start.
+export function disabledStarts(automaton) {
+  if (automaton === 'wireworld') return ['random', 'library'];
+  return automaton === 'life' ? ['starter'] : ['library', 'starter'];
+}
+
+// Life's disabled starter needs no note (M7 review); the others say why theirs are off.
+const START_HELP = {
+  life: undefined,
+  wireworld: 'Wireworld starts from a starter circuit or a pattern you drew; random and library starts are for the other automata.',
+};
+const OTHER_START_HELP = 'Library patterns are Life patterns; draw your own in the pattern editor.';
+
 // Shows only the fields the chosen automaton, start, and rule use (D-014, D-015,
-// D-024, D-032 to D-034). Hidden values are kept and still sent; the program
-// ignores them. Another automaton's palettes and the Life-only library start are
-// disabled, and a draft on one of them moves to the automaton's first choice.
+// D-024, D-032 to D-034, D-037). Hidden values are kept and still sent; the
+// program ignores them. Another automaton's palettes and starts are disabled, and
+// a draft on one of them moves to the automaton's first choice (Wireworld's
+// starter, the others' random start).
 export function applyRules(values, _previousMst, shared = hub) {
   const next = {...values};
   const automaton = next.automaton || 'life';
   const life = automaton === 'life';
+  const wireworld = automaton === 'wireworld';
   const palettes = paletteNames(automaton);
   if (next.palette !== undefined && !palettes.includes(next.palette)) {
     // Back on the run's automaton, its palette (the live baseline), not the first (M6 review).
     const run = shared.live?.state?.();
     next.palette = run?.automaton === automaton && palettes.includes(run.palette) ? run.palette : palettes[0];
   }
-  if (!life && next.start === 'library') next.start = 'random';
+  const startsOff = disabledStarts(automaton);
+  if (next.start !== undefined && startsOff.includes(next.start)) next.start = wireworld ? 'starter' : 'random';
   const select = shared.selectAfterSave;
   if (select) {
     shared.selectAfterSave = null;
@@ -117,6 +135,7 @@ export function applyRules(values, _previousMst, shared = hub) {
   }
   if (automaton === 'cyclic') hidden.add('density');
   if (start !== 'library') hidden.add('pattern');
+  if (start !== 'starter') hidden.add('starter');
   if (start !== 'saved') hidden.add('saved_pattern');
   if (!life || next.rule !== 'custom') hidden.add('custom_rule');
   if (!life) hidden.add('rule');
@@ -141,9 +160,11 @@ export function applyRules(values, _previousMst, shared = hub) {
   }
   const disabledChoices = {
     palette: allPaletteNames().filter(name => !palettes.includes(name)),
-    start: life ? [] : ['library'],
+    start: startsOff,
   };
-  if (!life) help.start = 'Library patterns are Life patterns; draw your own in the pattern editor.';
+  const startHelp = automaton in START_HELP ? START_HELP[automaton] : OTHER_START_HELP;
+  if (startHelp) help.start = startHelp;
+  if (start === 'starter') help.starter = 'Load it in the pattern editor below to change it or draw your own.';
   const choices = {saved_pattern: savedChoices(shared.savedDocument, next.automaton, next.saved_pattern)};
   if (start === 'saved' && !next.saved_pattern) {
     errors.saved_pattern = choices.saved_pattern.length > 1
