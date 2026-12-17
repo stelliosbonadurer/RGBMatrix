@@ -7,6 +7,12 @@
 // M5 (D-028): the board shows the chosen palette's background and alive colors,
 // and a Colors section previews the palette (with age mode's gradient and trail)
 // and edits the Custom palette, which is saved in the same file.
+//
+// M6 (D-033, D-035): each state is drawn in its palette color (Brian's Brain's
+// firing and dying, the cyclic automaton's sampled colors), the state picker
+// offers the automaton's states, and the Custom palette edits the automaton's own
+// roles. A paused frame uses the run's automaton and states, which the snapshot
+// reports, even if the form has since chosen another.
 
 import {api} from '../api.js';
 import {h, showBanner} from '../ui.js';
@@ -14,10 +20,13 @@ import * as model from './ca_board.js';
 import * as palettes from './ca_palettes.js';
 
 const CELL_PIXELS = 8;
-// Cell colors on the editor for states past 1 (later automata); the background
-// and state 1 follow the palette.
-const STATE_COLORS = ['#05070c', '#f5f7ff', '#ff944d', '#4de7ff', '#65f5a5', '#ff4fa3', '#ffd84d', '#a78bfa',
-  '#38bdf8', '#f87171', '#34d399', '#fbbf24', '#c084fc', '#60a5fa', '#fb7185', '#a3e635'];
+const STATE_NAMES = {'brians-brain': ['Off', 'Firing', 'Dying']};
+const capitalized = text => text.charAt(0).toUpperCase() + text.slice(1);
+
+// The state picker's label for a state of an automaton.
+export function stateName(automaton, state) {
+  return STATE_NAMES[automaton]?.[state] || `State ${state}`;
+}
 
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -56,14 +65,23 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
   let mirror = 'off';
   let library = null;
 
-  const automaton = () => hub.values?.automaton || 'life';
-  const states = () => model.AUTOMATON_STATES[automaton()] || 2;
+  // A paused frame belongs to the run's automaton (D-035); a drawing, the form's.
+  const automaton = () => (mode === 'frame' ? frame.automaton : hub.values?.automaton || 'life');
+  const states = () => (mode === 'frame' ? frame.states : model.statesFor(hub.values));
   const board = () => (mode === 'frame' ? frame.board : drawing);
   const editable = () => mode === 'draw' || mode === 'frame';
   const frameDirty = () => mode === 'frame' && !model.sameBoard(frame.board, frame.base);
-  const paletteName = () => hub.values?.palette || 'white';
-  const ageMode = () => Boolean(hub.values?.age_mode);
+  // The run's palette and age mode as its last reply reported them (M6 review): a
+  // paused frame shows them while the form is on another automaton.
+  let runLook = null;
+  const formLook = () => mode !== 'frame' || (hub.values?.automaton || 'life') === frame.automaton || !runLook;
+  const paletteName = () => {
+    const name = (formLook() ? hub.values?.palette : runLook.palette) || 'white';
+    return palettes.paletteNames(automaton()).includes(name) ? name : palettes.paletteNames(automaton())[0];
+  };
+  const ageMode = () => Boolean(formLook() ? hub.values?.age_mode : runLook.ageMode) && palettes.hasAgeMode(automaton());
   const colors = () => palettes.paletteColors(paletteName(), automaton(), draft);
+  const stateColors = () => palettes.stateColors(automaton(), colors(), states());
   const savedCustom = () => palettes.customColors(saved, automaton());
   const draftCustom = () => palettes.customColors(draft, automaton());
   const colorsDirty = () => !sameJson(draftCustom(), savedCustom());
@@ -133,23 +151,34 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
   // ---- Colors (D-028) ----
   const colorsLine = h('p', {className: 'meta ca-colors-line'});
   const preview = h('div', {className: 'ca-preview', role: 'img'});
-  const pickers = {};
-  const pickerRows = palettes.ROLES.map(role => {
-    const label = palettes.ROLE_LABELS[role];
-    pickers[role] = h('input', {type: 'color', className: 'ca-color', 'aria-label': `Custom ${label.toLowerCase()} color`});
-    pickers[role].addEventListener('input', () => {
-      draft = palettes.withCustom(draft, automaton(), {...draftCustom(), [role]: pickers[role].value});
-      update();
-    });
-    return h('label', {className: 'ca-color-row'}, pickers[role], h('span', {}, label));
-  });
+  // One picker per role of the shown automaton, rebuilt when it changes.
+  let pickers = {};
+  let pickersFor = null;
+  const pickerBox = h('div', {className: 'ca-colors'});
+  function buildPickers() {
+    const shown = automaton();
+    if (pickersFor === shown) return;
+    pickersFor = shown;
+    const labels = palettes.roleLabels(shown);
+    pickers = {};
+    pickerBox.replaceChildren(...palettes.rolesOf(shown).map(role => {
+      const label = labels[role];
+      const input = h('input', {type: 'color', className: 'ca-color', 'aria-label': `Custom ${label.toLowerCase()} color`});
+      input.addEventListener('input', () => {
+        draft = palettes.withCustom(draft, automaton(), {...draftCustom(), [role]: input.value});
+        update();
+      });
+      pickers[role] = input;
+      return h('label', {className: 'ca-color-row'}, input, h('span', {}, label));
+    }));
+  }
   const saveColorsButton = h('button', {type: 'button', className: 'button small primary'}, 'Save colors');
   const revertColorsButton = h('button', {type: 'button', className: 'button small ghost'}, 'Revert colors');
   const copyColorsButton = h('button', {type: 'button', className: 'button small ghost'}, 'Start from the chosen palette');
   const customDetails = h('details', {className: 'ca-custom'},
     h('summary', {}, 'Custom palette'),
     h('p', {className: 'meta'}, 'Choose Palette: custom above to use these. Saved colors reach a running custom palette at once.'),
-    h('div', {className: 'ca-colors'}, ...pickerRows),
+    pickerBox,
     h('div', {className: 'ca-row'}, saveColorsButton, revertColorsButton, copyColorsButton),
   );
   saveColorsButton.addEventListener('click', () => {
@@ -161,27 +190,39 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     update();
   });
   copyColorsButton.addEventListener('click', () => {
-    const name = paletteName() === palettes.CUSTOM ? 'white' : paletteName();
+    const name = paletteName() === palettes.CUSTOM ? palettes.paletteNames(automaton())[0] : paletteName();
     draft = palettes.withCustom(draft, automaton(), palettes.paletteColors(name, automaton()));
     message.textContent = `Custom palette set to ${name}'s colors. Save colors to keep them.`;
     update();
   });
 
   let previewKey = null;
+  function previewLabel(label, current) {
+    const shown = automaton();
+    if (shown === 'cyclic') return `${label} palette: ${states()} colors around ${palettes.rolesOf(shown).map(role => current[role]).join(', ')}`;
+    if (shown === 'brians-brain') {
+      return `${label} palette: firing ${current.firing}, dying ${current.dying} on ${current.dead}${ageMode() ? `; trails fade from ${current.trail}` : ''}`;
+    }
+    return ageMode()
+      ? `${label} palette: alive cells shift from ${current.newborn} to ${current.old}; trails fade from ${current.trail}`
+      : `${label} palette: alive cells ${current.alive} on ${current.dead}`;
+  }
+
   function renderColors() {
+    buildPickers();
     const current = colors();
-    const strip = palettes.previewStrip(current, ageMode());
+    const strip = palettes.previewStrip(current, ageMode(), automaton(), states());
+    const background = stateColors()[0];
     const name = paletteName();
-    const label = name.charAt(0).toUpperCase() + name.slice(1);
+    const label = capitalized(name);
     const unsaved = colorsDirty() ? ' · custom colors not saved' : '';
-    colorsLine.textContent = `${label} palette · age mode ${ageMode() ? 'on' : 'off'}${unsaved}`;
-    const key = JSON.stringify([current.dead, strip]);
+    const detail = palettes.hasAgeMode(automaton()) ? `age mode ${ageMode() ? 'on' : 'off'}` : `${states()} colors`;
+    colorsLine.textContent = `${label} palette · ${detail}${unsaved}`;
+    const key = JSON.stringify([background, strip, automaton()]);
     if (key !== previewKey) {
       previewKey = key;
-      preview.style.background = current.dead; // the CSSOM, which the page's CSP allows
-      preview.setAttribute('aria-label', ageMode()
-        ? `${label} palette: alive cells shift from ${current.newborn} to ${current.old}; trails fade from ${current.trail}`
-        : `${label} palette: alive cells ${current.alive} on ${current.dead}`);
+      preview.style.background = background; // the CSSOM, which the page's CSP allows
+      preview.setAttribute('aria-label', previewLabel(label, current));
       preview.replaceChildren(...strip.map(color => {
         const swatch = h('span', {className: 'ca-preview-cell'});
         swatch.style.background = color;
@@ -189,7 +230,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
       }));
     }
     const custom = draftCustom();
-    for (const role of palettes.ROLES) {
+    for (const role of palettes.rolesOf(automaton())) {
       if (pickers[role].value !== custom[role]) pickers[role].value = custom[role];
       pickers[role].disabled = locked;
     }
@@ -215,8 +256,8 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     canvas.height = current.height * CELL_PIXELS;
     const context = canvas.getContext('2d');
     if (!context) return;
-    const {dead, alive} = colors();
-    context.fillStyle = dead;
+    const fills = stateColors();
+    context.fillStyle = fills[0];
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = '#141a28';
     for (let x = 1; x < current.width; x += 1) context.fillRect(x * CELL_PIXELS, 0, 1, canvas.height);
@@ -228,7 +269,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
       for (let x = 0; x < current.width; x += 1) {
         const value = current.cells[y * current.width + x];
         if (!value) continue;
-        context.fillStyle = value === 1 ? alive : STATE_COLORS[value] || alive;
+        context.fillStyle = fills[value] || fills[fills.length - 1];
         context.fillRect(x * CELL_PIXELS + 1, y * CELL_PIXELS + 1, CELL_PIXELS - 1, CELL_PIXELS - 1);
       }
     }
@@ -308,12 +349,15 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
       return;
     }
     if (paintState >= count) paintState = 1;
+    const fills = stateColors();
+    const shown = automaton();
     statePicker.replaceChildren(...Array.from({length: count - 1}, (_unused, index) => {
       const state = index + 1;
       const swatch = h('span', {className: 'ca-swatch'});
-      swatch.style.background = STATE_COLORS[state]; // the CSSOM, which the page's CSP allows
-      const button = h('button', {type: 'button', className: 'button small ghost ca-state', 'aria-pressed': String(state === paintState), 'aria-label': `State ${state}`},
-        swatch, String(state));
+      swatch.style.background = fills[state]; // the CSSOM, which the page's CSP allows
+      const name = stateName(shown, state);
+      const button = h('button', {type: 'button', className: 'button small ghost ca-state', 'aria-pressed': String(state === paintState), 'aria-label': name},
+        swatch, STATE_NAMES[shown] ? name : String(state));
       button.addEventListener('click', () => {
         paintState = state;
         setTool('draw');
@@ -414,6 +458,10 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     let next = null;
     try {
       if (problem) throw new Error(problem);
+      // A drawing made for another automaton may hold states this one lacks.
+      if (model.maxState(board()) >= states()) {
+        throw new Error(`The board uses states ${automaton()} doesn't have (0-${states() - 1}). Erase them or clear the board first.`);
+      }
       next = model.withPattern(draft, {name, automaton: automaton(), rle: model.encodeRle(board(), ruleForSave())});
       if (!model.fitsOneRequest(next, 0)) throw new Error('The saved patterns would be too large to send. Delete a pattern first.');
     } catch (error) {
@@ -519,14 +567,18 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     noticeReply(reply) {
       const state = reply?.state;
       if (!state) return;
+      if (typeof state.palette === 'string') runLook = {palette: state.palette, ageMode: Boolean(state.age_mode)};
       if (!state.paused) {
         mode = 'playing';
         frame = null;
       } else if (reply.frame) {
         try {
           const next = model.decodeFrame(reply.frame);
+          // Runs before M6 report neither: Life, two states.
+          const running = typeof state.automaton === 'string' ? state.automaton : 'life';
+          const count = Number.isInteger(state.states) ? state.states : model.AUTOMATON_STATES[running] || 2;
           frame = {board: next, base: model.cloneBoard(next), key: `${reply.run_id}:${reply.revision}`, revision: reply.revision,
-            generation: state.generation, edited: Boolean(state.edited), rule: state.rule || null};
+            generation: state.generation, edited: Boolean(state.edited), rule: state.rule || null, automaton: running, states: count};
           mode = 'frame';
         } catch (error) {
           editor.noticeFrameError(error.message);

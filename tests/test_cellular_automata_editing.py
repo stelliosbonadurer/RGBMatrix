@@ -32,7 +32,7 @@ from my_programs.cellular_automata.config_file import (
     load_document,
     validate_document,
 )
-from my_programs.cellular_automata.engine import LifeEngine
+from my_programs.cellular_automata.engine import Engine
 from my_programs.cellular_automata.frame_codec import decode_frame, encode_frame
 from my_programs.cellular_automata.history import HistoryRing
 from my_programs.cellular_automata.live import LiveControl, start_listener
@@ -82,7 +82,7 @@ class EngineEditTests(unittest.TestCase):
     def setUp(self) -> None:
         board = np.zeros((16, 16), dtype=np.uint8)
         board[5, 4:7] = 1  # a blinker
-        self.engine = LifeEngine(parse_rule("life"), board)
+        self.engine = Engine(parse_rule("life"), board)
         for _ in range(4):
             self.engine.step()
 
@@ -258,7 +258,7 @@ class LargeBoardTests(unittest.TestCase):
     def test_actions_still_work_and_get_frame_says_why(self) -> None:
         board = np.zeros((64, 128), dtype=np.uint8)
         board[10, 10:13] = 1
-        engine = LifeEngine(parse_rule("life"), board)
+        engine = Engine(parse_rule("life"), board)
         runner = ca_main.Runner(engine, _Canvas(), lambda canvas: canvas, log=lambda _text: None)
         live = LiveControl(runner, run_id="7")
         reply = live.apply("command", action("pause", {"frame": True}))

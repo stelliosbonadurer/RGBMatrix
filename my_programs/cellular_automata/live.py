@@ -27,6 +27,9 @@ for ``custom`` optionally ``args.colors`` (the five roles) changes colors at onc
 playing or paused, without moving the revision (the board is unchanged, so an
 edit in progress can still be sent). The snapshot reports ``palette`` and
 ``age_mode``.
+
+Automata (M6, D-035): the snapshot also reports the run's ``automaton`` and its
+number of ``states``, so the page edits a paused frame with the run's states.
 """
 
 from __future__ import annotations
@@ -69,6 +72,7 @@ class LiveRunner(Protocol):
     def rule_notation(self) -> str: ...
 
     states: int
+    automaton: str
     palette: str
     age_mode: bool
 
@@ -110,6 +114,8 @@ class LiveControl:
                 "rule": runner.rule_notation,
                 "palette": runner.palette,
                 "age_mode": runner.age_mode,
+                "automaton": runner.automaton,
+                "states": runner.states,
             },
         }
 

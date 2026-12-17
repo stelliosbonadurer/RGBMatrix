@@ -1,7 +1,8 @@
-"""Life-like rule notation and presets, without NumPy.
+"""Rule notation, presets, and the automata's fixed facts, without NumPy.
 
-The controller checks a custom rule at launch with ``parse_counts``, and it must not
-import NumPy (tests/test_import_boundaries.py). ``rules.parse_rule`` builds on it.
+The controller checks a custom rule at launch with ``parse_counts`` and a cyclic
+threshold with :data:`NEIGHBORHOOD_SIZES`, and it must not import NumPy
+(tests/test_import_boundaries.py). ``rules`` builds on it.
 """
 
 from __future__ import annotations
@@ -15,6 +16,42 @@ PRESETS = {
     "seeds": "B2/S",
     "maze": "B3/S12345",
 }
+
+# Automata (D-030): the launch ids, in the page's order.
+LIFE = "life"
+BRIANS_BRAIN = "brians-brain"
+CYCLIC = "cyclic"
+AUTOMATA = (LIFE, BRIANS_BRAIN, CYCLIC)
+
+# Brian's Brain in Generations notation (D-031).
+BRIANS_BRAIN_NOTATION = "B2/S/C3"
+
+# Cyclic neighborhoods (D-032): neighbors per cell at range 1.
+NEIGHBORHOOD_SIZES = {"von-neumann": 4, "moore": 8}
+CYCLIC_COLORS_RANGE = (3, 16)
+
+
+def cyclic_notation(colors: int, threshold: int, neighborhood: str) -> str:
+    """Range/threshold/colors/neighborhood, as Mirek's Cellebration writes it."""
+    return f"R1/T{threshold}/C{colors}/{'NN' if neighborhood == 'von-neumann' else 'NM'}"
+
+
+def check_cyclic(colors: int, threshold: int, neighborhood: str) -> None:
+    """``ValueError`` for cyclic options the engine can't run."""
+    low, high = CYCLIC_COLORS_RANGE
+    if not low <= colors <= high:
+        raise ValueError(f"the cyclic automaton has {low}-{high} colors, not {colors}")
+    size = NEIGHBORHOOD_SIZES.get(neighborhood)
+    if size is None:
+        raise ValueError(f"unknown neighborhood {neighborhood!r}; use {' or '.join(NEIGHBORHOOD_SIZES)}")
+    if not 1 <= threshold <= size:
+        raise ValueError(
+            f"threshold {threshold} is more than the {size} neighbors of the "
+            f"{neighborhood} neighborhood"
+            if threshold > size
+            else f"threshold must be at least 1, not {threshold}"
+        )
+
 
 _BIRTH_FIRST = re.compile(r"^B([0-9]*)/S([0-9]*)$", re.IGNORECASE)
 _SURVIVE_FIRST = re.compile(r"^S([0-9]*)/B([0-9]*)$", re.IGNORECASE)

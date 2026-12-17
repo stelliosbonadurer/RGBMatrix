@@ -1,4 +1,9 @@
-"""Life-like rules in B/S notation, the presets, and the next-state lookup table."""
+"""The automata's rules and their next-state lookup tables (D-010, D-030 to D-032).
+
+Each rule names its ``automaton``, its number of ``states``, its ``notation`` (the
+snapshot's ``rule``), and a ``table()`` the engine indexes. ``engine.Engine`` picks
+the kernel that builds the index from ``automaton``.
+"""
 
 from __future__ import annotations
 
@@ -6,9 +11,18 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .rule_notation import PRESETS, parse_counts
+from .rule_notation import (
+    BRIANS_BRAIN,
+    BRIANS_BRAIN_NOTATION,
+    CYCLIC,
+    LIFE,
+    PRESETS,
+    check_cyclic,
+    cyclic_notation,
+    parse_counts,
+)
 
-__all__ = ["PRESETS", "LifeRule", "parse_rule"]
+__all__ = ["PRESETS", "BrainRule", "CyclicRule", "LifeRule", "parse_rule"]
 
 
 @dataclass(frozen=True)
@@ -17,6 +31,9 @@ class LifeRule:
 
     birth: frozenset[int]
     survive: frozenset[int]
+
+    automaton = LIFE
+    states = 2
 
     @property
     def notation(self) -> str:
@@ -31,6 +48,53 @@ class LifeRule:
             table[count] = 1
         for count in self.survive:
             table[9 + count] = 1
+        return table
+
+
+@dataclass(frozen=True)
+class BrainRule:
+    """Brian's Brain (D-031): 0 off, 1 firing, 2 dying; Moore neighbors."""
+
+    automaton = BRIANS_BRAIN
+    states = 3
+    notation = BRIANS_BRAIN_NOTATION
+
+    def table(self) -> np.ndarray:
+        """Next state indexed by ``state * 9 + firing_neighbors`` (27 entries)."""
+        table = np.zeros(27, dtype=np.uint8)
+        table[2] = 1  # off with exactly two firing neighbors fires
+        table[9:18] = 2  # firing starts dying
+        return table  # dying turns off
+
+
+@dataclass(frozen=True)
+class CyclicRule:
+    """The cyclic automaton (D-032): state k moves to k+1 (mod ``colors``) when at
+    least ``threshold`` neighbors already hold k+1."""
+
+    colors: int
+    threshold: int
+    neighborhood: str = "von-neumann"
+
+    automaton = CYCLIC
+
+    def __post_init__(self) -> None:
+        check_cyclic(self.colors, self.threshold, self.neighborhood)
+
+    @property
+    def states(self) -> int:
+        return self.colors
+
+    @property
+    def notation(self) -> str:
+        return cyclic_notation(self.colors, self.threshold, self.neighborhood)
+
+    def table(self) -> np.ndarray:
+        """Next state indexed by ``state * 2 + advances`` (2 * colors entries)."""
+        table = np.zeros(2 * self.colors, dtype=np.uint8)
+        for state in range(self.colors):
+            table[2 * state] = state
+            table[2 * state + 1] = (state + 1) % self.colors
         return table
 
 

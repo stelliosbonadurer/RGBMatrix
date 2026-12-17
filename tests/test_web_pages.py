@@ -347,8 +347,10 @@ const out = {
   constants: {
     PRESETS: board.PRESETS, AUTOMATON_STATES: board.AUTOMATON_STATES, MAX_PATTERNS: board.MAX_PATTERNS,
     MAX_NAME_LENGTH: board.MAX_NAME_LENGTH, CHUNK_DIGITS: board.CHUNK_DIGITS, MAX_CHUNKS: board.MAX_CHUNKS,
-    SIZE: board.SIZE,
+    SIZE: board.SIZE, BRIANS_BRAIN_NOTATION: board.BRIANS_BRAIN_NOTATION,
+    NEIGHBORHOOD_SIZES: board.NEIGHBORHOOD_SIZES, CYCLIC_COLORS_RANGE: board.CYCLIC_COLORS_RANGE,
   },
+  cyclicNotation: [board.cyclicNotation(12, 1, 'von-neumann'), board.cyclicNotation(5, 3, 'moore')],
   names: Object.fromEntries(['ok', '', 'x'.repeat(41), ' a', 'a\u0085b', 'été'].map(name => [name, board.nameProblem(name) === ''])),
 };
 process.stdout.write(JSON.stringify(out));
@@ -361,9 +363,17 @@ const colors = palettes.paletteColors('custom', 'life', {palettes: {life: {
   dead: '#101010', alive: '#ff0000', newborn: '#00ff00', old: '#0000ff', trail: '#7f3f21'}}});
 const ages = Array.from({length: 40}, (_unused, index) => palettes.ageColor(colors, index + 1));
 const trail = Array.from({length: palettes.TRAIL_GENERATIONS}, (_unused, index) => palettes.trailColor(colors, index + 1));
+const cyclic = {};
+for (const [name, stops] of Object.entries(palettes.BUILTIN.cyclic)) {
+  cyclic[name] = Object.fromEntries([3, 5, 7, 12, 16].map(count => [count, palettes.cyclicColors(stops, count)]));
+}
+const states = Object.fromEntries(Object.entries(palettes.BUILTIN).map(([automaton, named]) =>
+  [automaton, palettes.stateColors(automaton, Object.values(named)[0], automaton === 'cyclic' ? 9 : 3)]));
 console.log(JSON.stringify({
   BUILTIN: palettes.BUILTIN, CUSTOM_DEFAULT: palettes.CUSTOM_DEFAULT, ROLES: palettes.ROLES,
   AGE_SPAN: palettes.AGE_SPAN, TRAIL_GENERATIONS: palettes.TRAIL_GENERATIONS, colors, ages, trail,
+  AUTOMATON_ROLES: palettes.AUTOMATON_ROLES, AGE_MODE_AUTOMATA: palettes.AGE_MODE_AUTOMATA,
+  all: palettes.allPaletteNames(), cyclic, states,
 }));
 """
 
@@ -394,6 +404,20 @@ class CellularAutomataPaletteTests(unittest.TestCase):
         for since, color in enumerate(out["trail"], start=1):
             expected = table[since]
             self.assertEqual(color, hexed(expected) if expected else out["colors"]["dead"], since)
+        # M6 (D-033): every automaton's roles, the launch choices, and the cyclic sampling.
+        self.assertEqual({key: tuple(value) for key, value in out["AUTOMATON_ROLES"].items()}, palettes.AUTOMATON_ROLES)
+        self.assertEqual(set(out["AGE_MODE_AUTOMATA"]), palettes.AGE_MODE_AUTOMATA)
+        self.assertEqual(tuple(out["all"]), palettes.all_palette_names())
+        for name, by_count in out["cyclic"].items():
+            stops = palettes.resolve("cyclic", name)
+            for count, colors in by_count.items():
+                expected = [hexed(rgb) for rgb in palettes.cyclic_colors(stops, int(count))]
+                self.assertEqual(colors, expected, (name, count))
+        for automaton, colors in out["states"].items():
+            first = next(iter(palettes.BUILTIN[automaton]))
+            resolved = palettes.resolve(automaton, first)
+            expected = palettes.state_colors(automaton, resolved, 9 if automaton == "cyclic" else 3)
+            self.assertEqual(colors, [hexed(rgb) for rgb in expected], automaton)
 
 
 class CellularAutomataEditorTests(unittest.TestCase):
@@ -422,6 +446,13 @@ class CellularAutomataEditorTests(unittest.TestCase):
         self.assertEqual(constants["SIZE"], config_file.BOARD_SIZE)
         self.assertEqual(constants["CHUNK_DIGITS"], frame_codec.CHUNK_DIGITS)
         self.assertEqual(constants["MAX_CHUNKS"], frame_codec.MAX_CHUNKS)
+        self.assertEqual(constants["BRIANS_BRAIN_NOTATION"], rule_notation.BRIANS_BRAIN_NOTATION)
+        self.assertEqual(constants["NEIGHBORHOOD_SIZES"], rule_notation.NEIGHBORHOOD_SIZES)
+        self.assertEqual(tuple(constants["CYCLIC_COLORS_RANGE"]), rule_notation.CYCLIC_COLORS_RANGE)
+        self.assertEqual(
+            out["cyclicNotation"],
+            [rule_notation.cyclic_notation(12, 1, "von-neumann"), rule_notation.cyclic_notation(5, 3, "moore")],
+        )
         for name, cells in out["boards"].items():
             with self.subTest(rle=name):
                 states = 4 if name == "multi" else 2

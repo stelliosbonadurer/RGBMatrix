@@ -1,15 +1,34 @@
-// Cellular automata palettes on the page (cellular-automata M5, D-027, D-028).
-// A copy of my_programs/cellular_automata/palettes.py, pinned by
+// Cellular automata palettes on the page (cellular-automata M5 and M6, D-027,
+// D-028, D-033). A copy of my_programs/cellular_automata/palettes.py, pinned by
 // tests/test_web_pages.py. Pure, so node --test covers it.
+//
+// Each automaton has its own roles: Life's five, Brian's Brain's dead, firing,
+// dying, and trail, and the cyclic automaton's four gradient stops, sampled around
+// the loop for the run's number of colors (state 0 is the background).
 
+// Life's roles (the M5 name), then every automaton's.
 export const ROLES = ['dead', 'alive', 'newborn', 'old', 'trail'];
-export const ROLE_LABELS = {
-  dead: 'Background',
-  alive: 'Alive',
-  newborn: 'Newborn (age mode)',
-  old: 'Old (age mode)',
-  trail: 'Trail (age mode)',
+export const AUTOMATON_ROLES = {
+  life: ROLES,
+  'brians-brain': ['dead', 'firing', 'dying', 'trail'],
+  cyclic: ['stop1', 'stop2', 'stop3', 'stop4'],
 };
+export const AGE_MODE_AUTOMATA = ['life', 'brians-brain'];
+const LABELS = {
+  life: {
+    dead: 'Background',
+    alive: 'Alive',
+    newborn: 'Newborn (age mode)',
+    old: 'Old (age mode)',
+    trail: 'Trail (age mode)',
+  },
+  'brians-brain': {dead: 'Background', firing: 'Firing', dying: 'Dying', trail: 'Trail (age mode)'},
+  cyclic: {stop1: 'Stop 1', stop2: 'Stop 2', stop3: 'Stop 3', stop4: 'Stop 4'},
+};
+export const ROLE_LABELS = LABELS.life;
+export const roleLabels = automaton => LABELS[automaton] || LABELS.life;
+export const rolesOf = automaton => AUTOMATON_ROLES[automaton] || ROLES;
+export const hasAgeMode = automaton => AGE_MODE_AUTOMATA.includes(automaton);
 export const TRAIL_GENERATIONS = 4;
 export const AGE_SPAN = 32;
 export const CUSTOM = 'custom';
@@ -25,25 +44,43 @@ export const BUILTIN = {
     amber: {dead: BLACK, alive: '#ff9600', newborn: '#ffdc82', old: '#b43200', trail: '#4b1e00'},
     ember: {dead: BLACK, alive: '#ff5a1e', newborn: '#fff08c', old: '#8c0a2a', trail: '#461400'},
   },
+  'brians-brain': {
+    electric: {dead: BLACK, firing: '#ffffff', dying: '#3c64ff', trail: '#141e50'},
+    flame: {dead: BLACK, firing: '#fff08c', dying: '#ff5a1e', trail: '#461400'},
+    neon: {dead: BLACK, firing: '#4de7ff', dying: '#ff4fa3', trail: '#2a0a3a'},
+  },
+  cyclic: {
+    rainbow: {stop1: '#ff0000', stop2: '#ffd000', stop3: '#00e0ff', stop4: '#a000ff'},
+    ocean: {stop1: '#000c30', stop2: '#0050b0', stop3: '#00c8ff', stop4: '#c0fff0'},
+    sunset: {stop1: '#1a0033', stop2: '#a0105a', stop3: '#ff7030', stop4: '#ffe080'},
+  },
 };
-export const CUSTOM_DEFAULT = {life: {...BUILTIN.life.white}};
+// A new Custom palette starts as a copy of the automaton's first built-in.
+export const CUSTOM_DEFAULT = Object.fromEntries(Object.entries(BUILTIN).map(
+  ([automaton, palettes]) => [automaton, {...Object.values(palettes)[0]}]));
+
+// The automaton's palette names, built-ins first.
+export const paletteNames = automaton => [...Object.keys(BUILTIN[automaton] || BUILTIN.life), CUSTOM];
+// Every automaton's built-ins, then custom: the launch choices (palettes.all_palette_names).
+export const allPaletteNames = () => [...new Set(Object.values(BUILTIN).flatMap(Object.keys)), CUSTOM];
 
 const HEX = /^#[0-9a-f]{6}$/;
 
-// Exactly the five roles, each lowercase #rrggbb (palettes.check_palette).
-export function isPalette(colors) {
+// Exactly the automaton's roles, each lowercase #rrggbb (palettes.check_palette).
+export function isPalette(colors, automaton = 'life') {
   if (!colors || typeof colors !== 'object' || Array.isArray(colors)) return false;
+  const roles = rolesOf(automaton);
   const keys = Object.keys(colors);
-  return keys.length === ROLES.length && ROLES.every(role => typeof colors[role] === 'string' && HEX.test(colors[role]));
+  return keys.length === roles.length && roles.every(role => typeof colors[role] === 'string' && HEX.test(colors[role]));
 }
 
 // The saved Custom palette for an automaton, or the default copy.
 export function customColors(document, automaton = 'life') {
   const saved = document?.palettes?.[automaton];
-  return isPalette(saved) ? {...saved} : {...(CUSTOM_DEFAULT[automaton] || CUSTOM_DEFAULT.life)};
+  return isPalette(saved, automaton) ? {...saved} : {...(CUSTOM_DEFAULT[automaton] || CUSTOM_DEFAULT.life)};
 }
 
-// The five roles of a named palette; unknown names fall back to the first one.
+// The roles of a named palette; unknown names fall back to the first one.
 export function paletteColors(name, automaton = 'life', document = null) {
   if (name === CUSTOM) return customColors(document, automaton);
   const builtin = BUILTIN[automaton] || BUILTIN.life;
@@ -82,10 +119,32 @@ export function trailColor(colors, since) {
   return mix(colors.trail, colors.dead, (since - 1) / TRAIL_GENERATIONS);
 }
 
-// The preview strip: alive colors from newborn to old, then the trail fading out.
-export function previewStrip(colors, ageMode) {
+// `count` colors evenly around the loop of the four stops (palettes.cyclic_colors).
+export function cyclicColors(stops, count) {
+  const ring = AUTOMATON_ROLES.cyclic.map(role => stops[role]);
+  return Array.from({length: count}, (_unused, state) => {
+    const position = state * ring.length / count;
+    const index = Math.floor(position);
+    return mix(ring[index], ring[(index + 1) % ring.length], position - index);
+  });
+}
+
+// The plain color of each state, 0 first (palettes.state_colors).
+export function stateColors(automaton, colors, states) {
+  if (automaton === 'cyclic') return cyclicColors(colors, states);
+  if (automaton === 'brians-brain') return [colors.dead, colors.firing, colors.dying];
+  return [colors.dead, colors.alive];
+}
+
+const trailStrip = colors => Array.from({length: TRAIL_GENERATIONS}, (_unused, index) => trailColor(colors, index + 1));
+
+// The preview strip. Life: alive (age mode: newborn to old, then the trail fading
+// out). Brian's Brain: firing and dying (age mode: then the trail). Cyclic: every
+// state's color.
+export function previewStrip(colors, ageMode, automaton = 'life', states = 2) {
+  if (automaton === 'cyclic') return cyclicColors(colors, states);
+  if (automaton === 'brians-brain') return ageMode ? [colors.firing, colors.dying, ...trailStrip(colors)] : [colors.firing, colors.dying];
   if (!ageMode) return [colors.alive];
   const ages = [1, 4, 8, 16, AGE_SPAN].map(age => ageColor(colors, age));
-  const trail = Array.from({length: TRAIL_GENERATIONS}, (_unused, index) => trailColor(colors, index + 1));
-  return [...ages, ...trail];
+  return [...ages, ...trailStrip(colors)];
 }

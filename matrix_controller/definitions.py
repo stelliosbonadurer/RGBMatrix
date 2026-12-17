@@ -443,8 +443,25 @@ CELLULAR_AUTOMATA_RULE_CHOICES: tuple[str, ...] = (
     "maze",
     "custom",
 )
-# ``palettes.BUILTIN["life"]`` plus ``custom`` (D-016, D-028), pinned by a test.
-CELLULAR_AUTOMATA_PALETTE_CHOICES: tuple[str, ...] = ("white", "green", "amber", "ember", "custom")
+# ``palettes.all_palette_names()``: every automaton's built-ins, then ``custom``
+# (D-016, D-028, D-033), pinned by a test. The page offers only the chosen
+# automaton's; the registry refuses another automaton's.
+CELLULAR_AUTOMATA_PALETTE_CHOICES: tuple[str, ...] = (
+    "white",
+    "green",
+    "amber",
+    "ember",
+    "electric",
+    "flame",
+    "neon",
+    "rainbow",
+    "ocean",
+    "sunset",
+    "custom",
+)
+# ``rule_notation.AUTOMATA`` and ``NEIGHBORHOOD_SIZES`` (D-030, D-032), pinned by a test.
+CELLULAR_AUTOMATA_AUTOMATA: tuple[str, ...] = ("life", "brians-brain", "cyclic")
+CELLULAR_AUTOMATA_NEIGHBORHOODS: tuple[str, ...] = ("von-neumann", "moore")
 CELLULAR_AUTOMATA_SEED_MAXIMUM = 2**32 - 1
 CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
     *MATRIX_PARAMETERS,
@@ -453,15 +470,17 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "--automaton",
         "enum",
         "life",
-        "Which automaton runs. Life-like rules for now; more arrive in later updates.",
-        choices=("life",),
+        "Which automaton runs: Life-like rules, Brian's Brain (firing cells leave "
+        "dying trails and form swarms), or the cyclic automaton (colors chase each "
+        "other into spirals).",
+        choices=CELLULAR_AUTOMATA_AUTOMATA,
     ),
     ParameterSpec(
         "start",
         "--start",
         "enum",
         "random",
-        "Start from a random board, a library pattern, or a pattern you saved.",
+        "Start from a random board, a library pattern (Life only), or a pattern you saved.",
         choices=("random", "library", "saved"),
     ),
     ParameterSpec(
@@ -498,11 +517,38 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         maximum_length=32,
     ),
     ParameterSpec(
+        "cyclic_colors",
+        "--cyclic-colors",
+        "int",
+        12,
+        "Cyclic: how many colors (states) each cell cycles through.",
+        3,
+        16,
+    ),
+    ParameterSpec(
+        "cyclic_threshold",
+        "--cyclic-threshold",
+        "int",
+        1,
+        "Cyclic: how many neighbors must already hold a cell's next color before it "
+        "advances. At most 4 with von Neumann neighbors, 8 with Moore.",
+        1,
+        8,
+    ),
+    ParameterSpec(
+        "cyclic_neighborhood",
+        "--cyclic-neighborhood",
+        "enum",
+        "von-neumann",
+        "Cyclic: von Neumann counts the 4 side neighbors; Moore counts all 8.",
+        choices=CELLULAR_AUTOMATA_NEIGHBORHOODS,
+    ),
+    ParameterSpec(
         "density",
         "--density",
         "int",
         30,
-        "Random start: percent of cells alive.",
+        "Random start: percent of cells alive (firing, for Brian's Brain).",
         1,
         99,
     ),

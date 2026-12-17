@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from my_programs.cellular_automata.engine import LifeEngine
+from my_programs.cellular_automata.engine import Engine
 from my_programs.cellular_automata.history import HistoryRing
 from my_programs.cellular_automata.library import load_pattern, place_centered, random_board
 from my_programs.cellular_automata.rle import parse_rle
@@ -24,7 +24,7 @@ def board_with(rle: str, size: int = 64) -> np.ndarray:
     return place_centered(parse_rle(rle).cells, size, size)
 
 
-def run(engine: LifeEngine, generations: int) -> None:
+def run(engine: Engine, generations: int) -> None:
     for _ in range(generations):
         engine.step()
 
@@ -64,7 +64,7 @@ class RuleParsingTests(unittest.TestCase):
 class LifeBehaviorTests(unittest.TestCase):
     def test_blinker_has_period_two(self) -> None:
         start = board_with("x = 3, y = 1\n3o!")
-        engine = LifeEngine(LIFE, start)
+        engine = Engine(LIFE, start)
         engine.step()
         self.assertFalse(np.array_equal(engine.board, start))
         engine.step()
@@ -72,7 +72,7 @@ class LifeBehaviorTests(unittest.TestCase):
 
     def test_glider_wraps_and_returns_to_its_start_after_256_generations(self) -> None:
         start = place_centered(load_pattern("classic/glider").cells, 64, 64)
-        engine = LifeEngine(LIFE, start)
+        engine = Engine(LIFE, start)
         for generation in range(1, 256):
             engine.step()
             self.assertFalse(np.array_equal(engine.board, start), generation)
@@ -83,14 +83,14 @@ class LifeBehaviorTests(unittest.TestCase):
     def test_glider_crossing_the_corner_keeps_its_shape(self) -> None:
         start = np.zeros((64, 64), dtype=np.uint8)
         start[61:64, 61:64] = parse_rle("x = 3, y = 3\nbob$2bo$3o!").cells
-        engine = LifeEngine(LIFE, start)
+        engine = Engine(LIFE, start)
         run(engine, 8)
         expected = np.roll(start, (2, 2), axis=(0, 1))
         self.assertTrue(np.array_equal(engine.board, expected))
 
     def test_seeds_kills_every_live_cell_each_generation(self) -> None:
         start = random_board(64, 64, 10, seed=7)
-        engine = LifeEngine(parse_rule("seeds"), start)
+        engine = Engine(parse_rule("seeds"), start)
         previous = start.copy()
         for _ in range(5):
             engine.step()
@@ -100,8 +100,8 @@ class LifeBehaviorTests(unittest.TestCase):
     def test_highlife_replicator_copies_itself_and_life_does_not(self) -> None:
         start = board_with(HIGHLIFE_REPLICATOR)
         copies = np.roll(start, (-2, -2), axis=(0, 1)) | np.roll(start, (2, 2), axis=(0, 1))
-        highlife = LifeEngine(parse_rule("highlife"), start)
-        life = LifeEngine(LIFE, start)
+        highlife = Engine(parse_rule("highlife"), start)
+        life = Engine(LIFE, start)
         run(highlife, 12)
         run(life, 12)
         self.assertTrue(np.array_equal(highlife.board, copies))
@@ -116,7 +116,7 @@ class LifeBehaviorTests(unittest.TestCase):
             legacy = load_legacy_module()
         start = random_board(64, 64, 30, seed=3)
         grid = start.tolist()
-        engine = LifeEngine(LIFE, start)
+        engine = Engine(LIFE, start)
         for generation in range(20):
             grid = legacy.update_grid(None, grid)
             engine.step()
@@ -126,15 +126,15 @@ class LifeBehaviorTests(unittest.TestCase):
 class StillBoardTests(unittest.TestCase):
     def test_block_and_empty_boards_are_still_after_one_step(self) -> None:
         for start in (board_with("x = 2, y = 2\n2o$2o!"), np.zeros((64, 64), dtype=np.uint8)):
-            self.assertTrue(LifeEngine(LIFE, start).step())
+            self.assertTrue(Engine(LIFE, start).step())
 
     def test_blinker_is_never_still(self) -> None:
-        engine = LifeEngine(LIFE, board_with("x = 3, y = 1\n3o!"))
+        engine = Engine(LIFE, board_with("x = 3, y = 1\n3o!"))
         self.assertFalse(any(engine.step() for _ in range(50)))
 
     def test_diehard_dies_at_130_and_is_still_at_131(self) -> None:
         start = place_centered(load_pattern("classic/diehard").cells, 64, 64)
-        engine = LifeEngine(LIFE, start)
+        engine = Engine(LIFE, start)
         still_at = None
         for _ in range(200):
             if engine.step():
@@ -148,7 +148,7 @@ class StillBoardTests(unittest.TestCase):
 
 class HistoryTests(unittest.TestCase):
     def test_keeps_exactly_the_last_thousand_and_steps_back_exactly(self) -> None:
-        engine = LifeEngine(LIFE, random_board(64, 64, 30, seed=11))
+        engine = Engine(LIFE, random_board(64, 64, 30, seed=11))
         boards = {0: engine.board.copy()}
         for _ in range(1500):
             engine.step()
@@ -165,7 +165,7 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(engine.generation, 501)
 
     def test_step_after_step_back_replays_the_stored_generation(self) -> None:
-        engine = LifeEngine(LIFE, board_with("x = 3, y = 1\n3o!"), history_capacity=4)
+        engine = Engine(LIFE, board_with("x = 3, y = 1\n3o!"), history_capacity=4)
         run(engine, 3)
         third = engine.board.copy()
         engine.step_back()
@@ -196,7 +196,7 @@ class HistoryTests(unittest.TestCase):
 
 class HotPathTests(unittest.TestCase):
     def test_step_reuses_its_buffers_and_writes_into_history(self) -> None:
-        engine = LifeEngine(LIFE, random_board(64, 64, 30, seed=5), history_capacity=8)
+        engine = Engine(LIFE, random_board(64, 64, 30, seed=5), history_capacity=8)
         buffers = (engine._padded, engine._counts, engine._index, engine._changed)
         frames = engine.history.frames
         for _ in range(20):
@@ -206,7 +206,7 @@ class HotPathTests(unittest.TestCase):
         self.assertIs(engine.history.frames, frames)
 
     def test_step_allocates_no_arrays(self) -> None:
-        engine = LifeEngine(LIFE, random_board(64, 64, 30, seed=5))
+        engine = Engine(LIFE, random_board(64, 64, 30, seed=5))
         engine.step()
         tracemalloc.start()
         try:

@@ -3,8 +3,8 @@
 // still checks the custom rule on every launch.
 
 import {createPatternEditor} from './ca_editor.js';
-import {patternNames} from './ca_board.js';
-import {CUSTOM, customColors} from './ca_palettes.js';
+import {NEIGHBORHOOD_SIZES, patternNames} from './ca_board.js';
+import {CUSTOM, allPaletteNames, customColors, hasAgeMode, paletteNames} from './ca_palettes.js';
 
 export const id = 'cellular_automata';
 
@@ -36,12 +36,18 @@ export const choiceFields = ['saved_pattern'];
 // changed since launch, and they follow the run's values (`onLiveValues`).
 export const liveFields = ['palette', 'age_mode'];
 
+// D-035: only while the form's automaton is the run's; otherwise the palette is
+// another automaton's and the change is an ordinary draft edit.
 export async function applyLive(values, shared = hub) {
   if (!shared.live) return false;
+  const running = shared.live.runAutomaton?.();
+  if (running && running !== automatonOf(shared)) return false;
   return shared.live.setPalette(values.palette, Boolean(values.age_mode));
 }
 
 const automatonOf = shared => shared.values?.automaton || 'life';
+// The run's automaton when one reports it, else the form's (D-035).
+const runAutomatonOf = shared => shared.live?.runAutomaton?.() || automatonOf(shared);
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // The page's editor for the saved-pattern file (D-024 to D-026), which also
@@ -63,7 +69,7 @@ export function noticeFile(name, snapshot, shared = hub) {
   if (name !== 'config') return;
   const before = shared.savedDocument;
   shared.savedDocument = snapshot.document;
-  const automaton = automatonOf(shared);
+  const automaton = runAutomatonOf(shared);
   if (before && !sameJson(customColors(before, automaton), customColors(snapshot.document, automaton))) {
     shared.live?.resendCustom?.();
   }
@@ -78,10 +84,21 @@ export function savedChoices(document, automaton, current) {
   return choices;
 }
 
-// Shows only the fields the chosen start and rule use (D-014, D-015, D-024).
-// Hidden values are kept and still sent; the program ignores them.
+// Shows only the fields the chosen automaton, start, and rule use (D-014, D-015,
+// D-024, D-032 to D-034). Hidden values are kept and still sent; the program
+// ignores them. Another automaton's palettes and the Life-only library start are
+// disabled, and a draft on one of them moves to the automaton's first choice.
 export function applyRules(values, _previousMst, shared = hub) {
   const next = {...values};
+  const automaton = next.automaton || 'life';
+  const life = automaton === 'life';
+  const palettes = paletteNames(automaton);
+  if (next.palette !== undefined && !palettes.includes(next.palette)) {
+    // Back on the run's automaton, its palette (the live baseline), not the first (M6 review).
+    const run = shared.live?.state?.();
+    next.palette = run?.automaton === automaton && palettes.includes(run.palette) ? run.palette : palettes[0];
+  }
+  if (!life && next.start === 'library') next.start = 'random';
   const select = shared.selectAfterSave;
   if (select) {
     shared.selectAfterSave = null;
@@ -98,11 +115,17 @@ export function applyRules(values, _previousMst, shared = hub) {
     hidden.add('density');
     hidden.add('seed');
   }
+  if (automaton === 'cyclic') hidden.add('density');
   if (start !== 'library') hidden.add('pattern');
   if (start !== 'saved') hidden.add('saved_pattern');
-  if (next.rule !== 'custom') hidden.add('custom_rule');
+  if (!life || next.rule !== 'custom') hidden.add('custom_rule');
+  if (!life) hidden.add('rule');
+  if (automaton !== 'cyclic') {
+    for (const name of ['cyclic_colors', 'cyclic_threshold', 'cyclic_neighborhood']) hidden.add(name);
+  }
+  if (!hasAgeMode(automaton)) hidden.add('age_mode');
   const help = {};
-  if (next.rule === 'pattern') {
+  if (life && next.rule === 'pattern') {
     help.rule = start === 'library'
       ? "Uses the library pattern's own rule."
       : start === 'saved'
@@ -110,6 +133,17 @@ export function applyRules(values, _previousMst, shared = hub) {
         : 'A random start has no pattern, so this runs Life (B3/S23).';
   }
   const errors = {};
+  if (automaton === 'cyclic') {
+    const size = NEIGHBORHOOD_SIZES[next.cyclic_neighborhood];
+    if (size && Number(next.cyclic_threshold) > size) {
+      errors.cyclic_threshold = `At most ${size} with ${next.cyclic_neighborhood === 'moore' ? 'Moore' : 'von Neumann'} neighbors.`;
+    }
+  }
+  const disabledChoices = {
+    palette: allPaletteNames().filter(name => !palettes.includes(name)),
+    start: life ? [] : ['library'],
+  };
+  if (!life) help.start = 'Library patterns are Life patterns; draw your own in the pattern editor.';
   const choices = {saved_pattern: savedChoices(shared.savedDocument, next.automaton, next.saved_pattern)};
   if (start === 'saved' && !next.saved_pattern) {
     errors.saved_pattern = choices.saved_pattern.length > 1
@@ -119,7 +153,7 @@ export function applyRules(values, _previousMst, shared = hub) {
   if (start === 'saved') {
     help.saved_pattern = 'Patterns you saved in the pattern editor below.';
   }
-  return {values: next, mst: false, hidden, disabledChoices: {}, errors, help, choices};
+  return {values: next, mst: false, hidden, disabledChoices, errors, help, choices};
 }
 
 // Live controls (cellular-automata M3, D-017 to D-019). program.js calls
@@ -204,7 +238,7 @@ export function createLiveController({api, onChange = () => {}, onMessage = () =
   async function setPalette(palette, ageMode) {
     if (!runningHere(status)) return false;
     const args = {palette, age_mode: ageMode};
-    if (palette === CUSTOM) args.colors = customColors(shared.savedDocument, automatonOf(shared));
+    if (palette === CUSTOM) args.colors = customColors(shared.savedDocument, runAutomatonOf(shared));
     actions += 1;
     paletteSends += 1;
     palettesInFlight += 1;
@@ -271,6 +305,9 @@ export function createLiveController({api, onChange = () => {}, onMessage = () =
     busy: () => busy,
     redraw: () => onChange(),
     state: () => stateFor(status, snapshot),
+    // The run's automaton: its snapshot's, else its launch parameters' before the
+    // first snapshot (M6 review); undefined when nothing runs here.
+    runAutomaton: () => stateFor(status, snapshot)?.automaton || (runningHere(status) ? status.parameters?.automaton : undefined),
     setPalette,
     // The saved Custom colors changed: a run showing them gets the new ones.
     async resendCustom() {

@@ -17,9 +17,9 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Mapping
 
-from .palettes import check_palette
+from .palettes import AUTOMATON_ROLES, check_palette
 from .rle_text import scan_rle
-from .rule_notation import parse_counts
+from .rule_notation import LIFE, parse_counts
 
 DEFAULT_PATH = Path(__file__).resolve().parent / "config" / "ca_config.json"
 # Board size the editor and every saved pattern must fit (SCOPE: 64x64 panel).
@@ -29,8 +29,9 @@ MAX_NAME_LENGTH = 40
 # A dense 64x64 board in RLE stays well under this; the 64 KiB request cap bounds
 # the whole file.
 MAX_RLE_LENGTH = 16_384
-# States per automaton: a saved pattern may use states 0..n-1. M6-M9 add the rest.
-AUTOMATON_STATES: dict[str, int] = {"life": 2}
+# States per automaton: a saved pattern may use states 0..n-1 (cyclic: up to 16,
+# checked against the run's colors at launch, D-034). M7-M9 add the rest.
+AUTOMATON_STATES: dict[str, int] = {"life": 2, "brians-brain": 3, "cyclic": 16}
 _PATTERN_FIELDS = frozenset({"name", "automaton", "rle"})
 
 
@@ -63,7 +64,8 @@ def _check_pattern(index: int, pattern: Any) -> tuple[str, str]:
     if not isinstance(rle, str) or len(rle) > MAX_RLE_LENGTH:
         raise ValueError(f"{where}: rle must be text of at most {MAX_RLE_LENGTH} characters")
     scanned = scan_rle(rle, where)
-    if scanned.rule is not None:
+    # Only Life reads the header's rule (D-010); for the others it is a note (D-034).
+    if scanned.rule is not None and automaton == LIFE:
         # The child parses it at launch (D-010); refuse what it can't.
         try:
             parse_counts(scanned.rule)
@@ -93,7 +95,7 @@ def validate_document(document: Any) -> None:
     for automaton, colors in palettes.items():
         if automaton not in AUTOMATON_STATES:
             raise ValueError(f"palettes: unknown automaton {automaton!r}")
-        check_palette(colors, f"the custom {automaton} palette")
+        check_palette(colors, f"the custom {automaton} palette", AUTOMATON_ROLES[automaton])
     patterns = document["patterns"]
     if not isinstance(patterns, list):
         raise ValueError("patterns must be a list")

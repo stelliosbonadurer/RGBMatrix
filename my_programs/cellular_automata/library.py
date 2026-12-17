@@ -87,3 +87,9 @@ def random_board(height: int, width: int, density_percent: int, seed: int) -> np
     """Each cell alive with probability ``density_percent / 100``; same seed, same board."""
     rng = np.random.default_rng(seed)
     return (rng.random((height, width)) < density_percent / 100.0).astype(np.uint8)
+
+
+def random_states(height: int, width: int, states: int, seed: int) -> np.ndarray:
+    """Each cell one of ``states`` states, uniformly; same seed, same board (D-032)."""
+    rng = np.random.default_rng(seed)
+    return rng.integers(0, states, (height, width)).astype(np.uint8)

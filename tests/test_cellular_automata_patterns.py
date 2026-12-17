@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from my_programs.cellular_automata.classics import CLASSICS
-from my_programs.cellular_automata.engine import LifeEngine
+from my_programs.cellular_automata.engine import Engine
 from my_programs.cellular_automata.library import (
     JSLIFE_ROOT,
     build_index,
@@ -24,9 +24,9 @@ from my_programs.cellular_automata.library import (
     place_centered,
 )
 from my_programs.cellular_automata.rle import parse_rle
-from my_programs.cellular_automata.palettes import palette_names
+from my_programs.cellular_automata.palettes import all_palette_names, palette_names
 from my_programs.cellular_automata.render import PALETTES
-from my_programs.cellular_automata.rule_notation import PRESETS, parse_counts
+from my_programs.cellular_automata.rule_notation import AUTOMATA, PRESETS, parse_counts
 from my_programs.cellular_automata.rules import parse_rule
 from matrix_controller.definitions import (
     CELLULAR_AUTOMATA_PATTERN_IDS,
@@ -116,9 +116,9 @@ class ParserTests(unittest.TestCase):
 
 
 class ClassicTests(unittest.TestCase):
-    def _engine(self, pattern_id: str) -> tuple[LifeEngine, np.ndarray]:
+    def _engine(self, pattern_id: str) -> tuple[Engine, np.ndarray]:
         start = place_centered(load_pattern(pattern_id).cells, 64, 64)
-        return LifeEngine(parse_rule("life"), start), start
+        return Engine(parse_rule("life"), start), start
 
     def test_oscillators_and_spaceships_return_to_their_start(self) -> None:
         # Spaceships come back after crossing the 64-cell torus.
@@ -214,8 +214,11 @@ class LaunchChoiceTests(unittest.TestCase):
         palette = next(
             p for p in application_parameters("cellular_automata") if p.name == "palette"
         )
-        self.assertEqual(palette.choices, (*PALETTES, "custom"))
-        self.assertEqual(palette.choices, palette_names("life"))
+        # Every automaton's built-ins, then custom (D-033); Life's come first.
+        self.assertEqual(palette.choices, all_palette_names())
+        self.assertEqual(palette.choices[: len(PALETTES)], tuple(PALETTES))
+        for automaton in AUTOMATA:
+            self.assertTrue(set(palette_names(automaton)) <= set(palette.choices), automaton)
 
     def test_rule_notation_matches_parse_rule(self) -> None:
         for text in ("life", "B36/S23", "s23/b3", "23/3", "B2/S"):

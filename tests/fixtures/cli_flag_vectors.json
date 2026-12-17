@@ -430,13 +430,15 @@
     "name": "automaton",
     "type": "enum",
     "default": "life",
-    "description": "Which automaton runs. Life-like rules for now; more arrive in later updates.",
+    "description": "Which automaton runs: Life-like rules, Brian's Brain (firing cells leave dying trails and form swarms), or the cyclic automaton (colors chase each other into spirals).",
     "restart_required": true,
     "cli_flag": "--automaton",
     "negative_cli_flag": null,
     "true_cli_value": null,
     "choices": [
-     "life"
+     "life",
+     "brians-brain",
+     "cyclic"
     ],
     "maximum_length": 256
    },
@@ -451,7 +453,7 @@
     "name": "start",
     "type": "enum",
     "default": "random",
-    "description": "Start from a random board, a library pattern, or a pattern you saved.",
+    "description": "Start from a random board, a library pattern (Life only), or a pattern you saved.",
     "restart_required": true,
     "cli_flag": "--start",
     "negative_cli_flag": null,
@@ -596,10 +598,70 @@
   },
   {
    "parameter": {
+    "name": "cyclic_colors",
+    "type": "int",
+    "default": 12,
+    "description": "Cyclic: how many colors (states) each cell cycles through.",
+    "restart_required": true,
+    "cli_flag": "--cyclic-colors",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 3,
+    "maximum": 16
+   },
+   "value": 12,
+   "argv": [
+    "--cyclic-colors",
+    "12"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "cyclic_threshold",
+    "type": "int",
+    "default": 1,
+    "description": "Cyclic: how many neighbors must already hold a cell's next color before it advances. At most 4 with von Neumann neighbors, 8 with Moore.",
+    "restart_required": true,
+    "cli_flag": "--cyclic-threshold",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 1,
+    "maximum": 8
+   },
+   "value": 1,
+   "argv": [
+    "--cyclic-threshold",
+    "1"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "cyclic_neighborhood",
+    "type": "enum",
+    "default": "von-neumann",
+    "description": "Cyclic: von Neumann counts the 4 side neighbors; Moore counts all 8.",
+    "restart_required": true,
+    "cli_flag": "--cyclic-neighborhood",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "choices": [
+     "von-neumann",
+     "moore"
+    ],
+    "maximum_length": 256
+   },
+   "value": "von-neumann",
+   "argv": [
+    "--cyclic-neighborhood",
+    "von-neumann"
+   ]
+  },
+  {
+   "parameter": {
     "name": "density",
     "type": "int",
     "default": 30,
-    "description": "Random start: percent of cells alive.",
+    "description": "Random start: percent of cells alive (firing, for Brian's Brain).",
     "restart_required": true,
     "cli_flag": "--density",
     "negative_cli_flag": null,
@@ -685,6 +747,12 @@
      "green",
      "amber",
      "ember",
+     "electric",
+     "flame",
+     "neon",
+     "rainbow",
+     "ocean",
+     "sunset",
      "custom"
     ],
     "maximum_length": 256

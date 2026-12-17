@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Run a Life-like automaton on the panel from random or a library pattern.
+"""Run a cellular automaton on the panel from random, a library pattern, or a saved one.
+
+Life-like rules, Brian's Brain, and the cyclic automaton (M6, D-030 to D-034).
 
 The plain M1 entry point: ``launch_rgbmatrix.py`` lists and starts it. A still board
 (a generation equal to the one before) stops stepping and holds that frame, dark
@@ -31,13 +33,20 @@ for import_root in (PROJECT_ROOT, PROGRAMS_ROOT):
 import numpy as np
 
 from cellular_automata.config_file import custom_palette, find_pattern, load_document
-from cellular_automata.engine import LifeEngine
+from cellular_automata.engine import Engine
 from cellular_automata.live import LiveControl, start_listener
-from cellular_automata.library import build_index, load_pattern, place_centered, random_board
-from cellular_automata.palettes import CUSTOM, color_table, resolve
-from cellular_automata.render import draw_cells, plain_table
+from cellular_automata.library import (
+    build_index,
+    load_pattern,
+    place_centered,
+    random_board,
+    random_states,
+)
+from cellular_automata.palettes import CUSTOM, palette_names, render_plan, resolve
+from cellular_automata.render import draw_cells
 from cellular_automata.rle import Pattern, parse_rle
-from cellular_automata.rules import LifeRule, parse_rule
+from cellular_automata.rule_notation import BRIANS_BRAIN, LIFE
+from cellular_automata.rules import BrainRule, CyclicRule, LifeRule, parse_rule
 from cellular_automata.timing import TimingRecorder
 from dsa_visualizations.native_matrix import NativeMatrixApp
 from matrix_controller.definitions import application_parameters
@@ -53,6 +62,12 @@ DEFAULT_DENSITY = next(
 )
 PATTERN_DEFAULT = next(
     p.default for p in application_parameters("cellular_automata") if p.name == "pattern"
+)
+PALETTE_DEFAULT = next(
+    p.default for p in application_parameters("cellular_automata") if p.name == "palette"
+)
+RULE_DEFAULT = next(
+    p.default for p in application_parameters("cellular_automata") if p.name == "rule"
 )
 DEFAULT_RULE = "life"
 HOLD_POLL_SECONDS = 0.1
@@ -82,6 +97,13 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def default_palette(args: argparse.Namespace) -> None:
+    """A direct run keeps the default palette for any automaton (D-033): it becomes
+    the automaton's first. The registry refuses a mismatch for managed launches."""
+    if args.palette == PALETTE_DEFAULT and args.palette not in palette_names(args.automaton):
+        args.palette = palette_names(args.automaton)[0]
+
+
 def rule_text(args: argparse.Namespace) -> str | None:
     """The rule to parse, or None for the pattern's own rule (D-010, D-014)."""
     if args.rule == "pattern":
@@ -91,25 +113,50 @@ def rule_text(args: argparse.Namespace) -> str | None:
     return args.rule
 
 
+Rule = LifeRule | BrainRule | CyclicRule
+
+
 @dataclass
 class StartPlan:
     board: np.ndarray
-    rule: LifeRule
+    rule: Rule
     source: str
     seed: int | None = None
     notes: list[str] = field(default_factory=list)
 
 
+def fixed_rule(args: argparse.Namespace) -> BrainRule | CyclicRule | None:
+    """The rule of an automaton whose launch fields decide it (D-034); None for Life.
+
+    ``ValueError`` for cyclic options the engine can't run.
+    """
+    if args.automaton == LIFE:
+        return None
+    if args.automaton == BRIANS_BRAIN:
+        return BrainRule()
+    return CyclicRule(args.cyclic_colors, args.cyclic_threshold, args.cyclic_neighborhood)
+
+
 def _start_pattern(
-    args: argparse.Namespace, environ: Mapping[str, str]
+    args: argparse.Namespace, environ: Mapping[str, str], states: int = 2
 ) -> tuple[Pattern, str]:
-    """The library or saved pattern this launch starts from, and its label."""
+    """The library or saved pattern this launch starts from, and its label.
+
+    The library holds Life patterns only (D-034). A saved pattern using a state
+    the run doesn't have is refused, never wrapped.
+    """
     if args.start == "library":
+        if args.automaton != LIFE:
+            raise ValueError(
+                f"the library holds Life patterns; start {args.automaton} from random "
+                "or a saved pattern"
+            )
         return load_pattern(args.pattern), f"pattern {args.pattern}"
     document = load_document(environ.get(PROGRAM_CONFIG_ENVIRONMENT))
     saved = find_pattern(document, args.automaton, args.saved_pattern)
-    pattern = parse_rle(saved["rle"], f"saved pattern {args.saved_pattern!r}")
-    return pattern, f"saved pattern {args.saved_pattern!r}"
+    label = f"saved pattern {args.saved_pattern!r}"
+    pattern = parse_rle(saved["rle"], label, max_state=states - 1)
+    return pattern, label
 
 
 def _saved_custom(args: argparse.Namespace, environ: Mapping[str, str]) -> Mapping[str, str] | None:
@@ -135,6 +182,9 @@ def resolve_start(
     A saved pattern (D-024) comes from the config the supervisor passed in
     ``RGB_MATRIX_PROGRAM_CONFIG``, or the tracked default on a direct run.
     """
+    fixed = fixed_rule(args)
+    if fixed is not None:
+        return _resolve_fixed(args, fixed, height, width, environ)
     chosen = rule_text(args)
     if args.start in ("library", "saved"):
         pattern, label = _start_pattern(args, environ)
@@ -160,6 +210,32 @@ def resolve_start(
     )
 
 
+def _resolve_fixed(
+    args: argparse.Namespace,
+    rule: BrainRule | CyclicRule,
+    height: int,
+    width: int,
+    environ: Mapping[str, str],
+) -> StartPlan:
+    """Brian's Brain or cyclic: the launch fields give the rule (D-034)."""
+    notes = []
+    if args.rule != RULE_DEFAULT:
+        notes.append(f"--rule {args.rule} is for Life-like rules and is ignored")
+    if args.start == "saved":
+        pattern, label = _start_pattern(args, environ, rule.states)
+        return StartPlan(place_centered(pattern.cells, height, width), rule, label, notes=notes)
+    if args.start == "library":
+        _start_pattern(args, environ, rule.states)  # raises: Life patterns only
+    seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
+    if args.automaton == BRIANS_BRAIN:
+        board = random_board(height, width, args.density, seed)
+        source = f"random {args.density}% firing, seed {seed}"
+    else:
+        board = random_states(height, width, rule.states, seed)
+        source = f"random {rule.states} colors, seed {seed}"
+    return StartPlan(board, rule, source, seed=seed, notes=notes)
+
+
 class Runner:
     """Steps, draws, and swaps one generation per ``tick``; holds on a still board.
 
@@ -169,7 +245,7 @@ class Runner:
 
     def __init__(
         self,
-        engine: LifeEngine,
+        engine: Engine,
         canvas: Any,
         swap: Callable[[Any], Any],
         recorder: TimingRecorder | None = None,
@@ -187,15 +263,16 @@ class Runner:
         self._log = log
         self.held = False
         self.reason: str | None = None
-        # Life-like rules have two states; M6-M9 automata bring their own count.
-        self.states = 2
-        self.automaton = "life"
+        # The engine's rule decides the automaton and its states (D-030, D-035).
+        self.states = engine.states
+        self.automaton = engine.rule.automaton
         # The saved Custom palette (the config file), or None for the default.
         self.custom = dict(custom) if custom is not None else None
         self.palette = palette
         self.age_mode = bool(age_mode)
         self._background = (0, 0, 0)
         self._table: list = []
+        self._use_ages = False
         self._apply_palette(palette, self.age_mode, None)
 
     def _apply_palette(self, name: str, age_mode: bool, custom: Mapping[str, str] | None) -> None:
@@ -203,9 +280,11 @@ class Runner:
         if name == CUSTOM and custom is not None:
             self.custom = dict(custom)
         self.palette = name
+        # Reported as set; an automaton without an age mode draws plain (D-032).
         self.age_mode = bool(age_mode)
-        self._background = colors["dead"]
-        self._table = color_table(colors, True) if self.age_mode else plain_table(colors["alive"])
+        self._background, self._table, self._use_ages = render_plan(
+            self.automaton, colors, self.age_mode, self.states
+        )
 
     def set_palette(
         self, name: str, age_mode: bool, custom: Mapping[str, str] | None = None
@@ -219,7 +298,7 @@ class Runner:
             self.show_current()
 
     def _draw(self) -> int:
-        values = self.engine.ages if self.age_mode else self.engine.board
+        values = self.engine.ages if self._use_ages else self.engine.board
         return draw_cells(self.canvas, values, self._table, self._background)
 
     @property
@@ -356,13 +435,16 @@ def main() -> int:
             print(f"{entry.id}  ({entry.width}x{entry.height}, {entry.rule or 'B3/S23'})")
         return 0
 
+    default_palette(args)
+
     # Validate everything the panel doesn't decide before taking the matrix.
     try:
+        fixed = fixed_rule(args)
         chosen = rule_text(args)
-        if chosen is not None:
+        if chosen is not None and fixed is None:
             parse_rule(chosen)
         if args.start in ("library", "saved"):
-            _start_pattern(args, os.environ)
+            _start_pattern(args, os.environ, fixed.states if fixed is not None else 2)
         saved_custom = _saved_custom(args, os.environ)
         resolve(args.automaton, args.palette, saved_custom)
     except (OSError, ValueError) as exc:
@@ -383,14 +465,14 @@ def main() -> int:
         app.parser.error(str(exc))
 
     print(
-        f"Cellular automata: {plan.rule.notation}, {plan.source}, "
+        f"Cellular automata: {plan.rule.automaton} {plan.rule.notation}, {plan.source}, "
         f"{args.speed} generations/s, {args.palette}{' (age mode)' if args.age_mode else ''}, "
         f"{width}x{height}"
     )
     for note in plan.notes:
         print(f"Note: {note}")
 
-    engine = LifeEngine(plan.rule, plan.board)
+    engine = Engine(plan.rule, plan.board)
     recorder = TimingRecorder(timing_stream) if timing_stream is not None else None
     runner = Runner(
         engine,
@@ -435,6 +517,7 @@ def main() -> int:
             summary = recorder.finish(
                 {
                     "program": "cellular_automata",
+                    "automaton": plan.rule.automaton,
                     "rule": plan.rule.notation,
                     "source": plan.source,
                     "seed": plan.seed,

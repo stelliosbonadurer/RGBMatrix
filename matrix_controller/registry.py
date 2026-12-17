@@ -45,7 +45,9 @@ def _validate_graph_traversal(parameters: Mapping[str, Any]) -> None:
 
 
 def _validate_cellular_automata(parameters: Mapping[str, Any]) -> None:
-    """Refuse an unparsable custom rule or saved-pattern name before launch.
+    """Refuse an unparsable custom rule or saved-pattern name before launch, and
+    (M6, D-032 to D-034) cyclic options the engine can't run, a library start for an
+    automaton other than Life, and another automaton's palette.
 
     Checked whatever the rule is (D-014): a hidden value is still passed, and one
     starting with ``-`` would make the child's parser fail after the launch was
@@ -56,12 +58,39 @@ def _validate_cellular_automata(parameters: Mapping[str, Any]) -> None:
     """
 
     from my_programs.cellular_automata.config_file import check_name
-    from my_programs.cellular_automata.rule_notation import parse_counts
+    from my_programs.cellular_automata.palettes import palette_names
+    from my_programs.cellular_automata.rule_notation import (
+        CYCLIC,
+        LIFE,
+        check_cyclic,
+        parse_counts,
+    )
 
     try:
         parse_counts(parameters["custom_rule"])
     except ValueError as exc:
         raise ValidationError(f"parameter 'custom_rule': {exc}") from exc
+    automaton = parameters["automaton"]
+    # Only a cyclic run reads them; the page hides them otherwise (D-032).
+    if automaton == CYCLIC:
+        try:
+            check_cyclic(
+                parameters["cyclic_colors"],
+                parameters["cyclic_threshold"],
+                parameters["cyclic_neighborhood"],
+            )
+        except ValueError as exc:
+            raise ValidationError(f"parameter 'cyclic_threshold': {exc}") from exc
+    if automaton != LIFE and parameters["start"] == "library":
+        raise ValidationError(
+            "parameter 'start': the library holds Life patterns; start from random or saved"
+        )
+    if parameters["palette"] not in palette_names(automaton):
+        choices = ", ".join(palette_names(automaton))
+        raise ValidationError(
+            f"parameter 'palette': {parameters['palette']!r} is not a {automaton} palette; "
+            f"choose {choices}"
+        )
     name = parameters["saved_pattern"]
     if parameters["start"] == "saved" and not name:
         raise ValidationError("parameter 'saved_pattern': choose a saved pattern")

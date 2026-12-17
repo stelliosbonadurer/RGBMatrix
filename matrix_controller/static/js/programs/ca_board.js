@@ -11,8 +11,13 @@ export const PRESETS = {
   seeds: 'B2/S',
   maze: 'B3/S12345',
 };
-// States per automaton, as config_file.AUTOMATON_STATES (pinned the same way).
-export const AUTOMATON_STATES = {life: 2};
+// States per automaton, as config_file.AUTOMATON_STATES (pinned the same way);
+// a cyclic run has its own number of colors, at most 16.
+export const AUTOMATON_STATES = {life: 2, 'brians-brain': 3, cyclic: 16};
+// Brian's Brain's notation and the cyclic neighborhood sizes, as rule_notation.py.
+export const BRIANS_BRAIN_NOTATION = 'B2/S/C3';
+export const NEIGHBORHOOD_SIZES = {'von-neumann': 4, moore: 8};
+export const CYCLIC_COLORS_RANGE = [3, 16];
 export const MAX_PATTERNS = 64;
 export const MAX_NAME_LENGTH = 40;
 // The controller refuses a request body over 64 KiB; the file must fit in one.
@@ -280,8 +285,27 @@ export const canEdit = board => board.width * board.height <= CHUNK_DIGITS * MAX
 
 // ---- Rules ----------------------------------------------------------------------
 
-// The B/S rule a launch would use from these values; `fallback` for "pattern".
+// The cyclic notation (rule_notation.cyclic_notation).
+export function cyclicNotation(colors, threshold, neighborhood) {
+  return `R1/T${threshold}/C${colors}/${neighborhood === 'von-neumann' ? 'NN' : 'NM'}`;
+}
+
+// The states a launch with these values has: a cyclic run has its colors.
+export function statesFor(values) {
+  const automaton = values?.automaton || 'life';
+  if (automaton !== 'cyclic') return AUTOMATON_STATES[automaton] || 2;
+  const colors = Number(values?.cyclic_colors);
+  const [low, high] = CYCLIC_COLORS_RANGE;
+  return Number.isInteger(colors) && colors >= low && colors <= high ? colors : high;
+}
+
+// The rule a launch would use from these values; `fallback` for Life's "pattern".
+// Brian's Brain and cyclic take theirs from their fields (D-034).
 export function chosenRule(values, fallback = 'B3/S23') {
+  if (values?.automaton === 'brians-brain') return BRIANS_BRAIN_NOTATION;
+  if (values?.automaton === 'cyclic') {
+    return cyclicNotation(statesFor(values), values.cyclic_threshold, values.cyclic_neighborhood);
+  }
   const rule = values?.rule;
   if (rule === 'custom') return String(values.custom_rule || '').replace(/\s+/g, '') || fallback;
   return PRESETS[rule] || fallback;

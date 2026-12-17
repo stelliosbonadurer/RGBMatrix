@@ -19,7 +19,7 @@ from matrix_controller.schema import ValidationError
 from matrix_controller.web_service import _bounded_runtime_value
 from my_programs.cellular_automata import main as ca_main
 from my_programs.cellular_automata.config_file import custom_palette, validate_document
-from my_programs.cellular_automata.engine import LifeEngine
+from my_programs.cellular_automata.engine import Engine
 from my_programs.cellular_automata.live import LiveControl
 from my_programs.cellular_automata.palettes import (
     AGE_SPAN,
@@ -113,12 +113,12 @@ class PaletteTests(unittest.TestCase):
 
 class AgeTests(unittest.TestCase):
     def test_reset_marks_live_cells_newborn(self) -> None:
-        engine = LifeEngine(LIFE, blinker())
+        engine = Engine(LIFE, blinker())
         self.assertEqual(set(np.unique(engine.ages)), {0, ALIVE_BASE})
         np.testing.assert_array_equal(engine.ages != 0, engine.board != 0)
 
     def test_ages_count_generations_and_trails_fade(self) -> None:
-        engine = LifeEngine(LIFE, blinker())
+        engine = Engine(LIFE, blinker())
         engine.step()
         # The blinker turns: the middle survives, the ends die, two cells are born.
         self.assertEqual(engine.ages[3, 3], ALIVE_BASE + 1)
@@ -130,7 +130,7 @@ class AgeTests(unittest.TestCase):
         self.assertEqual(engine.ages[2, 3], 1)
         still = np.zeros((8, 8), dtype=np.uint8)
         still[0, 0] = 1  # a lone cell dies, then its trail fades out
-        engine = LifeEngine(LIFE, still)
+        engine = Engine(LIFE, still)
         seen = []
         for _ in range(TRAIL_GENERATIONS + 2):
             engine.step()
@@ -140,13 +140,13 @@ class AgeTests(unittest.TestCase):
     def test_age_caps_at_255(self) -> None:
         block = np.zeros((6, 6), dtype=np.uint8)
         block[2:4, 2:4] = 1
-        engine = LifeEngine(LIFE, block, history_capacity=4)
+        engine = Engine(LIFE, block, history_capacity=4)
         for _ in range(300):
             engine.step()
         self.assertEqual(int(engine.ages[2, 2]), 255)
 
     def test_step_back_shows_the_older_ages(self) -> None:
-        engine = LifeEngine(LIFE, blinker())
+        engine = Engine(LIFE, blinker())
         engine.step()
         before = engine.ages.copy()
         engine.step()
@@ -154,7 +154,7 @@ class AgeTests(unittest.TestCase):
         np.testing.assert_array_equal(engine.ages, before)
 
     def test_an_edit_keeps_ages_and_makes_drawn_cells_newborn(self) -> None:
-        engine = LifeEngine(LIFE, blinker())
+        engine = Engine(LIFE, blinker())
         engine.step()
         engine.step()
         board = engine.board.copy()
@@ -166,7 +166,7 @@ class AgeTests(unittest.TestCase):
         self.assertEqual(engine.ages[3, 2], ALIVE_BASE)  # unchanged, not one older
 
     def test_step_with_ages_allocates_no_arrays(self) -> None:
-        engine = LifeEngine(LIFE, random_board(64, 64, 30, seed=5))
+        engine = Engine(LIFE, random_board(64, 64, 30, seed=5))
         engine.step()
         tracemalloc.start()
         try:

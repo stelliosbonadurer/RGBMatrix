@@ -1,4 +1,9 @@
-"""The Life-like grid engine: a wrapping NumPy step over preallocated buffers.
+"""The grid engine: a wrapping NumPy step over preallocated buffers.
+
+One engine runs every 2-D automaton (D-030); the rule picks the kernel that builds
+each cell's table index. Life counts live neighbors straight from the padded
+board; Brian's Brain counts a firing mask written over the same flat buffer; the
+cyclic automaton compares each neighbor with the cell's successor state.
 
 Hot path (A10). The board is copied into a padded buffer whose border holds the
 opposite edges (wrapping). The padded buffer is also read as one flat run of
@@ -16,8 +21,10 @@ scratch memory stays under 2 KB, less than one board (pinned by a tracemalloc te
 Ages (D-027): each step also writes the new entry's age bytes from the previous
 entry's ages and the new board, by one lookup in a 512-entry table indexed by
 ``alive * 256 + previous_age`` (two preallocated ``intp`` buffers). An edit uses a
-second table that keeps ages instead of advancing them. Life-like boards only
-(states 0 and 1).
+second table that keeps ages instead of advancing them. Life's tables read states
+0 and 1; Brian's Brain's (768 entries) give firing ``ALIVE_BASE`` and dying the byte
+after it, so a cell that stopped dying starts a trail (D-031). The cyclic automaton
+has no age mode and skips the age step (its age bytes stay 0).
 """
 
 from __future__ import annotations
@@ -26,10 +33,12 @@ import numpy as np
 
 from .history import DEFAULT_CAPACITY, HistoryRing
 from .palettes import ALIVE_BASE, TRAIL_GENERATIONS
-from .rules import LifeRule
+from .rule_notation import BRIANS_BRAIN, CYCLIC
 
-# A NumPy scalar: a Python int here costs a ~1 KB cast buffer per step.
+# NumPy scalars: a Python int here costs a ~1 KB cast buffer per step.
 _NINE = np.uint8(9)
+_TWO = np.uint8(2)
+_ONE = np.uint8(1)
 _EIGHT_BITS = np.intp(8)
 
 
@@ -54,11 +63,34 @@ def _age_tables() -> tuple[np.ndarray, np.ndarray]:
 _AGE_STEP, _AGE_EDIT = _age_tables()
 
 
-class LifeEngine:
+def _brain_age_tables() -> tuple[np.ndarray, np.ndarray]:
+    """Brian's Brain's next age byte by ``state * 256 + previous`` (D-031)."""
+    step = np.zeros(768, dtype=np.uint8)
+    edit = np.zeros(768, dtype=np.uint8)
+    for previous in range(256):
+        if previous >= ALIVE_BASE:
+            step[previous] = edit[previous] = 1
+        else:
+            step[previous] = previous + 1 if 0 < previous < TRAIL_GENERATIONS else 0
+            edit[previous] = previous
+        step[256 + previous] = edit[256 + previous] = ALIVE_BASE
+        step[512 + previous] = edit[512 + previous] = ALIVE_BASE + 1
+    return step, edit
+
+
+_BRAIN_AGE_STEP, _BRAIN_AGE_EDIT = _brain_age_tables()
+
+# Neighbor offsets as (row, column) steps: Moore, and von Neumann for cyclic.
+_MOORE = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
+_VON_NEUMANN = ((-1, 0), (0, -1), (0, 1), (1, 0))
+
+
+class Engine:
     __slots__ = (
         "history",
         "_rule",
         "_table",
+        "_flat",
         "_padded",
         "_neighbor_views",
         "_center",
@@ -70,28 +102,44 @@ class LifeEngine:
         "_changed",
         "_age_index",
         "_age_previous",
+        "_age_tables",
+        "_kernel",
+        "_mask",
+        "_succ",
+        "_hits",
+        "_mask_flags",
+        "_hit_flags",
+        "_states",
+        "_threshold",
     )
 
     def __init__(
         self,
-        rule: LifeRule,
+        rule,
         board: np.ndarray,
         history_capacity: int = DEFAULT_CAPACITY,
     ) -> None:
+        """``rule`` is a ``rules`` rule: ``LifeRule``, ``BrainRule``, or ``CyclicRule``."""
         height, width = board.shape
         self.history = HistoryRing(height, width, history_capacity)
         self.history.reset(board)
         self._rule = rule
         self._table = rule.table()
+        automaton = rule.automaton
 
         row = width + 2
         cells = height * row
         first = row + 1  # flat position of board cell (0, 0) in the padded buffer
         # Two spare cells let the last row's lower-right neighbor slice stay in bounds.
         flat = np.zeros((height + 2) * row + 2, dtype=np.uint8)
+        self._flat = flat
         self._padded = flat[: (height + 2) * row].reshape(height + 2, row)
-        offsets = (-row - 1, -row, -row + 1, -1, 1, row - 1, row, row + 1)
-        self._neighbor_views = tuple(flat[first + o : first + o + cells] for o in offsets)
+        neighbors = _VON_NEUMANN if getattr(rule, "neighborhood", "moore") == "von-neumann" else _MOORE
+        offsets = tuple(dy * row + dx for dy, dx in neighbors)
+        # Brian's Brain counts firing cells: a 0/1 mask of the whole padded buffer.
+        counted = np.zeros_like(flat) if automaton == BRIANS_BRAIN else flat
+        self._mask = counted
+        self._neighbor_views = tuple(counted[first + o : first + o + cells] for o in offsets)
         self._center = flat[first : first + cells]
         self._counts = np.zeros(cells, dtype=np.uint8)
         self._index = np.zeros(cells, dtype=np.uint8)
@@ -101,10 +149,36 @@ class LifeEngine:
         self._changed = np.zeros((height, width), dtype=bool)
         self._age_index = np.zeros((height, width), dtype=np.intp)
         self._age_previous = np.zeros((height, width), dtype=np.intp)
+        self._succ = np.zeros(cells, dtype=np.uint8)
+        self._hits = np.zeros(cells, dtype=np.uint8)
+        # uint8 buffers viewed as bool take a comparison's 0/1 bytes in place.
+        self._mask_flags = counted.view(np.bool_)
+        self._hit_flags = self._hits.view(np.bool_)
+        self._states = np.uint8(rule.states)
+        self._threshold = np.uint8(getattr(rule, "threshold", 1))
+        if automaton == CYCLIC:
+            self._kernel = self._cyclic_index
+            self._age_tables = None
+        elif automaton == BRIANS_BRAIN:
+            self._kernel = self._brain_index
+            self._age_tables = (_BRAIN_AGE_STEP, _BRAIN_AGE_EDIT)
+        else:
+            self._kernel = self._life_index
+            self._age_tables = (_AGE_STEP, _AGE_EDIT)
+        # The starting board's ages: an edit from an empty board (all newborn).
+        start_ages = self.history.current_ages
+        if self._age_tables is None:
+            start_ages.fill(0)
+        else:
+            np.copyto(start_ages, self._age_tables[1][board.astype(np.intp) << 8])
 
     @property
-    def rule(self) -> LifeRule:
+    def rule(self):
         return self._rule
+
+    @property
+    def states(self) -> int:
+        return int(self._states)
 
     @property
     def generation(self) -> int:
@@ -138,23 +212,56 @@ class LifeEngine:
         padded[:, 0] = padded[:, -2]
         padded[:, -1] = padded[:, 1]
 
+        self._kernel()
+        np.copyto(self._wide_index, self._index)
+        # mode="clip" lets take write into ``out`` without a buffered copy.
+        np.take(self._table, self._wide_index, out=self._next, mode="clip")
+
+        target = self.history.push_slot()
+        np.copyto(target, self._next_board)
+        if self._age_tables is not None:
+            self._age(self._age_tables[0], target, source_ages)
+        return self._unchanged(target, source)
+
+    def _count(self) -> None:
         counts = self._counts
         views = self._neighbor_views
         np.add(views[0], views[1], out=counts)
         for view in views[2:]:
             np.add(counts, view, out=counts)
 
-        index = self._index
-        np.multiply(self._center, _NINE, out=index)
-        np.add(index, counts, out=index)
-        np.copyto(self._wide_index, index)
-        # mode="clip" lets take write into ``out`` without a buffered copy.
-        np.take(self._table, self._wide_index, out=self._next, mode="clip")
+    def _life_index(self) -> None:
+        """``state * 9 + live neighbors``."""
+        self._count()
+        np.multiply(self._center, _NINE, out=self._index)
+        np.add(self._index, self._counts, out=self._index)
 
-        target = self.history.push_slot()
-        np.copyto(target, self._next_board)
-        self._age(_AGE_STEP, target, source_ages)
-        return self._unchanged(target, source)
+    def _brain_index(self) -> None:
+        """``state * 9 + firing neighbors``, counted on the firing mask."""
+        np.equal(self._flat, _ONE, out=self._mask_flags)
+        self._count()
+        np.multiply(self._center, _NINE, out=self._index)
+        np.add(self._index, self._counts, out=self._index)
+
+    def _cyclic_index(self) -> None:
+        """``state * 2 + advances``: advances when enough neighbors hold the next state."""
+        succ = self._succ
+        hits = self._hits
+        hit_flags = self._hit_flags
+        counts = self._counts
+        # The successor state, wrapping colors - 1 to 0.
+        np.add(self._center, _ONE, out=succ)
+        np.not_equal(succ, self._states, out=hit_flags)
+        np.multiply(succ, hits, out=succ)
+        views = self._neighbor_views
+        np.equal(views[0], succ, out=hit_flags)
+        np.copyto(counts, hits)
+        for view in views[1:]:
+            np.equal(view, succ, out=hit_flags)
+            np.add(counts, hits, out=counts)
+        np.greater_equal(counts, self._threshold, out=hit_flags)
+        np.multiply(self._center, _TWO, out=self._index)
+        np.add(self._index, hits, out=self._index)
 
     def step_back(self) -> bool:
         """Show the previous entry; False at the oldest kept one."""
@@ -173,7 +280,10 @@ class LifeEngine:
         source_ages = self.history.current_ages
         target = self.history.push_slot(generation, edited=True)
         np.copyto(target, board)
-        self._age(_AGE_EDIT, target, source_ages)
+        if self._age_tables is not None:
+            self._age(self._age_tables[1], target, source_ages)
+        else:
+            self.history.current_ages.fill(0)
         return True
 
     @property

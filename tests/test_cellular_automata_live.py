@@ -31,9 +31,9 @@ def make_runner(*argv: str, capacity: int | None = None) -> tuple[ca_main.Runner
     args = parse(*argv)
     plan = ca_main.resolve_start(args, 64, 64)
     if capacity is None:
-        engine = ca_main.LifeEngine(plan.rule, plan.board)
+        engine = ca_main.Engine(plan.rule, plan.board)
     else:
-        engine = ca_main.LifeEngine(plan.rule, plan.board, history_capacity=capacity)
+        engine = ca_main.Engine(plan.rule, plan.board, history_capacity=capacity)
     canvases = [FakeCanvas(), FakeCanvas()]
     swaps: list[FakeCanvas] = []
 
@@ -95,6 +95,7 @@ class LiveControlTests(unittest.TestCase):
             {
                 "generation": 3, "paused": False, "reason": None, "steps_back": 3,
                 "edited": False, "rule": "B3/S23", "palette": "white", "age_mode": False,
+                "automaton": "life", "states": 2,
             },
         )
 

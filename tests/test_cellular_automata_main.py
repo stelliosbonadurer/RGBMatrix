@@ -144,7 +144,7 @@ class RunnerTests(unittest.TestCase):
     def _runner(self, *argv: str, recorder=None):
         args = parse(*argv)
         plan = ca_main.resolve_start(args, 64, 64)
-        engine = ca_main.LifeEngine(plan.rule, plan.board)
+        engine = ca_main.Engine(plan.rule, plan.board)
         swaps = []
         canvases = [FakeCanvas(), FakeCanvas()]
 
