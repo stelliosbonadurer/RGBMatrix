@@ -33,6 +33,9 @@ number of ``states``, so the page edits a paused frame with the run's states.
 
 Langton's Ant (M8, D-042): its frames add ``ants`` (``frame_codec``), and
 ``set_frame`` takes ``args.ants`` with the rows (omitted keeps the current ants).
+
+The 1-D elementary rules (M9, D-049): ``set_frame`` may change only the newest
+(bottom) row; a frame whose older rows differ is refused.
 """
 
 from __future__ import annotations
@@ -202,7 +205,10 @@ class LiveControl:
                     ants = decode_ants(args["ants"], height, width)
                 except ValueError as exc:
                     raise RuntimeControlError("invalid_value", str(exc), path="ants") from None
-            runner.edit(board, ants)
+            try:
+                runner.edit(board, ants)
+            except ValueError as exc:
+                raise RuntimeControlError("invalid_value", str(exc), path="rows") from None
         self.revision += 1
         reply = self.snapshot()
         if runner.held and action == "set_frame":

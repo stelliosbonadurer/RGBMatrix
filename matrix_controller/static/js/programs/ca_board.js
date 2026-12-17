@@ -5,6 +5,10 @@
 // M8 (D-042 to D-046): a Langton's Ant board also carries `ants`, a list of
 // [x, y, heading] (0 up, 1 right, 2 down, 3 left), kept in clones, compared by
 // sameBoard, sent beside a frame's rows, and saved in RLE as `#ant x y N` lines.
+//
+// M9 (D-047 to D-049): an elementary board is a waterfall whose newest row is the
+// bottom one. Only that row is edited, and a 1-D pattern is one row, placed
+// centered on it.
 
 export const SIZE = 64;
 // Life-like presets, as rule_notation.PRESETS (pinned by tests/test_web_pages.py).
@@ -17,7 +21,10 @@ export const PRESETS = {
 };
 // States per automaton, as config_file.AUTOMATON_STATES (pinned the same way);
 // a cyclic run has its own number of colors, at most 16.
-export const AUTOMATON_STATES = {life: 2, 'brians-brain': 3, cyclic: 16, wireworld: 4, 'langtons-ant': 16};
+export const AUTOMATON_STATES = {life: 2, 'brians-brain': 3, cyclic: 16, wireworld: 4, 'langtons-ant': 16, elementary: 2};
+// The 1-D elementary rules' id and rule numbers, as rule_notation.py (pinned the same way).
+export const ELEMENTARY = 'elementary';
+export const ELEMENTARY_RULES = [0, 255];
 // Langton's Ant, as rule_notation.py: the turn letters, the rule's length, the
 // most ants on a board, and the RLE heading letters (pinned the same way).
 export const LANGTONS_ANT = 'langtons-ant';
@@ -174,6 +181,55 @@ export function antRuleProblem(text) {
   }
   return '';
 }
+
+// ---- The 1-D elementary rules (D-049) -------------------------------------------
+
+export const newestRow = board => board.height - 1;
+
+// Where a tap or drag at `cell` paints on an elementary board: the newest cell of
+// that column (a phone row is a few pixels tall).
+export const newestRowCell = (board, [x]) => [x, newestRow(board)];
+
+// The mirror an elementary board paints with: left-right stays in the row; a
+// top-bottom mirror would leave it, so it is ignored.
+export const rowMirror = mirror => (mirror === 'left-right' || mirror === 'both' ? 'left-right' : 'off');
+
+export function clearNewestRow(board) {
+  const row = newestRow(board);
+  board.cells.fill(0, row * board.width, (row + 1) * board.width);
+}
+
+// A copy of the board with only its newest row: what an elementary pattern saves.
+export function newestRowOnly(board) {
+  const copy = createBoard(board.width, board.height);
+  const start = newestRow(board) * board.width;
+  copy.cells.set(board.cells.subarray(start, start + board.width), start);
+  return copy;
+}
+
+// A copy of `base` (an empty board when null) with a one-row pattern centered on
+// its newest row (library.place_row); taller or wider patterns are refused.
+export function placeRow(pattern, base = null, width = SIZE, height = SIZE) {
+  const board = base ? cloneBoard(base) : createBoard(width, height);
+  delete board.ants;
+  if (pattern.height > 1) throw new Error(`A 1-D pattern is one row; this one is ${pattern.height} rows high.`);
+  if (pattern.width > board.width) throw new Error(`The pattern is ${pattern.width} cells wide; the board is ${board.width}.`);
+  clearNewestRow(board);
+  const left = Math.floor((board.width - pattern.width) / 2);
+  if (pattern.height) board.cells.set(pattern.cells.subarray(0, pattern.width), newestRow(board) * board.width + left);
+  return board;
+}
+
+// '' for a usable rule number, else the reason (rule_notation.check_elementary_rule).
+// Text is read as model.js reads an int field: digits only (M9 review).
+export function elementaryRuleProblem(value) {
+  const number = typeof value === 'string' ? (/^-?\d+$/.test(value) ? Number(value) : NaN) : value;
+  const [low, high] = ELEMENTARY_RULES;
+  return Number.isInteger(number) && number >= low && number <= high ? '' : `Use a rule number ${low}-${high}.`;
+}
+
+// The notation of a rule number, as Golly writes it (rule_notation.elementary_notation).
+export const elementaryNotation = number => `W${number}`;
 
 // ---- RLE ----------------------------------------------------------------------
 
@@ -393,11 +449,13 @@ export function statesFor(values) {
 }
 
 // The rule a launch would use from these values; `fallback` for Life's "pattern".
-// Brian's Brain, cyclic, and Wireworld take theirs from their fields (D-034).
+// Brian's Brain, cyclic, Wireworld, Langton's Ant, and the 1-D rules take theirs
+// from their fields (D-034).
 export function chosenRule(values, fallback = 'B3/S23') {
   if (values?.automaton === 'brians-brain') return BRIANS_BRAIN_NOTATION;
   if (values?.automaton === 'wireworld') return WIREWORLD_NOTATION;
   if (values?.automaton === LANGTONS_ANT) return antRuleProblem(values.ant_rule) ? 'RL' : String(values.ant_rule).trim().toUpperCase();
+  if (values?.automaton === ELEMENTARY) return elementaryNotation(elementaryRuleProblem(values.elementary_rule) ? 30 : Number(values.elementary_rule));
   if (values?.automaton === 'cyclic') {
     return cyclicNotation(statesFor(values), values.cyclic_threshold, values.cyclic_neighborhood);
   }

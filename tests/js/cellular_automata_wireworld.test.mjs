@@ -21,11 +21,11 @@ test('Wireworld shows the starter and hides the fields it has no use for', () =>
   const result = applyRules(wireworld, false, {});
   assert.deepEqual([...result.hidden].sort(), [
     'age_mode', 'ant_count', 'ant_rule', 'custom_rule', 'cyclic_colors', 'cyclic_neighborhood', 'cyclic_threshold', 'density',
-    'pattern', 'rule', 'saved_pattern', 'seed',
+    'elementary_rule', 'pattern', 'rule', 'saved_pattern', 'seed',
   ]);
-  assert.deepEqual(result.disabledChoices.start, ['random', 'library']);
+  assert.deepEqual(result.disabledChoices.start, ['random', 'one-cell', 'library']);
   assert.deepEqual(result.disabledChoices.palette,
-    ['white', 'green', 'amber', 'ember', 'electric', 'flame', 'neon', 'rainbow', 'ocean', 'sunset', 'mono', 'heat', 'aurora']);
+    ['white', 'green', 'amber', 'ember', 'electric', 'flame', 'neon', 'rainbow', 'ocean', 'sunset', 'mono', 'heat', 'aurora', 'snow', 'phosphor', 'rose']);
   assert.match(result.help.start, /starter circuit/);
   assert.match(result.help.starter, /pattern editor/);
   assert.deepEqual(result.errors, {});
@@ -49,9 +49,9 @@ test('leaving Wireworld from the starter moves to random; the others disable the
     assert.ok(result.disabledChoices.start.includes('starter'), automaton);
     assert.ok(result.hidden.has('starter'), automaton);
   }
-  assert.deepEqual(disabledStarts('life'), ['starter']);
-  assert.deepEqual(disabledStarts('cyclic'), ['library', 'starter']);
-  assert.deepEqual(disabledStarts('wireworld'), ['random', 'library']);
+  assert.deepEqual(disabledStarts('life'), ['one-cell', 'starter']);
+  assert.deepEqual(disabledStarts('cyclic'), ['one-cell', 'library', 'starter']);
+  assert.deepEqual(disabledStarts('wireworld'), ['random', 'one-cell', 'library']);
 });
 
 // ---- C5/C7: states, notation, and colors (D-036, D-039) ----

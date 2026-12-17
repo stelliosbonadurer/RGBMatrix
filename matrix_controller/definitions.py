@@ -463,12 +463,23 @@ CELLULAR_AUTOMATA_PALETTE_CHOICES: tuple[str, ...] = (
     "mono",
     "heat",
     "aurora",
+    "snow",
+    "phosphor",
+    "rose",
     "custom",
 )
-# ``rule_notation.AUTOMATA``, ``NEIGHBORHOOD_SIZES``, ``STARTER_NAMES``, and
-# ``MAX_ANTS`` (D-030, D-032, D-038, D-043), pinned by a test.
-CELLULAR_AUTOMATA_AUTOMATA: tuple[str, ...] = ("life", "brians-brain", "cyclic", "wireworld", "langtons-ant")
+# ``rule_notation.AUTOMATA``, ``NEIGHBORHOOD_SIZES``, ``STARTER_NAMES``, ``MAX_ANTS``,
+# and ``ELEMENTARY_RULES`` (D-030, D-032, D-038, D-043, D-047), pinned by a test.
+CELLULAR_AUTOMATA_AUTOMATA: tuple[str, ...] = (
+    "life",
+    "brians-brain",
+    "cyclic",
+    "wireworld",
+    "langtons-ant",
+    "elementary",
+)
 CELLULAR_AUTOMATA_MAX_ANTS = 16
+CELLULAR_AUTOMATA_ELEMENTARY_RULES = (0, 255)
 CELLULAR_AUTOMATA_STARTERS: tuple[str, ...] = ("clock", "diode", "or-gate")
 CELLULAR_AUTOMATA_NEIGHBORHOODS: tuple[str, ...] = ("von-neumann", "moore")
 CELLULAR_AUTOMATA_SEED_MAXIMUM = 2**32 - 1
@@ -482,8 +493,9 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "Which automaton runs: Life-like rules, Brian's Brain (firing cells leave "
         "dying trails and form swarms), the cyclic automaton (colors chase each "
         "other into spirals), Wireworld (electrons flow along wires through "
-        "circuits), or Langton's Ant (ants turn by the color under them and "
-        "recolor it as they go).",
+        "circuits), Langton's Ant (ants turn by the color under them and "
+        "recolor it as they go), or the 1-D elementary rules (each new row grows "
+        "from the one above it, scrolling up the panel).",
         choices=CELLULAR_AUTOMATA_AUTOMATA,
     ),
     ParameterSpec(
@@ -492,8 +504,9 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "enum",
         "random",
         "Start from a random board, a library pattern (Life only), a starter circuit "
-        "(Wireworld only, which has no random start), or a pattern you saved.",
-        choices=("random", "library", "starter", "saved"),
+        "(Wireworld only, which has no random start), one live cell (the 1-D rules "
+        "only), or a pattern you saved.",
+        choices=("random", "one-cell", "library", "starter", "saved"),
     ),
     ParameterSpec(
         "pattern",
@@ -586,11 +599,23 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         CELLULAR_AUTOMATA_MAX_ANTS,
     ),
     ParameterSpec(
+        "elementary_rule",
+        "--elementary-rule",
+        "int",
+        30,
+        "1-D rule number, 0-255: bit 4l+2c+r of it is a cell's next state from its "
+        "left, own, and right cells. Try 30 (chaos), 90 (Sierpinski triangles), or "
+        "110 (gliders on a lattice).",
+        CELLULAR_AUTOMATA_ELEMENTARY_RULES[0],
+        CELLULAR_AUTOMATA_ELEMENTARY_RULES[1],
+    ),
+    ParameterSpec(
         "density",
         "--density",
         "int",
         30,
-        "Random start: percent of cells alive (firing, for Brian's Brain).",
+        "Random start: percent of cells alive (firing, for Brian's Brain; of the "
+        "first row, for the 1-D rules).",
         1,
         99,
     ),

@@ -95,6 +95,36 @@ def random_states(height: int, width: int, states: int, seed: int) -> np.ndarray
     return rng.integers(0, states, (height, width)).astype(np.uint8)
 
 
+def place_row(cells: np.ndarray, height: int, width: int) -> np.ndarray:
+    """A new board with a one-row pattern centered on the bottom row, the newest of
+    an elementary run (D-048, D-049); it must fit."""
+    pattern_height, pattern_width = cells.shape
+    if pattern_height > 1:
+        raise ValueError(f"an elementary pattern is one row, not {pattern_height}")
+    if pattern_width > width:
+        raise ValueError(f"pattern is {pattern_width} cells wide; the board is {width}")
+    board = np.zeros((height, width), dtype=np.uint8)
+    left = (width - pattern_width) // 2
+    board[height - 1, left : left + pattern_width] = cells.reshape(-1)
+    return board
+
+
+def one_cell_row(height: int, width: int) -> np.ndarray:
+    """A board with only the bottom row's middle cell alive (D-048)."""
+    board = np.zeros((height, width), dtype=np.uint8)
+    board[height - 1, width // 2] = 1
+    return board
+
+
+def random_row(height: int, width: int, density_percent: int, seed: int) -> np.ndarray:
+    """A board whose bottom row is alive at ``density_percent`` by seed (D-048); the
+    rows above start dead. Same seed, same row."""
+    rng = np.random.default_rng(seed)
+    board = np.zeros((height, width), dtype=np.uint8)
+    board[height - 1] = rng.random(width) < density_percent / 100.0
+    return board
+
+
 def centered_ants(
     ants: tuple[tuple[int, int, int], ...], pattern_height: int, pattern_width: int, height: int, width: int
 ) -> list[tuple[int, int, int]]:

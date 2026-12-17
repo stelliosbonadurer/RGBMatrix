@@ -33,6 +33,14 @@ and the ants into the next history entry (``np.copyto``, no allocation) and move
 each ant on Python ints read with ``.item`` (no NumPy scalars): turn by the
 cell's color, advance the color, step forward with wrapping. The ants live in the
 history beside the board, so stepping back restores them.
+
+The 1-D elementary rules (D-047) scroll: a step copies rows 1.. of the board up
+one row into the next history entry (``np.copyto``) and computes the bottom row,
+the newest, from the old bottom row. The row goes into a preallocated buffer with
+one wrapped cell at each end; ``4 * left + 2 * self + right`` is built in a
+preallocated index from three fixed views of it, then looked up in the rule's
+8-entry table straight into the new bottom row. An edit may change only the
+newest row (D-049).
 """
 
 from __future__ import annotations
@@ -43,11 +51,12 @@ import numpy as np
 
 from .history import DEFAULT_CAPACITY, HistoryRing
 from .palettes import ALIVE_BASE, TRAIL_GENERATIONS
-from .rule_notation import BRIANS_BRAIN, CYCLIC, LANGTONS_ANT, MAX_ANTS, WIREWORLD
+from .rule_notation import BRIANS_BRAIN, CYCLIC, ELEMENTARY, LANGTONS_ANT, MAX_ANTS, WIREWORLD
 
 # NumPy scalars: a Python int here costs a ~1 KB cast buffer per step.
 _NINE = np.uint8(9)
 _TWO = np.uint8(2)
+_FOUR = np.uint8(4)
 _ONE = np.uint8(1)
 _EIGHT_BITS = np.intp(8)
 
@@ -128,6 +137,12 @@ class Engine:
         "_threshold",
         "_ant_turns",
         "_ant_next",
+        "_row_step",
+        "_row_pad",
+        "_row_middle",
+        "_row_views",
+        "_row_index",
+        "_row_wide",
         "_height",
         "_width",
     )
@@ -140,7 +155,8 @@ class Engine:
         ants: Sequence[Ant] = (),
     ) -> None:
         """``rule`` is a ``rules`` rule: ``LifeRule``, ``BrainRule``, ``CyclicRule``,
-        ``WireRule``, or ``AntRule``; ``ants`` are Langton's ants as (x, y, heading)."""
+        ``WireRule``, ``AntRule``, or ``ElementaryRule``; ``ants`` are Langton's ants
+        as (x, y, heading)."""
         height, width = board.shape
         self._height = height
         self._width = width
@@ -158,6 +174,19 @@ class Engine:
         else:
             self._ant_turns = None
             self._ant_next = ()
+        # The elementary rules' row buffers (D-047): the newest row with a wrapped
+        # cell at each end, its left, middle, and right views, and the table index.
+        # Allocated only for an elementary run (M9 review).
+        self._row_step = automaton == ELEMENTARY
+        if self._row_step:
+            self._row_pad = np.zeros(width + 2, dtype=np.uint8)
+            self._row_middle = self._row_pad[1 : width + 1]
+            self._row_views = (self._row_pad[:width], self._row_middle, self._row_pad[2:])
+            self._row_index = np.zeros(width, dtype=np.uint8)
+            self._row_wide = np.zeros(width, dtype=np.intp)
+        else:
+            self._row_pad = self._row_middle = self._row_index = self._row_wide = None
+            self._row_views = ()
 
         row = width + 2
         cells = height * row
@@ -199,7 +228,7 @@ class Engine:
         elif automaton == WIREWORLD:
             self._kernel = self._head_index
             self._age_tables = None
-        elif automaton == LANGTONS_ANT:
+        elif automaton in (LANGTONS_ANT, ELEMENTARY):
             self._kernel = None
             self._age_tables = None
         else:
@@ -250,6 +279,8 @@ class Engine:
             return self._is_still()
         if self._ant_turns is not None:
             return self._ant_step()
+        if self._row_step:
+            return self._elementary_step()
 
         source = self.history.current
         source_ages = self.history.current_ages
@@ -302,6 +333,28 @@ class Engine:
             if nx != x or ny != y or turned != heading:
                 moved = True
         return not moved and self._unchanged(target, source)
+
+    def _elementary_step(self) -> bool:
+        """Scroll up one row and compute the newest (D-047); True when nothing changed."""
+        history = self.history
+        source = history.current
+        target = history.push_slot()
+        np.copyto(target[:-1], source[1:])
+        newest = source[-1]
+        pad = self._row_pad
+        np.copyto(self._row_middle, newest)
+        width = self._width
+        pad[0] = newest.item(width - 1)
+        pad[width + 1] = newest.item(0)
+        left, middle, right = self._row_views
+        index = self._row_index
+        np.multiply(left, _FOUR, out=index)
+        np.add(index, middle, out=index)
+        np.add(index, middle, out=index)
+        np.add(index, right, out=index)
+        np.copyto(self._row_wide, index)
+        np.take(self._table, self._row_wide, out=target[-1], mode="clip")
+        return self._unchanged(target, source)
 
     def _count(self) -> None:
         counts = self._counts
@@ -360,6 +413,9 @@ class Engine:
             if self._ant_turns is None and ants:
                 raise ValueError("only Langton's Ant has ants")
             ants = _checked_ants(ants, self._height, self._width)
+        if self._row_step and not np.array_equal(board[:-1], history.current[:-1]):
+            # D-008, D-049: the older rows are the run's history.
+            raise ValueError("only the newest (bottom) row of an elementary run can be edited")
         kept = self.ants
         if self._unchanged(board, history.current) and (ants is None or ants == kept):
             return False

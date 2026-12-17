@@ -3,7 +3,7 @@
 // still checks the custom rule on every launch.
 
 import {createPatternEditor} from './ca_editor.js';
-import {LANGTONS_ANT, NEIGHBORHOOD_SIZES, antRuleProblem, patternNames} from './ca_board.js';
+import {ELEMENTARY, LANGTONS_ANT, NEIGHBORHOOD_SIZES, antRuleProblem, elementaryRuleProblem, patternNames} from './ca_board.js';
 import {CUSTOM, allPaletteNames, customColors, hasAgeMode, paletteNames} from './ca_palettes.js';
 
 export const id = 'cellular_automata';
@@ -85,22 +85,24 @@ export function savedChoices(document, automaton, current) {
 }
 
 // The starts an automaton has no board for (rule_notation.check_start, D-034,
-// D-037): the library is Life's, the starter circuits Wireworld's, and Wireworld
-// has no random start.
+// D-037, D-048): the library is Life's, the starter circuits Wireworld's, one cell
+// the 1-D rules', and Wireworld has no random start.
 export function disabledStarts(automaton) {
-  if (automaton === 'wireworld') return ['random', 'library'];
-  return automaton === 'life' ? ['starter'] : ['library', 'starter'];
+  if (automaton === 'wireworld') return ['random', 'one-cell', 'library'];
+  if (automaton === ELEMENTARY) return ['library', 'starter'];
+  return automaton === 'life' ? ['one-cell', 'starter'] : ['one-cell', 'library', 'starter'];
 }
 
 // Life's disabled starter needs no note (M7 review); the others say why theirs are off.
 const START_HELP = {
   life: undefined,
   wireworld: 'Wireworld starts from a starter circuit or a pattern you drew; random and library starts are for the other automata.',
+  [ELEMENTARY]: 'One cell lights the middle of the first row; random fills the first row at the density. Library patterns are 2-D Life patterns.',
 };
 const OTHER_START_HELP = 'Library patterns are Life patterns; draw your own in the pattern editor.';
 
 // Shows only the fields the chosen automaton, start, and rule use (D-014, D-015,
-// D-024, D-032 to D-034, D-037, D-043). Hidden values are kept and still sent; the
+// D-024, D-032 to D-034, D-037, D-043, D-047, D-048). Hidden values are kept and still sent; the
 // program ignores them. Another automaton's palettes and starts are disabled, and
 // a draft on one of them moves to the automaton's first choice (Wireworld's
 // starter, the others' random start).
@@ -110,6 +112,7 @@ export function applyRules(values, _previousMst, shared = hub) {
   const life = automaton === 'life';
   const wireworld = automaton === 'wireworld';
   const ant = automaton === LANGTONS_ANT;
+  const elementary = automaton === ELEMENTARY;
   const palettes = paletteNames(automaton);
   if (next.palette !== undefined && !palettes.includes(next.palette)) {
     // Back on the run's automaton, its palette (the live baseline), not the first (M6 review).
@@ -119,6 +122,8 @@ export function applyRules(values, _previousMst, shared = hub) {
   // A bad turn rule left behind on another automaton would still be sent and
   // refused (M8 review): it goes back to the default.
   if (!ant && next.ant_rule !== undefined && antRuleProblem(next.ant_rule)) next.ant_rule = 'RL';
+  // The same for a rule number out of range (the registry checks it on every launch).
+  if (!elementary && next.elementary_rule !== undefined && elementaryRuleProblem(next.elementary_rule)) next.elementary_rule = 30;
   const startsOff = disabledStarts(automaton);
   if (next.start !== undefined && startsOff.includes(next.start)) next.start = wireworld ? 'starter' : 'random';
   const select = shared.selectAfterSave;
@@ -143,6 +148,7 @@ export function applyRules(values, _previousMst, shared = hub) {
   // The ant count is the random start's; a saved pattern brings its own ants.
   if (!ant) hidden.add('ant_rule');
   if (!ant || start !== 'random') hidden.add('ant_count');
+  if (!elementary) hidden.add('elementary_rule');
   if (start !== 'library') hidden.add('pattern');
   if (start !== 'starter') hidden.add('starter');
   if (start !== 'saved') hidden.add('saved_pattern');
@@ -169,6 +175,10 @@ export function applyRules(values, _previousMst, shared = hub) {
         ? 'The first ant starts in the middle facing up; the seed places the others.'
         : 'One ant in the middle of an empty board, facing up: the classic start.';
     }
+  }
+  if (elementary) {
+    const problem = elementaryRuleProblem(next.elementary_rule);
+    if (problem) errors.elementary_rule = problem;
   }
   if (automaton === 'cyclic') {
     const size = NEIGHBORHOOD_SIZES[next.cyclic_neighborhood];

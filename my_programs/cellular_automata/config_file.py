@@ -19,7 +19,7 @@ from typing import Any, Mapping
 
 from .palettes import AUTOMATON_ROLES, check_palette
 from .rle_text import scan_rle
-from .rule_notation import LIFE, parse_counts
+from .rule_notation import ELEMENTARY, LIFE, parse_counts
 
 DEFAULT_PATH = Path(__file__).resolve().parent / "config" / "ca_config.json"
 # Board size the editor and every saved pattern must fit (SCOPE: 64x64 panel).
@@ -30,9 +30,15 @@ MAX_NAME_LENGTH = 40
 # the whole file.
 MAX_RLE_LENGTH = 16_384
 # States per automaton: a saved pattern may use states 0..n-1 (cyclic and Langton's
-# Ant: up to 16, checked against the run's colors at launch, D-034, D-041). M9
-# adds the last.
-AUTOMATON_STATES: dict[str, int] = {"life": 2, "brians-brain": 3, "cyclic": 16, "wireworld": 4, "langtons-ant": 16}
+# Ant: up to 16, checked against the run's colors at launch, D-034, D-041).
+AUTOMATON_STATES: dict[str, int] = {
+    "life": 2,
+    "brians-brain": 3,
+    "cyclic": 16,
+    "wireworld": 4,
+    "langtons-ant": 16,
+    "elementary": 2,
+}
 _PATTERN_FIELDS = frozenset({"name", "automaton", "rle"})
 
 
@@ -77,6 +83,9 @@ def _check_pattern(index: int, pattern: Any) -> tuple[str, str]:
             f"{where} is {scanned.width}x{scanned.height}; patterns must fit "
             f"{BOARD_SIZE}x{BOARD_SIZE}"
         )
+    # A 1-D pattern is one row, the newest of the waterfall (D-049).
+    if automaton == ELEMENTARY and scanned.height > 1:
+        raise ValueError(f"{where} is {scanned.height} rows high; an elementary pattern is one row")
     states = AUTOMATON_STATES[automaton]
     if scanned.max_state >= states:
         raise ValueError(f"{where} uses state {scanned.max_state}; {automaton} has 0-{states - 1}")

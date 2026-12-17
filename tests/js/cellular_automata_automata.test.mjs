@@ -43,11 +43,11 @@ function fakeApi(reply) {
 test("Brian's Brain hides Life's rule and the cyclic fields, keeps density and age mode", () => {
   const result = applyRules({...defaults, automaton: 'brians-brain'}, false, {});
   assert.deepEqual([...result.hidden].sort(),
-    ['ant_count', 'ant_rule', 'custom_rule', 'cyclic_colors', 'cyclic_neighborhood', 'cyclic_threshold', 'pattern', 'rule', 'saved_pattern', 'starter']);
+    ['ant_count', 'ant_rule', 'custom_rule', 'cyclic_colors', 'cyclic_neighborhood', 'cyclic_threshold', 'elementary_rule', 'pattern', 'rule', 'saved_pattern', 'starter']);
   assert.equal(result.values.palette, 'electric', 'moved to its first palette');
-  assert.deepEqual(result.disabledChoices.start, ['library', 'starter']);
+  assert.deepEqual(result.disabledChoices.start, ['one-cell', 'library', 'starter']);
   assert.deepEqual(result.disabledChoices.palette,
-    ['white', 'green', 'amber', 'ember', 'rainbow', 'ocean', 'sunset', 'classic', 'copper', 'circuit', 'mono', 'heat', 'aurora']);
+    ['white', 'green', 'amber', 'ember', 'rainbow', 'ocean', 'sunset', 'classic', 'copper', 'circuit', 'mono', 'heat', 'aurora', 'snow', 'phosphor', 'rose']);
   assert.equal(result.help.rule, undefined);
   assert.deepEqual(result.errors, {});
 });
@@ -66,14 +66,14 @@ test('a library start moves to random for an automaton other than Life', () => {
   assert.equal(result.values.start, 'random');
   assert.match(result.help.start, /Life patterns/);
   assert.equal(applyRules({...defaults, start: 'library'}, false, {}).values.start, 'library');
-  assert.deepEqual(applyRules(defaults, false, {}).disabledChoices.start, ['starter']);
+  assert.deepEqual(applyRules(defaults, false, {}).disabledChoices.start, ['one-cell', 'starter']);
 });
 
 test('Life keeps its fields and palettes', () => {
   const result = applyRules(defaults, false, {});
   assert.equal(result.values.palette, 'white');
   assert.ok(!result.hidden.has('rule') && !result.hidden.has('age_mode') && !result.hidden.has('density'));
-  assert.deepEqual(result.disabledChoices.palette, ['electric', 'flame', 'neon', 'rainbow', 'ocean', 'sunset', 'classic', 'copper', 'circuit', 'mono', 'heat', 'aurora']);
+  assert.deepEqual(result.disabledChoices.palette, ['electric', 'flame', 'neon', 'rainbow', 'ocean', 'sunset', 'classic', 'copper', 'circuit', 'mono', 'heat', 'aurora', 'snow', 'phosphor', 'rose']);
 });
 
 test('a cyclic threshold above the neighborhood is an error', () => {
@@ -118,7 +118,7 @@ test("each automaton's palettes give its roles", () => {
   assert.ok(!palettes.isPalette(palettes.BUILTIN.life.white, 'cyclic'));
   assert.deepEqual(palettes.paletteNames('brians-brain'), ['electric', 'flame', 'neon', 'custom']);
   assert.deepEqual(palettes.allPaletteNames(),
-    ['white', 'green', 'amber', 'ember', 'electric', 'flame', 'neon', 'rainbow', 'ocean', 'sunset', 'classic', 'copper', 'circuit', 'mono', 'heat', 'aurora', 'custom']);
+    ['white', 'green', 'amber', 'ember', 'electric', 'flame', 'neon', 'rainbow', 'ocean', 'sunset', 'classic', 'copper', 'circuit', 'mono', 'heat', 'aurora', 'snow', 'phosphor', 'rose', 'custom']);
   assert.deepEqual(palettes.roleLabels('brians-brain').firing, 'Firing');
   assert.ok(palettes.hasAgeMode('brians-brain') && !palettes.hasAgeMode('cyclic'));
 });

@@ -1,12 +1,12 @@
-// Cellular automata palettes on the page (cellular-automata M5 to M8, D-027,
-// D-028, D-033, D-039, D-045). A copy of my_programs/cellular_automata/palettes.py, pinned by
+// Cellular automata palettes on the page (cellular-automata M5 to M9, D-027,
+// D-028, D-033, D-039, D-045, D-050). A copy of my_programs/cellular_automata/palettes.py, pinned by
 // tests/test_web_pages.py. Pure, so node --test covers it.
 //
 // Each automaton has its own roles: Life's five, Brian's Brain's dead, firing,
 // dying, and trail, the cyclic automaton's four gradient stops, sampled around
 // the loop for the run's number of colors (state 0 is the background),
-// Wireworld's dead, head, tail, and wire, and Langton's Ant's dead, first and last
-// (colors 1 to n-1 between them), and ant.
+// Wireworld's dead, head, tail, and wire, Langton's Ant's dead, first and last
+// (colors 1 to n-1 between them), and ant, and the 1-D rules' dead and alive.
 
 // Life's roles (the M5 name), then every automaton's.
 export const ROLES = ['dead', 'alive', 'newborn', 'old', 'trail'];
@@ -16,6 +16,7 @@ export const AUTOMATON_ROLES = {
   cyclic: ['stop1', 'stop2', 'stop3', 'stop4'],
   wireworld: ['dead', 'head', 'tail', 'wire'],
   'langtons-ant': ['dead', 'first', 'last', 'ant'],
+  elementary: ['dead', 'alive'],
 };
 export const AGE_MODE_AUTOMATA = ['life', 'brians-brain'];
 const LABELS = {
@@ -30,6 +31,7 @@ const LABELS = {
   cyclic: {stop1: 'Stop 1', stop2: 'Stop 2', stop3: 'Stop 3', stop4: 'Stop 4'},
   wireworld: {dead: 'Background', head: 'Electron head', tail: 'Electron tail', wire: 'Wire'},
   'langtons-ant': {dead: 'Background', first: 'First color', last: 'Last color', ant: 'Ant'},
+  elementary: {dead: 'Background', alive: 'Alive'},
 };
 export const ROLE_LABELS = LABELS.life;
 export const roleLabels = automaton => LABELS[automaton] || LABELS.life;
@@ -69,6 +71,11 @@ export const BUILTIN = {
     mono: {dead: BLACK, first: '#ffffff', last: '#465a82', ant: '#ff2828'},
     heat: {dead: BLACK, first: '#ffd23c', last: '#a0141e', ant: '#3cdcff'},
     aurora: {dead: BLACK, first: '#28e6b4', last: '#7828dc', ant: '#ffffff'},
+  },
+  elementary: {
+    snow: {dead: BLACK, alive: '#ffffff'},
+    phosphor: {dead: BLACK, alive: '#3cff78'},
+    rose: {dead: BLACK, alive: '#ff6eb4'},
   },
 };
 // A new Custom palette starts as a copy of the automaton's first built-in.
@@ -165,13 +172,13 @@ const trailStrip = colors => Array.from({length: TRAIL_GENERATIONS}, (_unused, i
 // The preview strip. Life: alive (age mode: newborn to old, then the trail fading
 // out). Brian's Brain: firing and dying (age mode: then the trail). Cyclic: every
 // state's color. Wireworld: head, tail, and wire. Langton's Ant: its colors, then
-// the ant.
+// the ant. The 1-D rules: alive (no age mode).
 export function previewStrip(colors, ageMode, automaton = 'life', states = 2) {
   if (automaton === 'cyclic') return cyclicColors(colors, states);
   if (automaton === 'langtons-ant') return [...antColors(colors, states), colors.ant];
   if (automaton === 'wireworld') return [colors.head, colors.tail, colors.wire];
   if (automaton === 'brians-brain') return ageMode ? [colors.firing, colors.dying, ...trailStrip(colors)] : [colors.firing, colors.dying];
-  if (!ageMode) return [colors.alive];
+  if (!ageMode || !hasAgeMode(automaton)) return [colors.alive];
   const ages = [1, 4, 8, 16, AGE_SPAN].map(age => ageColor(colors, age));
   return [...ages, ...trailStrip(colors)];
 }

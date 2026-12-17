@@ -430,7 +430,7 @@
     "name": "automaton",
     "type": "enum",
     "default": "life",
-    "description": "Which automaton runs: Life-like rules, Brian's Brain (firing cells leave dying trails and form swarms), the cyclic automaton (colors chase each other into spirals), Wireworld (electrons flow along wires through circuits), or Langton's Ant (ants turn by the color under them and recolor it as they go).",
+    "description": "Which automaton runs: Life-like rules, Brian's Brain (firing cells leave dying trails and form swarms), the cyclic automaton (colors chase each other into spirals), Wireworld (electrons flow along wires through circuits), Langton's Ant (ants turn by the color under them and recolor it as they go), or the 1-D elementary rules (each new row grows from the one above it, scrolling up the panel).",
     "restart_required": true,
     "cli_flag": "--automaton",
     "negative_cli_flag": null,
@@ -440,7 +440,8 @@
      "brians-brain",
      "cyclic",
      "wireworld",
-     "langtons-ant"
+     "langtons-ant",
+     "elementary"
     ],
     "maximum_length": 256
    },
@@ -455,13 +456,14 @@
     "name": "start",
     "type": "enum",
     "default": "random",
-    "description": "Start from a random board, a library pattern (Life only), a starter circuit (Wireworld only, which has no random start), or a pattern you saved.",
+    "description": "Start from a random board, a library pattern (Life only), a starter circuit (Wireworld only, which has no random start), one live cell (the 1-D rules only), or a pattern you saved.",
     "restart_required": true,
     "cli_flag": "--start",
     "negative_cli_flag": null,
     "true_cli_value": null,
     "choices": [
      "random",
+     "one-cell",
      "library",
      "starter",
      "saved"
@@ -721,10 +723,29 @@
   },
   {
    "parameter": {
+    "name": "elementary_rule",
+    "type": "int",
+    "default": 30,
+    "description": "1-D rule number, 0-255: bit 4l+2c+r of it is a cell's next state from its left, own, and right cells. Try 30 (chaos), 90 (Sierpinski triangles), or 110 (gliders on a lattice).",
+    "restart_required": true,
+    "cli_flag": "--elementary-rule",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 0,
+    "maximum": 255
+   },
+   "value": 30,
+   "argv": [
+    "--elementary-rule",
+    "30"
+   ]
+  },
+  {
+   "parameter": {
     "name": "density",
     "type": "int",
     "default": 30,
-    "description": "Random start: percent of cells alive (firing, for Brian's Brain).",
+    "description": "Random start: percent of cells alive (firing, for Brian's Brain; of the first row, for the 1-D rules).",
     "restart_required": true,
     "cli_flag": "--density",
     "negative_cli_flag": null,
@@ -822,6 +843,9 @@
      "mono",
      "heat",
      "aurora",
+     "snow",
+     "phosphor",
+     "rose",
      "custom"
     ],
     "maximum_length": 256

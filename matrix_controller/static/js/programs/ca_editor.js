@@ -21,6 +21,11 @@
 // M8 (D-044 to D-046): for Langton's Ant an Ant tool places an ant facing up, turns
 // it clockwise, and removes it; ants draw as a triangle in the ant color pointing
 // their way, are saved in the pattern's RLE, and go with a paused frame's edit.
+//
+// M9 (D-049): an elementary board paints only its newest (bottom) row, outlined: a
+// tap or drag anywhere paints that column's newest cell, the top-bottom mirror is
+// ignored, and Clear clears the row. Patterns are one row, placed on the newest
+// row and saved from it; the library list is hidden.
 
 import {api} from '../api.js';
 import {h, showBanner} from '../ui.js';
@@ -63,17 +68,36 @@ export function drawingRuleFor(values, loaded) {
 }
 
 // A board as an automaton saves or loads it: only Langton's Ant keeps ants
-// (D-044); for the others a copy without them, the board itself unchanged.
+// (D-044); an elementary pattern is its newest row (D-049); for the others a copy
+// without ants, the board itself unchanged.
 export function boardForAutomaton(current, automaton) {
   if (automaton === model.LANGTONS_ANT) return current;
+  if (automaton === model.ELEMENTARY) return model.newestRowOnly(current);
   const copy = {...current};
   delete copy.ants;
   return copy;
 }
 
+// '' when the board as the automaton saves it uses only its states, else the
+// reason. An elementary pattern is its newest row, so a drawing carried over from
+// another automaton is checked on that row alone (M9 review).
+export function saveStatesProblem(current, automaton, states) {
+  if (model.maxState(boardForAutomaton(current, automaton)) < states) return '';
+  return `The board uses states ${automaton} doesn't have (0-${states - 1}). Erase them or clear the board first.`;
+}
+
+// Clear: a paused elementary frame keeps its older rows (D-049); a drawing, even
+// one carried over from another automaton, clears whole (M9 review).
+export function clearForAutomaton(current, automaton, frameMode) {
+  if (automaton === model.ELEMENTARY && frameMode) model.clearNewestRow(current);
+  else model.clearBoard(current);
+}
+
 // The library entries the editor lists for an automaton (D-038): its own, or
-// Life's when it has none. An entry without an automaton is Life's.
+// Life's when it has none. An entry without an automaton is Life's. The 1-D rules
+// have none, and Life's 2-D patterns don't apply (D-049).
 export function libraryFor(entries, automaton) {
+  if (automaton === model.ELEMENTARY) return [];
   const of = entry => entry.automaton || 'life';
   const own = entries.filter(entry => of(entry) === automaton);
   return own.length ? own : entries.filter(entry => of(entry) === 'life');
@@ -166,6 +190,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
 
   const librarySelect = h('select', {'aria-label': 'Library pattern'}, h('option', {value: ''}, 'Loading the library…'));
   const libraryLoad = h('button', {type: 'button', className: 'button small secondary', disabled: true}, 'Load');
+  const libraryRow = h('div', {className: 'ca-row'}, librarySelect, libraryLoad);
 
   const rleText = h('textarea', {className: 'ca-rle', rows: 4, spellcheck: 'false', autocapitalize: 'off', 'aria-label': 'RLE text'});
   const placeButton = h('button', {type: 'button', className: 'button small secondary'}, 'Place on the board');
@@ -195,7 +220,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
   const boardArea = h('div', {className: 'ca-board-area'},
     h('div', {className: 'ca-tools'}, drawButton, eraseButton, antButton, statePicker, mirrorSelect, clearButton, revertButton, playButton),
     canvas,
-    h('div', {className: 'ca-row'}, librarySelect, libraryLoad),
+    libraryRow,
     h('details', {className: 'ca-rle-details'},
       h('summary', {}, 'RLE text'),
       rleText,
@@ -345,9 +370,17 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
         context.fill();
       }
     }
+    const row = automaton() === model.ELEMENTARY;
     context.fillStyle = 'rgb(77 231 255 / 55%)';
-    if (mirror === 'left-right' || mirror === 'both') context.fillRect(canvas.width / 2 - 1, 0, 2, canvas.height);
-    if (mirror === 'top-bottom' || mirror === 'both') context.fillRect(0, canvas.height / 2 - 1, canvas.width, 2);
+    const shownMirror = row ? model.rowMirror(mirror) : mirror;
+    if (shownMirror === 'left-right' || shownMirror === 'both') context.fillRect(canvas.width / 2 - 1, 0, 2, canvas.height);
+    if (shownMirror === 'top-bottom' || shownMirror === 'both') context.fillRect(0, canvas.height / 2 - 1, canvas.width, 2);
+    if (row) {
+      // The newest row, the only one that can be edited (D-049).
+      context.strokeStyle = 'rgb(77 231 255 / 85%)';
+      context.lineWidth = 2;
+      context.strokeRect(1, model.newestRow(current) * CELL_PIXELS + 1, canvas.width - 2, CELL_PIXELS - 1);
+    }
   }
 
   // ---- Painting (D-026: dragging paints, never scrolls) ----
@@ -361,9 +394,11 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     return [Math.min(current.width - 1, Math.max(0, x)), Math.min(current.height - 1, Math.max(0, y))];
   }
   function paintAt(event) {
-    const cell = cellOf(event);
+    // An elementary board paints the newest cell of the column (D-049).
+    const row = automaton() === model.ELEMENTARY;
+    const cell = row ? model.newestRowCell(board(), cellOf(event)) : cellOf(event);
     const state = tool === 'erase' ? 0 : paintState;
-    if (model.stroke(board(), last, cell, state, mirror)) drawBoard();
+    if (model.stroke(board(), last, cell, state, row ? model.rowMirror(mirror) : mirror)) drawBoard();
     last = cell;
   }
   canvas.addEventListener('pointerdown', event => {
@@ -415,7 +450,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
   });
   clearButton.addEventListener('click', () => {
     message.textContent = '';
-    model.clearBoard(board());
+    clearForAutomaton(board(), automaton(), mode === 'frame');
     update();
   });
   revertButton.addEventListener('click', () => {
@@ -461,8 +496,11 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     try {
       const pattern = model.decodeRle(text);
       if (model.maxState(pattern) >= states()) throw new Error(`This pattern uses states this automaton doesn't have (0-${states() - 1}).`);
-      // Only Langton's Ant has ants; another automaton's board drops them.
-      const placed = boardForAutomaton(model.placeCentered(pattern, board().width, board().height), automaton());
+      // Only Langton's Ant has ants; another automaton's board drops them. A 1-D
+      // pattern is one row on the newest row; a paused frame keeps its older rows.
+      const placed = automaton() === model.ELEMENTARY
+        ? model.placeRow(pattern, mode === 'frame' ? frame.board : null, board().width, board().height)
+        : boardForAutomaton(model.placeCentered(pattern, board().width, board().height), automaton());
       if (mode === 'frame') {
         frame.board = placed;
       } else {
@@ -500,6 +538,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     if (!library || libraryShownFor === automaton()) return;
     libraryShownFor = automaton();
     const entries = libraryFor(library, libraryShownFor);
+    libraryRow.hidden = !entries.length;
     const prompt = entries.some(entry => entry.automaton === 'wireworld') ? 'Load a starter circuit…' : 'Load a library pattern…';
     librarySelect.replaceChildren(h('option', {value: ''}, prompt),
       ...entries.map(entry => h('option', {value: entry.id}, entry.id)));
@@ -558,9 +597,8 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     try {
       if (problem) throw new Error(problem);
       // A drawing made for another automaton may hold states this one lacks.
-      if (model.maxState(board()) >= states()) {
-        throw new Error(`The board uses states ${automaton()} doesn't have (0-${states() - 1}). Erase them or clear the board first.`);
-      }
+      const stateProblem = saveStatesProblem(board(), automaton(), states());
+      if (stateProblem) throw new Error(stateProblem);
       next = model.withPattern(draft, {name, automaton: automaton(), rle: model.encodeRle(savedBoard(), ruleForSave())});
       if (!model.fitsOneRequest(next, 0)) throw new Error('The saved patterns would be too large to send. Delete a pattern first.');
     } catch (error) {
@@ -598,12 +636,14 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     const antShown = automaton() === model.LANGTONS_ANT;
     antButton.hidden = !antShown;
     if (!antShown && tool === 'ant') setTool('draw');
-    if (mode === 'draw') modeLine.textContent = 'Draw a starting pattern, save it, then choose Start: saved.';
+    const rowOnly = automaton() === model.ELEMENTARY
+      ? ' Only the newest (bottom) row can be edited: tap or drag anywhere to paint it.' : '';
+    if (mode === 'draw') modeLine.textContent = `Draw a starting pattern, save it, then choose Start: saved.${rowOnly}`;
     else if (mode === 'loading') modeLine.textContent = 'Loading the paused board…';
     else if (mode === 'playing' || mode === 'unavailable') modeLine.textContent = '';
     else {
       modeLine.textContent = `Editing generation ${frame.generation}${frame.edited ? ' (edited)' : ''} of the paused run. ` +
-        'Edits are sent when you play or step forward.';
+        `Edits are sent when you play or step forward.${rowOnly}`;
     }
     const exists = Boolean(model.findPattern(saved, automaton(), nameInput.value));
     saveButton.textContent = exists ? 'Replace pattern' : mode === 'frame' ? 'Save frame as pattern' : 'Save pattern';

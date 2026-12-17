@@ -49,7 +49,9 @@ def _validate_cellular_automata(parameters: Mapping[str, Any]) -> None:
     (M6, D-032 to D-034) cyclic options the engine can't run, a library start for an
     automaton other than Life, and another automaton's palette; and (M7, D-037) a
     starter start for an automaton other than Wireworld, or a random Wireworld start;
-    and (M8, D-043) a turn rule Langton's Ant can't run.
+    and (M8, D-043) a turn rule Langton's Ant can't run; and (M9, D-048) a one-cell
+    start for an automaton other than the 1-D elementary rules (the rule number's
+    0-255 range is the parameter spec's).
 
     Checked whatever the rule is (D-014): a hidden value is still passed, and one
     starting with ``-`` would make the child's parser fail after the launch was

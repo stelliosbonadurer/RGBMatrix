@@ -23,7 +23,8 @@ BRIANS_BRAIN = "brians-brain"
 CYCLIC = "cyclic"
 WIREWORLD = "wireworld"
 LANGTONS_ANT = "langtons-ant"
-AUTOMATA = (LIFE, BRIANS_BRAIN, CYCLIC, WIREWORLD, LANGTONS_ANT)
+ELEMENTARY = "elementary"
+AUTOMATA = (LIFE, BRIANS_BRAIN, CYCLIC, WIREWORLD, LANGTONS_ANT, ELEMENTARY)
 
 # Brian's Brain in Generations notation (D-031).
 BRIANS_BRAIN_NOTATION = "B2/S/C3"
@@ -53,26 +54,52 @@ def check_ant_rule(text: str) -> str:
     return rule
 
 
+# The 1-D elementary rules (D-047): Wolfram's rule numbers, written as Golly does.
+ELEMENTARY_RULES = (0, 255)
+
+
+def check_elementary_rule(number: int) -> int:
+    """The rule number; ``ValueError`` unless it is a whole number 0-255."""
+    low, high = ELEMENTARY_RULES
+    if type(number) is not int or not low <= number <= high:
+        raise ValueError(f"an elementary rule is a number {low}-{high}, not {number!r}")
+    return number
+
+
+def elementary_notation(number: int) -> str:
+    return f"W{number}"
+
+
 # Wireworld's starter circuits (D-038), the ``starter`` choices; the RLE is
 # ``starters.STARTERS`` (pinned by a test).
 STARTER_NAMES = ("clock", "diode", "or-gate")
 
 
+def _starts_of(automaton: str) -> str:
+    """The starts an automaton has, for a refusal's message."""
+    if automaton == WIREWORLD:
+        return "a starter circuit or a saved pattern"
+    if automaton == ELEMENTARY:
+        return "one cell, a random row, or a saved pattern"
+    if automaton == LIFE:
+        return "random, the library, or a saved pattern"
+    return "random or a saved pattern"
+
+
 def check_start(automaton: str, start: str) -> None:
-    """``ValueError`` for a start the automaton has no board for (D-034, D-037).
+    """``ValueError`` for a start the automaton has no board for (D-034, D-037, D-048).
 
     The library holds Life patterns; the starter circuits are Wireworld's, and
-    Wireworld has no random start (a random soup is not a circuit).
+    Wireworld has no random start (a random soup is not a circuit); the one-cell
+    start is the elementary rules' (a 1-D row from one live cell).
     """
     if start == "library" and automaton != LIFE:
-        raise ValueError(
-            f"the library holds Life patterns; start {automaton} from "
-            f"{'a starter circuit' if automaton == WIREWORLD else 'random'} or a saved pattern"
-        )
+        raise ValueError(f"the library holds Life patterns; start {automaton} from {_starts_of(automaton)}")
     if start == "starter" and automaton != WIREWORLD:
+        raise ValueError(f"starter circuits are Wireworld's; start {automaton} from {_starts_of(automaton)}")
+    if start == "one-cell" and automaton != ELEMENTARY:
         raise ValueError(
-            f"starter circuits are Wireworld's; start {automaton} from random, "
-            f"{'the library, ' if automaton == LIFE else ''}or a saved pattern"
+            f"the one-cell start is for the 1-D elementary rules; start {automaton} from {_starts_of(automaton)}"
         )
     if start == "random" and automaton == WIREWORLD:
         raise ValueError(

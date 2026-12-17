@@ -1,4 +1,4 @@
-"""The automata's rules and their next-state lookup tables (D-010, D-030 to D-032, D-036, D-041).
+"""The automata's rules and their next-state lookup tables (D-010, D-030 to D-032, D-036, D-041, D-047).
 
 Each rule names its ``automaton``, its number of ``states``, its ``notation`` (the
 snapshot's ``rule``), and a ``table()`` the engine indexes. ``engine.Engine`` picks
@@ -16,6 +16,7 @@ from .rule_notation import (
     BRIANS_BRAIN,
     BRIANS_BRAIN_NOTATION,
     CYCLIC,
+    ELEMENTARY,
     LANGTONS_ANT,
     LIFE,
     PRESETS,
@@ -23,11 +24,13 @@ from .rule_notation import (
     WIREWORLD_NOTATION,
     check_ant_rule,
     check_cyclic,
+    check_elementary_rule,
     cyclic_notation,
+    elementary_notation,
     parse_counts,
 )
 
-__all__ = ["PRESETS", "AntRule", "BrainRule", "CyclicRule", "LifeRule", "WireRule", "parse_rule"]
+__all__ = ["PRESETS", "AntRule", "BrainRule", "CyclicRule", "ElementaryRule", "LifeRule", "WireRule", "parse_rule"]
 
 
 @dataclass(frozen=True)
@@ -150,6 +153,29 @@ class AntRule:
     def table(self) -> np.ndarray:
         """The next color of a cell an ant leaves, indexed by its color."""
         return ((np.arange(self.states) + 1) % self.states).astype(np.uint8)
+
+
+@dataclass(frozen=True)
+class ElementaryRule:
+    """A 1-D elementary rule (D-047), Wolfram's number 0-255: a cell's next state is
+    bit ``4 * left + 2 * self + right`` of it. The engine computes the newest row and
+    scrolls the older ones up; ``table()`` is the next state per neighborhood."""
+
+    number: int = 30
+
+    automaton = ELEMENTARY
+    states = 2
+
+    def __post_init__(self) -> None:
+        check_elementary_rule(self.number)
+
+    @property
+    def notation(self) -> str:
+        return elementary_notation(self.number)
+
+    def table(self) -> np.ndarray:
+        """The next state indexed by ``4 * left + 2 * self + right`` (8 entries)."""
+        return np.array([(self.number >> index) & 1 for index in range(8)], dtype=np.uint8)
 
 
 def parse_rule(text: str) -> LifeRule:

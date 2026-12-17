@@ -21,15 +21,16 @@ test("Langton's Ant shows its rule and count and hides what it has no use for", 
   const result = applyRules(ant, false, {});
   assert.deepEqual([...result.hidden].sort(), [
     'age_mode', 'custom_rule', 'cyclic_colors', 'cyclic_neighborhood', 'cyclic_threshold', 'density',
-    'pattern', 'rule', 'saved_pattern', 'seed', 'starter',
+    'elementary_rule', 'pattern', 'rule', 'saved_pattern', 'seed', 'starter',
   ]);
-  assert.deepEqual(result.disabledChoices.start, ['library', 'starter']);
+  assert.deepEqual(result.disabledChoices.start, ['one-cell', 'library', 'starter']);
   assert.deepEqual(result.disabledChoices.palette, [
     'white', 'green', 'amber', 'ember', 'electric', 'flame', 'neon', 'rainbow', 'ocean', 'sunset', 'classic', 'copper', 'circuit',
+    'snow', 'phosphor', 'rose',
   ]);
   assert.match(result.help.ant_count, /classic start/);
   assert.deepEqual(result.errors, {});
-  assert.deepEqual(disabledStarts('langtons-ant'), ['library', 'starter']);
+  assert.deepEqual(disabledStarts('langtons-ant'), ['one-cell', 'library', 'starter']);
 });
 
 test('more than one ant shows the seed; a saved start hides the count', () => {

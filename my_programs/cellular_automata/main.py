@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Run a cellular automaton on the panel from random, a library pattern, a Wireworld
-starter circuit, or a saved pattern.
+starter circuit, one cell (the 1-D rules), or a saved pattern.
 
 Life-like rules, Brian's Brain, and the cyclic automaton (M6, D-030 to D-034),
 Wireworld from its starter circuits (M7, D-036 to D-038), and Langton's Ant and
-turmites from a turn rule such as RL or LLRR (M8, D-041 to D-044).
+turmites from a turn rule such as RL or LLRR (M8, D-041 to D-044), and the 1-D
+elementary rules 0-255 as a scrolling waterfall, newest row at the bottom (M9,
+D-047 to D-049).
 
 The plain M1 entry point: ``launch_rgbmatrix.py`` lists and starts it. A still board
 (a generation equal to the one before) stops stepping and holds that frame, dark
@@ -42,16 +44,19 @@ from cellular_automata.library import (
     build_index,
     centered_ants,
     load_pattern,
+    one_cell_row,
     place_centered,
+    place_row,
     random_ants,
     random_board,
+    random_row,
     random_states,
 )
 from cellular_automata.palettes import CUSTOM, palette_names, render_plan, resolve
 from cellular_automata.render import draw_ants, draw_cells
 from cellular_automata.rle import Pattern, parse_rle
-from cellular_automata.rule_notation import BRIANS_BRAIN, LANGTONS_ANT, LIFE, WIREWORLD, check_start
-from cellular_automata.rules import AntRule, BrainRule, CyclicRule, LifeRule, WireRule, parse_rule
+from cellular_automata.rule_notation import BRIANS_BRAIN, ELEMENTARY, LANGTONS_ANT, LIFE, WIREWORLD, check_start
+from cellular_automata.rules import AntRule, BrainRule, CyclicRule, ElementaryRule, LifeRule, WireRule, parse_rule
 from cellular_automata.starters import STARTERS
 from cellular_automata.timing import TimingRecorder
 from dsa_visualizations.native_matrix import NativeMatrixApp
@@ -132,8 +137,8 @@ def rule_text(args: argparse.Namespace) -> str | None:
     return args.rule
 
 
-Rule = LifeRule | BrainRule | CyclicRule | WireRule | AntRule
-FixedRule = BrainRule | CyclicRule | WireRule | AntRule
+Rule = LifeRule | BrainRule | CyclicRule | WireRule | AntRule | ElementaryRule
+FixedRule = BrainRule | CyclicRule | WireRule | AntRule | ElementaryRule
 
 
 @dataclass
@@ -160,6 +165,8 @@ def fixed_rule(args: argparse.Namespace) -> FixedRule | None:
         return WireRule()
     if args.automaton == LANGTONS_ANT:
         return AntRule(args.ant_rule)
+    if args.automaton == ELEMENTARY:
+        return ElementaryRule(args.elementary_rule)
     return CyclicRule(args.cyclic_colors, args.cyclic_threshold, args.cyclic_neighborhood)
 
 
@@ -244,8 +251,8 @@ def _resolve_fixed(
     width: int,
     environ: Mapping[str, str],
 ) -> StartPlan:
-    """Brian's Brain, cyclic, Wireworld, or Langton's Ant: the launch fields give the
-    rule (D-034).
+    """Brian's Brain, cyclic, Wireworld, Langton's Ant, or an elementary rule: the
+    launch fields give the rule (D-034).
 
     ``resolve_start`` has already refused a start the automaton has no board for.
     """
@@ -253,12 +260,19 @@ def _resolve_fixed(
     if args.rule != RULE_DEFAULT:
         notes.append(f"--rule {args.rule} is for Life-like rules and is ignored")
     ant = args.automaton == LANGTONS_ANT
+    elementary = args.automaton == ELEMENTARY
     if args.start in ("saved", "starter"):
         pattern, label = _start_pattern(args, environ, rule.states)
         ants = centered_ants(pattern.ants, pattern.height, pattern.width, height, width) if ant else []
-        board = place_centered(pattern.cells, height, width)
+        # A 1-D pattern is the newest row, the bottom one (D-048, D-049).
+        board = (place_row if elementary else place_centered)(pattern.cells, height, width)
         return StartPlan(board, rule, label, notes=notes, ants=ants)
+    if args.start == "one-cell":
+        return StartPlan(one_cell_row(height, width), rule, "one cell", notes=notes)
     seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
+    if elementary:
+        board = random_row(height, width, args.density, seed)
+        return StartPlan(board, rule, f"random row {args.density}%, seed {seed}", seed=seed, notes=notes)
     if ant:
         # An empty board; ant 1 in the middle facing up, the others by seed (D-043).
         ants = random_ants(args.ant_count, height, width, seed)

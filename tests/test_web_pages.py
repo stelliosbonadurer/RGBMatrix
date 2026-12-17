@@ -339,6 +339,10 @@ const antBoard = make(64, 64, [[20, 20, 1], [21, 20, 3]]);
 for (const [x, y, taps] of [[18, 25, 1], [24, 19, 5], [30, 30, 3]]) for (let i = 0; i < taps; i += 1) board.tapAnt(antBoard, x, y);
 const antRle = board.encodeRle(antBoard, 'LLRR');
 const antPlaced = board.placeCentered(board.decodeRle(antRle));
+// M9 (D-049): an elementary waterfall saves only its newest row, placed back on it.
+const waterfall = make(64, 64, [[3, 10, 1], [40, 62, 1], [7, 63, 1], [9, 63, 1], [50, 63, 1]]);
+const rowRle = board.encodeRle(board.newestRowOnly(waterfall), board.chosenRule({automaton: 'elementary', elementary_rule: 90}));
+const rowPlaced = board.placeRow(board.decodeRle(rowRle));
 const out = {
   rle: {
     glider: board.encodeRle(glider, 'B3/S23'),
@@ -350,13 +354,18 @@ const out = {
   boards: {glider: Array.from(glider.cells), mirrored: Array.from(mirrored.cells), dense: Array.from(dense.cells), multi: Array.from(multi.cells)},
   frame: board.encodeFrame(multi),
   ants: {rle: antRle, board: Array.from(antBoard.cells), ants: antBoard.ants, placed: antPlaced.ants, frame: board.frameAnts(antBoard)},
+  elementary: {
+    rle: rowRle, placed: Array.from(rowPlaced.cells),
+    rules: Object.fromEntries([0, 30, 255, 256, -1, 2.5, '90', ''].map(rule => [JSON.stringify(rule), board.elementaryRuleProblem(rule) === ''])),
+    fallback: board.chosenRule({automaton: 'elementary', elementary_rule: 300}),
+  },
   constants: {
     PRESETS: board.PRESETS, AUTOMATON_STATES: board.AUTOMATON_STATES, MAX_PATTERNS: board.MAX_PATTERNS,
     MAX_NAME_LENGTH: board.MAX_NAME_LENGTH, CHUNK_DIGITS: board.CHUNK_DIGITS, MAX_CHUNKS: board.MAX_CHUNKS,
     SIZE: board.SIZE, BRIANS_BRAIN_NOTATION: board.BRIANS_BRAIN_NOTATION,
     WIREWORLD_NOTATION: board.WIREWORLD_NOTATION, LANGTONS_ANT: board.LANGTONS_ANT,
     ANT_TURN_LETTERS: board.ANT_TURN_LETTERS, ANT_RULE_LENGTH: board.ANT_RULE_LENGTH, MAX_ANTS: board.MAX_ANTS,
-    ANT_HEADINGS: board.ANT_HEADINGS,
+    ANT_HEADINGS: board.ANT_HEADINGS, ELEMENTARY: board.ELEMENTARY, ELEMENTARY_RULES: board.ELEMENTARY_RULES,
     NEIGHBORHOOD_SIZES: board.NEIGHBORHOOD_SIZES, CYCLIC_COLORS_RANGE: board.CYCLIC_COLORS_RANGE,
   },
   cyclicNotation: [board.cyclicNotation(12, 1, 'von-neumann'), board.cyclicNotation(5, 3, 'moore')],
@@ -494,6 +503,33 @@ class CellularAutomataEditorTests(unittest.TestCase):
         self.assertEqual(
             [list(ant) for ant in centered_ants(pattern.ants, pattern.height, pattern.width, 64, 64)], ants["placed"]
         )
+        # M9 (D-047 to D-049): the elementary constants, rule check, and one-row patterns.
+        from my_programs.cellular_automata.library import place_row
+
+        self.assertEqual(constants["ELEMENTARY"], rule_notation.ELEMENTARY)
+        self.assertEqual(tuple(constants["ELEMENTARY_RULES"]), rule_notation.ELEMENTARY_RULES)
+        elementary = out["elementary"]
+        for text, ok in elementary["rules"].items():
+            rule = json.loads(text)
+            if isinstance(rule, str):
+                # The page's field gives text; the registry gets the parsed integer.
+                ok_python = rule.strip().lstrip("-").isdigit() and 0 <= int(rule) <= 255
+            else:
+                try:
+                    rule_notation.check_elementary_rule(rule)
+                    ok_python = True
+                except ValueError:
+                    ok_python = False
+            with self.subTest(rule=text):
+                self.assertEqual(ok, ok_python)
+        self.assertEqual(elementary["fallback"], rule_notation.elementary_notation(30))
+        config_file.validate_document({"patterns": [{"name": "row", "automaton": "elementary", "rle": elementary["rle"]}]})
+        row = parse_rle(elementary["rle"], "row")
+        self.assertEqual((row.height, row.rule), (1, rule_notation.elementary_notation(90)))
+        np.testing.assert_array_equal(
+            place_row(row.cells, 64, 64), np.array(elementary["placed"], dtype=np.uint8).reshape(64, 64)
+        )
+        self.assertEqual(np.nonzero(place_row(row.cells, 64, 64)[63])[0].tolist(), [10, 12, 53])  # 44 wide, centered
         self.assertEqual(constants["NEIGHBORHOOD_SIZES"], rule_notation.NEIGHBORHOOD_SIZES)
         self.assertEqual(tuple(constants["CYCLIC_COLORS_RANGE"]), rule_notation.CYCLIC_COLORS_RANGE)
         self.assertEqual(
