@@ -1,4 +1,4 @@
-"""The automata's rules and their next-state lookup tables (D-010, D-030 to D-032, D-036).
+"""The automata's rules and their next-state lookup tables (D-010, D-030 to D-032, D-036, D-041).
 
 Each rule names its ``automaton``, its number of ``states``, its ``notation`` (the
 snapshot's ``rule``), and a ``table()`` the engine indexes. ``engine.Engine`` picks
@@ -12,19 +12,22 @@ from dataclasses import dataclass
 import numpy as np
 
 from .rule_notation import (
+    ANT_TURNS,
     BRIANS_BRAIN,
     BRIANS_BRAIN_NOTATION,
     CYCLIC,
+    LANGTONS_ANT,
     LIFE,
     PRESETS,
     WIREWORLD,
     WIREWORLD_NOTATION,
+    check_ant_rule,
     check_cyclic,
     cyclic_notation,
     parse_counts,
 )
 
-__all__ = ["PRESETS", "BrainRule", "CyclicRule", "LifeRule", "WireRule", "parse_rule"]
+__all__ = ["PRESETS", "AntRule", "BrainRule", "CyclicRule", "LifeRule", "WireRule", "parse_rule"]
 
 
 @dataclass(frozen=True)
@@ -117,6 +120,36 @@ class WireRule:
         table[27:36] = 3
         table[28] = table[29] = 1  # wire with one or two head neighbors
         return table  # empty stays empty
+
+
+@dataclass(frozen=True)
+class AntRule:
+    """Langton's Ant and turmites (D-041): on color k an ant turns by ``turns[k]``
+    (L, R, N, U), advances the cell to color k+1 (mod the rule's length), and steps
+    forward. The engine moves the ants itself; ``table()`` is the next color."""
+
+    turns: str = "RL"
+
+    automaton = LANGTONS_ANT
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "turns", check_ant_rule(self.turns))
+
+    @property
+    def states(self) -> int:
+        return len(self.turns)
+
+    @property
+    def notation(self) -> str:
+        return self.turns
+
+    def turn_steps(self) -> tuple[int, ...]:
+        """Quarter turns clockwise per color: R 1, U 2, L 3, N 0."""
+        return tuple(ANT_TURNS[letter] for letter in self.turns)
+
+    def table(self) -> np.ndarray:
+        """The next color of a cell an ant leaves, indexed by its color."""
+        return ((np.arange(self.states) + 1) % self.states).astype(np.uint8)
 
 
 def parse_rule(text: str) -> LifeRule:

@@ -29,9 +29,10 @@ MAX_NAME_LENGTH = 40
 # A dense 64x64 board in RLE stays well under this; the 64 KiB request cap bounds
 # the whole file.
 MAX_RLE_LENGTH = 16_384
-# States per automaton: a saved pattern may use states 0..n-1 (cyclic: up to 16,
-# checked against the run's colors at launch, D-034). M8 and M9 add the rest.
-AUTOMATON_STATES: dict[str, int] = {"life": 2, "brians-brain": 3, "cyclic": 16, "wireworld": 4}
+# States per automaton: a saved pattern may use states 0..n-1 (cyclic and Langton's
+# Ant: up to 16, checked against the run's colors at launch, D-034, D-041). M9
+# adds the last.
+AUTOMATON_STATES: dict[str, int] = {"life": 2, "brians-brain": 3, "cyclic": 16, "wireworld": 4, "langtons-ant": 16}
 _PATTERN_FIELDS = frozenset({"name", "automaton", "rle"})
 
 

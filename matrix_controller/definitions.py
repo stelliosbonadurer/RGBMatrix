@@ -460,11 +460,15 @@ CELLULAR_AUTOMATA_PALETTE_CHOICES: tuple[str, ...] = (
     "classic",
     "copper",
     "circuit",
+    "mono",
+    "heat",
+    "aurora",
     "custom",
 )
-# ``rule_notation.AUTOMATA``, ``NEIGHBORHOOD_SIZES``, and ``STARTER_NAMES`` (D-030,
-# D-032, D-038), pinned by a test.
-CELLULAR_AUTOMATA_AUTOMATA: tuple[str, ...] = ("life", "brians-brain", "cyclic", "wireworld")
+# ``rule_notation.AUTOMATA``, ``NEIGHBORHOOD_SIZES``, ``STARTER_NAMES``, and
+# ``MAX_ANTS`` (D-030, D-032, D-038, D-043), pinned by a test.
+CELLULAR_AUTOMATA_AUTOMATA: tuple[str, ...] = ("life", "brians-brain", "cyclic", "wireworld", "langtons-ant")
+CELLULAR_AUTOMATA_MAX_ANTS = 16
 CELLULAR_AUTOMATA_STARTERS: tuple[str, ...] = ("clock", "diode", "or-gate")
 CELLULAR_AUTOMATA_NEIGHBORHOODS: tuple[str, ...] = ("von-neumann", "moore")
 CELLULAR_AUTOMATA_SEED_MAXIMUM = 2**32 - 1
@@ -477,8 +481,9 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "life",
         "Which automaton runs: Life-like rules, Brian's Brain (firing cells leave "
         "dying trails and form swarms), the cyclic automaton (colors chase each "
-        "other into spirals), or Wireworld (electrons flow along wires through "
-        "circuits).",
+        "other into spirals), Wireworld (electrons flow along wires through "
+        "circuits), or Langton's Ant (ants turn by the color under them and "
+        "recolor it as they go).",
         choices=CELLULAR_AUTOMATA_AUTOMATA,
     ),
     ParameterSpec(
@@ -559,6 +564,26 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "von-neumann",
         "Cyclic: von Neumann counts the 4 side neighbors; Moore counts all 8.",
         choices=CELLULAR_AUTOMATA_NEIGHBORHOODS,
+    ),
+    ParameterSpec(
+        "ant_rule",
+        "--ant-rule",
+        "string",
+        "RL",
+        "Langton's Ant: one letter per color, the turn an ant makes on it: L left, R "
+        "right, N straight on, U around. RL is the classic ant; try LLRR, LRRRRRLLR, "
+        "or RRLLLRLLLRRR.",
+        maximum_length=16,
+    ),
+    ParameterSpec(
+        "ant_count",
+        "--ant-count",
+        "int",
+        1,
+        "Langton's Ant: how many ants. The first starts in the middle facing up; the "
+        "seed places the others.",
+        1,
+        CELLULAR_AUTOMATA_MAX_ANTS,
     ),
     ParameterSpec(
         "density",

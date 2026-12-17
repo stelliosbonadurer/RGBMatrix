@@ -1,6 +1,10 @@
 // Cellular automata's editor model (cellular-automata M4, D-022 to D-026). Pure,
 // so node --test covers it: the board, painting with mirrors, RLE, the frame
 // codec, and the saved-pattern document. ca_editor.js draws it.
+//
+// M8 (D-042 to D-046): a Langton's Ant board also carries `ants`, a list of
+// [x, y, heading] (0 up, 1 right, 2 down, 3 left), kept in clones, compared by
+// sameBoard, sent beside a frame's rows, and saved in RLE as `#ant x y N` lines.
 
 export const SIZE = 64;
 // Life-like presets, as rule_notation.PRESETS (pinned by tests/test_web_pages.py).
@@ -13,7 +17,14 @@ export const PRESETS = {
 };
 // States per automaton, as config_file.AUTOMATON_STATES (pinned the same way);
 // a cyclic run has its own number of colors, at most 16.
-export const AUTOMATON_STATES = {life: 2, 'brians-brain': 3, cyclic: 16, wireworld: 4};
+export const AUTOMATON_STATES = {life: 2, 'brians-brain': 3, cyclic: 16, wireworld: 4, 'langtons-ant': 16};
+// Langton's Ant, as rule_notation.py: the turn letters, the rule's length, the
+// most ants on a board, and the RLE heading letters (pinned the same way).
+export const LANGTONS_ANT = 'langtons-ant';
+export const ANT_TURN_LETTERS = 'LRNU';
+export const ANT_RULE_LENGTH = [2, 16];
+export const MAX_ANTS = 16;
+export const ANT_HEADINGS = 'NESW';
 // Brian's Brain's and Wireworld's notations and the cyclic neighborhood sizes, as
 // rule_notation.py.
 export const BRIANS_BRAIN_NOTATION = 'B2/S/C3';
@@ -38,14 +49,20 @@ export function createBoard(width = SIZE, height = SIZE) {
   return {width, height, cells: new Uint8Array(width * height)};
 }
 
-export const cloneBoard = board => ({width: board.width, height: board.height, cells: board.cells.slice()});
+export function cloneBoard(board) {
+  const copy = {width: board.width, height: board.height, cells: board.cells.slice()};
+  if (board.ants) copy.ants = board.ants.map(ant => [...ant]);
+  return copy;
+}
+
+const antsOf = board => board?.ants || [];
 
 export function sameBoard(a, b) {
   if (!a || !b || a.width !== b.width || a.height !== b.height) return false;
   for (let index = 0; index < a.cells.length; index += 1) {
     if (a.cells[index] !== b.cells[index]) return false;
   }
-  return true;
+  return JSON.stringify(antsOf(a)) === JSON.stringify(antsOf(b));
 }
 
 export const cellAt = (board, x, y) => board.cells[y * board.width + x];
@@ -117,6 +134,45 @@ export function stroke(board, from, to, state, mirror = 'off') {
 
 export function clearBoard(board) {
   board.cells.fill(0);
+  if (board.ants) board.ants = [];
+}
+
+// ---- Ants (D-046) -------------------------------------------------------------
+
+export const antIndex = (board, x, y) => antsOf(board).findIndex(([ax, ay]) => ax === x && ay === y);
+
+// The Ant tool's tap at (x, y): no ant there places one facing up, an ant turns
+// clockwise, and a left-facing ant is removed. Returns what happened: 'placed',
+// 'turned', 'removed', or 'full' (MAX_ANTS already, nothing placed).
+export function tapAnt(board, x, y) {
+  if (x < 0 || y < 0 || x >= board.width || y >= board.height) return null;
+  if (!board.ants) board.ants = [];
+  const index = antIndex(board, x, y);
+  if (index < 0) {
+    if (board.ants.length >= MAX_ANTS) return 'full';
+    board.ants.push([x, y, 0]);
+    return 'placed';
+  }
+  const ant = board.ants[index];
+  if (ant[2] === 3) {
+    board.ants.splice(index, 1);
+    return 'removed';
+  }
+  ant[2] += 1;
+  return 'turned';
+}
+
+// The ants as a frame sends them (frame_codec.encode_ants).
+export const frameAnts = board => antsOf(board).map(ant => [...ant]);
+
+// '' for a usable turn rule, else the reason (rule_notation.check_ant_rule).
+export function antRuleProblem(text) {
+  const rule = String(text ?? '').trim().toUpperCase();
+  const [low, high] = ANT_RULE_LENGTH;
+  if (rule.length < low || rule.length > high || [...rule].some(letter => !ANT_TURN_LETTERS.includes(letter))) {
+    return `Use ${low}-${high} letters L, R, N, or U, one per color, like RL or LLRR.`;
+  }
+  return '';
 }
 
 // ---- RLE ----------------------------------------------------------------------
@@ -128,27 +184,33 @@ function stateChar(state, multi) {
   return state ? String.fromCharCode(64 + state) : '.';
 }
 
+// The box around the live cells and the ants (D-044: an ant on an empty board saves).
 function bounds(board) {
   let top = board.height;
   let bottom = -1;
   let left = board.width;
   let right = -1;
+  const include = (x, y) => {
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y);
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+  };
   for (let y = 0; y < board.height; y += 1) {
     for (let x = 0; x < board.width; x += 1) {
-      if (!board.cells[y * board.width + x]) continue;
-      top = Math.min(top, y);
-      bottom = Math.max(bottom, y);
-      left = Math.min(left, x);
-      right = Math.max(right, x);
+      if (board.cells[y * board.width + x]) include(x, y);
     }
   }
+  for (const [x, y] of antsOf(board)) include(x, y);
   return bottom < 0 ? null : {top, bottom, left, right};
 }
 
-// The board's live area as RLE with `rule` in the header.
+// The board's live area as RLE with `rule` in the header, after one `#ant` line
+// per ant (D-044).
 export function encodeRle(board, rule = 'B3/S23') {
   const box = bounds(board);
   if (!box) return `x = 0, y = 0, rule = ${rule}\n!`;
+  const antLines = antsOf(board).map(([x, y, heading]) => `#ant ${x - box.left} ${y - box.top} ${ANT_HEADINGS[heading]}\n`).join('');
   const width = box.right - box.left + 1;
   const height = box.bottom - box.top + 1;
   const multi = board.cells.some(value => value > 1);
@@ -181,10 +243,29 @@ export function encodeRle(board, rule = 'B3/S23') {
     line += token;
   }
   lines.push(line);
-  return `x = ${width}, y = ${height}, rule = ${rule}\n${lines.join('\n')}`;
+  return `${antLines}x = ${width}, y = ${height}, rule = ${rule}\n${lines.join('\n')}`;
 }
 
 const HEADER = /^\s*x\s*=\s*(\d+)\s*,\s*y\s*=\s*(\d+)\s*(?:,\s*rule\s*=\s*(\S+))?\s*$/i;
+// "#ant" and a number; any other "#ant..." is an ordinary comment (M8 review).
+const ANT_LINE = /^#ant\s+-?\d/;
+const ANT = /^#ant\s+(\d+)\s+(\d+)\s+([NESW])\s*$/;
+
+// Every `#ant` line as [x, y, heading] (rle_text._scan_ants).
+function antsIn(lines, width, height) {
+  const ants = [];
+  for (const line of lines) {
+    const stripped = line.trim();
+    if (!ANT_LINE.test(stripped)) continue;
+    const match = ANT.exec(stripped);
+    if (!match) throw new Error(`Expected "#ant x y N", got "${stripped.slice(0, 30)}".`);
+    const [x, y] = [Number(match[1]), Number(match[2])];
+    if (x >= width || y >= height) throw new Error(`An ant at (${x}, ${y}) is outside the declared ${width}x${height}.`);
+    ants.push([x, y, ANT_HEADINGS.indexOf(match[3])]);
+  }
+  if (ants.length > MAX_ANTS) throw new Error(`The pattern has ${ants.length} ants; at most ${MAX_ANTS}.`);
+  return ants;
+}
 
 function stateOf(char) {
   if (char === 'b' || char === '.') return 0;
@@ -193,7 +274,7 @@ function stateOf(char) {
   return null;
 }
 
-// {width, height, rule, cells}; throws Error with a reason for bad text.
+// {width, height, rule, cells, ants}; throws Error with a reason for bad text.
 export function decodeRle(text) {
   const lines = String(text).split(/\r?\n/);
   let header = null;
@@ -211,6 +292,7 @@ export function decodeRle(text) {
   const height = Number(header[2]);
   if (width > 4096 || height > 4096) throw new Error(`A ${width}x${height} pattern is far too large.`);
   const cells = new Uint8Array(width * height);
+  const ants = antsIn(lines, width, height);
   let x = 0;
   let y = 0;
   let run = '';
@@ -224,7 +306,7 @@ export function decodeRle(text) {
       }
       const count = run ? Number(run) : 1;
       run = '';
-      if (char === '!') return {width, height, rule: header[3] || null, cells};
+      if (char === '!') return {width, height, rule: header[3] || null, cells, ants};
       if (char === '$') {
         y += count;
         x = 0;
@@ -241,7 +323,7 @@ export function decodeRle(text) {
       x += count;
     }
   }
-  return {width, height, rule: header[3] || null, cells};
+  return {width, height, rule: header[3] || null, cells, ants};
 }
 
 export const maxState = pattern => pattern.cells.reduce((high, value) => Math.max(high, value), 0);
@@ -258,6 +340,7 @@ export function placeCentered(pattern, width = SIZE, height = SIZE) {
   for (let y = 0; y < pattern.height; y += 1) {
     board.cells.set(pattern.cells.subarray(y * pattern.width, (y + 1) * pattern.width), (top + y) * width + left);
   }
+  if (pattern.ants?.length) board.ants = pattern.ants.map(([x, y, heading]) => [x + left, y + top, heading]);
   return board;
 }
 
@@ -280,6 +363,12 @@ export function decodeFrame(frame) {
   if (digits.length !== width * height || !/^[0-9a-f]*$/.test(digits)) throw new Error('The run sent an unreadable board.');
   const board = createBoard(width, height);
   for (let index = 0; index < digits.length; index += 1) board.cells[index] = HEX.indexOf(digits[index]);
+  if (frame.ants !== undefined) {
+    const ok = Array.isArray(frame.ants) && frame.ants.length <= MAX_ANTS && frame.ants.every(ant => Array.isArray(ant) && ant.length === 3
+      && ant.every(Number.isInteger) && ant[0] >= 0 && ant[0] < width && ant[1] >= 0 && ant[1] < height && ant[2] >= 0 && ant[2] < 4);
+    if (!ok) throw new Error('The run sent unreadable ants.');
+    board.ants = frame.ants.map(ant => [...ant]);
+  }
   return board;
 }
 
@@ -292,9 +381,11 @@ export function cyclicNotation(colors, threshold, neighborhood) {
   return `R1/T${threshold}/C${colors}/${neighborhood === 'von-neumann' ? 'NN' : 'NM'}`;
 }
 
-// The states a launch with these values has: a cyclic run has its colors.
+// The states a launch with these values has: a cyclic run has its colors, an ant
+// run one per letter of its turn rule (2 while the rule is unusable).
 export function statesFor(values) {
   const automaton = values?.automaton || 'life';
+  if (automaton === LANGTONS_ANT) return antRuleProblem(values?.ant_rule) ? 2 : String(values.ant_rule).trim().length;
   if (automaton !== 'cyclic') return AUTOMATON_STATES[automaton] || 2;
   const colors = Number(values?.cyclic_colors);
   const [low, high] = CYCLIC_COLORS_RANGE;
@@ -306,6 +397,7 @@ export function statesFor(values) {
 export function chosenRule(values, fallback = 'B3/S23') {
   if (values?.automaton === 'brians-brain') return BRIANS_BRAIN_NOTATION;
   if (values?.automaton === 'wireworld') return WIREWORLD_NOTATION;
+  if (values?.automaton === LANGTONS_ANT) return antRuleProblem(values.ant_rule) ? 'RL' : String(values.ant_rule).trim().toUpperCase();
   if (values?.automaton === 'cyclic') {
     return cyclicNotation(statesFor(values), values.cyclic_threshold, values.cyclic_neighborhood);
   }

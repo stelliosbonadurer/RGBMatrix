@@ -20,12 +20,12 @@ const wireworld = {...defaults, automaton: 'wireworld', start: 'starter', palett
 test('Wireworld shows the starter and hides the fields it has no use for', () => {
   const result = applyRules(wireworld, false, {});
   assert.deepEqual([...result.hidden].sort(), [
-    'age_mode', 'custom_rule', 'cyclic_colors', 'cyclic_neighborhood', 'cyclic_threshold', 'density',
+    'age_mode', 'ant_count', 'ant_rule', 'custom_rule', 'cyclic_colors', 'cyclic_neighborhood', 'cyclic_threshold', 'density',
     'pattern', 'rule', 'saved_pattern', 'seed',
   ]);
   assert.deepEqual(result.disabledChoices.start, ['random', 'library']);
   assert.deepEqual(result.disabledChoices.palette,
-    ['white', 'green', 'amber', 'ember', 'electric', 'flame', 'neon', 'rainbow', 'ocean', 'sunset']);
+    ['white', 'green', 'amber', 'ember', 'electric', 'flame', 'neon', 'rainbow', 'ocean', 'sunset', 'mono', 'heat', 'aurora']);
   assert.match(result.help.start, /starter circuit/);
   assert.match(result.help.starter, /pattern editor/);
   assert.deepEqual(result.errors, {});

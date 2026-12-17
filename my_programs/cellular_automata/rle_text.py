@@ -8,6 +8,11 @@ States: ``b`` and ``.`` are dead (0); ``o`` is alive (1); ``A``-``X`` are states
 1-24 (Golly's multi-state letters, used by Brian's Brain, Wireworld, and the
 cyclic automaton). A run count before ``$`` skips that many rows, and ``!`` ends
 the pattern. A live cell outside the declared ``x``/``y`` is an error.
+
+Langton's ants (D-044) ride in comment lines ``#ant <x> <y> <N|E|S|W>``, in
+pattern coordinates inside the declared box; the other automata ignore them. A
+line counts as an ant once it reads ``#ant`` and a number. Two ants may share a
+cell (a run can bring them together).
 """
 
 from __future__ import annotations
@@ -15,11 +20,17 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from .rule_notation import ANT_HEADINGS, MAX_ANTS
+
 _HEADER = re.compile(
     r"^\s*x\s*=\s*(\d+)\s*,\s*y\s*=\s*(\d+)\s*(?:,\s*rule\s*=\s*(\S+))?\s*$",
     re.IGNORECASE,
 )
 _DEAD = frozenset("b.")
+# An ant line starts "#ant" and a number; any other "#ant..." is an ordinary comment
+# (M8 review: "#ant farm" in a Life pattern).
+_ANT_LINE = re.compile(r"^#ant\s+-?\d")
+_ANT = re.compile(r"^#ant\s+(\d+)\s+(\d+)\s+([NESW])\s*$")
 
 
 def _state_of(char: str) -> int | None:
@@ -40,6 +51,7 @@ class ScannedPattern:
     height: int
     rule: str | None
     runs: tuple[tuple[int, int, int, int], ...]
+    ants: tuple[tuple[int, int, int], ...] = ()
 
     @property
     def max_state(self) -> int:
@@ -52,6 +64,25 @@ def parse_header(line: str) -> tuple[int, int, str | None] | None:
     if match is None:
         return None
     return int(match.group(1)), int(match.group(2)), match.group(3)
+
+
+def _scan_ants(lines: list[str], width: int, height: int, source: str) -> tuple[tuple[int, int, int], ...]:
+    """Every ``#ant`` line as (x, y, heading 0-3); ``ValueError`` for a bad one."""
+    ants = []
+    for line in lines:
+        stripped = line.strip()
+        if not _ANT_LINE.match(stripped):
+            continue
+        match = _ANT.match(stripped)
+        if match is None:
+            raise ValueError(f"{source}: expected '#ant <x> <y> <N|E|S|W>', got {stripped!r}")
+        x, y = int(match.group(1)), int(match.group(2))
+        if x >= width or y >= height:
+            raise ValueError(f"{source}: ant at ({x}, {y}) is outside the declared {width}x{height}")
+        ants.append((x, y, ANT_HEADINGS.index(match.group(3))))
+    if len(ants) > MAX_ANTS:
+        raise ValueError(f"{source}: {len(ants)} ants; at most {MAX_ANTS}")
+    return tuple(ants)
 
 
 def scan_rle(text: str, source: str = "<rle>") -> ScannedPattern:
@@ -70,6 +101,7 @@ def scan_rle(text: str, source: str = "<rle>") -> ScannedPattern:
     if header is None:
         raise ValueError(f"{source}: no 'x = .., y = ..' header")
     width, height, rule = header
+    ants = _scan_ants(lines, width, height, source)
 
     runs: list[tuple[int, int, int, int]] = []
     x = y = 0
@@ -86,7 +118,7 @@ def scan_rle(text: str, source: str = "<rle>") -> ScannedPattern:
             count = int(run) if run else 1
             run = ""
             if char == "!":
-                return ScannedPattern(width, height, rule, tuple(runs))
+                return ScannedPattern(width, height, rule, tuple(runs), ants)
             if char == "$":
                 y += count
                 x = 0
@@ -102,4 +134,4 @@ def scan_rle(text: str, source: str = "<rle>") -> ScannedPattern:
                     )
                 runs.append((y, x, count, state))
             x += count
-    return ScannedPattern(width, height, rule, tuple(runs))
+    return ScannedPattern(width, height, rule, tuple(runs), ants)

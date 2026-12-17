@@ -48,7 +48,8 @@ def _validate_cellular_automata(parameters: Mapping[str, Any]) -> None:
     """Refuse an unparsable custom rule or saved-pattern name before launch, and
     (M6, D-032 to D-034) cyclic options the engine can't run, a library start for an
     automaton other than Life, and another automaton's palette; and (M7, D-037) a
-    starter start for an automaton other than Wireworld, or a random Wireworld start.
+    starter start for an automaton other than Wireworld, or a random Wireworld start;
+    and (M8, D-043) a turn rule Langton's Ant can't run.
 
     Checked whatever the rule is (D-014): a hidden value is still passed, and one
     starting with ``-`` would make the child's parser fail after the launch was
@@ -62,6 +63,7 @@ def _validate_cellular_automata(parameters: Mapping[str, Any]) -> None:
     from my_programs.cellular_automata.palettes import palette_names
     from my_programs.cellular_automata.rule_notation import (
         CYCLIC,
+        check_ant_rule,
         check_cyclic,
         check_start,
         parse_counts,
@@ -71,6 +73,11 @@ def _validate_cellular_automata(parameters: Mapping[str, Any]) -> None:
         parse_counts(parameters["custom_rule"])
     except ValueError as exc:
         raise ValidationError(f"parameter 'custom_rule': {exc}") from exc
+    # Checked for every automaton, as the custom rule is: a hidden value is still passed.
+    try:
+        check_ant_rule(parameters["ant_rule"])
+    except ValueError as exc:
+        raise ValidationError(f"parameter 'ant_rule': {exc}") from exc
     automaton = parameters["automaton"]
     # Only a cyclic run reads them; the page hides them otherwise (D-032).
     if automaton == CYCLIC:

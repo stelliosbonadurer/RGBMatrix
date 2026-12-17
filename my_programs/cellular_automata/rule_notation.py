@@ -22,12 +22,36 @@ LIFE = "life"
 BRIANS_BRAIN = "brians-brain"
 CYCLIC = "cyclic"
 WIREWORLD = "wireworld"
-AUTOMATA = (LIFE, BRIANS_BRAIN, CYCLIC, WIREWORLD)
+LANGTONS_ANT = "langtons-ant"
+AUTOMATA = (LIFE, BRIANS_BRAIN, CYCLIC, WIREWORLD, LANGTONS_ANT)
 
 # Brian's Brain in Generations notation (D-031).
 BRIANS_BRAIN_NOTATION = "B2/S/C3"
 # Wireworld by Golly's rule name (D-036).
 WIREWORLD_NOTATION = "WireWorld"
+
+# Langton's Ant and turmites (D-041): a turn per color, L left, R right, N none,
+# U around; 2-16 letters (the frame codec's 16 states). Ants per board (D-042).
+ANT_TURNS = {"L": 3, "R": 1, "N": 0, "U": 2}
+ANT_RULE_LENGTH = (2, 16)
+MAX_ANTS = 16
+# Headings, clockwise from up (D-041), as RLE ``#ant`` letters (D-044).
+ANT_HEADINGS = "NESW"
+
+
+def check_ant_rule(text: str) -> str:
+    """The turn string in upper case; ``ValueError`` unless it is 2-16 of L, R, N, U."""
+    if not isinstance(text, str):
+        raise ValueError("the ant's turn rule must be text like RL or LLRR")
+    rule = text.strip().upper()
+    low, high = ANT_RULE_LENGTH
+    if not low <= len(rule) <= high or any(letter not in ANT_TURNS for letter in rule):
+        raise ValueError(
+            f"invalid turn rule {text!r}: use {low}-{high} letters L, R, N (no turn), or U (U-turn), "
+            "one per color, like RL or LLRR"
+        )
+    return rule
+
 
 # Wireworld's starter circuits (D-038), the ``starter`` choices; the RLE is
 # ``starters.STARTERS`` (pinned by a test).

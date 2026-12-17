@@ -62,6 +62,13 @@ def draw_cells(
     return lit
 
 
+def draw_ants(canvas: Canvas, ants: Sequence[tuple[int, int, int]], color: Color) -> int:
+    """Draw each Langton's ant over its cell (D-045); returns how many."""
+    for x, y, _heading in ants:
+        canvas.SetPixel(x, y, *color)
+    return len(ants)
+
+
 def draw_live_cells(canvas: Canvas, board: np.ndarray, color: Color = LIVE_COLOR) -> int:
     """The M1 drawing: ``color`` cells on black."""
     return draw_cells(canvas, board, plain_table(color))

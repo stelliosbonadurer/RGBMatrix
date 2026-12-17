@@ -4,6 +4,9 @@ The relay forwards strings of at most 256 characters and lists of at most 32 ite
 (``web_service._bounded_runtime_value``). A board goes row by row, one hex digit
 per cell (states 0-15), cut into strings of 128 digits: two rows each on the 64x64
 panel, 32 strings in all. ``static/js/programs/ca_board.js`` holds the page's copy.
+
+Langton's ants (D-042) go beside the rows as ``ants``: a list of at most
+``MAX_ANTS`` ``[x, y, heading]`` lists (heading 0 up, 1 right, 2 down, 3 left).
 """
 
 from __future__ import annotations
@@ -11,6 +14,8 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+
+from .rule_notation import MAX_ANTS
 
 CHUNK_DIGITS = 128
 MAX_CHUNKS = 32
@@ -51,3 +56,24 @@ def decode_frame(payload: Any, height: int, width: int, states: int) -> np.ndarr
     if max(values, default=0) >= states:
         raise ValueError(f"frame uses state {max(values)}; this automaton has 0-{states - 1}")
     return np.array(values, dtype=np.uint8).reshape(height, width)
+
+
+def encode_ants(ants) -> list[list[int]]:
+    return [[int(x), int(y), int(heading)] for x, y, heading in ants]
+
+
+def decode_ants(value: Any, height: int, width: int) -> list[tuple[int, int, int]]:
+    """Ants from a frame's ``ants`` list; ``ValueError`` if bad (D-042)."""
+    if not isinstance(value, list) or len(value) > MAX_ANTS:
+        raise ValueError(f"ants must be a list of at most {MAX_ANTS} [x, y, heading] items")
+    ants = []
+    for ant in value:
+        if not (isinstance(ant, list) and len(ant) == 3 and all(type(item) is int for item in ant)):
+            raise ValueError("each ant must be [x, y, heading] whole numbers")
+        x, y, heading = ant
+        if not (0 <= x < width and 0 <= y < height):
+            raise ValueError(f"ant at ({x}, {y}) is off the {width}x{height} board")
+        if not 0 <= heading < 4:
+            raise ValueError(f"ant heading {heading} is not 0-3 (up, right, down, left)")
+        ants.append((x, y, heading))
+    return ants

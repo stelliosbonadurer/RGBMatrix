@@ -334,6 +334,11 @@ board.stroke(mirrored, [3, 3], [20, 9], 1, 'both');
 const dense = board.createBoard();
 for (let index = 0; index < dense.cells.length; index += 3) dense.cells[index] = 1;
 const multi = make(64, 64, [[0, 0, 1], [1, 0, 2], [63, 63, 3], [5, 30, 2]]);
+// M8 (D-044): ants beyond the colored cells widen the saved box.
+const antBoard = make(64, 64, [[20, 20, 1], [21, 20, 3]]);
+for (const [x, y, taps] of [[18, 25, 1], [24, 19, 5], [30, 30, 3]]) for (let i = 0; i < taps; i += 1) board.tapAnt(antBoard, x, y);
+const antRle = board.encodeRle(antBoard, 'LLRR');
+const antPlaced = board.placeCentered(board.decodeRle(antRle));
 const out = {
   rle: {
     glider: board.encodeRle(glider, 'B3/S23'),
@@ -344,15 +349,19 @@ const out = {
   },
   boards: {glider: Array.from(glider.cells), mirrored: Array.from(mirrored.cells), dense: Array.from(dense.cells), multi: Array.from(multi.cells)},
   frame: board.encodeFrame(multi),
+  ants: {rle: antRle, board: Array.from(antBoard.cells), ants: antBoard.ants, placed: antPlaced.ants, frame: board.frameAnts(antBoard)},
   constants: {
     PRESETS: board.PRESETS, AUTOMATON_STATES: board.AUTOMATON_STATES, MAX_PATTERNS: board.MAX_PATTERNS,
     MAX_NAME_LENGTH: board.MAX_NAME_LENGTH, CHUNK_DIGITS: board.CHUNK_DIGITS, MAX_CHUNKS: board.MAX_CHUNKS,
     SIZE: board.SIZE, BRIANS_BRAIN_NOTATION: board.BRIANS_BRAIN_NOTATION,
-    WIREWORLD_NOTATION: board.WIREWORLD_NOTATION,
+    WIREWORLD_NOTATION: board.WIREWORLD_NOTATION, LANGTONS_ANT: board.LANGTONS_ANT,
+    ANT_TURN_LETTERS: board.ANT_TURN_LETTERS, ANT_RULE_LENGTH: board.ANT_RULE_LENGTH, MAX_ANTS: board.MAX_ANTS,
+    ANT_HEADINGS: board.ANT_HEADINGS,
     NEIGHBORHOOD_SIZES: board.NEIGHBORHOOD_SIZES, CYCLIC_COLORS_RANGE: board.CYCLIC_COLORS_RANGE,
   },
   cyclicNotation: [board.cyclicNotation(12, 1, 'von-neumann'), board.cyclicNotation(5, 3, 'moore')],
   names: Object.fromEntries(['ok', '', 'x'.repeat(41), ' a', 'a\u0085b', 'été'].map(name => [name, board.nameProblem(name) === ''])),
+  antRules: Object.fromEntries(['RL', 'llrr', ' RLNU ', 'R', 'R'.repeat(17), 'RX', '-RL', ''].map(rule => [rule, board.antRuleProblem(rule) === ''])),
 };
 process.stdout.write(JSON.stringify(out));
 """
@@ -370,11 +379,13 @@ for (const [name, stops] of Object.entries(palettes.BUILTIN.cyclic)) {
 }
 const states = Object.fromEntries(Object.entries(palettes.BUILTIN).map(([automaton, named]) =>
   [automaton, palettes.stateColors(automaton, Object.values(named)[0], automaton === 'cyclic' ? 9 : 3)]));
+const ants = Object.fromEntries(Object.entries(palettes.BUILTIN['langtons-ant']).map(([name, colors]) =>
+  [name, Object.fromEntries([2, 3, 7, 16].map(count => [count, palettes.antColors(colors, count)]))]));
 console.log(JSON.stringify({
   BUILTIN: palettes.BUILTIN, CUSTOM_DEFAULT: palettes.CUSTOM_DEFAULT, ROLES: palettes.ROLES,
   AGE_SPAN: palettes.AGE_SPAN, TRAIL_GENERATIONS: palettes.TRAIL_GENERATIONS, colors, ages, trail,
   AUTOMATON_ROLES: palettes.AUTOMATON_ROLES, AGE_MODE_AUTOMATA: palettes.AGE_MODE_AUTOMATA,
-  all: palettes.allPaletteNames(), cyclic, states,
+  all: palettes.allPaletteNames(), cyclic, states, ants,
 }));
 """
 
@@ -419,6 +430,11 @@ class CellularAutomataPaletteTests(unittest.TestCase):
             resolved = palettes.resolve(automaton, first)
             expected = palettes.state_colors(automaton, resolved, 9 if automaton == "cyclic" else 3)
             self.assertEqual(colors, [hexed(rgb) for rgb in expected], automaton)
+        # M8 (D-045): the ant's colors between first and last.
+        for name, by_count in out["ants"].items():
+            resolved = palettes.resolve("langtons-ant", name)
+            for count, colors in by_count.items():
+                self.assertEqual(colors, [hexed(rgb) for rgb in palettes.ant_colors(resolved, int(count))], (name, count))
 
 
 class CellularAutomataEditorTests(unittest.TestCase):
@@ -449,6 +465,35 @@ class CellularAutomataEditorTests(unittest.TestCase):
         self.assertEqual(constants["MAX_CHUNKS"], frame_codec.MAX_CHUNKS)
         self.assertEqual(constants["BRIANS_BRAIN_NOTATION"], rule_notation.BRIANS_BRAIN_NOTATION)
         self.assertEqual(constants["WIREWORLD_NOTATION"], rule_notation.WIREWORLD_NOTATION)
+        # M8 (D-041 to D-044): the ant constants, turn-rule check, and RLE ants.
+        self.assertEqual(constants["LANGTONS_ANT"], rule_notation.LANGTONS_ANT)
+        self.assertEqual(set(constants["ANT_TURN_LETTERS"]), set(rule_notation.ANT_TURNS))
+        self.assertEqual(tuple(constants["ANT_RULE_LENGTH"]), rule_notation.ANT_RULE_LENGTH)
+        self.assertEqual(constants["MAX_ANTS"], rule_notation.MAX_ANTS)
+        self.assertEqual(constants["ANT_HEADINGS"], rule_notation.ANT_HEADINGS)
+        for rule, ok in out["antRules"].items():
+            with self.subTest(rule=rule):
+                try:
+                    rule_notation.check_ant_rule(rule)
+                    accepted = True
+                except ValueError:
+                    accepted = False
+                self.assertEqual(accepted, ok)
+        ants = out["ants"]
+        # Place, three turns, and a fifth tap removes (D-046).
+        self.assertEqual(ants["ants"], [[18, 25, 0], [30, 30, 2]])
+        self.assertEqual(ants["frame"], ants["ants"])
+        config_file.validate_document({"patterns": [{"name": "a", "automaton": "langtons-ant", "rle": ants["rle"]}]})
+        pattern = parse_rle(ants["rle"], "ants", max_state=3)
+        # The box runs from (18, 20) to (30, 30): the ants widen it.
+        self.assertEqual((pattern.width, pattern.height), (13, 11))
+        self.assertEqual(pattern.ants, ((0, 5, 0), (12, 10, 2)))
+        self.assertEqual(pattern.cells[0, 2:4].tolist(), [1, 3])
+        from my_programs.cellular_automata.library import centered_ants
+
+        self.assertEqual(
+            [list(ant) for ant in centered_ants(pattern.ants, pattern.height, pattern.width, 64, 64)], ants["placed"]
+        )
         self.assertEqual(constants["NEIGHBORHOOD_SIZES"], rule_notation.NEIGHBORHOOD_SIZES)
         self.assertEqual(tuple(constants["CYCLIC_COLORS_RANGE"]), rule_notation.CYCLIC_COLORS_RANGE)
         self.assertEqual(

@@ -93,3 +93,27 @@ def random_states(height: int, width: int, states: int, seed: int) -> np.ndarray
     """Each cell one of ``states`` states, uniformly; same seed, same board (D-032)."""
     rng = np.random.default_rng(seed)
     return rng.integers(0, states, (height, width)).astype(np.uint8)
+
+
+def centered_ants(
+    ants: tuple[tuple[int, int, int], ...], pattern_height: int, pattern_width: int, height: int, width: int
+) -> list[tuple[int, int, int]]:
+    """A pattern's ants moved with it by ``place_centered`` (D-044)."""
+    top = (height - pattern_height) // 2
+    left = (width - pattern_width) // 2
+    return [(x + left, y + top, heading) for x, y, heading in ants]
+
+
+def random_ants(count: int, height: int, width: int, seed: int) -> list[tuple[int, int, int]]:
+    """Ant 1 at the center facing up (the classic start), the others at seeded
+    random cells and headings (D-043), each on its own cell (M8 review: the editor
+    shows one ant per cell); same seed, same ants."""
+    rng = np.random.default_rng(seed)
+    ants = [(width // 2, height // 2, 0)]
+    taken = {(width // 2, height // 2)}
+    while len(ants) < count:
+        x, y, heading = (int(value) for value in rng.integers(0, (width, height, 4)))
+        if (x, y) not in taken:
+            taken.add((x, y))
+            ants.append((x, y, heading))
+    return ants

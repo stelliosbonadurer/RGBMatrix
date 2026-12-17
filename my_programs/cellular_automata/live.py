@@ -30,6 +30,9 @@ edit in progress can still be sent). The snapshot reports ``palette`` and
 
 Automata (M6, D-035): the snapshot also reports the run's ``automaton`` and its
 number of ``states``, so the page edits a paused frame with the run's states.
+
+Langton's Ant (M8, D-042): its frames add ``ants`` (``frame_codec``), and
+``set_frame`` takes ``args.ants`` with the rows (omitted keeps the current ants).
 """
 
 from __future__ import annotations
@@ -41,7 +44,8 @@ import numpy as np
 
 from matrix_controller.runtime_transport import RuntimeControlError
 
-from .frame_codec import can_encode, decode_frame, encode_frame
+from .frame_codec import can_encode, decode_ants, decode_frame, encode_ants, encode_frame
+from .rule_notation import LANGTONS_ANT
 
 PROTOCOL_VERSION = 1
 VISUALIZATION_ID = "cellular_automata"
@@ -71,12 +75,15 @@ class LiveRunner(Protocol):
     @property
     def rule_notation(self) -> str: ...
 
+    @property
+    def ants(self) -> list[tuple[int, int, int]]: ...
+
     states: int
     automaton: str
     palette: str
     age_mode: bool
 
-    def edit(self, board: np.ndarray) -> None: ...
+    def edit(self, board: np.ndarray, ants: list[tuple[int, int, int]] | None = None) -> None: ...
 
     def set_palette(self, name: str, age_mode: bool, custom: Any = None) -> None: ...
 
@@ -187,7 +194,15 @@ class LiveControl:
                 board = decode_frame(args, height, width, runner.states)
             except ValueError as exc:
                 raise RuntimeControlError("invalid_value", str(exc), path="rows") from None
-            runner.edit(board)
+            ants = None
+            if "ants" in args:
+                if runner.automaton != LANGTONS_ANT:
+                    raise RuntimeControlError("invalid_value", "only Langton's Ant has ants", path="ants")
+                try:
+                    ants = decode_ants(args["ants"], height, width)
+                except ValueError as exc:
+                    raise RuntimeControlError("invalid_value", str(exc), path="ants") from None
+            runner.edit(board, ants)
         self.revision += 1
         reply = self.snapshot()
         if runner.held and action == "set_frame":
@@ -203,6 +218,8 @@ class LiveControl:
             reply["frame"] = encode_frame(self.runner.board)
         except ValueError as exc:
             raise RuntimeControlError("invalid_value", str(exc), path="frame") from None
+        if self.runner.automaton == LANGTONS_ANT:
+            reply["frame"]["ants"] = encode_ants(self.runner.ants)
         return reply
 
 

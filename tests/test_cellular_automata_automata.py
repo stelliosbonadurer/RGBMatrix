@@ -82,7 +82,7 @@ def reference_brain(board: np.ndarray) -> np.ndarray:
 def make_runner(*argv: str):
     args = parse(*argv)
     plan = ca_main.resolve_start(args, 64, 64)
-    engine = Engine(plan.rule, plan.board)
+    engine = Engine(plan.rule, plan.board, ants=plan.ants)
     canvases = [FakeCanvas(), FakeCanvas()]
     swaps: list[FakeCanvas] = []
 

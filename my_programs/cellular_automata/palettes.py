@@ -1,4 +1,4 @@
-"""Palettes and age colors (cellular-automata M5 to M7, D-009, D-027, D-028, D-033, D-039).
+"""Palettes and age colors (cellular-automata M5 to M8, D-009, D-027, D-028, D-033, D-039, D-045).
 
 NumPy-free: the controller checks custom palettes with :func:`check_palette`
 before a save, and the page holds a copy of :data:`BUILTIN`, :data:`AUTOMATON_ROLES`,
@@ -12,7 +12,9 @@ Brian's Brain: ``dead``, ``firing``, ``dying``, and ``trail`` (age mode: a cell 
 stopped dying fades out). Cyclic: four gradient stops; a run with N colors samples
 the loop stop 1 → 2 → 3 → 4 → 1 at N even steps (:func:`cyclic_colors`), and state 0
 is the background. Wireworld (D-039): ``dead``, ``head``, ``tail``, and ``wire``.
-Cyclic and Wireworld have no age mode.
+Langton's Ant (D-045): ``dead``, then colors 1 to n-1 evenly from ``first`` to
+``last`` (:func:`ant_colors`), and ``ant``, drawn over the ant's cell. Only Life
+and Brian's Brain have an age mode.
 
 The age byte (``history.HistoryRing.ages``): 0 is dead with no trail; 1 to
 ``TRAIL_GENERATIONS`` is dead that many generations ago; ``ALIVE_BASE`` and up is
@@ -31,11 +33,13 @@ ROLES = ("dead", "alive", "newborn", "old", "trail")
 BRAIN_ROLES = ("dead", "firing", "dying", "trail")
 CYCLIC_ROLES = ("stop1", "stop2", "stop3", "stop4")
 WIRE_ROLES = ("dead", "head", "tail", "wire")
+ANT_ROLES = ("dead", "first", "last", "ant")
 AUTOMATON_ROLES: dict[str, tuple[str, ...]] = {
     "life": ROLES,
     "brians-brain": BRAIN_ROLES,
     "cyclic": CYCLIC_ROLES,
     "wireworld": WIRE_ROLES,
+    "langtons-ant": ANT_ROLES,
 }
 # Automata with an age mode (D-009); the others draw plain whatever it says.
 AGE_MODE_AUTOMATA = frozenset({"life", "brians-brain"})
@@ -68,6 +72,12 @@ BUILTIN: dict[str, dict[str, dict[str, str]]] = {
         "classic": {"dead": "#000000", "head": "#3c78ff", "tail": "#ff3c28", "wire": "#8c6400"},
         "copper": {"dead": "#000000", "head": "#ffffff", "tail": "#ffb070", "wire": "#6e3214"},
         "circuit": {"dead": "#000000", "head": "#ffff64", "tail": "#3cff78", "wire": "#0a5028"},
+    },
+    # The ant stands out from every color it leaves behind (D-045).
+    "langtons-ant": {
+        "mono": {"dead": "#000000", "first": "#ffffff", "last": "#465a82", "ant": "#ff2828"},
+        "heat": {"dead": "#000000", "first": "#ffd23c", "last": "#a0141e", "ant": "#3cdcff"},
+        "aurora": {"dead": "#000000", "first": "#28e6b4", "last": "#7828dc", "ant": "#ffffff"},
     },
 }
 # A new Custom palette starts as a copy of the automaton's first built-in.
@@ -128,10 +138,18 @@ def cyclic_colors(stops: Mapping[str, Color], count: int) -> list[Color]:
     return colors
 
 
+def ant_colors(colors: Mapping[str, Color], count: int) -> list[Color]:
+    """Colors 1 to ``count - 1`` of an ant run, evenly from ``first`` to ``last`` (D-045)."""
+    span = count - 2
+    return [_mix(colors["first"], colors["last"], (state - 1) / span if span else 0.0) for state in range(1, count)]
+
+
 def state_colors(automaton: str, colors: Mapping[str, Color], states: int) -> list[Color]:
     """The plain color of each state, 0 first (state 0 is the background)."""
     if automaton == "cyclic":
         return cyclic_colors(colors, states)
+    if automaton == "langtons-ant":
+        return [colors["dead"], *ant_colors(colors, states)]
     if automaton == "brians-brain":
         return [colors["dead"], colors["firing"], colors["dying"]]
     if automaton == "wireworld":

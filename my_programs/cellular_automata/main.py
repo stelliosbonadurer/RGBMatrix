@@ -2,8 +2,9 @@
 """Run a cellular automaton on the panel from random, a library pattern, a Wireworld
 starter circuit, or a saved pattern.
 
-Life-like rules, Brian's Brain, and the cyclic automaton (M6, D-030 to D-034), and
-Wireworld from its starter circuits (M7, D-036 to D-038).
+Life-like rules, Brian's Brain, and the cyclic automaton (M6, D-030 to D-034),
+Wireworld from its starter circuits (M7, D-036 to D-038), and Langton's Ant and
+turmites from a turn rule such as RL or LLRR (M8, D-041 to D-044).
 
 The plain M1 entry point: ``launch_rgbmatrix.py`` lists and starts it. A still board
 (a generation equal to the one before) stops stepping and holds that frame, dark
@@ -39,16 +40,18 @@ from cellular_automata.engine import Engine
 from cellular_automata.live import LiveControl, start_listener
 from cellular_automata.library import (
     build_index,
+    centered_ants,
     load_pattern,
     place_centered,
+    random_ants,
     random_board,
     random_states,
 )
 from cellular_automata.palettes import CUSTOM, palette_names, render_plan, resolve
-from cellular_automata.render import draw_cells
+from cellular_automata.render import draw_ants, draw_cells
 from cellular_automata.rle import Pattern, parse_rle
-from cellular_automata.rule_notation import BRIANS_BRAIN, LIFE, WIREWORLD, check_start
-from cellular_automata.rules import BrainRule, CyclicRule, LifeRule, WireRule, parse_rule
+from cellular_automata.rule_notation import BRIANS_BRAIN, LANGTONS_ANT, LIFE, WIREWORLD, check_start
+from cellular_automata.rules import AntRule, BrainRule, CyclicRule, LifeRule, WireRule, parse_rule
 from cellular_automata.starters import STARTERS
 from cellular_automata.timing import TimingRecorder
 from dsa_visualizations.native_matrix import NativeMatrixApp
@@ -129,7 +132,8 @@ def rule_text(args: argparse.Namespace) -> str | None:
     return args.rule
 
 
-Rule = LifeRule | BrainRule | CyclicRule | WireRule
+Rule = LifeRule | BrainRule | CyclicRule | WireRule | AntRule
+FixedRule = BrainRule | CyclicRule | WireRule | AntRule
 
 
 @dataclass
@@ -139,12 +143,14 @@ class StartPlan:
     source: str
     seed: int | None = None
     notes: list[str] = field(default_factory=list)
+    # Langton's ants as (x, y, heading) (D-042); empty for the other automata.
+    ants: list[tuple[int, int, int]] = field(default_factory=list)
 
 
-def fixed_rule(args: argparse.Namespace) -> BrainRule | CyclicRule | WireRule | None:
+def fixed_rule(args: argparse.Namespace) -> FixedRule | None:
     """The rule of an automaton whose launch fields decide it (D-034); None for Life.
 
-    ``ValueError`` for cyclic options the engine can't run.
+    ``ValueError`` for cyclic options the engine can't run or a bad turn rule.
     """
     if args.automaton == LIFE:
         return None
@@ -152,6 +158,8 @@ def fixed_rule(args: argparse.Namespace) -> BrainRule | CyclicRule | WireRule | 
         return BrainRule()
     if args.automaton == WIREWORLD:
         return WireRule()
+    if args.automaton == LANGTONS_ANT:
+        return AntRule(args.ant_rule)
     return CyclicRule(args.cyclic_colors, args.cyclic_threshold, args.cyclic_neighborhood)
 
 
@@ -231,22 +239,32 @@ def resolve_start(
 
 def _resolve_fixed(
     args: argparse.Namespace,
-    rule: BrainRule | CyclicRule | WireRule,
+    rule: FixedRule,
     height: int,
     width: int,
     environ: Mapping[str, str],
 ) -> StartPlan:
-    """Brian's Brain, cyclic, or Wireworld: the launch fields give the rule (D-034).
+    """Brian's Brain, cyclic, Wireworld, or Langton's Ant: the launch fields give the
+    rule (D-034).
 
     ``resolve_start`` has already refused a start the automaton has no board for.
     """
     notes = []
     if args.rule != RULE_DEFAULT:
         notes.append(f"--rule {args.rule} is for Life-like rules and is ignored")
+    ant = args.automaton == LANGTONS_ANT
     if args.start in ("saved", "starter"):
         pattern, label = _start_pattern(args, environ, rule.states)
-        return StartPlan(place_centered(pattern.cells, height, width), rule, label, notes=notes)
+        ants = centered_ants(pattern.ants, pattern.height, pattern.width, height, width) if ant else []
+        board = place_centered(pattern.cells, height, width)
+        return StartPlan(board, rule, label, notes=notes, ants=ants)
     seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
+    if ant:
+        # An empty board; ant 1 in the middle facing up, the others by seed (D-043).
+        ants = random_ants(args.ant_count, height, width, seed)
+        board = np.zeros((height, width), dtype=np.uint8)
+        source = f"{args.ant_count} ant{'s' if args.ant_count > 1 else ''}, seed {seed}"
+        return StartPlan(board, rule, source, seed=seed, notes=notes, ants=ants)
     if args.automaton == BRIANS_BRAIN:
         board = random_board(height, width, args.density, seed)
         source = f"random {args.density}% firing, seed {seed}"
@@ -291,6 +309,7 @@ class Runner:
         self.palette = palette
         self.age_mode = bool(age_mode)
         self._background = (0, 0, 0)
+        self._ant_color: tuple[int, int, int] | None = None
         self._table: list = []
         self._use_ages = False
         self._apply_palette(palette, self.age_mode, None)
@@ -305,6 +324,7 @@ class Runner:
         self._background, self._table, self._use_ages = render_plan(
             self.automaton, colors, self.age_mode, self.states
         )
+        self._ant_color = colors.get("ant")
 
     def set_palette(
         self, name: str, age_mode: bool, custom: Mapping[str, str] | None = None
@@ -319,7 +339,10 @@ class Runner:
 
     def _draw(self) -> int:
         values = self.engine.ages if self._use_ages else self.engine.board
-        return draw_cells(self.canvas, values, self._table, self._background)
+        lit = draw_cells(self.canvas, values, self._table, self._background)
+        if self._ant_color is not None:
+            lit += draw_ants(self.canvas, self.engine.ants, self._ant_color)
+        return lit
 
     @property
     def generation(self) -> int:
@@ -336,6 +359,10 @@ class Runner:
     @property
     def rule_notation(self) -> str:
         return self.engine.rule.notation
+
+    @property
+    def ants(self) -> list[tuple[int, int, int]]:
+        return self.engine.ants
 
     @property
     def steps_back(self) -> int:
@@ -378,9 +405,10 @@ class Runner:
         self.show_current()
         return True
 
-    def edit(self, board: np.ndarray) -> None:
-        """Make an edited board the present while held, and show it (D-023)."""
-        if self.engine.edit(board):
+    def edit(self, board: np.ndarray, ants: list[tuple[int, int, int]] | None = None) -> None:
+        """Make an edited board (and Langton's ants, D-042) the present while held,
+        and show it (D-023)."""
+        if self.engine.edit(board, ants):
             self.reason = "user"
             self.show_current()
 
@@ -494,7 +522,7 @@ def main() -> int:
     for note in ([start_note] if start_note else []) + plan.notes:
         print(f"Note: {note}")
 
-    engine = Engine(plan.rule, plan.board)
+    engine = Engine(plan.rule, plan.board, ants=plan.ants)
     recorder = TimingRecorder(timing_stream) if timing_stream is not None else None
     runner = Runner(
         engine,

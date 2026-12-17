@@ -60,7 +60,8 @@ class RegistryTests(unittest.TestCase):
             list(by_name),
             [
                 "automaton", "start", "pattern", "starter", "saved_pattern", "rule", "custom_rule", "cyclic_colors",
-                "cyclic_threshold", "cyclic_neighborhood", "density", "seed", "speed", "palette", "age_mode",
+                "cyclic_threshold", "cyclic_neighborhood", "ant_rule", "ant_count", "density", "seed", "speed",
+                "palette", "age_mode",
             ],
         )
         self.assertEqual(
@@ -68,11 +69,14 @@ class RegistryTests(unittest.TestCase):
             {
                 "automaton": "life", "start": "random", "pattern": "classic/glider", "starter": "clock",
                 "saved_pattern": "", "rule": "pattern", "custom_rule": "B3/S23", "cyclic_colors": 12,
-                "cyclic_threshold": 1, "cyclic_neighborhood": "von-neumann", "density": 30, "seed": 0,
+                "cyclic_threshold": 1, "cyclic_neighborhood": "von-neumann", "ant_rule": "RL", "ant_count": 1,
+                "density": 30, "seed": 0,
                 "speed": 10, "palette": "white", "age_mode": False,
             },
         )
-        self.assertEqual(by_name["automaton"]["choices"], ["life", "brians-brain", "cyclic", "wireworld"])
+        self.assertEqual(
+            by_name["automaton"]["choices"], ["life", "brians-brain", "cyclic", "wireworld", "langtons-ant"]
+        )
         self.assertEqual(by_name["start"]["choices"], ["random", "library", "starter", "saved"])
         self.assertEqual(by_name["starter"]["choices"], ["clock", "diode", "or-gate"])
         self.assertEqual(by_name["saved_pattern"]["maximum_length"], 40)
@@ -85,12 +89,14 @@ class RegistryTests(unittest.TestCase):
             by_name["palette"]["choices"],
             [
                 "white", "green", "amber", "ember", "electric", "flame", "neon", "rainbow", "ocean", "sunset",
-                "classic", "copper", "circuit", "custom",
+                "classic", "copper", "circuit", "mono", "heat", "aurora", "custom",
             ],
         )
         self.assertEqual((by_name["cyclic_colors"]["minimum"], by_name["cyclic_colors"]["maximum"]), (3, 16))
         self.assertEqual((by_name["cyclic_threshold"]["minimum"], by_name["cyclic_threshold"]["maximum"]), (1, 8))
         self.assertEqual(by_name["cyclic_neighborhood"]["choices"], ["von-neumann", "moore"])
+        self.assertEqual(by_name["ant_rule"]["maximum_length"], 16)
+        self.assertEqual((by_name["ant_count"]["minimum"], by_name["ant_count"]["maximum"]), (1, 16))
         self.assertEqual((by_name["density"]["minimum"], by_name["density"]["maximum"]), (1, 99))
         self.assertEqual((by_name["seed"]["minimum"], by_name["seed"]["maximum"]), (0, 2**32 - 1))
         self.assertEqual((by_name["speed"]["minimum"], by_name["speed"]["maximum"]), (1, 30))

@@ -430,7 +430,7 @@
     "name": "automaton",
     "type": "enum",
     "default": "life",
-    "description": "Which automaton runs: Life-like rules, Brian's Brain (firing cells leave dying trails and form swarms), the cyclic automaton (colors chase each other into spirals), or Wireworld (electrons flow along wires through circuits).",
+    "description": "Which automaton runs: Life-like rules, Brian's Brain (firing cells leave dying trails and form swarms), the cyclic automaton (colors chase each other into spirals), Wireworld (electrons flow along wires through circuits), or Langton's Ant (ants turn by the color under them and recolor it as they go).",
     "restart_required": true,
     "cli_flag": "--automaton",
     "negative_cli_flag": null,
@@ -439,7 +439,8 @@
      "life",
      "brians-brain",
      "cyclic",
-     "wireworld"
+     "wireworld",
+     "langtons-ant"
     ],
     "maximum_length": 256
    },
@@ -683,6 +684,43 @@
   },
   {
    "parameter": {
+    "name": "ant_rule",
+    "type": "string",
+    "default": "RL",
+    "description": "Langton's Ant: one letter per color, the turn an ant makes on it: L left, R right, N straight on, U around. RL is the classic ant; try LLRR, LRRRRRLLR, or RRLLLRLLLRRR.",
+    "restart_required": true,
+    "cli_flag": "--ant-rule",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "maximum_length": 16
+   },
+   "value": "RL",
+   "argv": [
+    "--ant-rule",
+    "RL"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "ant_count",
+    "type": "int",
+    "default": 1,
+    "description": "Langton's Ant: how many ants. The first starts in the middle facing up; the seed places the others.",
+    "restart_required": true,
+    "cli_flag": "--ant-count",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 1,
+    "maximum": 16
+   },
+   "value": 1,
+   "argv": [
+    "--ant-count",
+    "1"
+   ]
+  },
+  {
+   "parameter": {
     "name": "density",
     "type": "int",
     "default": 30,
@@ -781,6 +819,9 @@
      "classic",
      "copper",
      "circuit",
+     "mono",
+     "heat",
+     "aurora",
      "custom"
     ],
     "maximum_length": 256

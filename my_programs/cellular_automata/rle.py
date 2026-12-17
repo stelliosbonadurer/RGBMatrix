@@ -19,10 +19,12 @@ __all__ = ["Pattern", "parse_header", "parse_rle"]
 
 @dataclass(frozen=True)
 class Pattern:
-    """Cells as a ``(height, width)`` uint8 array of states, and the header's rule."""
+    """Cells as a ``(height, width)`` uint8 array of states, the header's rule, and
+    Langton's ants as (x, y, heading) in pattern coordinates (D-044)."""
 
     cells: np.ndarray
     rule: str | None
+    ants: tuple[tuple[int, int, int], ...] = ()
 
     @property
     def width(self) -> int:
@@ -48,4 +50,4 @@ def parse_rle(text: str, source: str = "<rle>", max_state: int = 1) -> Pattern:
     cells = np.zeros((scanned.height, scanned.width), dtype=np.uint8)
     for row, column, count, state in scanned.runs:
         cells[row, column : column + count] = state
-    return Pattern(cells=cells, rule=scanned.rule)
+    return Pattern(cells=cells, rule=scanned.rule, ants=scanned.ants)

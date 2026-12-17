@@ -17,6 +17,10 @@
 // M7 (D-038, D-040): Wireworld's picker names head, tail, and wire and starts on
 // wire, and the library list shows the shown automaton's entries (Wireworld's
 // starter circuits), or Life's for an automaton that has none.
+//
+// M8 (D-044 to D-046): for Langton's Ant an Ant tool places an ant facing up, turns
+// it clockwise, and removes it; ants draw as a triangle in the ant color pointing
+// their way, are saved in the pattern's RLE, and go with a paused frame's edit.
 
 import {api} from '../api.js';
 import {h, showBanner} from '../ui.js';
@@ -28,6 +32,19 @@ const STATE_NAMES = {'brians-brain': ['Off', 'Firing', 'Dying'], wireworld: ['Em
 // The state drawing starts on for an automaton (D-040): a circuit is mostly wire.
 const FIRST_STATES = {wireworld: 3};
 const capitalized = text => text.charAt(0).toUpperCase() + text.slice(1);
+const ANT_HINT = 'Ant: tap a cell to place an ant facing up, tap it again to turn it; a turn past left removes it.';
+const ANT_TAPS = {placed: 'Ant placed, facing up.', turned: 'Ant turned clockwise.', removed: 'Ant removed.', full: `At most ${model.MAX_ANTS} ants.`};
+
+// An ant's triangle in a cell, as [x, y] corners in cell units, pointing up for
+// heading 0 and turned a quarter clockwise per heading.
+export function antTriangle(heading) {
+  const corners = [[0.5, 0.12], [0.88, 0.85], [0.12, 0.85]];
+  return corners.map(([x, y]) => {
+    let [dx, dy] = [x - 0.5, y - 0.5];
+    for (let turn = 0; turn < heading; turn += 1) [dx, dy] = [-dy, dx];
+    return [0.5 + dx, 0.5 + dy];
+  });
+}
 
 // The state picker's label for a state of an automaton.
 export function stateName(automaton, state) {
@@ -43,6 +60,15 @@ export function drawingRuleFor(values, loaded) {
   const automaton = values?.automaton || 'life';
   const fallback = loaded?.rule && loaded.automaton === automaton ? loaded.rule : 'B3/S23';
   return model.chosenRule(values, fallback);
+}
+
+// A board as an automaton saves or loads it: only Langton's Ant keeps ants
+// (D-044); for the others a copy without them, the board itself unchanged.
+export function boardForAutomaton(current, automaton) {
+  if (automaton === model.LANGTONS_ANT) return current;
+  const copy = {...current};
+  delete copy.ants;
+  return copy;
 }
 
 // The library entries the editor lists for an automaton (D-038): its own, or
@@ -112,6 +138,8 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
   const savedCustom = () => palettes.customColors(saved, automaton());
   const draftCustom = () => palettes.customColors(draft, automaton());
   const colorsDirty = () => !sameJson(draftCustom(), savedCustom());
+  // The board as saved or copied: only Langton's Ant keeps its ants (D-044).
+  const savedBoard = () => boardForAutomaton(board(), automaton());
   const ruleForSave = () => (mode === 'frame' && frame.rule ? frame.rule : drawingRuleFor(hub.values, drawingRule));
 
   // ---- Elements ----
@@ -128,6 +156,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
 
   const drawButton = h('button', {type: 'button', className: 'button small secondary', 'aria-pressed': 'true'}, 'Draw');
   const eraseButton = h('button', {type: 'button', className: 'button small secondary', 'aria-pressed': 'false'}, 'Erase');
+  const antButton = h('button', {type: 'button', className: 'button small secondary', 'aria-pressed': 'false', hidden: true}, 'Ant');
   const statePicker = h('div', {className: 'ca-states', role: 'group', 'aria-label': 'Cell state', hidden: true});
   const mirrorSelect = h('select', {'aria-label': 'Mirror'}, ...model.MIRRORS.map(value =>
     h('option', {value}, value === 'off' ? 'No mirror' : `Mirror ${value.replace('-', '–')}`)));
@@ -164,7 +193,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
 
 
   const boardArea = h('div', {className: 'ca-board-area'},
-    h('div', {className: 'ca-tools'}, drawButton, eraseButton, statePicker, mirrorSelect, clearButton, revertButton, playButton),
+    h('div', {className: 'ca-tools'}, drawButton, eraseButton, antButton, statePicker, mirrorSelect, clearButton, revertButton, playButton),
     canvas,
     h('div', {className: 'ca-row'}, librarySelect, libraryLoad),
     h('details', {className: 'ca-rle-details'},
@@ -231,6 +260,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
       return `${label} palette: firing ${current.firing}, dying ${current.dying} on ${current.dead}${ageMode() ? `; trails fade from ${current.trail}` : ''}`;
     }
     if (shown === 'wireworld') return `${label} palette: heads ${current.head}, tails ${current.tail}, wire ${current.wire} on ${current.dead}`;
+    if (shown === model.LANGTONS_ANT) return `${label} palette: ${states() - 1} colors from ${current.first} to ${current.last}, ants ${current.ant} on ${current.dead}`;
     return ageMode()
       ? `${label} palette: alive cells shift from ${current.newborn} to ${current.old}; trails fade from ${current.trail}`
       : `${label} palette: alive cells ${current.alive} on ${current.dead}`;
@@ -246,7 +276,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     const unsaved = colorsDirty() ? ' · custom colors not saved' : '';
     const detail = palettes.hasAgeMode(automaton())
       ? `age mode ${ageMode() ? 'on' : 'off'}`
-      : `${states()} ${automaton() === 'cyclic' ? 'colors' : 'states'}`;
+      : `${states()} ${automaton() === 'cyclic' || automaton() === model.LANGTONS_ANT ? 'colors' : 'states'}`;
     colorsLine.textContent = `${label} palette · ${detail}${unsaved}`;
     const key = JSON.stringify([background, strip, automaton()]);
     if (key !== previewKey) {
@@ -303,6 +333,18 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
         context.fillRect(x * CELL_PIXELS + 1, y * CELL_PIXELS + 1, CELL_PIXELS - 1, CELL_PIXELS - 1);
       }
     }
+    if (automaton() === model.LANGTONS_ANT) {
+      context.fillStyle = colors().ant;
+      for (const [x, y, heading] of current.ants || []) {
+        const corners = antTriangle(heading).map(([cx, cy]) => [(x + cx) * CELL_PIXELS, (y + cy) * CELL_PIXELS]);
+        context.beginPath();
+        context.moveTo(...corners[0]);
+        context.lineTo(...corners[1]);
+        context.lineTo(...corners[2]);
+        context.closePath();
+        context.fill();
+      }
+    }
     context.fillStyle = 'rgb(77 231 255 / 55%)';
     if (mirror === 'left-right' || mirror === 'both') context.fillRect(canvas.width / 2 - 1, 0, 2, canvas.height);
     if (mirror === 'top-bottom' || mirror === 'both') context.fillRect(0, canvas.height / 2 - 1, canvas.width, 2);
@@ -329,6 +371,14 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     if (!editable() || hub.live?.busy?.()) return;
     event.preventDefault();
     message.textContent = '';
+    if (tool === 'ant') {
+      // A tap, not a stroke (D-046): place, turn, or remove the ant there.
+      const [x, y] = cellOf(event);
+      const result = model.tapAnt(board(), x, y);
+      if (result) message.textContent = ANT_TAPS[result];
+      update();
+      return;
+    }
     pointer = event.pointerId;
     canvas.setPointerCapture?.(event.pointerId);
     last = null;
@@ -351,9 +401,14 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     tool = next;
     drawButton.setAttribute('aria-pressed', String(tool === 'draw'));
     eraseButton.setAttribute('aria-pressed', String(tool === 'erase'));
+    antButton.setAttribute('aria-pressed', String(tool === 'ant'));
   }
   drawButton.addEventListener('click', () => setTool('draw'));
   eraseButton.addEventListener('click', () => setTool('erase'));
+  antButton.addEventListener('click', () => {
+    setTool('ant');
+    message.textContent = ANT_HINT;
+  });
   mirrorSelect.addEventListener('change', () => {
     mirror = mirrorSelect.value;
     drawBoard();
@@ -406,7 +461,8 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     try {
       const pattern = model.decodeRle(text);
       if (model.maxState(pattern) >= states()) throw new Error(`This pattern uses states this automaton doesn't have (0-${states() - 1}).`);
-      const placed = model.placeCentered(pattern, board().width, board().height);
+      // Only Langton's Ant has ants; another automaton's board drops them.
+      const placed = boardForAutomaton(model.placeCentered(pattern, board().width, board().height), automaton());
       if (mode === 'frame') {
         frame.board = placed;
       } else {
@@ -424,7 +480,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
   }
   placeButton.addEventListener('click', () => placePattern(rleText.value, rleError));
   copyButton.addEventListener('click', () => {
-    rleText.value = model.encodeRle(board(), ruleForSave());
+    rleText.value = model.encodeRle(savedBoard(), ruleForSave());
     rleError.hidden = true;
     rleText.closest('details').open = true;
     rleText.select();
@@ -505,7 +561,7 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
       if (model.maxState(board()) >= states()) {
         throw new Error(`The board uses states ${automaton()} doesn't have (0-${states() - 1}). Erase them or clear the board first.`);
       }
-      next = model.withPattern(draft, {name, automaton: automaton(), rle: model.encodeRle(board(), ruleForSave())});
+      next = model.withPattern(draft, {name, automaton: automaton(), rle: model.encodeRle(savedBoard(), ruleForSave())});
       if (!model.fitsOneRequest(next, 0)) throw new Error('The saved patterns would be too large to send. Delete a pattern first.');
     } catch (error) {
       saveError.textContent = error.message;
@@ -539,6 +595,9 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     revertButton.disabled = !frameDirty();
     playButton.hidden = mode !== 'frame';
     playButton.disabled = Boolean(hub.live?.busy?.());
+    const antShown = automaton() === model.LANGTONS_ANT;
+    antButton.hidden = !antShown;
+    if (!antShown && tool === 'ant') setTool('draw');
     if (mode === 'draw') modeLine.textContent = 'Draw a starting pattern, save it, then choose Start: saved.';
     else if (mode === 'loading') modeLine.textContent = 'Loading the paused board…';
     else if (mode === 'playing' || mode === 'unavailable') modeLine.textContent = '';
@@ -598,6 +657,8 @@ export function createPatternEditor(snapshot, {onRemove, onSave, onDiscard, hub}
     // ---- The live panel's side (D-023) ----
     // The rows to send before Play or Step forward, or null.
     unsentFrame: () => (frameDirty() ? model.encodeFrame(frame.board) : null),
+    // A Langton's Ant frame's ants, sent with its rows (D-042); null otherwise.
+    unsentAnts: () => (frameDirty() && frame.automaton === model.LANGTONS_ANT ? model.frameAnts(frame.board) : null),
     frameKey: () => (mode === 'frame' ? frame.key : null),
     frameRevision: () => (mode === 'frame' ? frame.revision : null),
     // The paused board can't be loaded (for example a panel too large to edit).

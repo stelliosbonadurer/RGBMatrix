@@ -3,7 +3,7 @@
 // still checks the custom rule on every launch.
 
 import {createPatternEditor} from './ca_editor.js';
-import {NEIGHBORHOOD_SIZES, patternNames} from './ca_board.js';
+import {LANGTONS_ANT, NEIGHBORHOOD_SIZES, antRuleProblem, patternNames} from './ca_board.js';
 import {CUSTOM, allPaletteNames, customColors, hasAgeMode, paletteNames} from './ca_palettes.js';
 
 export const id = 'cellular_automata';
@@ -100,7 +100,7 @@ const START_HELP = {
 const OTHER_START_HELP = 'Library patterns are Life patterns; draw your own in the pattern editor.';
 
 // Shows only the fields the chosen automaton, start, and rule use (D-014, D-015,
-// D-024, D-032 to D-034, D-037). Hidden values are kept and still sent; the
+// D-024, D-032 to D-034, D-037, D-043). Hidden values are kept and still sent; the
 // program ignores them. Another automaton's palettes and starts are disabled, and
 // a draft on one of them moves to the automaton's first choice (Wireworld's
 // starter, the others' random start).
@@ -109,12 +109,16 @@ export function applyRules(values, _previousMst, shared = hub) {
   const automaton = next.automaton || 'life';
   const life = automaton === 'life';
   const wireworld = automaton === 'wireworld';
+  const ant = automaton === LANGTONS_ANT;
   const palettes = paletteNames(automaton);
   if (next.palette !== undefined && !palettes.includes(next.palette)) {
     // Back on the run's automaton, its palette (the live baseline), not the first (M6 review).
     const run = shared.live?.state?.();
     next.palette = run?.automaton === automaton && palettes.includes(run.palette) ? run.palette : palettes[0];
   }
+  // A bad turn rule left behind on another automaton would still be sent and
+  // refused (M8 review): it goes back to the default.
+  if (!ant && next.ant_rule !== undefined && antRuleProblem(next.ant_rule)) next.ant_rule = 'RL';
   const startsOff = disabledStarts(automaton);
   if (next.start !== undefined && startsOff.includes(next.start)) next.start = wireworld ? 'starter' : 'random';
   const select = shared.selectAfterSave;
@@ -133,7 +137,12 @@ export function applyRules(values, _previousMst, shared = hub) {
     hidden.add('density');
     hidden.add('seed');
   }
-  if (automaton === 'cyclic') hidden.add('density');
+  // Langton's Ant starts on an empty board; the seed places ants after the first.
+  if (automaton === 'cyclic' || ant) hidden.add('density');
+  if (ant && Number(next.ant_count) <= 1) hidden.add('seed');
+  // The ant count is the random start's; a saved pattern brings its own ants.
+  if (!ant) hidden.add('ant_rule');
+  if (!ant || start !== 'random') hidden.add('ant_count');
   if (start !== 'library') hidden.add('pattern');
   if (start !== 'starter') hidden.add('starter');
   if (start !== 'saved') hidden.add('saved_pattern');
@@ -152,6 +161,15 @@ export function applyRules(values, _previousMst, shared = hub) {
         : 'A random start has no pattern, so this runs Life (B3/S23).';
   }
   const errors = {};
+  if (ant) {
+    const problem = antRuleProblem(next.ant_rule);
+    if (problem) errors.ant_rule = problem;
+    if (start === 'random') {
+      help.ant_count = Number(next.ant_count) > 1
+        ? 'The first ant starts in the middle facing up; the seed places the others.'
+        : 'One ant in the middle of an empty board, facing up: the classic start.';
+    }
+  }
   if (automaton === 'cyclic') {
     const size = NEIGHBORHOOD_SIZES[next.cyclic_neighborhood];
     if (size && Number(next.cyclic_threshold) > size) {
@@ -364,9 +382,11 @@ export function createLiveController({api, onChange = () => {}, onMessage = () =
         const rows = SENDS_EDIT.has(action) ? shared.editor?.unsentFrame() : null;
         if (rows) {
           step = 'set_frame';
+          // Langton's ants go with the rows (D-042); other automata have none.
+          const ants = shared.editor.unsentAnts?.();
           // The revision of the frame that was edited: refused if another
           // device has acted since (M4 review).
-          snapshot = await api.runtimeAction(status.run_id, shared.editor.frameRevision(), 'set_frame', {rows});
+          snapshot = await api.runtimeAction(status.run_id, shared.editor.frameRevision(), 'set_frame', ants ? {rows, ants} : {rows});
           tellEditor(snapshot);
           step = action;
         }

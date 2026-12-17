@@ -3,6 +3,8 @@
 Each entry also keeps its generation number and whether it is an edit (D-023): an
 edit is a new entry with the same generation as the board it edits. ``ages`` holds
 each entry's age byte per cell (D-027, ``palettes``); the engine writes it.
+``ants`` and ``ant_counts`` hold each entry's Langton's ants as (x, y, heading)
+rows (D-042); every other automaton keeps a count of 0.
 """
 
 from __future__ import annotations
@@ -10,6 +12,7 @@ from __future__ import annotations
 import numpy as np
 
 from .palettes import ALIVE_BASE
+from .rule_notation import MAX_ANTS
 
 DEFAULT_CAPACITY = 1000
 
@@ -22,7 +25,7 @@ class HistoryRing:
     discards the boards after it (D-006).
     """
 
-    __slots__ = ("frames", "ages", "generations", "edited", "_newest", "_count", "_back")
+    __slots__ = ("frames", "ages", "generations", "edited", "ants", "ant_counts", "_newest", "_count", "_back")
 
     def __init__(self, height: int, width: int, capacity: int = DEFAULT_CAPACITY) -> None:
         if capacity < 2:
@@ -31,6 +34,8 @@ class HistoryRing:
         self.ages = np.zeros((capacity, height, width), dtype=np.uint8)
         self.generations = np.zeros(capacity, dtype=np.int64)
         self.edited = np.zeros(capacity, dtype=bool)
+        self.ants = np.zeros((capacity, MAX_ANTS, 3), dtype=np.int16)
+        self.ant_counts = np.zeros(capacity, dtype=np.int16)
         self._newest = 0
         self._count = 1
         self._back = 0
@@ -48,6 +53,7 @@ class HistoryRing:
         self.ages[0] = np.where(board != 0, ALIVE_BASE, 0)
         self.generations[0] = generation
         self.edited[0] = False
+        self.ant_counts[0] = 0
         self._newest = 0
         self._count = 1
         self._back = 0
@@ -63,6 +69,36 @@ class HistoryRing:
     @property
     def current_ages(self) -> np.ndarray:
         return self.ages[self._cursor]
+
+    @property
+    def current_ants(self) -> np.ndarray:
+        """The current entry's ant rows, all ``MAX_ANTS`` of them; ``current_ant_count`` are used."""
+        return self.ants[self._cursor]
+
+    @property
+    def current_ant_count(self) -> int:
+        return int(self.ant_counts[self._cursor])
+
+    @current_ant_count.setter
+    def current_ant_count(self, count: int) -> None:
+        self.ant_counts[self._cursor] = count
+
+    @property
+    def previous_ants(self) -> tuple[np.ndarray, int] | None:
+        """The ants of the entry before ``current`` and their count, or None at the oldest."""
+        if not self.can_back:
+            return None
+        slot = (self._newest - self._back - 1) % self.capacity
+        return self.ants[slot], int(self.ant_counts[slot])
+
+    def set_ants(self, ants) -> None:
+        """Make ``ants`` ((x, y, heading) rows) the current entry's; ``ValueError`` past ``MAX_ANTS``."""
+        if len(ants) > MAX_ANTS:
+            raise ValueError(f"at most {MAX_ANTS} ants")
+        slot = self._cursor
+        for index, ant in enumerate(ants):
+            self.ants[slot, index] = ant
+        self.ant_counts[slot] = len(ants)
 
     @property
     def current_generation(self) -> int:
@@ -119,4 +155,5 @@ class HistoryRing:
         self._count = min(self._count + 1, self.capacity)
         self.generations[self._newest] = generation
         self.edited[self._newest] = edited
+        self.ant_counts[self._newest] = 0
         return self.frames[self._newest]
