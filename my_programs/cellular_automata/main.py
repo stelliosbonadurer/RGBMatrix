@@ -38,6 +38,7 @@ for import_root in (PROJECT_ROOT, PROGRAMS_ROOT):
 import numpy as np
 
 from cellular_automata.config_file import custom_palette, find_pattern, load_document
+from cellular_automata.cycles import CycleWatch, next_seed
 from cellular_automata.engine import Engine
 from cellular_automata.live import LiveControl, start_listener
 from cellular_automata.library import (
@@ -55,7 +56,7 @@ from cellular_automata.library import (
 from cellular_automata.palettes import CUSTOM, palette_names, render_plan, resolve
 from cellular_automata.render import draw_ants, draw_cells
 from cellular_automata.rle import Pattern, parse_rle
-from cellular_automata.rule_notation import BRIANS_BRAIN, ELEMENTARY, LANGTONS_ANT, LIFE, WIREWORLD, check_start
+from cellular_automata.rule_notation import BRIANS_BRAIN, CYCLIC, ELEMENTARY, LANGTONS_ANT, LIFE, WIREWORLD, check_start
 from cellular_automata.rules import AntRule, BrainRule, CyclicRule, ElementaryRule, LifeRule, WireRule, parse_rule
 from cellular_automata.starters import STARTERS
 from cellular_automata.timing import TimingRecorder
@@ -288,11 +289,37 @@ def _resolve_fixed(
     return StartPlan(board, rule, source, seed=seed, notes=notes)
 
 
+# A random start's next board for a seed: (board, ants, label).
+Reseed = Callable[[int], tuple[np.ndarray, list[tuple[int, int, int]], str]]
+
+
+def random_reseed(args: argparse.Namespace, height: int, width: int) -> Reseed:
+    """The random start's board for another seed, every other launch value kept."""
+
+    def reseed(seed: int) -> tuple[np.ndarray, list[tuple[int, int, int]], str]:
+        plan = resolve_start(argparse.Namespace(**{**vars(args), "seed": seed}), height, width)
+        return plan.board, plan.ants, plan.source
+
+    return reseed
+
+
+def restart_reseed(args: argparse.Namespace, height: int, width: int) -> Reseed | None:
+    """The reseed for a run that restarts when it loops or empties: a random start,
+    except the cyclic automaton, whose finished spirals are themselves a loop."""
+    if args.start != "random" or args.automaton == CYCLIC:
+        return None
+    return random_reseed(args, height, width)
+
+
 class Runner:
     """Steps, draws, and swaps one generation per ``tick``; holds on a still board.
 
     ``held`` means paused. A still board holds with reason ``still`` (D-004,
     D-007); a managed run can also pause, play, and step (M3, D-018, D-019).
+
+    A random start (``reseed`` and ``seed`` given) instead restarts while playing
+    when its board loops (``cycles.REPEATS`` times) or empties: the next seed comes
+    from the first (``cycles.next_seed``), and the old run stays in history.
     """
 
     def __init__(
@@ -306,8 +333,17 @@ class Runner:
         palette: str = "white",
         age_mode: bool = False,
         custom: Mapping[str, str] | None = None,
+        reseed: Reseed | None = None,
+        seed: int | None = None,
     ) -> None:
         self.engine = engine
+        self._reseed = reseed if seed is not None else None
+        self.first_seed = seed
+        self.seed = seed
+        self.restarts = 0
+        self._watch = CycleWatch() if self._reseed is not None else None
+        self._loop: int | None = None
+        self._forget()
         self.canvas = canvas
         self._swap = swap
         self._recorder = recorder
@@ -391,12 +427,41 @@ class Runner:
         if self.held:
             return False
         if self._advance():
+            if self._reseed is not None and not np.any(self.engine.board):
+                self._restart(f"Empty board at generation {self.engine.generation}")
+                return True
             self.held = True
             self.reason = "still"
             live = int(np.count_nonzero(self.engine.board))
             state = "empty" if live == 0 else f"{live} live cells"
             self._log(f"Still board at generation {self.engine.generation} ({state}); holding it.")
+        elif self._loop is not None:
+            self._restart(
+                f"Loop of {self._loop} generations repeated at generation {self.engine.generation}"
+            )
         return True
+
+    def _restart(self, why: str) -> None:
+        """A fresh random board with the next seed, shown at once."""
+        self.restarts += 1
+        self.seed = next_seed(self.first_seed, self.restarts)
+        board, ants, label = self._reseed(self.seed)
+        self.engine.restart(board, ants)
+        self._forget()
+        self._log(f"{why}; restarting: {label}.")
+        self.show_current()
+
+    def _forget(self) -> None:
+        """Watch afresh from the present board; what it saw no longer leads here."""
+        self._loop = None
+        if self._watch is not None:
+            self._watch.reset()
+            self._notice()
+
+    def _notice(self) -> None:
+        history = self.engine.history
+        count = history.current_ant_count
+        self._loop = self._watch.notice(history.current, history.current_ants[:count] if count else None)
 
     def pause(self) -> None:
         if not self.held:
@@ -415,6 +480,7 @@ class Runner:
         """Show the previous generation while held; False at the oldest kept one."""
         if not self.engine.step_back():
             return False
+        self._forget()
         self.reason = "user"
         self.show_current()
         return True
@@ -423,6 +489,7 @@ class Runner:
         """Make an edited board (and Langton's ants, D-042) the present while held,
         and show it (D-023)."""
         if self.engine.edit(board, ants):
+            self._forget()
             self.reason = "user"
             self.show_current()
 
@@ -431,6 +498,8 @@ class Runner:
         clock = self._clock
         started = clock()
         still = self.engine.step()
+        if self._watch is not None:
+            self._notice()
         stepped = clock()
         live = self._draw()
         drawn = clock()
@@ -546,6 +615,8 @@ def main() -> int:
         palette=args.palette,
         age_mode=args.age_mode,
         custom=saved_custom,
+        reseed=restart_reseed(args, height, width),
+        seed=plan.seed,
     )
 
     # A managed run gets live controls (M3); a direct run holds as before (A8).
@@ -585,6 +656,7 @@ def main() -> int:
                     "rule": plan.rule.notation,
                     "source": plan.source,
                     "seed": plan.seed,
+                    "restarts": runner.restarts,
                     "density": args.density,
                     "speed": args.speed,
                     "palette": runner.palette,

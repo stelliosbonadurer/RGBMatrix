@@ -430,6 +430,22 @@ class Engine:
             self.history.current_ages.fill(0)
         return True
 
+    def restart(self, board: np.ndarray, ants: Sequence[Ant] = ()) -> None:
+        """Make a fresh start the next generation (a random run's reseed after a
+        loop or an empty board). Unlike an edit it replaces the whole board, 1-D
+        history included, and starts every age anew; the run before it stays in
+        history for step back."""
+        if ants and self._ant_turns is None:
+            raise ValueError("only Langton's Ant has ants")
+        checked = _checked_ants(ants, self._height, self._width) if ants else []
+        target = self.history.push_slot()
+        self.history.set_ants(checked)
+        np.copyto(target, board)
+        if self._age_tables is not None:
+            self._age(self._age_tables[1], target, np.zeros_like(target))
+        else:
+            self.history.current_ages.fill(0)
+
     @property
     def ages(self) -> np.ndarray:
         """The current entry's age bytes, a view into history; don't modify it."""

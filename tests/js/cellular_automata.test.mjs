@@ -85,6 +85,12 @@ test('the live panel shows only while this program is the running one', () => {
   assert.equal(liveView(running, snap()).visible, true);
 });
 
+test('a random run that restarted shows how often and its seed', () => {
+  assert.equal(liveView(running, snap({restarts: 0, seed: 5})).line, 'Generation 12 · playing · 12 steps back');
+  assert.equal(liveView(running, snap({restarts: 1, seed: 99})).line, 'Generation 12 · playing · 12 steps back · restarted once, seed 99');
+  assert.equal(liveView(running, snap({restarts: 3, seed: 7})).line, 'Generation 12 · playing · 12 steps back · restarted 3 times, seed 7');
+});
+
 test('before a snapshot of this run arrives, every button is disabled', () => {
   for (const snapshot of [null, snap({}, 6), {run_id: 7, state: {}}]) {
     const view = liveView(running, snapshot);

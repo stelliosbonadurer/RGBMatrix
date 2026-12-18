@@ -62,6 +62,9 @@ class LiveRunner(Protocol):
 
     held: bool
     reason: str | None
+    # A random start's current seed and its restarts after loops (cycles.py).
+    seed: int | None
+    restarts: int
 
     @property
     def generation(self) -> int: ...
@@ -126,6 +129,8 @@ class LiveControl:
                 "age_mode": runner.age_mode,
                 "automaton": runner.automaton,
                 "states": runner.states,
+                "seed": runner.seed,
+                "restarts": runner.restarts,
             },
         }
 

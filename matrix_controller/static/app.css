@@ -390,6 +390,11 @@ h1 {
 .field input[type="text"]:disabled, .field select:disabled { opacity: .55; }
 .field-help { color: var(--muted); font-size: 13px; }
 .field-range { color: var(--faint); white-space: nowrap; }
+/* A program's longer explanation under a field's help (cellular automata). */
+.field-more { margin-top: 4px; font-size: 14px; }
+.field-more > summary { color: var(--muted); font-size: 13px; font-weight: 650; }
+.field-more-body { color: var(--muted); line-height: 1.45; }
+.field-more-body > p { margin: 6px 0 0; }
 .field-error { color: var(--danger); font-size: 13px; font-weight: 600; }
 
 /* A checkbox drawn as a switch. */

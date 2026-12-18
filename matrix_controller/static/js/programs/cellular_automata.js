@@ -2,6 +2,7 @@
 // so node --test covers it; program.js applies the result to the form. The server
 // still checks the custom rule on every launch.
 
+import {fieldDetails} from './ca_about.js';
 import {createPatternEditor} from './ca_editor.js';
 import {ELEMENTARY, LANGTONS_ANT, NEIGHBORHOOD_SIZES, antRuleProblem, elementaryRuleProblem, patternNames} from './ca_board.js';
 import {CUSTOM, allPaletteNames, customColors, hasAgeMode, paletteNames} from './ca_palettes.js';
@@ -105,7 +106,8 @@ const OTHER_START_HELP = 'Library patterns are Life patterns; draw your own in t
 // D-024, D-032 to D-034, D-037, D-043, D-047, D-048). Hidden values are kept and still sent; the
 // program ignores them. Another automaton's palettes and starts are disabled, and
 // a draft on one of them moves to the automaton's first choice (Wireworld's
-// starter, the others' random start).
+// starter, the others' random start). `details` are the longer fold-out texts
+// (ca_about.js), which follow the automaton.
 export function applyRules(values, _previousMst, shared = hub) {
   const next = {...values};
   const automaton = next.automaton || 'life';
@@ -202,7 +204,7 @@ export function applyRules(values, _previousMst, shared = hub) {
   if (start === 'saved') {
     help.saved_pattern = 'Patterns you saved in the pattern editor below.';
   }
-  return {values: next, mst: false, hidden, disabledChoices, errors, help, choices};
+  return {values: next, mst: false, hidden, disabledChoices, errors, help, choices, details: fieldDetails(next)};
 }
 
 // Live controls (cellular-automata M3, D-017 to D-019). program.js calls
@@ -245,9 +247,13 @@ export function liveView(status, snapshot, {busy = false, unsentEdit = false} = 
   const mode = !paused ? 'playing' : state.reason === 'still' ? 'paused: still board' : 'paused';
   const edited = state.edited ? ' (edited)' : '';
   const unsent = paused && unsentEdit ? ' · unsent edit' : '';
+  // A random start that looped or emptied restarted with a new seed (cycles.py).
+  const restarts = state.restarts > 0
+    ? ` · restarted ${state.restarts === 1 ? 'once' : `${state.restarts} times`}, seed ${state.seed}`
+    : '';
   return {
     visible: true,
-    line: `Generation ${state.generation}${edited} · ${mode} · ${stepWord(state.steps_back)} back${unsent}`,
+    line: `Generation ${state.generation}${edited} · ${mode} · ${stepWord(state.steps_back)} back${restarts}${unsent}`,
     toggle: paused
       ? {label: 'Play', action: 'play', disabled: busy}
       : {label: 'Pause', action: 'pause', disabled: busy},

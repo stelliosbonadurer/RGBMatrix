@@ -114,6 +114,7 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
         "js/programs/cellular_automata.js",
         _JAVASCRIPT,
     ),
+    "/static/js/programs/ca_about.js": ("js/programs/ca_about.js", _JAVASCRIPT),
     "/static/js/programs/ca_board.js": ("js/programs/ca_board.js", _JAVASCRIPT),
     "/static/js/programs/ca_editor.js": ("js/programs/ca_editor.js", _JAVASCRIPT),
     "/static/js/programs/ca_palettes.js": ("js/programs/ca_palettes.js", _JAVASCRIPT),

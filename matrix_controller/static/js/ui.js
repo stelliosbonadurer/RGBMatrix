@@ -42,6 +42,11 @@ export function createField(parameter, value, {onInput, readOnly = false} = {}) 
   const error = h('p', {className: 'field-error', id: `${id}-error`, role: 'alert', hidden: true});
   // A warning doesn't block sending (the FFT page's assumed Nyquist, D-069).
   const warning = h('p', {className: 'field-warning', id: `${id}-warning`, hidden: true});
+  // A program's longer explanation, folded under the help (cellular automata).
+  const detailsSummary = h('summary', {});
+  const detailsBody = h('div', {className: 'field-more-body'});
+  const details = h('details', {className: 'field-more', hidden: true}, detailsSummary, detailsBody);
+  let detailsKey = '';
 
   let input;
   if (parameter.type === 'bool') {
@@ -66,9 +71,9 @@ export function createField(parameter, value, {onInput, readOnly = false} = {}) 
   const element = h('div', {className: `field field-${parameter.type}`, 'data-name': parameter.name});
   if (parameter.type === 'bool') {
     head.append(input);
-    element.append(head, help, error, warning);
+    element.append(head, help, details, error, warning);
   } else {
-    element.append(head, input, help, error, warning);
+    element.append(head, input, help, details, error, warning);
   }
   if (onInput) {
     const eventName = parameter.type === 'bool' || parameter.type === 'enum' ? 'change' : 'input';
@@ -109,6 +114,16 @@ export function createField(parameter, value, {onInput, readOnly = false} = {}) 
       // description and states its own range.
       helpText.textContent = text || defaultHelp;
       if (rangeNote) rangeNote.hidden = Boolean(text);
+    },
+    // `{summary, paragraphs}` or null. Stays open across rule reruns; only a
+    // change of text redraws it.
+    setDetails(detail) {
+      details.hidden = !detail;
+      const key = detail ? JSON.stringify(detail) : '';
+      if (key === detailsKey) return;
+      detailsKey = key;
+      detailsSummary.textContent = detail?.summary || '';
+      detailsBody.replaceChildren(...(detail?.paragraphs || []).map(text => h('p', {}, text)));
     },
     setDisabledChoices(disabled) {
       if (parameter.type !== 'enum') return;

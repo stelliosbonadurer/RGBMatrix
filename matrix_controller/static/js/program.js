@@ -166,6 +166,7 @@ function applyRules() {
     field.setHidden(result.hidden.has(name));
     field.setDisabledChoices(result.disabledChoices[name] || []);
     field.setHelp(result.help[name] || null);
+    field.setDetails(result.details?.[name] || null);
   }
   ruleErrors = result.errors;
 }

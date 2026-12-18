@@ -95,7 +95,7 @@ class LiveControlTests(unittest.TestCase):
             {
                 "generation": 3, "paused": False, "reason": None, "steps_back": 3,
                 "edited": False, "rule": "B3/S23", "palette": "white", "age_mode": False,
-                "automaton": "life", "states": 2,
+                "automaton": "life", "states": 2, "seed": None, "restarts": 0,
             },
         )
 
