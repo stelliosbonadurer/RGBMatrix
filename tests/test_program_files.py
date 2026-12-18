@@ -195,10 +195,12 @@ class RegistrationTests(unittest.TestCase):
         self.spec = build_default_registry().get("graph_traversal")
         self.render = self.spec.program_file("render")
 
-    def test_only_graph_traversal_and_fft_register_a_file(self) -> None:
+    def test_only_graph_traversal_fft_and_cellular_automata_register_a_file(self) -> None:
         expected = {
             "graph_traversal": [{"name": "render", "label": "Colors & rendering"}],
             "fft": [{"name": "themes", "label": "Custom themes"}],
+            # cellular-automata M4: saved patterns and custom palettes.
+            "cellular_automata": [{"name": "config", "label": "Patterns and colors"}],
         }
         for spec in build_default_registry().list():
             with self.subTest(program=spec.visualization_id):
