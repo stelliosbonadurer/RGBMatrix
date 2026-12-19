@@ -36,6 +36,7 @@ import {
 import * as fftEditor from './fft_editor.js';
 import * as cellularAutomata from './programs/cellular_automata.js';
 import * as graphTraversal from './programs/graph_traversal.js';
+import * as networkWatcher from './programs/network_watcher.js';
 import {relaunchText} from './programs/fft.js';
 import {
   createField,
@@ -54,6 +55,7 @@ import {
 const EXTENSIONS = {
   [cellularAutomata.id]: cellularAutomata,
   [graphTraversal.id]: graphTraversal,
+  [networkWatcher.id]: networkWatcher,
   [fftEditor.id]: fftEditor,
 };
 

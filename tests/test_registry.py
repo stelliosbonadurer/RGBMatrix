@@ -18,7 +18,15 @@ class RegistryTests(unittest.TestCase):
     def test_initial_allowlist_is_stable_and_sorted(self) -> None:
         self.assertEqual(
             [item.visualization_id for item in self.registry.list()],
-            ["cellular_automata", "fft", "graph_traversal", "master_theorem", "sorts", "system_info"],
+            [
+                "cellular_automata",
+                "fft",
+                "graph_traversal",
+                "master_theorem",
+                "network_watcher",
+                "sorts",
+                "system_info",
+            ],
         )
 
     def test_listing_does_not_import_hardware_applications(self) -> None:
@@ -26,10 +34,20 @@ class RegistryTests(unittest.TestCase):
         # If a future definition imports either application, this test environment's
         # missing rgbmatrix binding will make the regression visible.
         listing = [item.as_public_dict() for item in self.registry.list()]
-        self.assertEqual(len(listing), 6)
+        self.assertEqual(len(listing), 7)
         by_id = {item["id"]: item for item in listing}
         self.assertEqual(by_id["system_info"]["parameters"], [])
         self.assertTrue(all(by_id[item]["parameters"] for item in by_id if item != "system_info"))
+
+    def test_network_watcher_entry(self) -> None:
+        spec = self.registry.get("network_watcher")
+        self.assertTrue(spec.supports_live_control)
+        self.assertEqual(
+            spec.validate_parameters({}),
+            {"scan_interval": 30, "blink_seconds": 5.0, "alert_hold_seconds": 30, "forget_minutes": 10},
+        )
+        with self.assertRaises(ValidationError):
+            spec.validate_parameters({"scan_interval": 5})
 
     def test_program_parameters_exclude_the_shared_matrix_settings(self) -> None:
         # web-control-refactor D-035: led_* belong to the matrix settings store.

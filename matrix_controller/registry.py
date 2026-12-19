@@ -12,6 +12,7 @@ from .definitions import (
     GRAPH_TRAVERSAL_PARAMETERS,
     MASTER_THEOREM_PARAMETERS,
     MATRIX_PARAMETERS,
+    NETWORK_WATCHER_PARAMETERS,
     SORT_PARAMETERS,
 )
 from .schema import ParameterSpec, ProgramFileSpec, ValidationError, VisualizationSpec
@@ -400,6 +401,23 @@ def build_default_registry(
                         fields=GRAPH_TRAVERSAL_RENDER_FIELDS,
                     ),
                 ),
+            ),
+            VisualizationSpec(
+                visualization_id="network_watcher",
+                display_name="Network Watcher",
+                description=(
+                    "Counts the devices on the local network and flashes the panel "
+                    "with a device's details when it joins."
+                ),
+                script_path=root / "my_programs" / "network_watcher" / "main.py",
+                working_directory=root / "my_programs" / "network_watcher",
+                parameters=_program_parameters(
+                    NETWORK_WATCHER_PARAMETERS,
+                    defaults.get("network_watcher", {}),
+                ),
+                # Read-only phone view plus Test alert (network-watcher D-007).
+                supports_live_control=True,
+                matrix_parameters=MATRIX_PARAMETERS,
             ),
             VisualizationSpec(
                 visualization_id="master_theorem",

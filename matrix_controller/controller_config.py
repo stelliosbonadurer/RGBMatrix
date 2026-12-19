@@ -20,6 +20,7 @@ from .definitions import (
     GRAPH_TRAVERSAL_PARAMETERS,
     MASTER_THEOREM_PARAMETERS,
     MATRIX_PARAMETERS,
+    NETWORK_WATCHER_PARAMETERS,
     SORT_PARAMETERS,
 )
 from .schema import ParameterSpec, ValidationError
@@ -154,11 +155,12 @@ def load_controller_config(path: Path | None) -> ControllerConfig:
         "graph_traversal",
         "sorts",
         "master_theorem",
+        "network_watcher",
     }
     if boot_visualization is not None and boot_visualization not in allowed_visualizations:
         raise ControllerConfigError(
             "boot.visualization_id must be system_info, fft, graph_traversal, "
-            "sorts, master_theorem, cellular_automata, or null"
+            "sorts, master_theorem, cellular_automata, network_watcher, or null"
         )
 
     matrix = _require_object(root.get("matrix", {}), "matrix")
@@ -178,6 +180,9 @@ def load_controller_config(path: Path | None) -> ControllerConfig:
         ),
         "master_theorem": tuple(
             p for p in MASTER_THEOREM_PARAMETERS if p.name not in matrix_names
+        ),
+        "network_watcher": tuple(
+            p for p in NETWORK_WATCHER_PARAMETERS if p.name not in matrix_names
         ),
         "sorts": tuple(p for p in SORT_PARAMETERS if p.name not in matrix_names),
     }

@@ -122,6 +122,10 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
         "js/programs/graph_traversal.js",
         _JAVASCRIPT,
     ),
+    "/static/js/programs/network_watcher.js": (
+        "js/programs/network_watcher.js",
+        _JAVASCRIPT,
+    ),
     # Generated from the FFT code by tests/test_fft_catalog.py (D-049).
     "/static/fft_catalog.json": ("fft_catalog.json", "application/json; charset=utf-8"),
     # Generated from the pattern library by tests/test_cellular_automata_patterns.py

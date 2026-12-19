@@ -71,6 +71,12 @@
       "seed": 0,
       "max_runs": 0
     },
+    "network_watcher": {
+      "scan_interval": 30,
+      "blink_seconds": 5.0,
+      "alert_hold_seconds": 30,
+      "forget_minutes": 10
+    },
     "system_info": {}
   }
 }

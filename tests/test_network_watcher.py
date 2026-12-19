@@ -1,0 +1,381 @@
+"""Network Watcher without a network or panel (network-watcher D-001 to D-007)."""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+from pathlib import Path
+import struct
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+for path in (ROOT, ROOT / "my_programs"):
+    if str(path) not in sys.path:
+        sys.path.insert(0, str(path))
+
+from matrix_controller.runtime_transport import RuntimeControlError
+from network_watcher import names, render
+from network_watcher.alerts import Alerts
+from network_watcher.discovery import (
+    Interface,
+    Neighbor,
+    Scanner,
+    ScanResult,
+    Sighting,
+    choose_interface,
+    is_present,
+    is_private_mac,
+    parse_default_route,
+    parse_interfaces,
+    parse_neighbors,
+    present_in,
+    probe_targets,
+    scanned_network,
+)
+from network_watcher.live import LiveControl
+from network_watcher.main import Watcher
+from network_watcher.tracker import Tracker
+
+ADDR_JSON = json.dumps([
+    {"ifname": "lo", "flags": ["LOOPBACK", "UP"], "address": "00:00:00:00:00:00",
+     "addr_info": [{"family": "inet", "local": "127.0.0.1", "prefixlen": 8, "scope": "host"}]},
+    {"ifname": "eth0", "flags": ["BROADCAST", "MULTICAST"], "address": "aa:aa:aa:aa:aa:aa",
+     "addr_info": [{"family": "inet", "local": "10.0.0.5", "prefixlen": 24, "scope": "global"}]},
+    {"ifname": "wlan0", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "address": "2C:CF:67:50:BF:6E",
+     "addr_info": [{"family": "inet", "local": "192.168.40.204", "prefixlen": 24, "scope": "global"}]},
+])
+ROUTE_JSON = json.dumps([
+    {"dst": "default", "gateway": "192.168.40.1", "dev": "wlan0", "metric": 600},
+    {"dst": "default", "gateway": "10.0.0.1", "dev": "usb0", "metric": 900},
+])
+NEIGH_JSON = json.dumps([
+    {"dst": "192.168.40.1", "lladdr": "36:26:e6:f0:c4:80", "confirmed": 3, "state": ["REACHABLE"]},
+    {"dst": "192.168.40.197", "lladdr": "E0:85:4D:08:C9:0E", "confirmed": 2, "state": ["DELAY"]},
+    {"dst": "192.168.40.252", "lladdr": "12:b4:99:6f:07:39", "confirmed": 7973, "state": ["STALE"]},
+    {"dst": "192.168.40.99", "state": ["FAILED"]},
+    {"dst": "192.168.40.98", "lladdr": "11:22:33:44:55:66", "confirmed": 1, "state": ["INCOMPLETE"]},
+    {"dst": "fe80::1", "lladdr": "36:26:e6:f0:c4:80", "confirmed": 0, "state": ["REACHABLE"]},
+    {"dst": "10.9.9.9", "lladdr": "77:77:77:77:77:77", "confirmed": 0, "state": ["REACHABLE"]},
+])
+WLAN = Interface("wlan0", "192.168.40.204", 24, "2c:cf:67:50:bf:6e")
+
+
+class DiscoveryTests(unittest.TestCase):
+    def test_interface_of_the_default_route(self) -> None:
+        interfaces = parse_interfaces(ADDR_JSON)
+        self.assertEqual([i.name for i in interfaces], ["wlan0"])  # lo and down eth0 skipped
+        self.assertEqual(interfaces[0].mac, "2c:cf:67:50:bf:6e")
+        self.assertEqual(parse_default_route(ROUTE_JSON), ("wlan0", "192.168.40.1"))
+        self.assertEqual(choose_interface(interfaces, "wlan0"), WLAN)
+        self.assertEqual(choose_interface(interfaces, "usb0"), WLAN)  # first global one
+        self.assertIsNone(choose_interface([], "wlan0"))
+        self.assertEqual(parse_default_route("not json"), (None, None))
+
+    def test_a_wide_subnet_scans_the_pis_slash_24(self) -> None:
+        wide = Interface("wlan0", "10.1.2.3", 16, "")
+        self.assertEqual(scanned_network(wide), ipaddress.ip_network("10.1.2.0/24"))
+        narrow = Interface("wlan0", "10.1.2.3", 28, "")
+        self.assertEqual(scanned_network(narrow), ipaddress.ip_network("10.1.2.0/28"))
+        targets = probe_targets(WLAN)
+        self.assertEqual(len(targets), 253)
+        self.assertNotIn("192.168.40.204", targets)
+        self.assertNotIn("192.168.40.0", targets)
+        self.assertNotIn("192.168.40.255", targets)
+
+    def test_presence(self) -> None:
+        neighbors = parse_neighbors(NEIGH_JSON)
+        self.assertEqual(len(neighbors), 5)  # no lladdr and IPv6 dropped
+        found = present_in(neighbors, ipaddress.ip_network("192.168.40.0/24"), elapsed=7.0)
+        self.assertEqual(
+            [(s.ip, s.mac) for s in found],
+            [("192.168.40.1", "36:26:e6:f0:c4:80"), ("192.168.40.197", "e0:85:4d:08:c9:0e")],
+        )
+        # A stale entry confirmed long ago did not answer; one confirmed during the sweep did.
+        self.assertFalse(is_present(Neighbor("x", "m", "STALE", 7973.0), 7.0))
+        self.assertTrue(is_present(Neighbor("x", "m", "STALE", 6.0), 7.0))
+        self.assertFalse(is_present(Neighbor("x", "m", "FAILED", 0.0), 7.0))
+
+    def test_private_mac(self) -> None:
+        self.assertTrue(is_private_mac("7a:c1:17:1a:c8:68"))
+        self.assertFalse(is_private_mac("e0:85:4d:08:c9:0e"))
+        self.assertFalse(is_private_mac("bogus"))
+
+    def test_scan_adds_the_pi_and_waits_for_the_table_to_settle(self) -> None:
+        calls, sent, slept = [], [], []
+        replies = {"route": ROUTE_JSON, "addr": ADDR_JSON, "neigh": NEIGH_JSON}
+
+        def run(*args: str) -> str:
+            calls.append(args)
+            return next(v for k, v in replies.items() if k in args)
+
+        clock = iter([0.0, 7.2, 7.3])
+        scanner = Scanner(run_command=run, send=lambda t: sent.append(t) or len(t),
+                          sleep=slept.append, clock=lambda: next(clock))
+        result = scanner.scan()
+        self.assertEqual(slept, [7.0])
+        self.assertEqual(len(sent[0]), 253)
+        self.assertEqual(result.network, "192.168.40.0/24")
+        self.assertEqual(result.gateway, "192.168.40.1")
+        self.assertEqual(result.devices[0], Sighting("192.168.40.204", "2c:cf:67:50:bf:6e", is_self=True))
+        self.assertEqual(len(result.devices), 3)
+        self.assertIn(("-s", "neigh", "show", "dev", "wlan0"), calls)
+
+    def test_no_network(self) -> None:
+        scanner = Scanner(run_command=lambda *a: "[]", send=lambda t: 0, sleep=lambda s: None)
+        result = scanner.scan()
+        self.assertEqual(result.error, "no network")
+        self.assertEqual(result.devices, [])
+
+
+def scan(*devices: tuple[str, str], gateway: str = "192.168.40.1", network: str = "192.168.40.0/24") -> ScanResult:
+    sightings = [Sighting(WLAN.address, WLAN.mac, is_self=True)]
+    sightings += [Sighting(ip, mac) for ip, mac in devices]
+    return ScanResult(WLAN, network, 253, sightings, 7.0, gateway=gateway)
+
+
+ROUTER = ("192.168.40.1", "36:26:e6:f0:c4:80")
+TV = ("192.168.40.197", "e0:85:4d:08:c9:0e")
+PHONE = ("192.168.40.203", "7a:c1:17:1a:c8:68")
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class TrackerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.clock = Clock()
+        self.tracker = Tracker(forget_seconds=600, clock=self.clock)
+
+    def test_warmup_sets_the_baseline_without_joins(self) -> None:
+        self.assertEqual(self.tracker.observe(scan(ROUTER)), [])
+        self.assertTrue(self.tracker.warming_up)
+        # The phone missed the first ARP but is part of the baseline.
+        self.assertEqual(self.tracker.observe(scan(ROUTER, PHONE)), [])
+        self.assertFalse(self.tracker.warming_up)
+        self.assertEqual(self.tracker.count, 3)
+        kinds = {d.mac: d.kind for d in self.tracker.devices.values()}
+        self.assertEqual(kinds, {WLAN.mac: "self", ROUTER[1]: "router", PHONE[1]: "device"})
+
+    def test_join_then_leave_then_rejoin(self) -> None:
+        self.tracker.observe(scan(ROUTER))
+        self.tracker.observe(scan(ROUTER))
+        self.clock.now += 30
+        events = self.tracker.observe(scan(ROUTER, TV))
+        self.assertEqual([(e.kind, e.ip, e.count) for e in events], [("joined", TV[0], 3)])
+        # Missing for less than forget_seconds: still counted, marked absent.
+        self.clock.now += 300
+        self.assertEqual(self.tracker.observe(scan(ROUTER)), [])
+        self.assertEqual(self.tracker.count, 3)
+        self.assertFalse(self.tracker.devices[TV[1]].present)
+        self.clock.now += 301
+        events = self.tracker.observe(scan(ROUTER))
+        self.assertEqual([(e.kind, e.ip, e.count) for e in events], [("left", TV[0], 2)])
+        self.clock.now += 30
+        events = self.tracker.observe(scan(ROUTER, TV))
+        self.assertEqual([e.kind for e in events], ["joined"])
+
+    def test_a_failed_scan_changes_nobody(self) -> None:
+        self.tracker.observe(scan(ROUTER, TV))
+        self.clock.now += 10_000
+        self.tracker.observe(ScanResult(None, None, 0, [], 0.0, "no network"))
+        self.assertEqual(self.tracker.count, 3)
+        self.assertEqual(self.tracker.error, "no network")
+
+    def test_a_new_network_starts_a_new_baseline(self) -> None:
+        self.tracker.observe(scan(ROUTER))
+        self.tracker.observe(scan(ROUTER))
+        events = self.tracker.observe(scan(("10.0.0.1", "aa:bb:cc:00:00:01"), gateway="10.0.0.1", network="10.0.0.0/24"))
+        self.assertEqual(events, [])
+        self.assertTrue(self.tracker.warming_up)
+        self.assertEqual(self.tracker.count, 2)
+
+    def test_names_apply_and_reach_the_events(self) -> None:
+        self.tracker.observe(scan(ROUTER))
+        self.tracker.observe(scan(ROUTER))
+        self.tracker.observe(scan(ROUTER, TV))
+        wanted = [d.ip for d in self.tracker.needs_names()]
+        self.assertIn(TV[0], wanted)
+        named = self.tracker.apply_names(wanted, {TV[0]: "LGwebOSTV"})
+        self.assertEqual([d.name for d in named], ["LGwebOSTV"])
+        self.assertEqual(self.tracker.events[-1].name, "LGwebOSTV")
+        # Unnamed devices are not asked again until the retry interval passes.
+        self.assertNotIn(ROUTER[0], [d.ip for d in self.tracker.needs_names()])
+        self.clock.now += 301
+        self.assertIn(ROUTER[0], [d.ip for d in self.tracker.needs_names()])
+
+
+class NamesTests(unittest.TestCase):
+    def test_query_asks_for_a_unicast_ptr(self) -> None:
+        packet = names.build_query("192.168.40.197", 5)
+        self.assertEqual(struct.unpack("!HHHHHH", packet[:12]), (5, 0, 1, 0, 0, 0))
+        self.assertIn(b"\x03197\x0240\x03168\x03192\x07in-addr\x04arpa\x00", packet)
+        self.assertEqual(packet[-4:], struct.pack("!HH", 12, 0x8001))
+
+    def test_parse_a_compressed_ptr_answer(self) -> None:
+        owner = names.encode_name("197.40.168.192.in-addr.arpa")
+        header = struct.pack("!HHHHHH", 0, 0x8400, 0, 1, 0, 0)
+        target = b"\x0eLGwebOSTV-Ml6e\x05local\x00"
+        # The answer's owner is written out; a second record points back at it.
+        answer = owner + struct.pack("!HHIH", 12, 0x8001, 120, len(target)) + target
+        pointer = struct.pack("!H", 0xC000 | 12)
+        second = pointer + struct.pack("!HHIH", 1, 1, 120, 4) + bytes([192, 168, 40, 197])
+        packet = header[:6] + struct.pack("!H", 2) + header[8:] + answer + second
+        self.assertEqual(names.parse_ptr_answers(packet), {"197.40.168.192.in-addr.arpa": "LGwebOSTV-Ml6e.local"})
+        self.assertEqual(names.short_name("LGwebOSTV-Ml6e.local"), "LGwebOSTV-Ml6e")
+        self.assertEqual(names.short_name("tv\nfake log\x1b[2J.local"), "tvfake log[2J")
+        # A query (not a response), garbage, and a pointer loop are ignored.
+        self.assertEqual(names.parse_ptr_answers(names.build_query("1.2.3.4")), {})
+        self.assertEqual(names.parse_ptr_answers(b"\x00" * 5), {})
+        loop = struct.pack("!HHHHHH", 0, 0x8400, 0, 1, 0, 0) + struct.pack("!H", 0xC000 | 12)
+        self.assertEqual(names.parse_ptr_answers(loop), {})
+
+    def test_dns_names_drop_answers_that_are_just_the_address(self) -> None:
+        found = names.dns_names(["1.1.1.1", "2.2.2.2", "3.3.3.3"],
+                                lookup=lambda ip: {"1.1.1.1": "one", "2.2.2.2": "2.2.2.2"}.get(ip))
+        self.assertEqual(found, {"1.1.1.1": "one"})
+
+
+class RenderTests(unittest.TestCase):
+    def assert_fits(self, ops: list) -> None:
+        for op in ops:
+            if isinstance(op, render.Text):
+                with self.subTest(text=op.text):
+                    self.assertLessEqual(op.x + len(op.text) * render.CHAR_WIDTH[op.font], 64)
+                    self.assertLessEqual(op.baseline, 64)
+            elif isinstance(op, render.Rect):
+                self.assertTrue(0 <= op.x0 <= op.x1 < 64 and 0 <= op.y0 <= op.y1 < 64, op)
+
+    def view(self, count: int = 7, **extra) -> dict:
+        devices = [{"ip": f"192.168.40.{i}", "mac": "e0:85:4d:08:c9:0e", "kind": "device",
+                    "present": i % 2 == 0, "private": i % 3 == 0} for i in range(count)]
+        return {"devices": devices, "scans": 3, "network": "192.168.40.0/24", "warming_up": False,
+                "events": [{"kind": "joined", "ip": "192.168.40.197", "name": "A-very-long-device-name",
+                            "mac": "x", "at": 900.0, "count": count}], **extra}
+
+    def test_home_shows_the_count(self) -> None:
+        ops = render.home(self.view(), now=1000.0)
+        texts = [op.text for op in ops if isinstance(op, render.Text)]
+        self.assertIn("7", texts)
+        self.assertIn("DEVICES", texts)
+        self.assertIn("192.168.40.0/24", texts)
+        self.assertTrue(any(t.startswith("+A-very") and t.endswith(" 1m") for t in texts))
+        self.assertEqual(sum(isinstance(op, render.Rect) for op in ops), 7)
+        self.assert_fits(ops)
+
+    def test_home_caps_dots_and_handles_states(self) -> None:
+        self.assert_fits(render.home(self.view(count=40), now=1000.0))
+        one = [op.text for op in render.home(self.view(count=1), 1000.0) if isinstance(op, render.Text)]
+        self.assertIn("DEVICE", one)
+        first = render.home({"devices": [], "scans": 0}, 1000.0)
+        self.assertIn("SCANNING", [op.text for op in first if isinstance(op, render.Text)])
+        down = render.home({"devices": [], "scans": 2, "error": "no network"}, 1000.0)
+        self.assertIn("NO", [op.text for op in down if isinstance(op, render.Text)])
+        learning = render.home(self.view(warming_up=True), 1000.0)
+        self.assertIn("LEARNING...", [op.text for op in learning if isinstance(op, render.Text)])
+
+    def test_strobe_alternates_red_and_white(self) -> None:
+        first = render.strobe(0.0)[0]
+        second = render.strobe(render.STROBE_PERIOD / 2 + 0.01)[0]
+        self.assertEqual({first.color, second.color}, {render.RED, render.WHITE})
+        self.assert_fits(render.strobe(0.0))
+
+    def test_card_shows_the_device(self) -> None:
+        device = {"ip": "192.168.40.197", "mac": "7a:c1:17:1a:c8:68", "name": "Stellios-iPhone-Fifteen-Pro",
+                  "private": True, "kind": "device"}
+        ops = render.card(device, 8, joined_at=0.0, remaining=15, hold=30, now=0.0)
+        texts = [op.text for op in ops if isinstance(op, render.Text)]
+        self.assertIn("NEW DEVICE", texts)
+        self.assertIn("192.168.40.197", texts)
+        self.assertIn("7AC117-1AC868", texts)
+        self.assertIn("PRIVATE MAC", texts)
+        self.assertIn("NOW 8 DEVICES", texts)
+        self.assertIn("Stellios-iPhone", texts)
+        self.assert_fits(ops)
+        unknown = render.card({"ip": "1.2.3.4", "mac": "", "test": True}, 1, 0.0, 0, 30, 0.5)
+        self.assertIn("TEST ALERT", [op.text for op in unknown if isinstance(op, render.Text)])
+        self.assertIn("unknown", [op.text for op in unknown if isinstance(op, render.Text)])
+
+
+class AlertTests(unittest.TestCase):
+    def test_each_alert_strobes_then_holds_its_card(self) -> None:
+        clock = Clock()
+        alerts = Alerts(5, 30, clock=clock)
+        self.assertIsNone(alerts.phase())
+        alerts.push({"ip": "a"}, 1.0)
+        alerts.push({"ip": "b"}, 2.0)
+        self.assertEqual((alerts.phase().name, alerts.phase().alert.device["ip"]), ("strobe", "a"))
+        clock.now += 6
+        self.assertEqual(alerts.phase().name, "card")
+        clock.now += 30
+        phase = alerts.phase()
+        self.assertEqual((phase.name, phase.alert.device["ip"], phase.elapsed), ("strobe", "b", 0.0))
+        clock.now += 40
+        self.assertIsNone(alerts.phase())
+
+    def test_no_blink_goes_straight_to_the_card(self) -> None:
+        alerts = Alerts(0, 30, clock=Clock())
+        alerts.push({"ip": "a"}, 1.0)
+        self.assertEqual(alerts.phase().name, "card")
+
+
+class FakeScanner:
+    def __init__(self, results: list[ScanResult]) -> None:
+        self.results = results
+
+    def scan(self) -> ScanResult:
+        return self.results.pop(0)
+
+
+class WatcherTests(unittest.TestCase):
+    def make(self, *results: ScanResult) -> tuple[Watcher, list[str]]:
+        lines: list[str] = []
+        clock = Clock()
+        watcher = Watcher(
+            Tracker(forget_seconds=600, clock=clock),
+            Alerts(5, 30, clock=clock),
+            FakeScanner(list(results)),
+            interval=30,
+            names=lambda ips: {TV[0]: "LGwebOSTV"} if TV[0] in ips else {},
+            clock=clock,
+            wall=clock,
+            out=lines.append,
+        )
+        return watcher, lines
+
+    def test_a_join_alerts_and_logs_with_its_name(self) -> None:
+        watcher, lines = self.make(scan(ROUTER), scan(ROUTER), scan(ROUTER, TV))
+        for _ in range(3):
+            watcher.scan_once()
+        self.assertTrue(any(line.startswith("2 devices on 192.168.40.0/24") for line in lines))
+        self.assertIn(f"NEW DEVICE {TV[0]} {TV[1]} LGwebOSTV (device); now 3 devices", lines)
+        self.assertIsInstance(watcher.frame()[0], render.Fill)  # strobing
+        watcher.alerts._clock.now += 6
+        texts = [op.text for op in watcher.frame() if isinstance(op, render.Text)]
+        self.assertIn("LGwebOSTV", texts)
+
+    def test_live_snapshot_and_test_alert(self) -> None:
+        watcher, _ = self.make(scan(ROUTER, TV))
+        watcher.scan_once()
+        live = LiveControl(watcher.view, watcher.test_alert, run_id="r1")
+        state = live.apply("snapshot", {})["state"]
+        self.assertEqual(state["count"], 3)
+        self.assertEqual([d["ip"] for d in state["devices"]], [ROUTER[0], TV[0], WLAN.address])
+        self.assertTrue(state["warming_up"])
+        json.dumps(state)  # the relay sends it as JSON
+        reply = live.apply("command", {"command": {"operation": "action", "action": "test_alert"}})
+        self.assertEqual(reply["revision"], 1)
+        self.assertEqual(reply["state"]["alert"], WLAN.address)
+        with self.assertRaises(RuntimeControlError):
+            live.apply("stats", {})
+        with self.assertRaises(RuntimeControlError):
+            live.apply("command", {"command": {"operation": "action", "action": "pause"}})
+
+
+if __name__ == "__main__":
+    unittest.main()

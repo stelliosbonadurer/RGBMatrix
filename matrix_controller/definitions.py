@@ -649,6 +649,52 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
 )
 
 
+# Network Watcher (network-watcher D-002 to D-006). A scan takes about 7 s, so the
+# interval between scan starts is at least 15 s.
+NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
+    *MATRIX_PARAMETERS,
+    ParameterSpec(
+        "scan_interval",
+        "--scan-interval",
+        "int",
+        30,
+        "Seconds between the starts of network scans; a new device shows up within "
+        "about this long.",
+        15,
+        600,
+    ),
+    ParameterSpec(
+        "blink_seconds",
+        "--blink-seconds",
+        "float",
+        5.0,
+        "How long the whole panel flashes red and white when a device joins; zero "
+        "skips straight to its details.",
+        0.0,
+        30.0,
+    ),
+    ParameterSpec(
+        "alert_hold_seconds",
+        "--alert-hold-seconds",
+        "int",
+        30,
+        "How long the new device's name, IP, and MAC stay on the panel after the flash.",
+        3,
+        300,
+    ),
+    ParameterSpec(
+        "forget_minutes",
+        "--forget-minutes",
+        "int",
+        10,
+        "Minutes a device can go unseen before it counts as gone; if it comes back "
+        "later it is announced again.",
+        1,
+        1440,
+    ),
+)
+
+
 def application_parameters(visualization_id: str) -> tuple[ParameterSpec, ...]:
     """Return only parameters owned by an application's parser extension.
 
@@ -662,6 +708,7 @@ def application_parameters(visualization_id: str) -> tuple[ParameterSpec, ...]:
         "fft": FFT_PARAMETERS,
         "graph_traversal": GRAPH_TRAVERSAL_PARAMETERS,
         "master_theorem": MASTER_THEOREM_PARAMETERS,
+        "network_watcher": NETWORK_WATCHER_PARAMETERS,
         "sorts": SORT_PARAMETERS,
     }
     try:

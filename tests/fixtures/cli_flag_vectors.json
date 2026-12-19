@@ -1682,6 +1682,82 @@
   },
   {
    "parameter": {
+    "name": "scan_interval",
+    "type": "int",
+    "default": 30,
+    "description": "Seconds between the starts of network scans; a new device shows up within about this long.",
+    "restart_required": true,
+    "cli_flag": "--scan-interval",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 15,
+    "maximum": 600
+   },
+   "value": 30,
+   "argv": [
+    "--scan-interval",
+    "30"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "blink_seconds",
+    "type": "float",
+    "default": 5.0,
+    "description": "How long the whole panel flashes red and white when a device joins; zero skips straight to its details.",
+    "restart_required": true,
+    "cli_flag": "--blink-seconds",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 0.0,
+    "maximum": 30.0
+   },
+   "value": 5.0,
+   "argv": [
+    "--blink-seconds",
+    "5.0"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "alert_hold_seconds",
+    "type": "int",
+    "default": 30,
+    "description": "How long the new device's name, IP, and MAC stay on the panel after the flash.",
+    "restart_required": true,
+    "cli_flag": "--alert-hold-seconds",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 3,
+    "maximum": 300
+   },
+   "value": 30,
+   "argv": [
+    "--alert-hold-seconds",
+    "30"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "forget_minutes",
+    "type": "int",
+    "default": 10,
+    "description": "Minutes a device can go unseen before it counts as gone; if it comes back later it is announced again.",
+    "restart_required": true,
+    "cli_flag": "--forget-minutes",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 1,
+    "maximum": 1440
+   },
+   "value": 10,
+   "argv": [
+    "--forget-minutes",
+    "10"
+   ]
+  },
+  {
+   "parameter": {
     "name": "mode",
     "type": "enum",
     "default": "random",

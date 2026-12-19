@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FFT_ROOT = ROOT / "my_programs" / "fft_program"
 DSA_ROOT = ROOT / "my_programs" / "dsa_visualizations"
 CA_ROOT = ROOT / "my_programs" / "cellular_automata"
+NW_ROOT = ROOT / "my_programs" / "network_watcher"
 # The two cellular-automata files that drive the panel; everything else is pure.
 CA_PANEL_ENTRY_POINTS = frozenset({"main.py", "legacy_baseline.py"})
 
@@ -53,7 +54,7 @@ def _search_roots(path: Path) -> list[Path]:
         return [ROOT, FFT_ROOT]
     # The cellular-automata entry points put my_programs/ on sys.path and import
     # ``cellular_automata.*`` and ``dsa_visualizations.*`` as top-level names.
-    if CA_ROOT in path.parents:
+    if CA_ROOT in path.parents or NW_ROOT in path.parents:
         return [ROOT, ROOT / "my_programs"]
     return [ROOT]
 
@@ -232,6 +233,19 @@ class ImportBoundaryTests(unittest.TestCase):
             if "samplebase" in _resolve(path)[1]
         )
         self.assertEqual(users, [], "Use dsa_visualizations/native_matrix.py, not samplebase.")
+
+    def test_network_watcher_is_standard_library_apart_from_main(self) -> None:
+        # network-watcher D-001: no NumPy or new packages; only main.py drives the panel.
+        problems = []
+        for path in _python_files(NW_ROOT):
+            seen = _reachable(path)
+            for reached, (_parent, external) in seen.items():
+                banned = {"numpy", "sounddevice", "samplebase"}
+                if path.name != "main.py":
+                    banned.add("rgbmatrix")
+                for bad in sorted(external & banned):
+                    problems.append(f"{bad} via {_chain(seen, reached)}")
+        self.assertEqual(problems, [])
 
     def test_weighting_helpers_import_no_numpy_or_core(self) -> None:
         start = FFT_ROOT / "config" / "weighting.py"
