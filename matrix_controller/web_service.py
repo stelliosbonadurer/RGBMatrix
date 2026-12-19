@@ -1399,7 +1399,7 @@ def _source_commit(
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="RGB matrix visualization control API")
+    parser = argparse.ArgumentParser(description="Evolvi RGB visualization control API")
     parser.add_argument(
         "--config",
         type=Path,
@@ -1588,7 +1588,7 @@ def main() -> int:
                 # the network. Journald still records a concise actionable error.
                 print(f"Could not start the boot information display: {exc}")
         frame_rate.start()
-        print(f"RGB matrix control API listening on http://{args.host}:{args.port}")
+        print(f"Evolvi RGB control API listening on http://{args.host}:{args.port}")
         server.serve_forever(poll_interval=0.25)
     finally:
         frame_rate.stop()

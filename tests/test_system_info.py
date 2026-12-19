@@ -29,11 +29,11 @@ class ConnectionDetailsTests(unittest.TestCase):
             {
                 "ssid": "old-profile",
                 "ipv4": None,
-                "ap": {"active": True, "ssid": "RGB-Matrix-ABCD", "address": "192.168.50.1"},
+                "ap": {"active": True, "ssid": "Evolvi-RGB-ABCD", "address": "192.168.50.1"},
             },
             "654321",
         )
-        self.assertEqual(pages[0][1], "RGB-Matrix-ABCD")
+        self.assertEqual(pages[0][1], "Evolvi-RGB-ABCD")
         self.assertEqual(pages[1][1], "192.168.50.1:8080")
 
     def test_ethernet_details_identify_wired_connection(self) -> None:
@@ -52,7 +52,7 @@ class ConnectionDetailsTests(unittest.TestCase):
     def test_passphrase_included_in_ap_mode(self) -> None:
         pages = connection_details(
             {
-                "ap": {"active": True, "ssid": "RGB-Matrix-ab", "address": "192.168.50.1"},
+                "ap": {"active": True, "ssid": "Evolvi-RGB-ab", "address": "192.168.50.1"},
             },
             "123456",
             ap_passphrase="race-lamp-bolt",
@@ -74,7 +74,7 @@ class ConnectionDetailsTests(unittest.TestCase):
 
     def test_passphrase_none_gives_three_items_in_ap_mode(self) -> None:
         pages = connection_details(
-            {"ap": {"active": True, "ssid": "RGB-Matrix-ab", "address": "192.168.50.1"}},
+            {"ap": {"active": True, "ssid": "Evolvi-RGB-ab", "address": "192.168.50.1"}},
             "123456",
             ap_passphrase=None,
         )
@@ -121,7 +121,7 @@ class ConnectionLayoutTests(unittest.TestCase):
             {
                 "ap": {
                     "active": True,
-                    "ssid": "RGB-Matrix-ABCD",
+                    "ssid": "Evolvi-RGB-ABCD",
                     "address": "192.168.50.1",
                 },
             },
@@ -133,7 +133,7 @@ class ConnectionLayoutTests(unittest.TestCase):
         self.assertEqual(
             [(text, x, baseline) for _label, text, x, baseline in info_lines],
             [
-                ("RGB-Matrix-ABCD", 2, 8),
+                ("Evolvi-RGB-ABCD", 2, 8),
                 ("192.168.50.1:808", 0, 16),
                 ("0", 30, 24),
                 ("race-lamp-bolt", 4, 32),

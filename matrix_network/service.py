@@ -326,7 +326,7 @@ def _ensure_setup_secret(path: Path) -> str:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Privileged RGB matrix network controller")
+    parser = argparse.ArgumentParser(description="Privileged Evolvi RGB network controller")
     parser.add_argument("--interface", default="wlan0")
     parser.add_argument("--ethernet-interface", default="eth0")
     parser.add_argument("--socket", default="/run/rgb-matrix-network/control.sock")
@@ -369,7 +369,7 @@ def main() -> int:
         secret_store=secret_store,
     )
     suffix = backend.read_interface_suffix(args.interface)
-    ap_ssid = f"RGB-Matrix-{suffix}"
+    ap_ssid = f"Evolvi-RGB-{suffix}"
     policy = NetworkPolicy(
         boot_grace_seconds=args.boot_grace,
         loss_grace_seconds=args.loss_grace,
@@ -419,7 +419,7 @@ def main() -> int:
     signal.signal(signal.SIGTERM, request_shutdown)
     signal.signal(signal.SIGINT, request_shutdown)
     try:
-        print(f"RGB matrix network controller listening on {socket_path}")
+        print(f"Evolvi RGB network controller listening on {socket_path}")
         server.serve_forever(poll_interval=0.25)
     finally:
         stop_event.set()

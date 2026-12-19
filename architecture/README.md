@@ -1,6 +1,6 @@
-# RGB Matrix architecture
+# Evolvi RGB architecture
 
-This document explains how the RGB Matrix project works, with a detailed reference
+This document explains how the Evolvi RGB project works, with a detailed reference
 for the music visualizer. It is intended for people evaluating the repository,
 building a similar system, or changing this one. Runtime behavior in the source code
 is authoritative; the most important implementation links are included throughout.
@@ -582,7 +582,7 @@ custom-theme files owned by the web service.
 ## Network fallback
 
 The network helper prefers a local Ethernet connection, otherwise a saved Wi-Fi
-profile. When neither is available it creates `RGB-Matrix-XXXX` at
+profile. When neither is available it creates `Evolvi-RGB-XXXX` at
 `192.168.50.1/24`; the setup page is `http://192.168.50.1:8080/setup`. Wi-Fi
 credentials go directly to NetworkManager over D-Bus and are not placed in command
 arguments or HTTP logs. A candidate profile is promoted only after association and a

@@ -103,7 +103,7 @@ def read_boot_code(path: Path = DEFAULT_CODE_FILE) -> str:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Print this boot's RGB matrix pairing code")
+    parser = argparse.ArgumentParser(description="Print this boot's Evolvi RGB pairing code")
     parser.add_argument(
         "--path",
         type=Path,

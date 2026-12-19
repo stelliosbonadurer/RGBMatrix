@@ -1,4 +1,4 @@
-# RGB Matrix
+# Evolvi RGB
 
 A Raspberry Pi that drives a 64×64 RGB LED panel, controlled from your phone. Its main
 program is a real-time music visualizer that listens through a USB microphone or to a
@@ -25,7 +25,7 @@ panel. You don't need a keyboard, SSH, or a monitor.
   music it plays. The Pi only listens to the stream; it doesn't play it back as a
   speaker.
 - **Wi-Fi setup and fallback.** If the Pi can't reach a known network, it opens its own
-  setup Wi-Fi (`RGB-Matrix-XXXX`) with a provisioning page. Holding a physical button
+  setup Wi-Fi (`Evolvi-RGB-XXXX`) with a provisioning page. Holding a physical button
   for five seconds brings up the setup Wi-Fi on demand.
 - **Boot display.** At startup the panel shows the network name, the controller
   address, and a pairing code.
@@ -216,7 +216,7 @@ Then open `http://raspberrypi.local:8080` from a phone on the same network.
 - **FFT page:** add, reorder, hide, or edit layers. Drag the points on a layer's graph
   to shape its weighting. Save or load scenes, and save or add layers. Under
   **Analyzer**, pair a Bluetooth phone and switch between the mic and Bluetooth.
-- **No known network:** join the `RGB-Matrix-XXXX` Wi-Fi and open
+- **No known network:** join the `Evolvi-RGB-XXXX` Wi-Fi and open
   `http://192.168.50.1:8080/setup`. Its password is in
   `/var/lib/rgb-matrix-network/setup-passphrase` on the Pi.
 

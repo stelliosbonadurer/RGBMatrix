@@ -122,7 +122,7 @@ def monitor_events(
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="RGB matrix physical network recovery input")
+    parser = argparse.ArgumentParser(description="Evolvi RGB physical network recovery input")
     parser.add_argument("--socket", default="/run/rgb-matrix-network/control.sock")
     parser.add_argument("--gpiomon", default="/usr/bin/gpiomon")
     parser.add_argument("--chip", default="gpiochip0")

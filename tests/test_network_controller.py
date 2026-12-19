@@ -64,7 +64,7 @@ class NetworkControllerTests(unittest.TestCase):
         return NetworkController(
             backend,
             ap_uuid="ap-uuid",
-            ap_ssid="RGB-Matrix-BF6E",
+            ap_ssid="Evolvi-RGB-BF6E",
             policy=NetworkPolicy(boot_grace_seconds=60, loss_grace_seconds=120),
             clock=lambda: clock[0],
         )

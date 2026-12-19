@@ -762,7 +762,7 @@ async function initialize() {
     showMessage(el.message, 'This program is not installed on the controller.', 'error');
     return;
   }
-  document.title = `${program.name} · RGB Matrix`;
+  document.title = `${program.name} · Evolvi RGB`;
   el.name.textContent = program.name;
   el.description.textContent = program.description;
   argvOrder = program.parameters || [];

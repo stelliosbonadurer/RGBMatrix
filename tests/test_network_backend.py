@@ -79,7 +79,7 @@ class NetworkBackendTests(unittest.TestCase):
 
         self.assertEqual(
             backend.ensure_ap_profile(
-                ssid="RGB-Matrix-TEST",
+                ssid="Evolvi-RGB-TEST",
                 passphrase=secret,
                 address="192.168.50.1/24",
             ),
@@ -87,6 +87,17 @@ class NetworkBackendTests(unittest.TestCase):
         )
         self.assertEqual(secrets.psk_updates, [("ap-uuid", secret)])
         self.assertNotIn(secret, repr(runner.calls))
+
+    def test_existing_ap_profile_takes_the_current_ssid(self) -> None:
+        # A profile made under an earlier name must broadcast the name the panel shows.
+        runner = RecordingRunner()
+        profile = WifiProfile(AP_PROFILE_NAME, "ap-uuid", False, -999)
+        backend = FakeBackend(runner, RecordingSecrets(), [profile])
+
+        backend.ensure_ap_profile(ssid="Evolvi-RGB-TEST", passphrase="x", address="192.168.50.1/24")
+
+        modify = next(call for call in runner.calls if call[:2] == ["connection", "modify"])
+        self.assertEqual(modify[modify.index("802-11-wireless.ssid") + 1], "Evolvi-RGB-TEST")
 
     def test_candidate_and_secret_are_one_dbus_operation(self) -> None:
         secret = "candidate-secret"

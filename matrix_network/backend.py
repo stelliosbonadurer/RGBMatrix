@@ -197,6 +197,8 @@ class NetworkManagerBackend:
                 "modify",
                 "uuid",
                 existing.uuid,
+                "802-11-wireless.ssid",
+                ssid,
                 "802-11-wireless.mode",
                 "ap",
                 "802-11-wireless.band",
