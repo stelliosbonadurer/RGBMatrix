@@ -382,7 +382,7 @@ h1 {
 .nw-name { font-weight: 650; padding: 12px 0; cursor: pointer; overflow-wrap: anywhere; }
 .nw-tag { display: inline-block; white-space: nowrap; margin-left: 8px; font-size: 12px; font-weight: 500; color: var(--muted); border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; }
 .nw-iphone { color: var(--cyan); }
-.nw-details { grid-template-columns: max-content minmax(0, 1fr); }
+.value-table.nw-details { grid-template-columns: max-content minmax(0, 1fr); }
 .value-table.nw-details dd { font-family: inherit; }
 .nw-device .button { margin-bottom: 12px; }
 .nw-subtitle { font-size: 14px; margin: 16px 0 0; color: var(--muted); }
