@@ -1704,7 +1704,7 @@
     "name": "blink_seconds",
     "type": "float",
     "default": 5.0,
-    "description": "How long the whole panel flashes red and white when a device joins; zero skips straight to its details.",
+    "description": "How long the whole panel flashes red and white when a device arrives; zero skips straight to its details.",
     "restart_required": true,
     "cli_flag": "--blink-seconds",
     "negative_cli_flag": null,
@@ -1742,7 +1742,7 @@
     "name": "forget_minutes",
     "type": "int",
     "default": 10,
-    "description": "Minutes a device can go unseen before it counts as gone; if it comes back later it is announced again.",
+    "description": "Minutes a device can go unseen before it leaves the count.",
     "restart_required": true,
     "cli_flag": "--forget-minutes",
     "negative_cli_flag": null,
@@ -1754,6 +1754,47 @@
    "argv": [
     "--forget-minutes",
     "10"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "return_alert_minutes",
+    "type": "int",
+    "default": 120,
+    "description": "A device seen before flashes the panel only after being away this many minutes, so a phone that just slept stays quiet.",
+    "restart_required": true,
+    "cli_flag": "--return-alert-minutes",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 1,
+    "maximum": 43200
+   },
+   "value": 120,
+   "argv": [
+    "--return-alert-minutes",
+    "120"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "alert_for",
+    "type": "enum",
+    "default": "all",
+    "description": "Which arrivals flash the panel: all devices, or only iPhones. Every arrival is still listed on this page.",
+    "restart_required": true,
+    "cli_flag": "--alert-for",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "choices": [
+     "all",
+     "iphones"
+    ],
+    "maximum_length": 256
+   },
+   "value": "all",
+   "argv": [
+    "--alert-for",
+    "all"
    ]
   },
   {

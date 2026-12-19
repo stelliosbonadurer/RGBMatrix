@@ -668,7 +668,7 @@ NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
         "--blink-seconds",
         "float",
         5.0,
-        "How long the whole panel flashes red and white when a device joins; zero "
+        "How long the whole panel flashes red and white when a device arrives; zero "
         "skips straight to its details.",
         0.0,
         30.0,
@@ -687,10 +687,28 @@ NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
         "--forget-minutes",
         "int",
         10,
-        "Minutes a device can go unseen before it counts as gone; if it comes back "
-        "later it is announced again.",
+        "Minutes a device can go unseen before it leaves the count.",
         1,
         1440,
+    ),
+    ParameterSpec(
+        "return_alert_minutes",
+        "--return-alert-minutes",
+        "int",
+        120,
+        "A device seen before flashes the panel only after being away this many "
+        "minutes, so a phone that just slept stays quiet.",
+        1,
+        43200,
+    ),
+    ParameterSpec(
+        "alert_for",
+        "--alert-for",
+        "enum",
+        "all",
+        "Which arrivals flash the panel: all devices, or only iPhones. Every arrival "
+        "is still listed on this page.",
+        choices=("all", "iphones"),
     ),
 )
 

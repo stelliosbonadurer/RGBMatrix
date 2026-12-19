@@ -1,4 +1,5 @@
-"""Phone access to a managed run (D-007): the snapshot, and Test alert.
+"""Phone access to a managed run (D-007): the snapshot, Test alert,
+and marking a device as an iPhone when it can't be recognized (D-008).
 
 The listener thread calls :meth:`LiveControl.apply` directly; everything it
 reads goes through ``view`` (which takes the watcher's lock), so no frame
@@ -15,14 +16,16 @@ from matrix_controller.runtime_transport import RuntimeControlError
 
 PROTOCOL_VERSION = 1
 VISUALIZATION_ID = "network_watcher"
-ACTIONS = ("test_alert",)
+ACTIONS = ("test_alert", "mark_iphone")
 LISTENER_RETRY_SECONDS = 0.25
 
 
 class LiveControl:
-    def __init__(self, view: Callable[[], dict], test_alert: Callable[[], None], *, run_id: str) -> None:
+    def __init__(self, view: Callable[[], dict], test_alert: Callable[[], None],
+                 mark_iphone: Callable[[str, bool], bool], *, run_id: str) -> None:
         self._view = view
         self._test_alert = test_alert
+        self._mark_iphone = mark_iphone
         self.run_id = str(run_id)
         self.revision = 0
 
@@ -51,7 +54,15 @@ class LiveControl:
                 "action is not supported",
                 path=action if isinstance(action, str) else None,
             )
-        self._test_alert()
+        if action == "test_alert":
+            self._test_alert()
+        else:
+            args = command.get("args")
+            mac, iphone = (args.get("mac"), args.get("iphone")) if isinstance(args, dict) else (None, None)
+            if not isinstance(mac, str) or type(iphone) is not bool:
+                raise RuntimeControlError("invalid_value", "mac must be text and iphone a boolean", path=action)
+            if not self._mark_iphone(mac, iphone):
+                raise RuntimeControlError("invalid_value", "that device is not known", path="mac")
         self.revision += 1
         return self.snapshot()
 

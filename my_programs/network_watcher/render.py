@@ -10,7 +10,7 @@ Text uses the upstream BDF fonts: ``small`` 4x6 (16 characters a line) and
 from __future__ import annotations
 
 from dataclasses import dataclass
-import time
+import unicodedata
 from typing import Sequence, Union
 
 SMALL, BIG = "small", "big"
@@ -59,6 +59,13 @@ class Rect:
 
 
 Op = Union[Text, Fill, Rect]
+
+
+def panel_text(text: str) -> str:
+    """The fonts draw ASCII: a curly apostrophe or an accent becomes the plain one."""
+
+    text = text.replace("\u2019", "'").replace("\u2018", "'")
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
 
 
 def fit(text: str, font: str = SMALL, width: int = 64) -> str:
@@ -142,42 +149,58 @@ def status_line(view: dict, now: float) -> tuple[str, Color] | None:
         return None
     event = events[-1]
     sign, color = ("+", GREEN) if event["kind"] == "joined" else ("-", RED)
-    label = event.get("name") or "*." + event["ip"].rsplit(".", 1)[-1]
+    label = panel_text(event.get("name") or "") or "*." + event["ip"].rsplit(".", 1)[-1]
     when = ago(now - event["at"])
     room = 15 - len(when) - 2  # sign, space; the line starts at x=1
     return f"{sign}{label[:room]} {when}", color
 
 
-def strobe(elapsed: float, width: int = 64) -> list[Op]:
-    """The aggressive part: the whole panel flashes red and white (D-006)."""
+def strobe(device: dict, elapsed: float, width: int = 64) -> list[Op]:
+    """The aggressive part: the whole panel flashes, saying iPhone, new, or back."""
 
     red_phase = (elapsed % STROBE_PERIOD) < STROBE_PERIOD / 2
     ops: list[Op] = [Fill(RED if red_phase else WHITE)]
     ink = WHITE if red_phase else RED
-    ops.append(centered("NEW", BIG, 30, ink, width))
-    ops.append(centered("DEVICE", SMALL, 42, ink, width))
+    back = device.get("away") is not None
+    if device.get("test"):
+        words = "TEST", "ALERT"
+    elif device.get("iphone"):
+        words = "IPHONE", "IS BACK" if back else "FIRST VISIT"
+    else:
+        words = ("BACK" if back else "NEW"), "DEVICE"
+    ops.append(centered(words[0], BIG, 30, ink, width))
+    ops.append(centered(words[1], SMALL, 42, ink, width))
     return ops
 
 
-def card(device: dict, count: int, joined_at: float, remaining: float, hold: float,
+def card(device: dict, count: int, remaining: float, hold: float,
          now: float, width: int = 64) -> list[Op]:
-    """Who joined: name, IP, MAC, private flag, when, and the new count."""
+    """Who joined: name, IP, MAC, type, how long it was away, and the new count."""
 
     ops: list[Op] = []
     # A slow red border pulse keeps the card noticeable after the strobe.
     if int(now * 2) % 2 == 0:
         ops += [Rect(0, 0, width - 1, 0, RED), Rect(0, 0, 0, 63, RED),
                 Rect(width - 1, 0, width - 1, 63, RED), Rect(0, 63, width - 1, 63, RED)]
-    title = "TEST ALERT" if device.get("test") else "NEW DEVICE"
+    away = device.get("away")
+    if device.get("test"):
+        title = "TEST ALERT"
+    elif device.get("iphone"):
+        title = "IPHONE IS BACK" if away is not None else "NEW IPHONE"
+    else:
+        title = "DEVICE IS BACK" if away is not None else "NEW DEVICE"
     ops.append(centered(title, SMALL, 7, YELLOW, width))
-    name = device.get("name") or ("router" if device.get("kind") == "router" else "unknown")
+    name = panel_text(device.get("name") or "") or "unknown"
     for row, line in enumerate(wrap(name, 15, 2)):
         ops.append(Text(SMALL, 2, 15 + row * SMALL_LINE, WHITE if device.get("name") else GREY, line))
     ops.append(Text(SMALL, 2, 30, CYAN, fit(device.get("ip", ""), SMALL, width - 2)))
     ops.append(Text(SMALL, 2, 37, GREEN, compact_mac(device.get("mac", ""))))
-    if device.get("private"):
-        ops.append(Text(SMALL, 2, 44, PINK, "PRIVATE MAC"))
-    ops.append(Text(SMALL, 2, 51, GREY, time.strftime("AT %H:%M:%S", time.localtime(joined_at))))
+    kind = panel_text(device.get("type") or "Unknown").upper()
+    ops.append(Text(SMALL, 2, 44, PINK, fit(kind, SMALL, width - 3)))
+    if not device.get("test"):
+        # How long, not when: the Pi's clock may be set to another time zone.
+        gone = "FIRST VISIT" if away is None else f"AWAY {ago(away).upper()}"
+        ops.append(Text(SMALL, 2, 51, YELLOW, gone))
     ops.append(Text(SMALL, 2, 58, WHITE, fit(f"NOW {count} DEVICES", SMALL, width - 2)))
     # The time left on the card, shrinking.
     bar = int((width - 4) * max(0.0, min(1.0, remaining / hold))) if hold > 0 else 0

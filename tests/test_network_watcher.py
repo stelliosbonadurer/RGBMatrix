@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import struct
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,9 +34,11 @@ from network_watcher.discovery import (
     probe_targets,
     scanned_network,
 )
+from network_watcher.history import History, open_history
+from network_watcher.identity import Profile, classify, parse_records, profile_from_records
 from network_watcher.live import LiveControl
 from network_watcher.main import Watcher
-from network_watcher.tracker import Tracker
+from network_watcher.tracker import Device, Tracker
 
 ADDR_JSON = json.dumps([
     {"ifname": "lo", "flags": ["LOOPBACK", "UP"], "address": "00:00:00:00:00:00",
@@ -199,15 +202,122 @@ class TrackerTests(unittest.TestCase):
         self.tracker.observe(scan(ROUTER))
         self.tracker.observe(scan(ROUTER))
         self.tracker.observe(scan(ROUTER, TV))
-        wanted = [d.ip for d in self.tracker.needs_names()]
+        wanted = [d.ip for d in self.tracker.needs_identity()]
         self.assertIn(TV[0], wanted)
-        named = self.tracker.apply_names(wanted, {TV[0]: "LGwebOSTV"})
-        self.assertEqual([d.name for d in named], ["LGwebOSTV"])
-        self.assertEqual(self.tracker.events[-1].name, "LGwebOSTV")
-        # Unnamed devices are not asked again until the retry interval passes.
-        self.assertNotIn(ROUTER[0], [d.ip for d in self.tracker.needs_names()])
+        self.tracker.apply_identity(wanted, {TV[0]: Profile(name="LGwebOSTV")})
+        self.assertEqual((self.tracker.events[-1].name, self.tracker.events[-1].type), ("LGwebOSTV", "TV"))
+        # A known device isn't asked again; an unknown one is, quickly at first, then rarely.
+        self.tracker.observe(scan(ROUTER, TV, PHONE))
+        for _ in range(3):
+            self.assertEqual([d.ip for d in self.tracker.needs_identity() if d.ip in (TV[0], PHONE[0])], [PHONE[0]])
+            self.tracker.apply_identity([PHONE[0]], {})
+        self.assertNotIn(PHONE[0], [d.ip for d in self.tracker.needs_identity()])
         self.clock.now += 301
-        self.assertIn(ROUTER[0], [d.ip for d in self.tracker.needs_names()])
+        self.assertIn(PHONE[0], [d.ip for d in self.tracker.needs_identity()])
+        # A later silent lookup keeps what was learned.
+        self.tracker.apply_identity([TV[0]], {TV[0]: Profile()})
+        self.assertEqual(self.tracker.devices[TV[1]].name, "LGwebOSTV")
+
+    def test_only_a_long_absence_alerts(self) -> None:
+        self.tracker.return_seconds = 7200
+        self.tracker.observe(scan(ROUTER))
+        self.tracker.observe(scan(ROUTER))
+        first = self.tracker.observe(scan(ROUTER, PHONE))[0]
+        self.assertEqual((first.alert, first.away), (True, None))
+        for gone, alert in ((3600, False), (18000, True)):
+            self.clock.now += gone - 30
+            self.assertEqual([e.kind for e in self.tracker.observe(scan(ROUTER))], ["left"])
+            self.assertEqual([d.mac for d in self.tracker.away_devices()], [PHONE[1]])
+            self.clock.now += 30
+            event = self.tracker.observe(scan(ROUTER, PHONE))[0]
+            self.assertEqual((event.kind, event.away, event.alert), ("joined", gone, alert))
+        self.assertEqual(self.tracker.devices[PHONE[1]].visits, 3)
+        self.assertEqual(self.tracker.devices[PHONE[1]].first_seen, 1000.0)
+
+    def restarted(self) -> Tracker:
+        after = Tracker(forget_seconds=600, return_seconds=7200, clock=self.clock)
+        after.restore(json.loads(json.dumps(self.tracker.saved())))
+        return after
+
+    def test_history_survives_a_restart(self) -> None:
+        self.tracker.observe(scan(ROUTER))
+        self.tracker.observe(scan(ROUTER))
+        self.tracker.observe(scan(ROUTER, PHONE))
+        self.tracker.mark_iphone(PHONE[1], True)
+        # A quick restart continues the stay, even when the phone misses the baseline.
+        self.clock.now += 60
+        after = self.restarted()
+        after.observe(scan(ROUTER))
+        after.observe(scan(ROUTER))
+        self.assertEqual(after.observe(scan(ROUTER, PHONE)), [])
+        phone = after.devices[PHONE[1]]
+        self.assertEqual((phone.arrived, phone.arrival_seen, phone.visits, phone.is_iphone), (1000.0, True, 1, True))
+        # After a long stop, whoever is here at the start came at an unknown time...
+        self.clock.now += 20_000
+        after = self.restarted()
+        self.assertEqual(after.observe(scan(ROUTER, PHONE)), [])
+        self.assertFalse(after.devices[PHONE[1]].arrival_seen)
+        # ...but a phone that comes later alerts with its real absence.
+        after = self.restarted()
+        after.observe(scan(ROUTER))
+        after.observe(scan(ROUTER))
+        event = after.observe(scan(ROUTER, PHONE))[0]
+        self.assertEqual((event.alert, event.away, event.type), (True, 20_060, "iPhone"))
+
+    def test_damaged_records_are_skipped(self) -> None:
+        good = Device(TV[1], TV[0], 1.0, 2.0, arrived=1.0).saved()
+        self.assertEqual(self.tracker.restore({"a": {}, "b": {**good, "ip": "x"}, TV[1]: good}), 1)
+
+
+class IdentityTests(unittest.TestCase):
+    def test_classify(self) -> None:
+        for expected, args in {
+            "iPhone": ("Sam\u2019s iPhone", None, (), True),
+            "iPad": ("iPad", None, (), True),
+            "iPhone or iPad": (None, None, (), True),
+            "Mac": ("Stellios's Air", "Mac16,12", ("AirPlay",), False),
+            "Printer": ("HP4BDB8", "HP ENVY", ("Printing",), False),
+            "TV": ("LGwebOSTV", None, ("Google Cast",), False),
+            "Windows PC": ("DESKTOP-O6CIVC7", None, (), False),
+            "Unknown": (None, None, (), False),
+        }.items():
+            with self.subTest(expected):
+                self.assertEqual(classify(*args)[0], expected)
+
+    def test_service_records_give_the_model_and_friendly_name(self) -> None:
+        def record(owner: str, kind: int, data: bytes) -> bytes:
+            return names.encode_name(owner) + struct.pack("!HHIH", kind, 1, 120, len(data)) + data
+
+        instance = "Sam\u2019s Mac._companion-link._tcp.local"
+        packet = struct.pack("!HHHHHH", 0, 0x8400, 0, 1, 0, 1)
+        packet += record("_companion-link._tcp.local", 12, names.encode_name(instance))
+        packet += record("Sam\u2019s Mac._device-info._tcp.local", 16, b"\x0emodel=Mac16,12")
+        profile = profile_from_records(parse_records(packet))
+        self.assertEqual((profile.name, profile.model, profile.services),
+                         ("Sam\u2019s Mac", "Mac16,12", ("Apple Continuity",)))
+        for length in range(len(packet)):  # a cut-off packet never raises
+            parse_records(packet[:length])
+
+
+class HistoryTests(unittest.TestCase):
+    def test_round_trip_and_an_unusable_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            lines: list[str] = []
+            history = open_history(lines.append, directory)
+            self.assertEqual(history.load(), {})
+            self.assertTrue(history.save({"m": {"ip": "1.2.3.4"}}))
+            self.assertEqual(open_history(lines.append, directory).load(), {"m": {"ip": "1.2.3.4"}})
+            path = Path(directory) / "network-watcher" / "devices.json"
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            path.write_text("{broken")
+            self.assertEqual(history.load(), {})
+            self.assertEqual(path.with_name("devices.json.unusable").read_text(), "{broken")
+            self.assertEqual(len(lines), 1)
+
+    def test_without_a_state_directory_nothing_is_kept(self) -> None:
+        history = open_history(lambda line: None, "/nonexistent/state")
+        self.assertFalse(history.available)
+        self.assertFalse(history.save({}))
 
 
 class NamesTests(unittest.TestCase):
@@ -280,24 +390,33 @@ class RenderTests(unittest.TestCase):
         self.assertIn("LEARNING...", [op.text for op in learning if isinstance(op, render.Text)])
 
     def test_strobe_alternates_red_and_white(self) -> None:
-        first = render.strobe(0.0)[0]
-        second = render.strobe(render.STROBE_PERIOD / 2 + 0.01)[0]
+        first = render.strobe({}, 0.0)[0]
+        second = render.strobe({}, render.STROBE_PERIOD / 2 + 0.01)[0]
         self.assertEqual({first.color, second.color}, {render.RED, render.WHITE})
-        self.assert_fits(render.strobe(0.0))
+        for device, words in (
+            ({}, ["NEW", "DEVICE"]),
+            ({"away": 60.0}, ["BACK", "DEVICE"]),
+            ({"iphone": True, "away": None}, ["IPHONE", "FIRST VISIT"]),
+            ({"iphone": True, "away": 60.0}, ["IPHONE", "IS BACK"]),
+        ):
+            ops = render.strobe(device, 0.0)
+            self.assertEqual([op.text for op in ops if isinstance(op, render.Text)], words)
+            self.assert_fits(ops)
 
     def test_card_shows_the_device(self) -> None:
-        device = {"ip": "192.168.40.197", "mac": "7a:c1:17:1a:c8:68", "name": "Stellios-iPhone-Fifteen-Pro",
-                  "private": True, "kind": "device"}
-        ops = render.card(device, 8, joined_at=0.0, remaining=15, hold=30, now=0.0)
+        device = {"ip": "192.168.40.197", "mac": "7a:c1:17:1a:c8:68", "name": "Zo\u00eb\u2019s iPhone Fifteen Pro",
+                  "private": True, "kind": "device", "type": "iPhone or iPad", "iphone": True, "away": 18000.0}
+        ops = render.card(device, 8, remaining=15, hold=30, now=0.0)
         texts = [op.text for op in ops if isinstance(op, render.Text)]
-        self.assertIn("NEW DEVICE", texts)
+        self.assertIn("IPHONE IS BACK", texts)
         self.assertIn("192.168.40.197", texts)
         self.assertIn("7AC117-1AC868", texts)
-        self.assertIn("PRIVATE MAC", texts)
+        self.assertIn("IPHONE OR IPAD", texts)
+        self.assertIn("AWAY 5H", texts)
         self.assertIn("NOW 8 DEVICES", texts)
-        self.assertIn("Stellios-iPhone", texts)
+        self.assertIn("Zoe's iPhone Fi", texts)
         self.assert_fits(ops)
-        unknown = render.card({"ip": "1.2.3.4", "mac": "", "test": True}, 1, 0.0, 0, 30, 0.5)
+        unknown = render.card({"ip": "1.2.3.4", "mac": "", "test": True}, 1, 0, 30, 0.5)
         self.assertIn("TEST ALERT", [op.text for op in unknown if isinstance(op, render.Text)])
         self.assertIn("unknown", [op.text for op in unknown if isinstance(op, render.Text)])
 
@@ -333,7 +452,9 @@ class FakeScanner:
 
 
 class WatcherTests(unittest.TestCase):
-    def make(self, *results: ScanResult) -> tuple[Watcher, list[str]]:
+    answers: dict = {}
+
+    def make(self, *results: ScanResult, **options) -> tuple[Watcher, list[str]]:
         lines: list[str] = []
         clock = Clock()
         watcher = Watcher(
@@ -341,10 +462,11 @@ class WatcherTests(unittest.TestCase):
             Alerts(5, 30, clock=clock),
             FakeScanner(list(results)),
             interval=30,
-            names=lambda ips: {TV[0]: "LGwebOSTV"} if TV[0] in ips else {},
+            identify=lambda ips: {TV[0]: Profile(name="LGwebOSTV"), **self.answers},
             clock=clock,
             wall=clock,
             out=lines.append,
+            **options,
         )
         return watcher, lines
 
@@ -353,16 +475,47 @@ class WatcherTests(unittest.TestCase):
         for _ in range(3):
             watcher.scan_once()
         self.assertTrue(any(line.startswith("2 devices on 192.168.40.0/24") for line in lines))
-        self.assertIn(f"NEW DEVICE {TV[0]} {TV[1]} LGwebOSTV (device); now 3 devices", lines)
+        self.assertIn(f"ARRIVED never seen before: {TV[0]} {TV[1]} LGwebOSTV (TV); now 3 devices", lines)
         self.assertIsInstance(watcher.frame()[0], render.Fill)  # strobing
         watcher.alerts._clock.now += 6
         texts = [op.text for op in watcher.frame() if isinstance(op, render.Text)]
         self.assertIn("LGwebOSTV", texts)
 
+    def test_iphones_only_waits_until_the_phone_is_recognized(self) -> None:
+        watcher, _ = self.make(*[scan(ROUTER)] * 2, *[scan(ROUTER, TV, PHONE)] * 2, iphones_only=True)
+        for _ in range(3):
+            watcher.scan_once()
+        self.assertIsNone(watcher.alerts.phase())  # the TV never alerts; the phone isn't known yet
+        self.answers = {PHONE[0]: Profile(sync_port=True)}
+        watcher.scan_once()
+        device = watcher.alerts.phase().alert.device
+        self.assertEqual((device["mac"], device["type"]), (PHONE[1], "iPhone or iPad"))
+        self.assertEqual(watcher.alerts.waiting, 0)
+
+    def test_history_is_saved_on_a_change(self) -> None:
+        saved = []
+        history = History(None)
+        history.save = lambda devices: saved.append(devices) or True
+        watcher, _ = self.make(scan(ROUTER), scan(ROUTER), scan(ROUTER), scan(ROUTER, PHONE), history=history)
+        for expected in (0, 1, 1, 2):  # the baseline, a quiet scan, an arrival
+            watcher.scan_once()
+            self.assertEqual(len(saved), expected)
+        self.assertIn(PHONE[1], saved[-1])
+
+    def test_a_crowded_snapshot_fits_the_relay_and_keeps_iphones(self) -> None:
+        crowd = [(f"192.168.40.{i}", f"aa:aa:aa:aa:aa:{i:02x}") for i in range(2, 200)]
+        self.answers = {ip: Profile("\u2019" * 63, "m" * 63, "k" * 63, ("Apple Continuity",) * 8) for ip, _ in crowd}
+        self.answers["192.168.40.199"] = Profile(sync_port=True)
+        watcher, _ = self.make(scan(*crowd))
+        watcher.scan_once()
+        view = watcher.view()
+        self.assertEqual((view["count"], view["devices"][0]["ip"]), (199, "192.168.40.199"))
+        self.assertLess(len(json.dumps(view)), 63 * 1024)
+
     def test_live_snapshot_and_test_alert(self) -> None:
         watcher, _ = self.make(scan(ROUTER, TV))
         watcher.scan_once()
-        live = LiveControl(watcher.view, watcher.test_alert, run_id="r1")
+        live = LiveControl(watcher.view, watcher.test_alert, watcher.mark_iphone, run_id="r1")
         state = live.apply("snapshot", {})["state"]
         self.assertEqual(state["count"], 3)
         self.assertEqual([d["ip"] for d in state["devices"]], [ROUTER[0], TV[0], WLAN.address])
@@ -371,6 +524,14 @@ class WatcherTests(unittest.TestCase):
         reply = live.apply("command", {"command": {"operation": "action", "action": "test_alert"}})
         self.assertEqual(reply["revision"], 1)
         self.assertEqual(reply["state"]["alert"], WLAN.address)
+        def mark(mac: object) -> dict:
+            args = {"mac": mac, "iphone": True}
+            return live.apply("command", {"command": {"operation": "action", "action": "mark_iphone", "args": args}})
+
+        self.assertEqual([d["ip"] for d in mark(TV[1])["state"]["devices"] if d["iphone"]], [TV[0]])
+        for bad in ("nope", None):
+            with self.assertRaises(RuntimeControlError):
+                mark(bad)
         with self.assertRaises(RuntimeControlError):
             live.apply("stats", {})
         with self.assertRaises(RuntimeControlError):

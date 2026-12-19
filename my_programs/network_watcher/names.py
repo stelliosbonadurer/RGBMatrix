@@ -175,12 +175,3 @@ def dns_names(
         if name and name != futures[future]:
             names[futures[future]] = name
     return names
-
-
-def resolve_names(ips: Iterable[str]) -> dict[str, str]:
-    """DNS first, mDNS for the rest (D-005)."""
-
-    ips = list(ips)
-    names = dns_names(ips)
-    names.update(mdns_names([ip for ip in ips if ip not in names]))
-    return names

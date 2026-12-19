@@ -375,13 +375,15 @@ h1 {
 
 /* ---- Network Watcher devices --------------------------------------------- */
 
-.nw-devices, .nw-events { list-style: none; margin: 12px 0 0; padding: 0; }
-.nw-device { padding: 8px 0; border-top: 1px solid var(--line); }
-.nw-device:first-child { border-top: 0; }
-.nw-absent { opacity: 0.55; }
-.nw-name { font-weight: 650; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.nw-tag { font-size: 12px; font-weight: 500; color: var(--muted); border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; }
-.nw-address { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.nw-events { list-style: none; margin: 4px 0 0; padding: 0; }
+.nw-device { border-top: 1px solid var(--line); }
+.nw-subtitle + .nw-device { border-top: 0; }
+.nw-absent > summary { opacity: 0.6; }
+.nw-name { font-weight: 650; padding: 12px 0; cursor: pointer; overflow-wrap: anywhere; }
+.nw-tag { display: inline-block; margin-left: 8px; font-size: 12px; font-weight: 500; color: var(--muted); border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; }
+.nw-iphone { color: var(--cyan); }
+.nw-details { grid-template-columns: auto minmax(0, 1fr); }
+.nw-device .button { margin-bottom: 12px; }
 .nw-subtitle { font-size: 14px; margin: 16px 0 0; color: var(--muted); }
 .nw-events li { font-size: 13px; padding: 2px 0; }
 .changed-marker { color: var(--pink); font-size: 12px; }

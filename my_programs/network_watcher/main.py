@@ -32,10 +32,15 @@ from network_watcher import render
 from network_watcher.alerts import Alerts
 from network_watcher.discovery import Scanner, ScanResult
 from network_watcher.live import LiveControl, start_listener
-from network_watcher.names import resolve_names
+from network_watcher.history import History, open_history
+from network_watcher.identity import UNKNOWN, Profile, identify
 from network_watcher.tracker import SELF, Event, Tracker
 
 FRAME_SECONDS = 0.05
+SAVE_SECONDS = 300.0  # between saves when nothing but "last seen" changed
+LATE_ALERT_SECONDS = 300.0  # an iPhone recognized this long after it joined still alerts
+MAX_SHOWN = 45  # devices in one snapshot (its frame holds 64 KiB)
+MAX_AWAY_SHOWN = 15
 
 
 def log(message: str) -> None:
@@ -45,7 +50,11 @@ def log(message: str) -> None:
 def describe(device: dict) -> str:
     name = device.get("name") or "unnamed"
     private = ", private MAC" if device.get("private") else ""
-    return f"{device['ip']} {device['mac']} {name} ({device.get('kind', 'device')}{private})"
+    return f"{device['ip']} {device['mac']} {name} ({device.get('type', UNKNOWN)}{private})"
+
+
+def absence(away: float | None) -> str:
+    return "never seen before" if away is None else f"away {render.ago(away)}"
 
 
 class Watcher:
@@ -58,7 +67,9 @@ class Watcher:
         scanner: Any,
         *,
         interval: float,
-        names: Callable[[list[str]], dict[str, str]] = resolve_names,
+        identify: Callable[[list[str]], dict[str, Profile]] = identify,
+        history: History | None = None,
+        iphones_only: bool = False,
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
         out: Callable[[str], None] = log,
@@ -67,7 +78,12 @@ class Watcher:
         self.alerts = alerts
         self.scanner = scanner
         self.interval = float(interval)
-        self._names = names
+        self._identify = identify
+        self._history = history or History(None)
+        self._save_lock = threading.Lock()
+        self._saved_at = clock()
+        self.iphones_only = iphones_only
+        self._undecided: dict[str, Event] = {}  # joins that may yet prove to be iPhones
         self._clock = clock
         self._wall = wall
         self._log = out
@@ -85,14 +101,14 @@ class Watcher:
                 self.scanning = False
         with self.lock:
             events = self.tracker.observe(result)
-            for event in events:
-                if event.kind == "joined":
-                    self.alerts.push(self.tracker.devices[event.mac].as_dict(), event.at)
-            lookup = [d.ip for d in self.tracker.needs_names()]
-        names = self._names(lookup) if lookup else {}
+            lookup = [d.ip for d in self.tracker.needs_identity()]
+        # About two seconds, before the alert so it can say "iPhone".
+        profiles = self._identify(lookup) if lookup else {}
         with self.lock:
-            self.tracker.apply_names(lookup, names)
-            devices = {d.mac: d.as_dict() for d in self.tracker.devices.values()}
+            self.tracker.apply_identity(lookup, profiles)
+            self._raise_alerts(events)
+            known = {**self.tracker.past, **self.tracker.devices}
+            devices = {e.mac: known[e.mac].as_dict() for e in events}
             count = self.tracker.count
             ready = was_warming and not self.tracker.warming_up
             listing = [d.as_dict() for d in self.tracker.sorted_devices()]
@@ -103,13 +119,43 @@ class Watcher:
             for device in listing:
                 self._log(f"  {describe(device)}")
         for event in events:
-            device = devices.get(event.mac) or event.as_dict()
-            if event.kind == "joined":
-                self._log(f"NEW DEVICE {describe(device)}; now {event.count} devices")
-            else:
-                name = event.name or "unnamed"
-                self._log(f"device left {event.ip} {event.mac} {name}; now {event.count} devices")
+            what = f"ARRIVED {absence(event.away)}:" if event.kind == "joined" else "left:"
+            self._log(f"{what} {describe(devices[event.mac])}; now {event.count} devices")
+        if events or ready or self._clock() - self._saved_at >= SAVE_SECONDS:
+            self.save()
         return events
+
+    def _raise_alerts(self, events: list[Event]) -> None:
+        """Queue this scan's alerts, and any for a device only now recognized."""
+
+        for event in events:
+            if event.kind == "joined" and event.alert:
+                self._undecided[event.mac] = event
+            elif event.kind == "left":
+                self._undecided.pop(event.mac, None)
+        for mac, event in list(self._undecided.items()):
+            device = self.tracker.devices.get(mac)
+            if device is None:
+                del self._undecided[mac]
+            elif device.is_iphone or not self.iphones_only:
+                self.alerts.push({**device.as_dict(), "away": event.away}, event.at)
+                del self._undecided[mac]
+            elif device.identity[0] != UNKNOWN or self._wall() - event.at > LATE_ALERT_SECONDS:
+                del self._undecided[mac]
+
+    def save(self) -> None:
+        with self._save_lock:
+            with self.lock:
+                saved = self.tracker.saved()
+            self._history.save(saved)
+            self._saved_at = self._clock()
+
+    def mark_iphone(self, mac: str, marked: bool) -> bool:
+        with self.lock:
+            found = self.tracker.mark_iphone(mac, marked)
+        if found:
+            self.save()
+        return found
 
     def run(self, stop: threading.Event) -> None:
         while not stop.is_set():
@@ -129,6 +175,21 @@ class Watcher:
         self._log("test alert")
 
     def view(self) -> dict:
+        """The phone's snapshot: :meth:`summary` plus the details only the page shows."""
+
+        view = self.summary()
+        with self.lock:
+            away = self.tracker.away_devices()
+        # iPhones first, so a cap on a crowded network never hides one.
+        view["devices"] = sorted(view["devices"], key=lambda d: not d["iphone"])[:MAX_SHOWN]
+        view["away"] = [d.as_dict() for d in sorted(away, key=lambda d: not d.is_iphone)[:MAX_AWAY_SHOWN]]
+        view["away_count"] = len(away)
+        view["remembers"] = self._history.available
+        view["return_seconds"] = self.tracker.return_seconds
+        view["iphones_only"] = self.iphones_only
+        return view
+
+    def summary(self) -> dict:
         with self.lock:
             tracker = self.tracker
             phase = self.alerts.phase()
@@ -161,7 +222,7 @@ class Watcher:
             phase = self.alerts.phase()
             if phase is not None:
                 if phase.name == "strobe":
-                    return render.strobe(phase.elapsed, width)
+                    return render.strobe(phase.alert.device, phase.elapsed, width)
                 device = dict(phase.alert.device)
                 current = self.tracker.devices.get(device.get("mac", ""))
                 if current is not None:  # a name found after the join
@@ -169,13 +230,12 @@ class Watcher:
                 return render.card(
                     device,
                     self.tracker.count,
-                    phase.alert.joined_at,
                     phase.remaining,
                     self.alerts.hold_seconds,
                     now,
                     width,
                 )
-        view = self.view()
+        view = self.summary()
         return render.home(view, now, width, height)
 
 
@@ -221,16 +281,30 @@ def main() -> int:
     args = app.process_args()
 
     fonts = load_fonts()
+    history = open_history(log)  # before matrix init gives up root
     import rgbmatrix.graphics as graphics
 
     if not app.initialize_matrix():
         return 1
-    tracker = Tracker(forget_seconds=args.forget_minutes * 60.0)
+    tracker = Tracker(
+        forget_seconds=args.forget_minutes * 60.0,
+        return_seconds=args.return_alert_minutes * 60.0,
+    )
+    remembered = tracker.restore(history.load())
     alerts = Alerts(args.blink_seconds, args.alert_hold_seconds)
-    watcher = Watcher(tracker, alerts, Scanner(), interval=args.scan_interval)
+    watcher = Watcher(
+        tracker,
+        alerts,
+        Scanner(),
+        interval=args.scan_interval,
+        history=history,
+        iphones_only=args.alert_for == "iphones",
+    )
     log(
         f"scanning every {args.scan_interval} s, blink {args.blink_seconds} s, "
-        f"card {args.alert_hold_seconds} s, forget after {args.forget_minutes} min"
+        f"card {args.alert_hold_seconds} s, forget after {args.forget_minutes} min, "
+        f"alert for {args.alert_for} after {args.return_alert_minutes} min away; "
+        f"{remembered} devices remembered"
     )
 
     stop = threading.Event()
@@ -243,7 +317,10 @@ def main() -> int:
         scan_thread.start()
         if runtime_client is not None:
             live = LiveControl(
-                watcher.view, watcher.test_alert, run_id=os.environ.get("RGB_MATRIX_RUN_ID", "local")
+                watcher.view,
+                watcher.test_alert,
+                watcher.mark_iphone,
+                run_id=os.environ.get("RGB_MATRIX_RUN_ID", "local"),
             )
             listener = start_listener(runtime_client.serve, live.apply, stop)
         while True:
@@ -261,6 +338,7 @@ def main() -> int:
             listener.join(timeout=1.0)
         app.clear()
         app.swap_canvas()
+        watcher.save()
         signal.signal(signal.SIGTERM, previous_sigterm)
     log("stopped")
     return 0
