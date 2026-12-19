@@ -253,6 +253,9 @@ def main() -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        # The supervisor can signal twice; a second one must not cut this short.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         stop.set()
         if listener is not None:
             listener.join(timeout=1.0)
