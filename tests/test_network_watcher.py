@@ -5,10 +5,12 @@ from __future__ import annotations
 import ipaddress
 import json
 from pathlib import Path
+import socket
 import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 for path in (ROOT, ROOT / "my_programs"):
@@ -16,7 +18,7 @@ for path in (ROOT, ROOT / "my_programs"):
         sys.path.insert(0, str(path))
 
 from matrix_controller.runtime_transport import RuntimeControlError
-from network_watcher import names, render
+from network_watcher import discovery, names, render
 from network_watcher.alerts import Alerts
 from network_watcher.discovery import (
     Interface,
@@ -116,13 +118,51 @@ class DiscoveryTests(unittest.TestCase):
         scanner = Scanner(run_command=run, send=lambda t: sent.append(t) or len(t),
                           sleep=slept.append, clock=lambda: next(clock))
         result = scanner.scan()
-        self.assertEqual(slept, [7.0])
-        self.assertEqual(len(sent[0]), 253)
+        self.assertEqual(slept, [3.5, 3.5])
+        self.assertEqual([len(targets) for targets in sent], [253, 253])
+        self.assertIsNone(result.error)
         self.assertEqual(result.network, "192.168.40.0/24")
         self.assertEqual(result.gateway, "192.168.40.1")
         self.assertEqual(result.devices[0], Sighting("192.168.40.204", "2c:cf:67:50:bf:6e", is_self=True))
         self.assertEqual(len(result.devices), 3)
         self.assertIn(("-s", "neigh", "show", "dev", "wlan0"), calls)
+
+    def test_every_address_is_probed_though_unanswered_probes_fill_a_socket(self) -> None:
+        # As on the Pi: datagrams waiting for ARP stay in the send buffer, which
+        # takes about 224. With one socket, .225 and up were never probed.
+        probed = []
+
+        class Socket:
+            def __init__(self, *_args) -> None:
+                self.waiting = 0
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args) -> None:
+                pass
+
+            def setblocking(self, _flag) -> None:
+                pass
+
+            def sendto(self, _data, address) -> None:
+                if self.waiting >= 224:
+                    raise BlockingIOError(11, "Resource temporarily unavailable")
+                self.waiting += 1
+                probed.append(address[0])
+
+        targets = probe_targets(WLAN)
+        with mock.patch.object(socket, "socket", Socket), mock.patch.object(discovery.time, "sleep"):
+            self.assertEqual(discovery.send_probes(targets), 253)
+        self.assertEqual(probed, targets)
+
+    def test_refused_probes_are_reported(self) -> None:
+        replies = {"route": ROUTE_JSON, "addr": ADDR_JSON, "neigh": NEIGH_JSON}
+        scanner = Scanner(run_command=lambda *a: next(v for k, v in replies.items() if k in a),
+                          send=lambda t: 223, sleep=lambda s: None)
+        result = scanner.scan()
+        self.assertEqual(result.error, "only 223 of 253 addresses probed")
+        self.assertEqual([d.ip for d in result.devices], [WLAN.address, "192.168.40.1"])  # still useful
 
     def test_no_network(self) -> None:
         scanner = Scanner(run_command=lambda *a: "[]", send=lambda t: 0, sleep=lambda s: None)
@@ -218,24 +258,25 @@ class TrackerTests(unittest.TestCase):
         self.tracker.apply_identity([TV[0]], {TV[0]: Profile()})
         self.assertEqual(self.tracker.devices[TV[1]].name, "LGwebOSTV")
 
-    def test_only_a_long_absence_alerts(self) -> None:
-        self.tracker.return_seconds = 7200
+    def test_the_forget_time_alone_decides_a_return(self) -> None:
+        self.tracker.forget_seconds = 60
         self.tracker.observe(scan(ROUTER))
         self.tracker.observe(scan(ROUTER))
-        first = self.tracker.observe(scan(ROUTER, PHONE))[0]
-        self.assertEqual((first.alert, first.away), (True, None))
-        for gone, alert in ((3600, False), (18000, True)):
-            self.clock.now += gone - 30
-            self.assertEqual([e.kind for e in self.tracker.observe(scan(ROUTER))], ["left"])
-            self.assertEqual([d.mac for d in self.tracker.away_devices()], [PHONE[1]])
-            self.clock.now += 30
-            event = self.tracker.observe(scan(ROUTER, PHONE))[0]
-            self.assertEqual((event.kind, event.away, event.alert), ("joined", gone, alert))
-        self.assertEqual(self.tracker.devices[PHONE[1]].visits, 3)
+        self.assertIsNone(self.tracker.observe(scan(ROUTER, PHONE))[0].away)
+        self.clock.now += 40  # missed one scan: still here
+        self.assertEqual(self.tracker.observe(scan(ROUTER)), [])
+        self.assertEqual(self.tracker.observe(scan(ROUTER, PHONE)), [])
+        self.clock.now += 70
+        self.assertEqual([e.kind for e in self.tracker.observe(scan(ROUTER))], ["left"])
+        self.assertEqual([d.mac for d in self.tracker.away_devices()], [PHONE[1]])
+        self.clock.now += 20
+        event = self.tracker.observe(scan(ROUTER, PHONE))[0]
+        self.assertEqual((event.kind, event.away), ("joined", 90))
+        self.assertEqual(self.tracker.devices[PHONE[1]].visits, 2)
         self.assertEqual(self.tracker.devices[PHONE[1]].first_seen, 1000.0)
 
     def restarted(self) -> Tracker:
-        after = Tracker(forget_seconds=600, return_seconds=7200, clock=self.clock)
+        after = Tracker(forget_seconds=600, clock=self.clock)
         after.restore(json.loads(json.dumps(self.tracker.saved())))
         return after
 
@@ -262,7 +303,7 @@ class TrackerTests(unittest.TestCase):
         after.observe(scan(ROUTER))
         after.observe(scan(ROUTER))
         event = after.observe(scan(ROUTER, PHONE))[0]
-        self.assertEqual((event.alert, event.away, event.type), (True, 20_060, "iPhone"))
+        self.assertEqual((event.away, event.type), (20_060, "iPhone"))
 
     def test_damaged_records_are_skipped(self) -> None:
         good = Device(TV[1], TV[0], 1.0, 2.0, arrived=1.0).saved()
@@ -480,6 +521,17 @@ class WatcherTests(unittest.TestCase):
         watcher.alerts._clock.now += 6
         texts = [op.text for op in watcher.frame() if isinstance(op, render.Text)]
         self.assertIn("LGwebOSTV", texts)
+
+    def test_a_phone_that_reconnects_flashes_the_panel(self) -> None:
+        here, gone = scan(ROUTER, PHONE), scan(ROUTER)
+        watcher, lines = self.make(here, here, gone, here)
+        watcher.tracker.forget_seconds = 60
+        for wait in (0, 20, 70, 20):
+            watcher._clock.now += wait
+            watcher.scan_once()
+        texts = [op.text for op in watcher.frame() if isinstance(op, render.Text)]
+        self.assertEqual(texts, ["BACK", "DEVICE"])
+        self.assertTrue(any(line.startswith("ARRIVED away 1m:") for line in lines))
 
     def test_iphones_only_waits_until_the_phone_is_recognized(self) -> None:
         watcher, _ = self.make(*[scan(ROUTER)] * 2, *[scan(ROUTER, TV, PHONE)] * 2, iphones_only=True)

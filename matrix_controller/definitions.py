@@ -687,19 +687,10 @@ NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
         "--forget-minutes",
         "int",
         10,
-        "Minutes a device can go unseen before it leaves the count.",
+        "Minutes a device must go unseen to count as gone. When it comes back after "
+        "that, the panel flashes. Raise it if a sleeping phone sets it off.",
         1,
         1440,
-    ),
-    ParameterSpec(
-        "return_alert_minutes",
-        "--return-alert-minutes",
-        "int",
-        120,
-        "A device seen before flashes the panel only after being away this many "
-        "minutes, so a phone that just slept stays quiet.",
-        1,
-        43200,
     ),
     ParameterSpec(
         "alert_for",

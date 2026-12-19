@@ -2,9 +2,7 @@
 
 Devices are keyed by MAC and never forgotten outright: one not seen for
 ``forget_seconds`` moves from ``devices`` (here, counted) to ``past`` (away), and
-comes back with its history. An arrival alerts when the device was never seen
-before or was away at least ``return_seconds``; a shorter absence, such as a phone
-that slept through some scans, is logged but quiet. The first ``warmup_scans``
+comes back with its history. Every arrival, new or back, can alert. The first ``warmup_scans``
 scans of a run only set the baseline: whoever answers them was already here.
 """
 
@@ -135,7 +133,6 @@ class Event:
     at: float
     count: int  # devices after the event
     away: float | None = None  # a join's absence; None when never seen before
-    alert: bool = False
     type: str = UNKNOWN
 
     def as_dict(self) -> dict:
@@ -161,7 +158,6 @@ def ip_sort_key(ip: str) -> int:
 @dataclass
 class Tracker:
     forget_seconds: float
-    return_seconds: float = 0.0
     warmup_scans: int = WARMUP_SCANS
     clock: Callable[[], float] = time.time
     devices: dict[str, Device] = field(default_factory=dict)
@@ -270,8 +266,7 @@ class Tracker:
         device.arrival_seen, device.away_before = True, away
         if away is not None:
             device.visits += 1
-        alert = away is None or away >= self.return_seconds
-        return device, Event("joined", mac, ip, device.name, now, 0, away, alert, device.identity[0])
+        return device, Event("joined", mac, ip, device.name, now, 0, away, device.identity[0])
 
     def needs_identity(self) -> list[Device]:
         now = self.clock()

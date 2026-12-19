@@ -22,6 +22,8 @@ DISCARD_PORT = 9
 # The kernel waits 5 s (delay_first_probe_time) before re-probing a STALE entry,
 # then sends unicast probes 1 s apart; 7 s sees the first reply (D-002).
 SETTLE_SECONDS = 7.0
+PROBES_PER_SOCKET = 32
+BATCH_PAUSE_SECONDS = 0.05
 MAX_PREFIX_SCANNED = 24  # a wider subnet scans the /24 holding the Pi (D-003)
 PRESENT_STATES = frozenset({"REACHABLE", "PERMANENT", "NOARP"})
 IP_COMMAND = "ip"
@@ -210,18 +212,24 @@ def run_ip(*args: str) -> str:
 
 
 def send_probes(targets: Sequence[str]) -> int:
-    """One empty UDP datagram per address; returns how many the kernel accepted."""
+    """One empty UDP datagram per address; returns how many the kernel accepted.
+
+    A datagram to an address that hasn't answered ARP yet stays in the socket's send
+    buffer, and about 224 fill it. One socket for a whole /24 therefore never probed
+    the last 30 addresses, so each small batch gets its own.
+    """
 
     sent = 0
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.setblocking(False)
-        for target in targets:
-            try:
-                sock.sendto(b"", (target, DISCARD_PORT))
-                sent += 1
-            except OSError:
-                # A previously failed neighbor or a full queue; the next scan retries.
-                pass
+    for start in range(0, len(targets), PROBES_PER_SOCKET):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.setblocking(False)
+            for target in targets[start:start + PROBES_PER_SOCKET]:
+                try:
+                    sock.sendto(b"", (target, DISCARD_PORT))
+                    sent += 1
+                except OSError:
+                    pass  # the caller compares the count
+        time.sleep(BATCH_PAUSE_SECONDS)  # a burst of broadcasts gets lost on Wi-Fi
     return sent
 
 
@@ -272,8 +280,11 @@ class Scanner:
                 interface = Interface(interface.name, interface.address, interface.prefix, link.mac)
         network = scanned_network(interface)
         targets = probe_targets(interface)
-        self._send(targets)
-        self._sleep(self.settle_seconds)
+        # Twice: a sleeping phone can miss the kernel's three ARP tries.
+        accepted = self._send(targets)
+        self._sleep(self.settle_seconds / 2)
+        accepted = max(accepted, self._send(targets))
+        self._sleep(self.settle_seconds / 2)
         elapsed = self._clock() - started
         neighbors = parse_neighbors(self._run("-s", "neigh", "show", "dev", interface.name))
         devices = [Sighting(interface.address, interface.mac, is_self=True)]
@@ -284,5 +295,6 @@ class Scanner:
             len(targets),
             devices,
             self._clock() - started,
+            error=None if accepted == len(targets) else f"only {accepted} of {len(targets)} addresses probed",
             gateway=gateway,
         )

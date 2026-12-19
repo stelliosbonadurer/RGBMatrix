@@ -113,7 +113,7 @@ class Watcher:
             ready = was_warming and not self.tracker.warming_up
             listing = [d.as_dict() for d in self.tracker.sorted_devices()]
         if result.error:
-            self._log(f"scan failed: {result.error}")
+            self._log(f"scan problem: {result.error}")
         if ready:
             self._log(f"{count} devices on {result.network} ({result.interface.name}); watching for new ones")
             for device in listing:
@@ -129,7 +129,7 @@ class Watcher:
         """Queue this scan's alerts, and any for a device only now recognized."""
 
         for event in events:
-            if event.kind == "joined" and event.alert:
+            if event.kind == "joined":
                 self._undecided[event.mac] = event
             elif event.kind == "left":
                 self._undecided.pop(event.mac, None)
@@ -185,7 +185,6 @@ class Watcher:
         view["away"] = [d.as_dict() for d in sorted(away, key=lambda d: not d.is_iphone)[:MAX_AWAY_SHOWN]]
         view["away_count"] = len(away)
         view["remembers"] = self._history.available
-        view["return_seconds"] = self.tracker.return_seconds
         view["iphones_only"] = self.iphones_only
         return view
 
@@ -288,7 +287,6 @@ def main() -> int:
         return 1
     tracker = Tracker(
         forget_seconds=args.forget_minutes * 60.0,
-        return_seconds=args.return_alert_minutes * 60.0,
     )
     remembered = tracker.restore(history.load())
     alerts = Alerts(args.blink_seconds, args.alert_hold_seconds)
@@ -303,7 +301,7 @@ def main() -> int:
     log(
         f"scanning every {args.scan_interval} s, blink {args.blink_seconds} s, "
         f"card {args.alert_hold_seconds} s, forget after {args.forget_minutes} min, "
-        f"alert for {args.alert_for} after {args.return_alert_minutes} min away; "
+        f"alert for {args.alert_for}; "
         f"{remembered} devices remembered"
     )
 

@@ -130,6 +130,7 @@ export function liveView(status, snapshot) {
     canTest: true,
     alert: state.alert ? `Alert on the panel: ${state.alert}` : '',
     note: [
+      state.error && state.devices.length ? `Scan problem: ${state.error}.` : '',
       state.remembers === false ? 'Devices are not being remembered between runs.' : '',
       state.count > state.devices.length ? `Showing ${state.devices.length} of ${state.count} devices.` : '',
     ].filter(Boolean).join(' '),

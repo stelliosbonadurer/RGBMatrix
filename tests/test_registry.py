@@ -49,7 +49,6 @@ class RegistryTests(unittest.TestCase):
                 "blink_seconds": 5.0,
                 "alert_hold_seconds": 30,
                 "forget_minutes": 10,
-                "return_alert_minutes": 120,
                 "alert_for": "all",
             },
         )

@@ -50,6 +50,8 @@ test('lists the devices and changes', () => {
   assert.deepEqual(view.iphones, ['No iPhone seen yet']);
   assert.equal(view.canTest, true);
   assert.equal(view.note, '');
+  assert.equal(liveView(status, snapshot({error: 'only 223 of 253 addresses probed'})).note,
+    'Scan problem: only 223 of 253 addresses probed.');
   assert.equal(liveView(status, snapshot({count: 60})).note, 'Showing 2 of 60 devices.');
 });
 
