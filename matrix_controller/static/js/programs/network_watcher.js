@@ -48,6 +48,12 @@ function awayBefore(device) {
   return device.away_before === null ? 'first visit' : duration(device.away_before);
 }
 
+// "HP" + "HP ENVY" is "HP ENVY".
+function modelText({maker, model}) {
+  if (maker && model && !model.toLowerCase().startsWith(maker.toLowerCase())) return `${maker} ${model}`;
+  return model || maker || '';
+}
+
 // One device as its summary line and its details.
 export function deviceRow(device, now, {away = false} = {}) {
   const tags = [];
@@ -57,7 +63,7 @@ export function deviceRow(device, now, {away = false} = {}) {
   else if (!device.present) tags.push(`quiet ${duration(now - device.last_seen)}`);
   const details = [
     ['Type', device.type === 'Unknown' ? 'Not recognized' : `${device.type}: ${device.type_reason}`],
-    ['Model', [device.maker, device.model].filter(Boolean).join(' ')],
+    ['Model', modelText(device)],
     ['IP address', device.ip],
     ['MAC address', `${device.mac}${device.private ? ' (private)' : ''}`],
     ['Offers', device.services.join(', ')],

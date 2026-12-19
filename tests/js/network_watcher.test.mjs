@@ -70,6 +70,8 @@ test('a device has its details', () => {
   assert.equal(details['MAC address'], 'e0:85:4d:08:c9:0e (private)');
   assert.equal(details.Model, 'LG UA77');
   assert.equal(details.Visits, '4');
+  const hp = deviceRow(device({maker: 'HP', model: 'HP ENVY'}), 1000).details;
+  assert.equal(Object.fromEntries(hp).Model, 'HP ENVY');
   assert.match(details['Here since'], /\(1 min ago\)$/);
   assert.equal(row.mark, null);
   const early = Object.fromEntries(deviceRow(phone({arrival_seen: false}), 1000).details);
