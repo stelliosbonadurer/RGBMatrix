@@ -1,7 +1,7 @@
 """What the panel shows, as drawing operations (no rgbmatrix import).
 
-Three screens: home (the count), the strobe that announces a join, and the
-info card that follows it (D-006). Each function returns a list of operations
+Two screens: home (the count), and the info card for an arrival, whose border
+breathes softly at first (D-006, D-012). Each function returns a list of operations
 that ``main.draw`` replays on the canvas, so tests can check them on the Mac.
 Text uses the upstream BDF fonts: ``small`` 4x6 (16 characters a line) and
 ``big`` 10x20.
@@ -10,13 +10,14 @@ Text uses the upstream BDF fonts: ``small`` 4x6 (16 characters a line) and
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 import unicodedata
 from typing import Sequence, Union
 
 SMALL, BIG = "small", "big"
 CHAR_WIDTH = {SMALL: 4, BIG: 10}
 SMALL_LINE = 7
-STROBE_PERIOD = 0.2  # one red and one white flash: 5 per second
+BREATH_PERIOD = 2.5  # seconds for the border to brighten and fade once
 
 Color = tuple[int, int, int]
 
@@ -30,7 +31,7 @@ RED: Color = (255, 0, 0)
 PINK: Color = (230, 90, 220)
 ORANGE: Color = (255, 140, 30)
 BLUE: Color = (60, 110, 255)
-BLACK: Color = (0, 0, 0)
+SOFT_BLUE: Color = (25, 90, 150)
 
 KIND_COLORS = {"self": BLUE, "router": GREEN}
 
@@ -45,11 +46,6 @@ class Text:
 
 
 @dataclass(frozen=True)
-class Fill:
-    color: Color
-
-
-@dataclass(frozen=True)
 class Rect:
     x0: int
     y0: int
@@ -58,7 +54,7 @@ class Rect:
     color: Color
 
 
-Op = Union[Text, Fill, Rect]
+Op = Union[Text, Rect]
 
 
 def panel_text(text: str) -> str:
@@ -155,33 +151,22 @@ def status_line(view: dict, now: float) -> tuple[str, Color] | None:
     return f"{sign}{label[:room]} {when}", color
 
 
-def strobe(device: dict, elapsed: float, width: int = 64) -> list[Op]:
-    """The aggressive part: the whole panel flashes, saying iPhone, new, or back."""
+def breath(elapsed: float) -> Color:
+    """The border's color: from black up to a soft blue and back, slowly (D-012)."""
 
-    red_phase = (elapsed % STROBE_PERIOD) < STROBE_PERIOD / 2
-    ops: list[Op] = [Fill(RED if red_phase else WHITE)]
-    ink = WHITE if red_phase else RED
-    back = device.get("away") is not None
-    if device.get("test"):
-        words = "TEST", "ALERT"
-    elif device.get("iphone"):
-        words = "IPHONE", "IS BACK" if back else "FIRST VISIT"
-    else:
-        words = ("BACK" if back else "NEW"), "DEVICE"
-    ops.append(centered(words[0], BIG, 30, ink, width))
-    ops.append(centered(words[1], SMALL, 42, ink, width))
-    return ops
+    level = (1 - math.cos(2 * math.pi * elapsed / BREATH_PERIOD)) / 2
+    return tuple(round(c * level) for c in SOFT_BLUE)
 
 
 def card(device: dict, count: int, remaining: float, hold: float,
-         now: float, width: int = 64) -> list[Op]:
-    """Who joined: name, IP, MAC, type, how long it was away, and the new count."""
+         pulse: float | None = None, width: int = 64) -> list[Op]:
+    """With a breathing border while ``pulse`` counts its seconds. Who joined: name, IP, MAC, type, how long it was away, and the new count."""
 
     ops: list[Op] = []
-    # A slow red border pulse keeps the card noticeable after the strobe.
-    if int(now * 2) % 2 == 0:
-        ops += [Rect(0, 0, width - 1, 0, RED), Rect(0, 0, 0, 63, RED),
-                Rect(width - 1, 0, width - 1, 63, RED), Rect(0, 63, width - 1, 63, RED)]
+    if pulse is not None:
+        color = breath(pulse)
+        ops += [Rect(0, 0, width - 1, 0, color), Rect(0, 0, 0, 63, color),
+                Rect(width - 1, 0, width - 1, 63, color), Rect(0, 63, width - 1, 63, color)]
     away = device.get("away")
     if device.get("test"):
         title = "TEST ALERT"
@@ -189,7 +174,7 @@ def card(device: dict, count: int, remaining: float, hold: float,
         title = "IPHONE IS BACK" if away is not None else "NEW IPHONE"
     else:
         title = "DEVICE IS BACK" if away is not None else "NEW DEVICE"
-    ops.append(centered(title, SMALL, 7, YELLOW, width))
+    ops.append(centered(title, SMALL, 7, CYAN, width))
     name = panel_text(device.get("name") or "") or "unknown"
     for row, line in enumerate(wrap(name, 15, 2)):
         ops.append(Text(SMALL, 2, 15 + row * SMALL_LINE, WHITE if device.get("name") else GREY, line))
@@ -200,10 +185,10 @@ def card(device: dict, count: int, remaining: float, hold: float,
     if not device.get("test"):
         # How long, not when: the Pi's clock may be set to another time zone.
         gone = "FIRST VISIT" if away is None else f"AWAY {ago(away).upper()}"
-        ops.append(Text(SMALL, 2, 51, YELLOW, gone))
+        ops.append(Text(SMALL, 2, 51, WHITE, gone))
     ops.append(Text(SMALL, 2, 58, WHITE, fit(f"NOW {count} DEVICES", SMALL, width - 2)))
     # The time left on the card, shrinking.
     bar = int((width - 4) * max(0.0, min(1.0, remaining / hold))) if hold > 0 else 0
     if bar > 0:
-        ops.append(Rect(2, 61, 1 + bar, 61, YELLOW))
+        ops.append(Rect(2, 61, 1 + bar, 61, DIM))
     return ops

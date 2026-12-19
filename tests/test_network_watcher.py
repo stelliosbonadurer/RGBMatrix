@@ -430,24 +430,21 @@ class RenderTests(unittest.TestCase):
         learning = render.home(self.view(warming_up=True), 1000.0)
         self.assertIn("LEARNING...", [op.text for op in learning if isinstance(op, render.Text)])
 
-    def test_strobe_alternates_red_and_white(self) -> None:
-        first = render.strobe({}, 0.0)[0]
-        second = render.strobe({}, render.STROBE_PERIOD / 2 + 0.01)[0]
-        self.assertEqual({first.color, second.color}, {render.RED, render.WHITE})
-        for device, words in (
-            ({}, ["NEW", "DEVICE"]),
-            ({"away": 60.0}, ["BACK", "DEVICE"]),
-            ({"iphone": True, "away": None}, ["IPHONE", "FIRST VISIT"]),
-            ({"iphone": True, "away": 60.0}, ["IPHONE", "IS BACK"]),
-        ):
-            ops = render.strobe(device, 0.0)
-            self.assertEqual([op.text for op in ops if isinstance(op, render.Text)], words)
-            self.assert_fits(ops)
+    def test_the_border_breathes_softly(self) -> None:
+        # D-012: no flashing. It starts dark and never jumps or gets bright.
+        frames = [render.breath(i * 0.05) for i in range(151)]
+        self.assertEqual((frames[0], frames[50], frames[150]), ((0, 0, 0),) * 3)
+        self.assertEqual(frames[25], render.SOFT_BLUE)
+        self.assertLess(max(abs(a - b) for x, y in zip(frames, frames[1:]) for a, b in zip(x, y)), 12)
+        device = {"ip": "1.2.3.4", "mac": ""}
+        resting, pulsing = (render.card(device, 2, 30, 30, pulse) for pulse in (None, 1.25))
+        self.assertEqual(len(pulsing) - len(resting), 4)
+        self.assert_fits(pulsing)
 
     def test_card_shows_the_device(self) -> None:
         device = {"ip": "192.168.40.197", "mac": "7a:c1:17:1a:c8:68", "name": "Zo\u00eb\u2019s iPhone Fifteen Pro",
                   "private": True, "kind": "device", "type": "iPhone or iPad", "iphone": True, "away": 18000.0}
-        ops = render.card(device, 8, remaining=15, hold=30, now=0.0)
+        ops = render.card(device, 8, remaining=15, hold=30, pulse=0.5)
         texts = [op.text for op in ops if isinstance(op, render.Text)]
         self.assertIn("IPHONE IS BACK", texts)
         self.assertIn("192.168.40.197", texts)
@@ -457,28 +454,28 @@ class RenderTests(unittest.TestCase):
         self.assertIn("NOW 8 DEVICES", texts)
         self.assertIn("Zoe's iPhone Fi", texts)
         self.assert_fits(ops)
-        unknown = render.card({"ip": "1.2.3.4", "mac": "", "test": True}, 1, 0, 30, 0.5)
+        unknown = render.card({"ip": "1.2.3.4", "mac": "", "test": True}, 1, 0, 30)
         self.assertIn("TEST ALERT", [op.text for op in unknown if isinstance(op, render.Text)])
         self.assertIn("unknown", [op.text for op in unknown if isinstance(op, render.Text)])
 
 
 class AlertTests(unittest.TestCase):
-    def test_each_alert_strobes_then_holds_its_card(self) -> None:
+    def test_each_alert_pulses_then_holds_its_card(self) -> None:
         clock = Clock()
         alerts = Alerts(5, 30, clock=clock)
         self.assertIsNone(alerts.phase())
         alerts.push({"ip": "a"}, 1.0)
         alerts.push({"ip": "b"}, 2.0)
-        self.assertEqual((alerts.phase().name, alerts.phase().alert.device["ip"]), ("strobe", "a"))
+        self.assertEqual((alerts.phase().name, alerts.phase().alert.device["ip"]), ("pulse", "a"))
         clock.now += 6
         self.assertEqual(alerts.phase().name, "card")
         clock.now += 30
         phase = alerts.phase()
-        self.assertEqual((phase.name, phase.alert.device["ip"], phase.elapsed), ("strobe", "b", 0.0))
+        self.assertEqual((phase.name, phase.alert.device["ip"], phase.elapsed), ("pulse", "b", 0.0))
         clock.now += 40
         self.assertIsNone(alerts.phase())
 
-    def test_no_blink_goes_straight_to_the_card(self) -> None:
+    def test_no_pulse_goes_straight_to_the_card(self) -> None:
         alerts = Alerts(0, 30, clock=Clock())
         alerts.push({"ip": "a"}, 1.0)
         self.assertEqual(alerts.phase().name, "card")
@@ -517,12 +514,10 @@ class WatcherTests(unittest.TestCase):
             watcher.scan_once()
         self.assertTrue(any(line.startswith("2 devices on 192.168.40.0/24") for line in lines))
         self.assertIn(f"ARRIVED never seen before: {TV[0]} {TV[1]} LGwebOSTV (TV); now 3 devices", lines)
-        self.assertIsInstance(watcher.frame()[0], render.Fill)  # strobing
-        watcher.alerts._clock.now += 6
         texts = [op.text for op in watcher.frame() if isinstance(op, render.Text)]
         self.assertIn("LGwebOSTV", texts)
 
-    def test_a_phone_that_reconnects_flashes_the_panel(self) -> None:
+    def test_a_phone_that_reconnects_is_shown(self) -> None:
         here, gone = scan(ROUTER, PHONE), scan(ROUTER)
         watcher, lines = self.make(here, here, gone, here)
         watcher.tracker.forget_seconds = 60
@@ -530,7 +525,8 @@ class WatcherTests(unittest.TestCase):
             watcher._clock.now += wait
             watcher.scan_once()
         texts = [op.text for op in watcher.frame() if isinstance(op, render.Text)]
-        self.assertEqual(texts, ["BACK", "DEVICE"])
+        self.assertIn("DEVICE IS BACK", texts)
+        self.assertIn("AWAY 1M", texts)
         self.assertTrue(any(line.startswith("ARRIVED away 1m:") for line in lines))
 
     def test_iphones_only_waits_until_the_phone_is_recognized(self) -> None:

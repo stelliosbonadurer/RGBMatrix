@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Network Watcher: count the devices on the local network, flash on a join.
+"""Network Watcher: count the devices on the local network, show arrivals.
 
 A scan thread sweeps the subnet every ``scan_interval`` seconds (discovery.py),
 the tracker turns scans into joins and departures, and the render loop draws the
-count, or a strobe and an info card for each join (D-001 to D-007). Joins and
+count, or an info card for each arrival (D-001 to D-007). Joins and
 departures are printed for the service log. A managed run also answers the
 phone's snapshot and Test alert (live.py).
 """
@@ -220,8 +220,6 @@ class Watcher:
         with self.lock:
             phase = self.alerts.phase()
             if phase is not None:
-                if phase.name == "strobe":
-                    return render.strobe(phase.alert.device, phase.elapsed, width)
                 device = dict(phase.alert.device)
                 current = self.tracker.devices.get(device.get("mac", ""))
                 if current is not None:  # a name found after the join
@@ -229,9 +227,10 @@ class Watcher:
                 return render.card(
                     device,
                     self.tracker.count,
-                    phase.remaining,
+                    # The time bar starts once the border has settled.
+                    phase.remaining if phase.name == "card" else self.alerts.hold_seconds,
                     self.alerts.hold_seconds,
-                    now,
+                    phase.elapsed if phase.name == "pulse" else None,
                     width,
                 )
         view = self.summary()
@@ -259,9 +258,7 @@ def load_fonts() -> dict[str, Any]:
 def draw(canvas: Any, ops: list[render.Op], fonts: dict[str, Any], graphics: Any) -> None:
     canvas.Clear()
     for op in ops:
-        if isinstance(op, render.Fill):
-            canvas.Fill(*op.color)
-        elif isinstance(op, render.Rect):
+        if isinstance(op, render.Rect):
             for y in range(op.y0, op.y1 + 1):
                 for x in range(op.x0, op.x1 + 1):
                     canvas.SetPixel(x, y, *op.color)
@@ -289,7 +286,7 @@ def main() -> int:
         forget_seconds=args.forget_minutes * 60.0,
     )
     remembered = tracker.restore(history.load())
-    alerts = Alerts(args.blink_seconds, args.alert_hold_seconds)
+    alerts = Alerts(args.pulse_seconds, args.alert_hold_seconds)
     watcher = Watcher(
         tracker,
         alerts,
@@ -299,7 +296,7 @@ def main() -> int:
         iphones_only=args.alert_for == "iphones",
     )
     log(
-        f"scanning every {args.scan_interval} s, blink {args.blink_seconds} s, "
+        f"scanning every {args.scan_interval} s, pulse {args.pulse_seconds} s, "
         f"card {args.alert_hold_seconds} s, forget after {args.forget_minutes} min, "
         f"alert for {args.alert_for}; "
         f"{remembered} devices remembered"

@@ -406,8 +406,8 @@ def build_default_registry(
                 visualization_id="network_watcher",
                 display_name="Network Watcher",
                 description=(
-                    "Counts the devices on the local network and flashes the panel "
-                    "with a device's details when it joins."
+                    "Counts the devices on the local network and shows a device's "
+                    "details when it arrives."
                 ),
                 script_path=root / "my_programs" / "network_watcher" / "main.py",
                 working_directory=root / "my_programs" / "network_watcher",

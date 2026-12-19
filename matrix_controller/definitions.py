@@ -664,12 +664,12 @@ NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
         600,
     ),
     ParameterSpec(
-        "blink_seconds",
-        "--blink-seconds",
+        "pulse_seconds",
+        "--pulse-seconds",
         "float",
-        5.0,
-        "How long the whole panel flashes red and white when a device arrives; zero "
-        "skips straight to its details.",
+        7.5,
+        "How long a soft blue border breathes around a new arrival's details; zero "
+        "shows them without it.",
         0.0,
         30.0,
     ),
@@ -678,7 +678,7 @@ NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
         "--alert-hold-seconds",
         "int",
         30,
-        "How long the new device's name, IP, and MAC stay on the panel after the flash.",
+        "How long the new device's name, IP, and MAC stay on the panel after that.",
         3,
         300,
     ),
@@ -688,7 +688,7 @@ NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
         "int",
         10,
         "Minutes a device must go unseen to count as gone. When it comes back after "
-        "that, the panel flashes. Raise it if a sleeping phone sets it off.",
+        "that, the panel shows it. Raise it if a sleeping phone sets it off.",
         1,
         1440,
     ),
@@ -697,7 +697,7 @@ NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
         "--alert-for",
         "enum",
         "all",
-        "Which arrivals flash the panel: all devices, or only iPhones. Every arrival "
+        "Which arrivals the panel shows: all devices, or only iPhones. Every arrival "
         "is still listed on this page.",
         choices=("all", "iphones"),
     ),

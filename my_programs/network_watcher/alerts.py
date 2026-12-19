@@ -1,4 +1,4 @@
-"""The join alerts waiting for the panel: a strobe, then a card (D-006)."""
+"""The join alerts waiting for the panel: a card whose border breathes, then rests (D-012)."""
 
 from __future__ import annotations
 
@@ -19,16 +19,16 @@ class Alert:
 
 @dataclass(frozen=True)
 class Phase:
-    name: str  # "strobe" or "card"
+    name: str  # "pulse" or "card"
     alert: Alert
     elapsed: float  # in this phase
     remaining: float  # in this phase
 
 
 class Alerts:
-    def __init__(self, blink_seconds: float, hold_seconds: float,
+    def __init__(self, pulse_seconds: float, hold_seconds: float,
                  clock: Callable[[], float] = time.monotonic) -> None:
-        self.blink_seconds = max(0.0, float(blink_seconds))
+        self.pulse_seconds = max(0.0, float(pulse_seconds))
         self.hold_seconds = max(0.0, float(hold_seconds))
         self._clock = clock
         self._queue: deque[Alert] = deque(maxlen=MAX_QUEUED)
@@ -52,9 +52,9 @@ class Alerts:
                 self._current = self._queue.popleft()
                 self._current.started = now
             elapsed = now - (self._current.started or now)
-            if elapsed < self.blink_seconds:
-                return Phase("strobe", self._current, elapsed, self.blink_seconds - elapsed)
-            card_elapsed = elapsed - self.blink_seconds
+            if elapsed < self.pulse_seconds:
+                return Phase("pulse", self._current, elapsed, self.pulse_seconds - elapsed)
+            card_elapsed = elapsed - self.pulse_seconds
             if card_elapsed < self.hold_seconds:
                 return Phase("card", self._current, card_elapsed, self.hold_seconds - card_elapsed)
             self._current = None

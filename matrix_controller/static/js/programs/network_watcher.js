@@ -230,7 +230,7 @@ export function createLivePanel({api, h, onMessage}) {
     }
   }
 
-  test.addEventListener('click', () => act('test_alert', {}, 'The panel is flashing a test alert.'));
+  test.addEventListener('click', () => act('test_alert', {}, 'The panel is showing a test alert.'));
 
   return {
     element,

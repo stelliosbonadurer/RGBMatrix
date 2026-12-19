@@ -46,7 +46,7 @@ class RegistryTests(unittest.TestCase):
             spec.validate_parameters({}),
             {
                 "scan_interval": 30,
-                "blink_seconds": 5.0,
+                "pulse_seconds": 7.5,
                 "alert_hold_seconds": 30,
                 "forget_minutes": 10,
                 "alert_for": "all",

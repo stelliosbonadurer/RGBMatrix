@@ -1701,21 +1701,21 @@
   },
   {
    "parameter": {
-    "name": "blink_seconds",
+    "name": "pulse_seconds",
     "type": "float",
-    "default": 5.0,
-    "description": "How long the whole panel flashes red and white when a device arrives; zero skips straight to its details.",
+    "default": 7.5,
+    "description": "How long a soft blue border breathes around a new arrival's details; zero shows them without it.",
     "restart_required": true,
-    "cli_flag": "--blink-seconds",
+    "cli_flag": "--pulse-seconds",
     "negative_cli_flag": null,
     "true_cli_value": null,
     "minimum": 0.0,
     "maximum": 30.0
    },
-   "value": 5.0,
+   "value": 7.5,
    "argv": [
-    "--blink-seconds",
-    "5.0"
+    "--pulse-seconds",
+    "7.5"
    ]
   },
   {
@@ -1723,7 +1723,7 @@
     "name": "alert_hold_seconds",
     "type": "int",
     "default": 30,
-    "description": "How long the new device's name, IP, and MAC stay on the panel after the flash.",
+    "description": "How long the new device's name, IP, and MAC stay on the panel after that.",
     "restart_required": true,
     "cli_flag": "--alert-hold-seconds",
     "negative_cli_flag": null,
@@ -1742,7 +1742,7 @@
     "name": "forget_minutes",
     "type": "int",
     "default": 10,
-    "description": "Minutes a device must go unseen to count as gone. When it comes back after that, the panel flashes. Raise it if a sleeping phone sets it off.",
+    "description": "Minutes a device must go unseen to count as gone. When it comes back after that, the panel shows it. Raise it if a sleeping phone sets it off.",
     "restart_required": true,
     "cli_flag": "--forget-minutes",
     "negative_cli_flag": null,
@@ -1761,7 +1761,7 @@
     "name": "alert_for",
     "type": "enum",
     "default": "all",
-    "description": "Which arrivals flash the panel: all devices, or only iPhones. Every arrival is still listed on this page.",
+    "description": "Which arrivals the panel shows: all devices, or only iPhones. Every arrival is still listed on this page.",
     "restart_required": true,
     "cli_flag": "--alert-for",
     "negative_cli_flag": null,
