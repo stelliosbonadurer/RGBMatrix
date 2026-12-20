@@ -118,13 +118,14 @@ class DiscoveryTests(unittest.TestCase):
 
         clock = iter([0.0, 7.2, 7.3])
         scanner = Scanner(run_command=run, send=lambda t: sent.append(t) or len(t),
-                          sleep=slept.append, clock=lambda: next(clock))
+                          sleep=slept.append, clock=lambda: next(clock), wifi=lambda name: f"{name} net")
         result = scanner.scan()
         self.assertEqual(slept, [3.5, 3.5])
         self.assertEqual([len(targets) for targets in sent], [253, 253])
         self.assertIsNone(result.error)
         self.assertEqual(result.network, "192.168.40.0/24")
         self.assertEqual(result.gateway, "192.168.40.1")
+        self.assertEqual(result.ssid, "wlan0 net")
         self.assertEqual(result.devices[0], Sighting("192.168.40.204", "2c:cf:67:50:bf:6e", is_self=True))
         self.assertEqual(len(result.devices), 3)
         self.assertIn(("-s", "neigh", "show", "dev", "wlan0"), calls)
@@ -161,10 +162,22 @@ class DiscoveryTests(unittest.TestCase):
     def test_refused_probes_are_reported(self) -> None:
         replies = {"route": ROUTE_JSON, "addr": ADDR_JSON, "neigh": NEIGH_JSON}
         scanner = Scanner(run_command=lambda *a: next(v for k, v in replies.items() if k in a),
-                          send=lambda t: 223, sleep=lambda s: None)
+                          send=lambda t: 223, sleep=lambda s: None, wifi=lambda name: None)
         result = scanner.scan()
         self.assertEqual(result.error, "only 223 of 253 addresses probed")
         self.assertEqual([d.ip for d in result.devices], [WLAN.address, "192.168.40.1"])  # still useful
+
+    def test_wifi_name(self) -> None:
+        def reply(stdout: str, code: int = 0):
+            return mock.patch.object(discovery.subprocess, "run",
+                                     return_value=mock.Mock(stdout=stdout, returncode=code))
+
+        with reply("home wifi\n"):
+            self.assertEqual(discovery.wifi_name("wlan0"), "home wifi")
+        with reply("", 255):  # wired
+            self.assertIsNone(discovery.wifi_name("eth0"))
+        with mock.patch.object(discovery.subprocess, "run", side_effect=FileNotFoundError):
+            self.assertIsNone(discovery.wifi_name("wlan0"))
 
     def test_no_network(self) -> None:
         scanner = Scanner(run_command=lambda *a: "[]", send=lambda t: 0, sleep=lambda s: None)
@@ -319,11 +332,11 @@ class TrackerTests(unittest.TestCase):
         clock.now += 70
         tracker.observe(scan(ROUTER))
         change = tracker.last_change()
-        self.assertEqual((change["kind"], change["at"], change["noticed_at"]), ("left", joined, clock.now))
+        self.assertEqual((change["kind"], change["at"], change["ip"]), ("left", joined, PHONE[0]))
         again = Tracker(forget_seconds=60, clock=clock)
         again.restore(json.loads(json.dumps(tracker.saved())))
         again.observe(scan(ROUTER))
-        self.assertEqual(again.last_change(), {**change, "noticed_at": None})
+        self.assertEqual(again.last_change(), change)
 
     def test_damaged_records_are_skipped(self) -> None:
         good = Device(TV[1], TV[0], 1.0, 2.0, arrived=1.0).saved()
@@ -427,9 +440,9 @@ class RenderTests(unittest.TestCase):
 
     def view(self, count: int = 7, **extra) -> dict:
         return {"devices": [{"ip": f"192.168.40.{i}"} for i in range(count)], "scans": 3,
-                "warming_up": False, "last_change": {
-                    "kind": "left", "ip": "192.168.40.197", "name": "A-very-long-device-name",
-                    "at": NOON - 600, "noticed_at": NOON}, **extra}
+                "ssid": "home wifi", "network": "192.168.40.0/24", "warming_up": False, "last_change": {
+                    "kind": "left", "type": "iPhone", "ip": "192.168.40.197", "name": "iPhone-224",
+                    "at": NOON - 600}, **extra}
 
     def texts(self, view: dict, now: float) -> list[str]:
         ops = render.home(view, now, zone=timezone.utc)
@@ -437,19 +450,24 @@ class RenderTests(unittest.TestCase):
         self.assertFalse([op for op in ops if isinstance(op, render.Rect)])  # D-013: no dots
         return [op.text for op in ops]
 
-    def test_home_shows_the_count_and_the_last_change(self) -> None:
-        self.assertEqual(self.texts(self.view(), NOON + 60),
-                         ["NETWORK", "7", "DEVICES", "A-very-long-devi", "DISCONNECTED", "11:50 AM"])
-        # The name goes after five minutes; the time stays.
-        self.assertEqual(self.texts(self.view(), NOON + 300),
-                         ["NETWORK", "7", "DEVICES", "DISCONNECTED", "11:50 AM"])
-        change = {"kind": "joined", "ip": "192.168.40.197", "name": None, "at": NOON, "noticed_at": None}
-        self.assertEqual(self.texts(self.view(last_change=change), NOON)[3:], ["CONNECTED", "12:00 PM"])
-        change["noticed_at"] = NOON
+    def test_home_reads_top_to_bottom(self) -> None:
+        self.assertEqual(self.texts(self.view(), NOON),
+                         ["home wifi", "7", "DEVICES", "12:00 PM", "iPhone", "DISCONNECTED", "11:50 AM"])
+        baselines = [op.baseline for op in render.home(self.view(), NOON)]
+        self.assertEqual(baselines, sorted(baselines))
+        # A type nobody could tell falls back to the name, then the address.
+        change = {"kind": "joined", "type": "Unknown", "ip": "192.168.40.197", "name": "Stellios-s-S25", "at": NOON}
+        self.assertEqual(self.texts(self.view(last_change=change), NOON)[4:],
+                         ["Stellios-s-S25", "CONNECTED", "12:00 PM"])
+        change["name"] = None
         self.assertIn("192.168.40.197", self.texts(self.view(last_change=change), NOON))
 
+    def test_home_without_a_wifi_name_shows_the_subnet(self) -> None:
+        self.assertEqual(self.texts(self.view(ssid=None), NOON)[0], "192.168.40.0/24")
+        self.assertEqual(self.texts(self.view(ssid="a" * 32), NOON)[0], "a" * 16)
+
     def test_home_holds_still_while_scanning(self) -> None:
-        frames = [render.home(self.view(scanning=s), NOON + t / 4) for s in (True, False) for t in range(8)]
+        frames = [render.home(self.view(scanning=s), NOON + t / 4, zone=timezone.utc) for s in (True, False) for t in range(8)]
         self.assertTrue(all(frame == frames[0] for frame in frames))
 
     def test_clock_time(self) -> None:

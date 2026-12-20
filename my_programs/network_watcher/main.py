@@ -199,6 +199,7 @@ class Watcher:
             return {
                 "interface": tracker.interface,
                 "network": tracker.network,
+                "ssid": tracker.ssid,
                 "self_ip": tracker.self_ip,
                 "probed": tracker.probed,
                 "count": tracker.count,

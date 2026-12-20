@@ -1,6 +1,6 @@
 """What the panel shows, as drawing operations (no rgbmatrix import).
 
-Two screens: home (the count and the last change), and the info card for an arrival, whose border
+Two screens: home (the network now and its last change), and the info card for an arrival, whose border
 breathes softly at first (D-006, D-012). Each function returns a list of operations
 that ``main.draw`` replays on the canvas, so tests can check them on the Mac.
 Text uses the upstream BDF fonts: ``small`` 4x6 (16 characters a line),
@@ -15,10 +15,11 @@ import math
 import unicodedata
 from typing import Sequence, Union
 
+from .identity import UNKNOWN
+
 SMALL, MEDIUM, BIG = "small", "medium", "big"
 CHAR_WIDTH = {SMALL: 4, MEDIUM: 5, BIG: 10}
 SMALL_LINE = 7
-NAME_SECONDS = 300.0  # home names the device this long after a change
 BREATH_PERIOD = 2.5  # seconds for the border to brighten and fade once
 
 Color = tuple[int, int, int]
@@ -110,9 +111,12 @@ def clock_time(at: float, now: float, zone: tzinfo | None = None) -> str:
 
 def home(view: dict, now: float, width: int = 64, height: int = 64,
          zone: tzinfo | None = None) -> list[Op]:
-    """The count, and when a device last connected or disconnected. Nothing moves (D-013)."""
+    """Top to bottom: the network's name, how many devices, the time, and the last
+    change: what type of device, whether it came or went, and when (D-014)."""
 
-    ops: list[Op] = [centered("NETWORK", SMALL, 7, CYAN, width)]
+    ops: list[Op] = []
+    title = panel_text(view.get("ssid") or "") or view.get("network") or "NETWORK"
+    ops.append(centered(title, SMALL, 6, CYAN, width))
     devices: Sequence[dict] = view.get("devices") or []
     error = view.get("error")
     if error and not devices:
@@ -120,26 +124,23 @@ def home(view: dict, now: float, width: int = 64, height: int = 64,
         ops.append(centered("NETWORK", SMALL, 39, WHITE, width))
         ops.append(centered(str(error).upper(), SMALL, 62, GREY, width))
         return ops
-    if not devices and view.get("scans", 0) == 0:
-        ops.append(centered("..", BIG, 28, GREY, width))
-        ops.append(centered("SCANNING", SMALL, 36, WHITE, width))
-        return ops
+    scanned = bool(devices) or view.get("scans", 0) > 0
     count = len(devices)
-    ops.append(centered(str(count), BIG, 28, YELLOW, width))
-    ops.append(centered("DEVICE" if count == 1 else "DEVICES", SMALL, 36, WHITE, width))
+    ops.append(centered(str(count) if scanned else "..", BIG, 21, YELLOW if scanned else GREY, width))
+    label = "SCANNING" if not scanned else "DEVICE" if count == 1 else "DEVICES"
+    ops.append(centered(label, SMALL, 28, WHITE, width))
+    ops.append(centered(clock_time(now, now, zone), MEDIUM, 38, WHITE, width))
     change = view.get("last_change")
-    if not change:
+    if change:
+        kind = change["type"] if change["type"] != UNKNOWN else change.get("name") or change["ip"]
+        joined = change["kind"] == "joined"
+        color = GREEN if joined else ORANGE
+        ops.append(centered(panel_text(kind) or change["ip"], SMALL, 48, color, width))
+        ops.append(centered("CONNECTED" if joined else "DISCONNECTED", SMALL, 55, color, width))
+        ops.append(centered(clock_time(change["at"], now, zone), SMALL, 62, GREY, width))
+    elif scanned:
         ops.append(centered("LEARNING..." if view.get("warming_up") else "NO CHANGES YET",
-                            SMALL, 57, GREY, width))
-        return ops
-    noticed = change.get("noticed_at")
-    if noticed is not None and now - noticed < NAME_SECONDS:
-        name = panel_text(change.get("name") or "") or change["ip"]
-        ops.append(centered(name, SMALL, 46, WHITE, width))
-    joined = change["kind"] == "joined"
-    ops.append(centered("CONNECTED" if joined else "DISCONNECTED", SMALL, 53,
-                        GREEN if joined else ORANGE, width))
-    ops.append(centered(clock_time(change["at"], now, zone), MEDIUM, 62, WHITE, width))
+                            SMALL, 55, GREY, width))
     return ops
 
 

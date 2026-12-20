@@ -18,6 +18,8 @@ import subprocess
 import time
 from typing import Any, Callable, Iterable, Sequence
 
+from .identity import clean
+
 DISCARD_PORT = 9
 # The kernel waits 5 s (delay_first_probe_time) before re-probing a STALE entry,
 # then sends unicast probes 1 s apart; 7 s sees the first reply (D-002).
@@ -211,6 +213,17 @@ def run_ip(*args: str) -> str:
     return result.stdout if result.returncode == 0 else ""
 
 
+def wifi_name(interface: str) -> str | None:
+    """The Wi-Fi network this interface is on; None when wired or unknown."""
+
+    try:
+        result = subprocess.run(["iwgetid", interface, "-r"], check=False, capture_output=True,
+                                text=True, errors="replace", timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return clean(result.stdout) if result.returncode == 0 else None
+
+
 def send_probes(targets: Sequence[str]) -> int:
     """One empty UDP datagram per address; returns how many the kernel accepted.
 
@@ -242,6 +255,7 @@ class ScanResult:
     duration: float
     error: str | None = None
     gateway: str | None = None
+    ssid: str | None = None
 
 
 class Scanner:
@@ -252,12 +266,14 @@ class Scanner:
         *,
         run_command: Callable[..., str] = run_ip,
         send: Callable[[Sequence[str]], int] = send_probes,
+        wifi: Callable[[str], str | None] = wifi_name,
         sleep: Callable[[float], Any] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         settle_seconds: float = SETTLE_SECONDS,
     ) -> None:
         self._run = run_command
         self._send = send
+        self._wifi = wifi
         self._sleep = sleep
         self._clock = clock
         self.settle_seconds = settle_seconds
@@ -297,4 +313,5 @@ class Scanner:
             self._clock() - started,
             error=None if accepted == len(targets) else f"only {accepted} of {len(targets)} addresses probed",
             gateway=gateway,
+            ssid=self._wifi(interface.name),
         )

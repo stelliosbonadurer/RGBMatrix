@@ -167,6 +167,7 @@ class Tracker:
     events: deque = field(default_factory=lambda: deque(maxlen=MAX_EVENTS))
     scans: int = 0
     network: str | None = None
+    ssid: str | None = None  # None when wired
     interface: str | None = None
     self_ip: str | None = None
     probed: int = 0
@@ -195,7 +196,6 @@ class Tracker:
         """The latest arrival or departure on this network, kept across restarts.
 
         A departure is when the device last answered, not when ``forget_seconds`` ran out.
-        ``noticed_at`` is when this run logged the change; None for an earlier run's.
         """
 
         changes = []
@@ -209,8 +209,7 @@ class Tracker:
         if not changes:
             return None
         at, kind, device = max(changes, key=lambda c: (c[0], c[1] == "left"))  # seen once: it left last
-        noticed = next((e.at for e in reversed(self.events) if (e.mac, e.kind) == (device.mac, kind)), None)
-        return {"kind": kind, "name": device.name, "ip": device.ip, "at": at, "noticed_at": noticed}
+        return {"kind": kind, "type": device.identity[0], "name": device.name, "ip": device.ip, "at": at}
 
     def restore(self, saved: dict[str, dict]) -> int:
         """Load remembered devices as away; returns how many were usable."""
@@ -242,6 +241,7 @@ class Tracker:
             self.devices.clear()
             self.scans = 0
         self.network = result.network
+        self.ssid = result.ssid
         self.interface = result.interface.name
         self.self_ip = result.interface.address
         self.probed = result.probed

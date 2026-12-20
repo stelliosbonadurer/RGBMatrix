@@ -706,7 +706,7 @@ NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
         "--time-zone",
         "enum",
         "system",
-        "Time zone for the last connect or disconnect time on the panel. \"system\" "
+        "Time zone for the times on the panel. \"system\" "
         "uses the Pi's own.",
         choices=(
             "system",
