@@ -196,16 +196,21 @@ class Tracker:
         """The latest arrival or departure on this network, kept across restarts.
 
         A departure is when the device last answered, not when ``forget_seconds`` ran out.
+        A device that is gone never shows as an arrival, even if nothing recorded it leaving.
         """
 
+        now = self.clock()
         changes = []
         for device in (*self.devices.values(), *self.past.values()):
             if device.network != self.network:
                 continue
             if device.arrival_seen:
                 changes.append((device.arrived, "joined", device))
-            if device.departed is not None:
-                changes.append((device.departed, "left", device))
+            departed = device.departed
+            if departed is None and device.mac in self.past and now - device.last_seen >= self.forget_seconds:
+                departed = device.last_seen  # it left while no watcher ran, or before departures were saved
+            if departed is not None:
+                changes.append((departed, "left", device))
         if not changes:
             return None
         at, kind, device = max(changes, key=lambda c: (c[0], c[1] == "left"))  # seen once: it left last

@@ -339,6 +339,24 @@ class TrackerTests(unittest.TestCase):
         again.observe(scan(ROUTER))
         self.assertEqual(again.last_change(), change)
 
+    def test_a_device_that_is_gone_never_shows_as_an_arrival(self) -> None:
+        clock = Clock()
+        tracker = Tracker(forget_seconds=60, clock=clock)
+        for found in ((ROUTER,), (ROUTER,), (ROUTER, PHONE)):
+            tracker.observe(scan(*found))
+        joined = clock.now
+        saved = json.loads(json.dumps(tracker.saved()))  # no departure: the watcher stopped first
+
+        def after(gap: float) -> tuple:
+            clock.now = joined + gap
+            again = Tracker(forget_seconds=60, clock=clock)
+            again.restore(saved)
+            again.observe(scan(ROUTER))
+            return again.last_change()["kind"], again.last_change()["at"]
+
+        self.assertEqual(after(30), ("joined", joined))  # may only have missed a scan
+        self.assertEqual(after(5000), ("left", joined))
+
     def test_damaged_records_are_skipped(self) -> None:
         good = Device(TV[1], TV[0], 1.0, 2.0, arrived=1.0).saved()
         self.assertEqual(self.tracker.restore({"a": {}, "b": {**good, "ip": "x"}, TV[1]: good}), 1)
@@ -453,15 +471,27 @@ class RenderTests(unittest.TestCase):
 
     def test_home_reads_top_to_bottom(self) -> None:
         self.assertEqual(self.texts(self.view(), NOON),
-                         ["home wifi", "7", "DEVICES", "12:00 PM", "iPhone", "DISCONNECTED", "11:50 AM"])
+                         ["home wifi", "7", "DEVICES", "12:00 PM", "iPhone", "LEFT 10M AGO", "11:50 AM"])
         baselines = [op.baseline for op in render.home(self.view(), NOON)]
         self.assertEqual(baselines, sorted(baselines))
         # A type nobody could tell falls back to the name, then the address.
         change = {"kind": "joined", "type": "Unknown", "ip": "192.168.40.197", "name": "Stellios-s-S25", "at": NOON}
         self.assertEqual(self.texts(self.view(last_change=change), NOON)[4:],
-                         ["Stellios-s-S25", "CONNECTED", "12:00 PM"])
+                         ["Stellios-s-S25", "JOINED JUST NOW", "12:00 PM"])
         change["name"] = None
         self.assertIn("192.168.40.197", self.texts(self.view(last_change=change), NOON))
+
+    def test_an_old_change_reads_as_history(self) -> None:
+        def shown(kind: str, age: float) -> tuple[str, set]:
+            change = {"kind": kind, "type": "iPhone", "ip": "192.168.40.197", "name": None, "at": NOON - age}
+            ops = render.home(self.view(last_change=change), NOON, zone=timezone.utc)
+            self.assert_fits(ops)
+            return ops[-2].text, {op.color for op in ops[-3:-1]}
+
+        self.assertEqual(shown("joined", 299), ("JOINED 4M AGO", {render.GREEN}))
+        self.assertEqual(shown("left", 299), ("LEFT 4M AGO", {render.ORANGE}))
+        self.assertEqual(shown("joined", 300), ("JOINED 5M AGO", {render.GREY}))
+        self.assertEqual(shown("joined", 6 * 3600), ("JOINED 6H AGO", {render.GREY}))
 
     def test_home_without_a_wifi_name_shows_the_subnet(self) -> None:
         self.assertEqual(self.texts(self.view(ssid=None), NOON)[0], "192.168.40.0/24")

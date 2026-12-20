@@ -24,6 +24,7 @@ SPIN_PERIOD = 1.2  # seconds for the scan dots to go around once
 # Eight dots clockwise around a 7x7 ring, and the brightness of the lit one and its tail.
 SPIN_RING = ((3, 0), (5, 1), (6, 3), (5, 5), (3, 6), (1, 5), (0, 3), (1, 1))
 SPIN_TAIL = (1.0, 0.5, 0.25, 0.1)
+FRESH_SECONDS = 300  # a change keeps its color this long, then it is history (D-018)
 BREATH_PERIOD = 2.5  # seconds for the border to brighten and fade once
 
 Color = tuple[int, int, int]
@@ -139,7 +140,8 @@ def badge(count: int | None, width: int = 64, height: int = 64) -> list[Op]:
 def home(view: dict, now: float, width: int = 64, height: int = 64,
          zone: tzinfo | None = None) -> list[Op]:
     """Top to bottom: the network's name, how many devices, the time, and the last
-    change: what type of device, whether it came or went, and when (D-014).
+    change: what type of device, whether it came or went, and when (D-014). An old
+    change is grey and says how long ago, so it can't pass for who is here now (D-018).
     Dots spin in the bottom right corner during a scan."""
 
     ops: list[Op] = []
@@ -164,9 +166,11 @@ def home(view: dict, now: float, width: int = 64, height: int = 64,
     if change:
         kind = change["type"] if change["type"] != UNKNOWN else change.get("name") or change["ip"]
         joined = change["kind"] == "joined"
-        color = GREEN if joined else ORANGE
+        age = now - change["at"]
+        color = GREY if age >= FRESH_SECONDS else GREEN if joined else ORANGE
+        when = "JUST NOW" if age < 60 else f"{ago(age).upper()} AGO"
         ops.append(centered(panel_text(kind) or change["ip"], SMALL, 48, color, width))
-        ops.append(centered("CONNECTED" if joined else "DISCONNECTED", SMALL, 55, color, width))
+        ops.append(centered(f"{'JOINED' if joined else 'LEFT'} {when}", SMALL, 55, color, width))
         ops.append(centered(clock_time(change["at"], now, zone), SMALL, 62, GREY, width))
     elif scanned:
         ops.append(centered("LEARNING..." if view.get("warming_up") else "NO CHANGES YET",
