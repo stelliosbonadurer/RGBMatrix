@@ -2,7 +2,8 @@
 
 The host program opens this before matrix init (the device history needs root), then
 asks :meth:`BackgroundWatch.frame` each time round its loop: None means the panel is
-the host's, anything else is the pop-up to draw. Scans run on their own thread.
+the host's, anything else is the pop-up to draw. The host draws :meth:`badge` over its
+own frames. Scans run on their own thread.
 """
 
 from __future__ import annotations
@@ -54,6 +55,12 @@ class BackgroundWatch:
     def stop(self) -> None:
         self._stop.set()
         self.watcher.save()
+
+    def badge(self, width: int, height: int) -> list[render.Op]:
+        """For the corner of the host's own frames."""
+
+        tracker = self.watcher.tracker
+        return render.badge(tracker.count if tracker.scans else None, width, height)
 
     def frame(self, width: int, height: int) -> list[render.Op] | None:
         """The pop-up now: each arrival's card, then the network screen; None between them."""

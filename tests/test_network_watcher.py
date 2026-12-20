@@ -667,12 +667,22 @@ class BackgroundTests(unittest.TestCase):
             texts = [op.text for op in ops or [] if isinstance(op, render.Text)]
             return None if ops is None else "card" if "NEW DEVICE" in texts else "home" if "DEVICES" in texts else "?"
 
+        def badge() -> str:
+            patch, text = watch.badge(64, 64)
+            RenderTests.assert_fits(self, [patch, text])
+            self.assertEqual((patch.color, text.color), (render.BLACK, render.YELLOW))
+            self.assertTrue(patch.x0 < text.x and patch.y0 <= text.baseline - 6)  # all of it backed
+            return text.text
+
         self.assertIsNone(shown(1000.0))  # nothing before the first scan ends
+        self.assertEqual(badge(), "..")
         for start in (1000.0, 1060.0, 1120.0):
             clock.now = start
             watch.watcher.scan_once()
             self.assertEqual([shown(start + t) for t in (0, 4.9, 5, 50)], ["home", "home", None, None])
+        self.assertEqual(badge(), "2")
         watch.watcher.scan_once()
+        self.assertEqual(badge(), "3")
         at = clock.now
         self.assertEqual([shown(at + t / 10) for t in range(0, 101, 20)],
                          ["card", "card", "card", "home", "home", None])

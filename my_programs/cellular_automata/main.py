@@ -68,7 +68,7 @@ from matrix_controller.runtime_transport import (
     RuntimeControlClient,
 )
 from network_watcher.background import FRAME_SECONDS as POPUP_FRAME_SECONDS, BackgroundWatch
-from network_watcher.panel import draw as draw_popup, load_fonts
+from network_watcher.panel import draw as draw_popup, load_fonts, paint
 
 # D-012's speed, density, and seed ranges live in the parameter specs.
 DEFAULT_DENSITY = next(
@@ -337,8 +337,10 @@ class Runner:
         custom: Mapping[str, str] | None = None,
         reseed: Reseed | None = None,
         seed: int | None = None,
+        overlay: Callable[[Any], None] | None = None,
     ) -> None:
         self.engine = engine
+        self._overlay = overlay  # drawn over every board (network-watcher D-017)
         self._reseed = reseed if seed is not None else None
         self.first_seed = seed
         self.seed = seed
@@ -395,6 +397,8 @@ class Runner:
         lit = draw_cells(self.canvas, values, self._table, self._background)
         if self._ant_color is not None:
             lit += draw_ants(self.canvas, self.engine.ants, self._ant_color)
+        if self._overlay is not None:
+            self._overlay(self.canvas)
         return lit
 
     @property
@@ -649,6 +653,18 @@ def main() -> int:
 
     engine = Engine(plan.rule, plan.board, ants=plan.ants)
     recorder = TimingRecorder(timing_stream) if timing_stream is not None else None
+    popup: Callable[[], Callable[[Any], None] | None] | None = None
+    overlay: Callable[[Any], None] | None = None
+    if watch is not None:
+        import rgbmatrix.graphics as graphics
+
+        def popup() -> Callable[[Any], None] | None:
+            ops = watch.frame(width, height)
+            return None if ops is None else lambda canvas: draw_popup(canvas, ops, fonts, graphics)
+
+        def overlay(canvas: Any) -> None:
+            paint(canvas, watch.badge(width, height), fonts, graphics)
+
     runner = Runner(
         engine,
         app.canvas,
@@ -659,6 +675,7 @@ def main() -> int:
         custom=saved_custom,
         reseed=restart_reseed(args, height, width),
         seed=plan.seed,
+        overlay=overlay,
     )
 
     # A managed run gets live controls (M3); a direct run holds as before (A8).
@@ -671,14 +688,6 @@ def main() -> int:
         bridge = FrameBoundaryRuntimeBridge(max_pending=8, response_timeout=BRIDGE_RESPONSE_SECONDS)
         live = LiveControl(runner, run_id=os.environ.get("RGB_MATRIX_RUN_ID", "local"))
         serve = lambda: bridge.process_pending(live.apply, max_items=4)  # noqa: E731
-
-    popup: Callable[[], Callable[[Any], None] | None] | None = None
-    if watch is not None:
-        import rgbmatrix.graphics as graphics
-
-        def popup() -> Callable[[Any], None] | None:
-            ops = watch.frame(width, height)
-            return None if ops is None else lambda canvas: draw_popup(canvas, ops, fonts, graphics)
 
     previous_sigterm = signal.getsignal(signal.SIGTERM)
     signal.signal(signal.SIGTERM, _request_exit)

@@ -29,6 +29,7 @@ BREATH_PERIOD = 2.5  # seconds for the border to brighten and fade once
 Color = tuple[int, int, int]
 
 CYAN: Color = (70, 200, 255)
+BLACK: Color = (0, 0, 0)
 WHITE: Color = (255, 255, 255)
 GREY: Color = (110, 110, 110)
 DIM: Color = (45, 45, 45)
@@ -123,6 +124,16 @@ def spinner(now: float, x: int, y: int) -> list[Op]:
         color = tuple(round(c * level) for c in CYAN)
         ops.append(Rect(x + dx, y + dy, x + dx, y + dy, color))
     return ops
+
+
+def badge(count: int | None, width: int = 64, height: int = 64) -> list[Op]:
+    """The device count in the bottom right corner, over another program: scanning is
+    on (D-017). Dots until the first scan ends. Black behind it keeps it readable."""
+
+    text = ".." if count is None else str(count)
+    left = width - len(text) * CHAR_WIDTH[SMALL]
+    return [Rect(left - 1, height - 7, width - 1, height - 1, BLACK),
+            Text(SMALL, left, height - 1, YELLOW, text)]
 
 
 def home(view: dict, now: float, width: int = 64, height: int = 64,

@@ -30,6 +30,12 @@ def load_fonts() -> dict[str, Any]:
 
 def draw(canvas: Any, ops: list[render.Op], fonts: dict[str, Any], graphics: Any) -> None:
     canvas.Clear()
+    paint(canvas, ops, fonts, graphics)
+
+
+def paint(canvas: Any, ops: list[render.Op], fonts: dict[str, Any], graphics: Any) -> None:
+    """Draw over what the canvas already shows."""
+
     for op in ops:
         if isinstance(op, render.Rect):
             for y in range(op.y0, op.y1 + 1):

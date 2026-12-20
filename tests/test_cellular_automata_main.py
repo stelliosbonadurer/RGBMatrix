@@ -168,6 +168,15 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(drawn.lit, expected)
         self.assertEqual(drawn.clears, 1)
 
+    def test_the_overlay_goes_over_every_board(self) -> None:
+        runner, engine, swaps, _ = self._runner("--seed", "4")
+        runner._overlay = lambda canvas: canvas.SetPixel(99, 99, 1, 2, 3)
+        runner.show_current()
+        for _ in range(3):
+            runner.tick()
+            self.assertIn((99, 99), swaps[-1].lit)
+            self.assertEqual(len(swaps[-1].lit), int(engine.board.sum()) + 1)
+
     def test_a_popup_freezes_the_automaton_and_then_it_carries_on(self) -> None:
         runner, engine, swaps, _ = self._runner("--seed", "4")
         clock = types.SimpleNamespace(now=0.0)

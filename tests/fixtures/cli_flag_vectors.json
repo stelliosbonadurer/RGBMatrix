@@ -875,7 +875,7 @@
     "name": "scan_network",
     "type": "bool",
     "default": false,
-    "description": "Watch the network in the background. After each scan the automaton freezes while the results show, then carries on.",
+    "description": "Watch the network in the background, with the device count in yellow in the corner. After each scan the automaton freezes while the results show, then carries on.",
     "restart_required": true,
     "cli_flag": "--scan-network",
     "negative_cli_flag": null,

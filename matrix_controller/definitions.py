@@ -683,8 +683,9 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "--scan-network",
         "bool",
         False,
-        "Watch the network in the background. After each scan the automaton freezes "
-        "while the results show, then carries on.",
+        "Watch the network in the background, with the device count in yellow in the "
+        "corner. After each scan the automaton freezes while the results show, then "
+        "carries on.",
     ),
     ParameterSpec(
         "scan_interval",
