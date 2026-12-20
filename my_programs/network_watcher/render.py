@@ -20,6 +20,10 @@ from .identity import UNKNOWN
 SMALL, MEDIUM, BIG = "small", "medium", "big"
 CHAR_WIDTH = {SMALL: 4, MEDIUM: 5, BIG: 10}
 SMALL_LINE = 7
+SPIN_PERIOD = 1.2  # seconds for the scan dots to go around once
+# Eight dots clockwise around a 7x7 ring, and the brightness of the lit one and its tail.
+SPIN_RING = ((3, 0), (5, 1), (6, 3), (5, 5), (3, 6), (1, 5), (0, 3), (1, 1))
+SPIN_TAIL = (1.0, 0.5, 0.25, 0.1)
 BREATH_PERIOD = 2.5  # seconds for the border to brighten and fade once
 
 Color = tuple[int, int, int]
@@ -109,10 +113,23 @@ def clock_time(at: float, now: float, zone: tzinfo | None = None) -> str:
     return time if days <= 0 else f"{then:%a} {time}".upper()
 
 
+def spinner(now: float, x: int, y: int) -> list[Op]:
+    """Dots chasing around a ring whose top left is ``x, y``: a scan is running (D-015)."""
+
+    head = int(now / SPIN_PERIOD * len(SPIN_RING)) % len(SPIN_RING)
+    ops: list[Op] = []
+    for behind, level in enumerate(SPIN_TAIL):
+        dx, dy = SPIN_RING[(head - behind) % len(SPIN_RING)]
+        color = tuple(round(c * level) for c in CYAN)
+        ops.append(Rect(x + dx, y + dy, x + dx, y + dy, color))
+    return ops
+
+
 def home(view: dict, now: float, width: int = 64, height: int = 64,
          zone: tzinfo | None = None) -> list[Op]:
     """Top to bottom: the network's name, how many devices, the time, and the last
-    change: what type of device, whether it came or went, and when (D-014)."""
+    change: what type of device, whether it came or went, and when (D-014).
+    Dots spin in the bottom right corner during a scan."""
 
     ops: list[Op] = []
     title = panel_text(view.get("ssid") or "") or view.get("network") or "NETWORK"
@@ -124,6 +141,8 @@ def home(view: dict, now: float, width: int = 64, height: int = 64,
         ops.append(centered("NETWORK", SMALL, 39, WHITE, width))
         ops.append(centered(str(error).upper(), SMALL, 62, GREY, width))
         return ops
+    if view.get("scanning"):
+        ops += spinner(now, width - 7, height - 7)
     scanned = bool(devices) or view.get("scans", 0) > 0
     count = len(devices)
     ops.append(centered(str(count) if scanned else "..", BIG, 21, YELLOW if scanned else GREY, width))

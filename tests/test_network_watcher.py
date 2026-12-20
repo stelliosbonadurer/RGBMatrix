@@ -447,7 +447,7 @@ class RenderTests(unittest.TestCase):
     def texts(self, view: dict, now: float) -> list[str]:
         ops = render.home(view, now, zone=timezone.utc)
         self.assert_fits(ops)
-        self.assertFalse([op for op in ops if isinstance(op, render.Rect)])  # D-013: no dots
+        self.assertFalse([op for op in ops if isinstance(op, render.Rect)])
         return [op.text for op in ops]
 
     def test_home_reads_top_to_bottom(self) -> None:
@@ -466,9 +466,19 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(self.texts(self.view(ssid=None), NOON)[0], "192.168.40.0/24")
         self.assertEqual(self.texts(self.view(ssid="a" * 32), NOON)[0], "a" * 16)
 
-    def test_home_holds_still_while_scanning(self) -> None:
-        frames = [render.home(self.view(scanning=s), NOON + t / 4, zone=timezone.utc) for s in (True, False) for t in range(8)]
-        self.assertTrue(all(frame == frames[0] for frame in frames))
+    def test_dots_spin_in_the_corner_only_during_a_scan(self) -> None:
+        def dots(scanning: bool, now: float) -> list:
+            ops = render.home(self.view(scanning=scanning), now, zone=timezone.utc)
+            self.assert_fits(ops)
+            return [op for op in ops if isinstance(op, render.Rect)]
+
+        self.assertEqual(dots(False, NOON), [])
+        turn = [dots(True, NOON + (i + 0.5) * render.SPIN_PERIOD / 8) for i in range(9)]
+        heads = [(frame[0].x0, frame[0].y0) for frame in turn]
+        self.assertEqual((len(set(heads)), heads[8]), (8, heads[0]))  # once around, then again
+        # Clear of the longest date line above and beside it.
+        widest = render.centered("SAT 12:01 PM", render.SMALL, 62, render.GREY)
+        self.assertTrue(all(op.x0 >= widest.x + 12 * 4 and op.y0 >= 57 for frame in turn for op in frame))
 
     def test_clock_time(self) -> None:
         def shown(at: float, zone=timezone.utc) -> str:
