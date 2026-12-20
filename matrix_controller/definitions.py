@@ -701,6 +701,26 @@ NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
         "is still listed on this page.",
         choices=("all", "iphones"),
     ),
+    ParameterSpec(
+        "time_zone",
+        "--time-zone",
+        "enum",
+        "system",
+        "Time zone for the last connect or disconnect time on the panel. \"system\" "
+        "uses the Pi's own.",
+        choices=(
+            "system",
+            "America/New_York",
+            "America/Chicago",
+            "America/Denver",
+            "America/Phoenix",
+            "America/Los_Angeles",
+            "America/Anchorage",
+            "Pacific/Honolulu",
+            "Europe/London",
+            "UTC",
+        ),
+    ),
 )
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timezone
 import ipaddress
 import json
 from pathlib import Path
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 for path in (ROOT, ROOT / "my_programs"):
@@ -305,6 +307,24 @@ class TrackerTests(unittest.TestCase):
         event = after.observe(scan(ROUTER, PHONE))[0]
         self.assertEqual((event.away, event.type), (20_060, "iPhone"))
 
+    def test_last_change_is_the_last_answer_and_survives_a_restart(self) -> None:
+        clock = Clock()
+        tracker = Tracker(forget_seconds=60, clock=clock)
+        for _ in range(2):
+            tracker.observe(scan(ROUTER))
+        self.assertIsNone(tracker.last_change())  # the baseline is no change
+        tracker.observe(scan(ROUTER, PHONE))
+        joined = clock.now
+        self.assertEqual((tracker.last_change()["kind"], tracker.last_change()["at"]), ("joined", joined))
+        clock.now += 70
+        tracker.observe(scan(ROUTER))
+        change = tracker.last_change()
+        self.assertEqual((change["kind"], change["at"], change["noticed_at"]), ("left", joined, clock.now))
+        again = Tracker(forget_seconds=60, clock=clock)
+        again.restore(json.loads(json.dumps(tracker.saved())))
+        again.observe(scan(ROUTER))
+        self.assertEqual(again.last_change(), {**change, "noticed_at": None})
+
     def test_damaged_records_are_skipped(self) -> None:
         good = Device(TV[1], TV[0], 1.0, 2.0, arrived=1.0).saved()
         self.assertEqual(self.tracker.restore({"a": {}, "b": {**good, "ip": "x"}, TV[1]: good}), 1)
@@ -392,6 +412,9 @@ class NamesTests(unittest.TestCase):
         self.assertEqual(found, {"1.1.1.1": "one"})
 
 
+NOON = 1797681600.0  # Saturday 2026-12-19 12:00 UTC
+
+
 class RenderTests(unittest.TestCase):
     def assert_fits(self, ops: list) -> None:
         for op in ops:
@@ -403,32 +426,47 @@ class RenderTests(unittest.TestCase):
                 self.assertTrue(0 <= op.x0 <= op.x1 < 64 and 0 <= op.y0 <= op.y1 < 64, op)
 
     def view(self, count: int = 7, **extra) -> dict:
-        devices = [{"ip": f"192.168.40.{i}", "mac": "e0:85:4d:08:c9:0e", "kind": "device",
-                    "present": i % 2 == 0, "private": i % 3 == 0} for i in range(count)]
-        return {"devices": devices, "scans": 3, "network": "192.168.40.0/24", "warming_up": False,
-                "events": [{"kind": "joined", "ip": "192.168.40.197", "name": "A-very-long-device-name",
-                            "mac": "x", "at": 900.0, "count": count}], **extra}
+        return {"devices": [{"ip": f"192.168.40.{i}"} for i in range(count)], "scans": 3,
+                "warming_up": False, "last_change": {
+                    "kind": "left", "ip": "192.168.40.197", "name": "A-very-long-device-name",
+                    "at": NOON - 600, "noticed_at": NOON}, **extra}
 
-    def test_home_shows_the_count(self) -> None:
-        ops = render.home(self.view(), now=1000.0)
-        texts = [op.text for op in ops if isinstance(op, render.Text)]
-        self.assertIn("7", texts)
-        self.assertIn("DEVICES", texts)
-        self.assertIn("192.168.40.0/24", texts)
-        self.assertTrue(any(t.startswith("+A-very") and t.endswith(" 1m") for t in texts))
-        self.assertEqual(sum(isinstance(op, render.Rect) for op in ops), 7)
+    def texts(self, view: dict, now: float) -> list[str]:
+        ops = render.home(view, now, zone=timezone.utc)
         self.assert_fits(ops)
+        self.assertFalse([op for op in ops if isinstance(op, render.Rect)])  # D-013: no dots
+        return [op.text for op in ops]
 
-    def test_home_caps_dots_and_handles_states(self) -> None:
-        self.assert_fits(render.home(self.view(count=40), now=1000.0))
-        one = [op.text for op in render.home(self.view(count=1), 1000.0) if isinstance(op, render.Text)]
-        self.assertIn("DEVICE", one)
-        first = render.home({"devices": [], "scans": 0}, 1000.0)
-        self.assertIn("SCANNING", [op.text for op in first if isinstance(op, render.Text)])
-        down = render.home({"devices": [], "scans": 2, "error": "no network"}, 1000.0)
-        self.assertIn("NO", [op.text for op in down if isinstance(op, render.Text)])
-        learning = render.home(self.view(warming_up=True), 1000.0)
-        self.assertIn("LEARNING...", [op.text for op in learning if isinstance(op, render.Text)])
+    def test_home_shows_the_count_and_the_last_change(self) -> None:
+        self.assertEqual(self.texts(self.view(), NOON + 60),
+                         ["NETWORK", "7", "DEVICES", "A-very-long-devi", "DISCONNECTED", "11:50 AM"])
+        # The name goes after five minutes; the time stays.
+        self.assertEqual(self.texts(self.view(), NOON + 300),
+                         ["NETWORK", "7", "DEVICES", "DISCONNECTED", "11:50 AM"])
+        change = {"kind": "joined", "ip": "192.168.40.197", "name": None, "at": NOON, "noticed_at": None}
+        self.assertEqual(self.texts(self.view(last_change=change), NOON)[3:], ["CONNECTED", "12:00 PM"])
+        change["noticed_at"] = NOON
+        self.assertIn("192.168.40.197", self.texts(self.view(last_change=change), NOON))
+
+    def test_home_holds_still_while_scanning(self) -> None:
+        frames = [render.home(self.view(scanning=s), NOON + t / 4) for s in (True, False) for t in range(8)]
+        self.assertTrue(all(frame == frames[0] for frame in frames))
+
+    def test_clock_time(self) -> None:
+        def shown(at: float, zone=timezone.utc) -> str:
+            return render.clock_time(at, NOON, zone)
+
+        self.assertEqual(shown(NOON - 12 * 3600), "12:00 AM")
+        self.assertEqual(shown(NOON - 13 * 3600), "FRI 11:00 PM")
+        self.assertEqual(shown(NOON - 9 * 86400), "DEC 10")
+        self.assertEqual(shown(NOON, ZoneInfo("America/Denver")), "5:00 AM")
+
+    def test_home_states(self) -> None:
+        self.assertIn("DEVICE", self.texts(self.view(count=1), NOON))
+        self.assertIn("SCANNING", self.texts({"devices": [], "scans": 0}, NOON))
+        self.assertIn("NO", self.texts({"devices": [], "scans": 2, "error": "no network"}, NOON))
+        self.assertIn("LEARNING...", self.texts(self.view(warming_up=True, last_change=None), NOON))
+        self.assertIn("NO CHANGES YET", self.texts(self.view(last_change=None), NOON))
 
     def test_the_border_breathes_softly(self) -> None:
         # D-012: no flashing. It starts dark and never jumps or gets bright.

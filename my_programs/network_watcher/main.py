@@ -15,8 +15,10 @@ import signal
 import sys
 import threading
 import time
+from datetime import tzinfo
 from pathlib import Path
 from typing import Any, Callable
+from zoneinfo import ZoneInfo
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PROGRAMS_ROOT = PROJECT_ROOT / "my_programs"
@@ -70,6 +72,7 @@ class Watcher:
         identify: Callable[[list[str]], dict[str, Profile]] = identify,
         history: History | None = None,
         iphones_only: bool = False,
+        zone: tzinfo | None = None,
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
         out: Callable[[str], None] = log,
@@ -83,6 +86,7 @@ class Watcher:
         self._save_lock = threading.Lock()
         self._saved_at = clock()
         self.iphones_only = iphones_only
+        self.zone = zone
         self._undecided: dict[str, Event] = {}  # joins that may yet prove to be iPhones
         self._clock = clock
         self._wall = wall
@@ -210,6 +214,7 @@ class Watcher:
                 "forget_seconds": tracker.forget_seconds,
                 "devices": [d.as_dict() for d in tracker.sorted_devices()],
                 "events": [e.as_dict() for e in tracker.events],
+                "last_change": tracker.last_change(),
                 "alert": phase.alert.device.get("ip") if phase else None,
                 "alerts_waiting": self.alerts.waiting,
                 "now": round(self._wall(), 1),
@@ -234,7 +239,7 @@ class Watcher:
                     width,
                 )
         view = self.summary()
-        return render.home(view, now, width, height)
+        return render.home(view, now, width, height, self.zone)
 
 
 def load_fonts() -> dict[str, Any]:
@@ -248,7 +253,7 @@ def load_fonts() -> dict[str, Any]:
     )
     directory = next((c for c in candidates if (c / "4x6.bdf").is_file()), candidates[0])
     fonts = {}
-    for key, filename in ((render.SMALL, "4x6.bdf"), (render.BIG, "10x20.bdf")):
+    for key, filename in ((render.SMALL, "4x6.bdf"), (render.MEDIUM, "5x8.bdf"), (render.BIG, "10x20.bdf")):
         font = graphics.Font()
         font.LoadFont(str(directory / filename))
         fonts[key] = font
@@ -294,6 +299,7 @@ def main() -> int:
         interval=args.scan_interval,
         history=history,
         iphones_only=args.alert_for == "iphones",
+        zone=None if args.time_zone == "system" else ZoneInfo(args.time_zone),
     )
     log(
         f"scanning every {args.scan_interval} s, pulse {args.pulse_seconds} s, "

@@ -1,22 +1,24 @@
 """What the panel shows, as drawing operations (no rgbmatrix import).
 
-Two screens: home (the count), and the info card for an arrival, whose border
+Two screens: home (the count and the last change), and the info card for an arrival, whose border
 breathes softly at first (D-006, D-012). Each function returns a list of operations
 that ``main.draw`` replays on the canvas, so tests can check them on the Mac.
-Text uses the upstream BDF fonts: ``small`` 4x6 (16 characters a line) and
-``big`` 10x20.
+Text uses the upstream BDF fonts: ``small`` 4x6 (16 characters a line),
+``medium`` 5x8, and ``big`` 10x20.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, tzinfo
 import math
 import unicodedata
 from typing import Sequence, Union
 
-SMALL, BIG = "small", "big"
-CHAR_WIDTH = {SMALL: 4, BIG: 10}
+SMALL, MEDIUM, BIG = "small", "medium", "big"
+CHAR_WIDTH = {SMALL: 4, MEDIUM: 5, BIG: 10}
 SMALL_LINE = 7
+NAME_SECONDS = 300.0  # home names the device this long after a change
 BREATH_PERIOD = 2.5  # seconds for the border to brighten and fade once
 
 Color = tuple[int, int, int]
@@ -30,10 +32,7 @@ GREEN: Color = (60, 230, 90)
 RED: Color = (255, 0, 0)
 PINK: Color = (230, 90, 220)
 ORANGE: Color = (255, 140, 30)
-BLUE: Color = (60, 110, 255)
 SOFT_BLUE: Color = (25, 90, 150)
-
-KIND_COLORS = {"self": BLUE, "router": GREEN}
 
 
 @dataclass(frozen=True)
@@ -98,57 +97,50 @@ def wrap(text: str, width_chars: int, lines: int) -> list[str]:
     return [text[i:i + width_chars] for i in range(0, len(text), width_chars)][:lines] or [""]
 
 
-def device_color(device: dict) -> Color:
-    color = KIND_COLORS.get(device.get("kind"), PINK if device.get("private") else ORANGE)
-    return color if device.get("present", True) else tuple(c // 4 for c in color)
+def clock_time(at: float, now: float, zone: tzinfo | None = None) -> str:
+    """``3:42 PM`` today, ``THU 3:42 PM`` this week, else ``DEC 10``. No zone: the Pi's own."""
+
+    then, today = datetime.fromtimestamp(at, zone), datetime.fromtimestamp(now, zone)
+    days = (today.date() - then.date()).days
+    if days >= 7:
+        return f"{then:%b} {then.day}".upper()
+    time = f"{then.hour % 12 or 12}:{then:%M %p}"
+    return time if days <= 0 else f"{then:%a} {time}".upper()
 
 
-def home(view: dict, now: float, width: int = 64, height: int = 64) -> list[Op]:
-    """The count, a dot per device, the latest event, and the subnet."""
+def home(view: dict, now: float, width: int = 64, height: int = 64,
+         zone: tzinfo | None = None) -> list[Op]:
+    """The count, and when a device last connected or disconnected. Nothing moves (D-013)."""
 
-    ops: list[Op] = [Text(SMALL, 1, 6, CYAN, "NETWORK")]
-    if view.get("scanning") and int(now * 4) % 2 == 0:
-        ops.append(Rect(width - 3, 1, width - 2, 2, GREEN))
-    error = view.get("error")
-    if error and not view.get("devices"):
-        ops.append(centered("NO", BIG, 30, RED, width))
-        ops.append(centered("NETWORK", SMALL, 41, WHITE, width))
-        ops.append(centered(fit(str(error).upper()), SMALL, 63, GREY, width))
-        return ops
+    ops: list[Op] = [centered("NETWORK", SMALL, 7, CYAN, width)]
     devices: Sequence[dict] = view.get("devices") or []
+    error = view.get("error")
+    if error and not devices:
+        ops.append(centered("NO", BIG, 30, RED, width))
+        ops.append(centered("NETWORK", SMALL, 39, WHITE, width))
+        ops.append(centered(str(error).upper(), SMALL, 62, GREY, width))
+        return ops
     if not devices and view.get("scans", 0) == 0:
-        ops.append(centered("..", BIG, 30, GREY, width))
-        ops.append(centered("SCANNING", SMALL, 41, WHITE, width))
-    else:
-        count = len(devices)
-        ops.append(centered(str(count), BIG, 30, YELLOW, width))
-        ops.append(centered("DEVICE" if count == 1 else "DEVICES", SMALL, 41, WHITE, width))
-    # One 2x2 dot per device on a 4-pixel pitch: 16 a row, two rows.
-    per_row = max(1, (width - 2) // 4)
-    for index, device in enumerate(devices[: per_row * 2]):
-        x = 1 + (index % per_row) * 4 + (width - 2 - per_row * 4) // 2 + 1
-        y = 45 + (index // per_row) * 4
-        ops.append(Rect(x, y, x + 1, y + 1, device_color(device)))
-    status = status_line(view, now)
-    if status:
-        ops.append(Text(SMALL, 1, 57, status[1], fit(status[0], SMALL, width - 1)))
-    if view.get("network"):
-        ops.append(centered(view["network"], SMALL, 63, GREY, width))
+        ops.append(centered("..", BIG, 28, GREY, width))
+        ops.append(centered("SCANNING", SMALL, 36, WHITE, width))
+        return ops
+    count = len(devices)
+    ops.append(centered(str(count), BIG, 28, YELLOW, width))
+    ops.append(centered("DEVICE" if count == 1 else "DEVICES", SMALL, 36, WHITE, width))
+    change = view.get("last_change")
+    if not change:
+        ops.append(centered("LEARNING..." if view.get("warming_up") else "NO CHANGES YET",
+                            SMALL, 57, GREY, width))
+        return ops
+    noticed = change.get("noticed_at")
+    if noticed is not None and now - noticed < NAME_SECONDS:
+        name = panel_text(change.get("name") or "") or change["ip"]
+        ops.append(centered(name, SMALL, 46, WHITE, width))
+    joined = change["kind"] == "joined"
+    ops.append(centered("CONNECTED" if joined else "DISCONNECTED", SMALL, 53,
+                        GREEN if joined else ORANGE, width))
+    ops.append(centered(clock_time(change["at"], now, zone), MEDIUM, 62, WHITE, width))
     return ops
-
-
-def status_line(view: dict, now: float) -> tuple[str, Color] | None:
-    if view.get("warming_up"):
-        return "LEARNING...", GREY
-    events = view.get("events") or []
-    if not events:
-        return None
-    event = events[-1]
-    sign, color = ("+", GREEN) if event["kind"] == "joined" else ("-", RED)
-    label = panel_text(event.get("name") or "") or "*." + event["ip"].rsplit(".", 1)[-1]
-    when = ago(now - event["at"])
-    room = 15 - len(when) - 2  # sign, space; the line starts at x=1
-    return f"{sign}{label[:room]} {when}", color
 
 
 def breath(elapsed: float) -> Color:

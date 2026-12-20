@@ -50,6 +50,7 @@ class RegistryTests(unittest.TestCase):
                 "alert_hold_seconds": 30,
                 "forget_minutes": 10,
                 "alert_for": "all",
+                "time_zone": "system",
             },
         )
         with self.assertRaises(ValidationError):

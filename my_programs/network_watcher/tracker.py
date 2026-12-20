@@ -39,6 +39,7 @@ class Device:
     arrived: float = 0.0  # start of this stay
     arrival_seen: bool = False  # False: already here when the watch began
     away_before: float | None = None  # absence before this stay, when known
+    departed: float | None = None  # last answer before it was seen to leave
     visits: int = 1
     network: str | None = None
     model: str | None = None
@@ -91,7 +92,7 @@ class Device:
             "visits": self.visits,
         }
 
-    SAVED = ("ip", "first_seen", "last_seen", "kind", "name", "arrived", "arrival_seen", "away_before",
+    SAVED = ("ip", "first_seen", "last_seen", "kind", "name", "arrived", "arrival_seen", "away_before", "departed",
              "visits", "network", "model", "maker", "services", "sync_port", "marked_iphone")
 
     def saved(self) -> dict:
@@ -102,7 +103,7 @@ class Device:
         """Raises ``ValueError``, ``TypeError``, or ``KeyError`` for a damaged record."""
 
         ipaddress.IPv4Address(saved["ip"])
-        away = saved.get("away_before")
+        away, departed = saved.get("away_before"), saved.get("departed")
         return cls(
             mac,
             saved["ip"],
@@ -114,6 +115,7 @@ class Device:
             arrived=float(saved["arrived"]),
             arrival_seen=saved.get("arrival_seen") is True,
             away_before=None if away is None else float(away),
+            departed=None if departed is None else float(departed),
             visits=max(1, int(saved.get("visits", 1))),
             network=clean(saved.get("network")),
             model=clean(saved.get("model")),
@@ -189,6 +191,27 @@ class Tracker:
         away = [d for d in self.past.values() if d.network == self.network]
         return sorted(away, key=lambda d: -d.last_seen)
 
+    def last_change(self) -> dict | None:
+        """The latest arrival or departure on this network, kept across restarts.
+
+        A departure is when the device last answered, not when ``forget_seconds`` ran out.
+        ``noticed_at`` is when this run logged the change; None for an earlier run's.
+        """
+
+        changes = []
+        for device in (*self.devices.values(), *self.past.values()):
+            if device.network != self.network:
+                continue
+            if device.arrival_seen:
+                changes.append((device.arrived, "joined", device))
+            if device.departed is not None:
+                changes.append((device.departed, "left", device))
+        if not changes:
+            return None
+        at, kind, device = max(changes, key=lambda c: (c[0], c[1] == "left"))  # seen once: it left last
+        noticed = next((e.at for e in reversed(self.events) if (e.mac, e.kind) == (device.mac, kind)), None)
+        return {"kind": kind, "name": device.name, "ip": device.ip, "at": at, "noticed_at": noticed}
+
     def restore(self, saved: dict[str, dict]) -> int:
         """Load remembered devices as away; returns how many were usable."""
 
@@ -239,6 +262,7 @@ class Tracker:
                 continue
             device.present = False
             if now - device.last_seen >= self.forget_seconds:
+                device.departed = device.last_seen
                 self.past[device.mac] = self.devices.pop(device.mac)
                 events.append(Event("left", device.mac, device.ip, device.name, now, 0,
                                     type=device.identity[0]))
@@ -254,7 +278,7 @@ class Tracker:
             device = Device(mac, ip, now, now, kind, arrived=now)
         else:
             away = max(0.0, now - device.last_seen)
-            device.lookups, device.looked_up = 0, None
+            device.lookups, device.looked_up, device.departed = 0, None, None
             if away < self.forget_seconds:
                 # The same stay: only the watcher restarted.
                 self.devices[mac] = device
