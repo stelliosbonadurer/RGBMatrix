@@ -50,7 +50,7 @@ class RegistryTests(unittest.TestCase):
                 "alert_hold_seconds": 30,
                 "forget_minutes": 10,
                 "alert_for": "all",
-                "time_zone": "system",
+                "time_zone": "America/Denver",
             },
         )
         with self.assertRaises(ValidationError):
@@ -97,7 +97,7 @@ class RegistryTests(unittest.TestCase):
                 "cyclic_threshold": 1, "cyclic_neighborhood": "von-neumann", "ant_rule": "RL", "ant_count": 1,
                 "elementary_rule": 30, "density": 30, "seed": 0,
                 "speed": 10, "palette": "white", "age_mode": False, "scan_network": False,
-                "scan_interval": 60, "popup_seconds": 5, "forget_minutes": 10, "time_zone": "system",
+                "scan_interval": 60, "popup_seconds": 5, "forget_minutes": 10, "time_zone": "America/Denver",
             },
         )
         self.assertEqual(

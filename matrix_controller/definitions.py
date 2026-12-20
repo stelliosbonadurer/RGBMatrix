@@ -498,7 +498,7 @@ NETWORK_TIME_ZONE = ParameterSpec(
     "time_zone",
     "--time-zone",
     "enum",
-    "system",
+    "America/Denver",  # the panel's home; the Pi itself is set to Europe/London
     "Time zone for the times on the panel. \"system\" "
     "uses the Pi's own.",
     choices=(

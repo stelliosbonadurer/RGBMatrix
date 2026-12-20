@@ -945,7 +945,7 @@
    "parameter": {
     "name": "time_zone",
     "type": "enum",
-    "default": "system",
+    "default": "America/Denver",
     "description": "Time zone for the times on the panel. \"system\" uses the Pi's own.",
     "restart_required": true,
     "cli_flag": "--time-zone",
@@ -965,10 +965,10 @@
     ],
     "maximum_length": 256
    },
-   "value": "system",
+   "value": "America/Denver",
    "argv": [
     "--time-zone",
-    "system"
+    "America/Denver"
    ]
   },
   {

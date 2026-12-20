@@ -77,7 +77,7 @@
       "alert_hold_seconds": 30,
       "forget_minutes": 10,
       "alert_for": "all",
-      "time_zone": "system"
+      "time_zone": "America/Denver"
     },
     "system_info": {}
   }
