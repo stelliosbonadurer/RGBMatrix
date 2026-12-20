@@ -235,13 +235,13 @@ class ImportBoundaryTests(unittest.TestCase):
         self.assertEqual(users, [], "Use dsa_visualizations/native_matrix.py, not samplebase.")
 
     def test_network_watcher_is_standard_library_apart_from_main(self) -> None:
-        # network-watcher D-001: no NumPy or new packages; only main.py drives the panel.
+        # network-watcher D-001: no NumPy or new packages; only main.py and panel.py drive the panel.
         problems = []
         for path in _python_files(NW_ROOT):
             seen = _reachable(path)
             for reached, (_parent, external) in seen.items():
                 banned = {"numpy", "sounddevice", "samplebase"}
-                if path.name != "main.py":
+                if path.name not in ("main.py", "panel.py"):
                     banned.add("rgbmatrix")
                 for bad in sorted(external & banned):
                     problems.append(f"{bad} via {_chain(seen, reached)}")

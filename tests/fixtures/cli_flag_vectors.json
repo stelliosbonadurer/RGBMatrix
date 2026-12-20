@@ -872,6 +872,107 @@
   },
   {
    "parameter": {
+    "name": "scan_network",
+    "type": "bool",
+    "default": false,
+    "description": "Watch the network in the background. After each scan the automaton freezes while the results show, then carries on.",
+    "restart_required": true,
+    "cli_flag": "--scan-network",
+    "negative_cli_flag": null,
+    "true_cli_value": null
+   },
+   "value": false,
+   "argv": []
+  },
+  {
+   "parameter": {
+    "name": "scan_interval",
+    "type": "int",
+    "default": 60,
+    "description": "Seconds between the starts of network scans, so also between pop-ups.",
+    "restart_required": true,
+    "cli_flag": "--scan-interval",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 30,
+    "maximum": 3600
+   },
+   "value": 60,
+   "argv": [
+    "--scan-interval",
+    "60"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "popup_seconds",
+    "type": "int",
+    "default": 5,
+    "description": "How long each scan's results stay up. A device that just arrived gets its own card first, for as long again.",
+    "restart_required": true,
+    "cli_flag": "--popup-seconds",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 2,
+    "maximum": 15
+   },
+   "value": 5,
+   "argv": [
+    "--popup-seconds",
+    "5"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "forget_minutes",
+    "type": "int",
+    "default": 10,
+    "description": "Minutes a device must go unseen to count as gone. When it comes back after that, the panel shows it. Raise it if a sleeping phone sets it off.",
+    "restart_required": true,
+    "cli_flag": "--forget-minutes",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 1,
+    "maximum": 1440
+   },
+   "value": 10,
+   "argv": [
+    "--forget-minutes",
+    "10"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "time_zone",
+    "type": "enum",
+    "default": "system",
+    "description": "Time zone for the times on the panel. \"system\" uses the Pi's own.",
+    "restart_required": true,
+    "cli_flag": "--time-zone",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "choices": [
+     "system",
+     "America/New_York",
+     "America/Chicago",
+     "America/Denver",
+     "America/Phoenix",
+     "America/Los_Angeles",
+     "America/Anchorage",
+     "Pacific/Honolulu",
+     "Europe/London",
+     "UTC"
+    ],
+    "maximum_length": 256
+   },
+   "value": "system",
+   "argv": [
+    "--time-zone",
+    "system"
+   ]
+  },
+  {
+   "parameter": {
     "name": "audio_source",
     "type": "enum",
     "default": "usb-mic",
@@ -1739,25 +1840,6 @@
   },
   {
    "parameter": {
-    "name": "forget_minutes",
-    "type": "int",
-    "default": 10,
-    "description": "Minutes a device must go unseen to count as gone. When it comes back after that, the panel shows it. Raise it if a sleeping phone sets it off.",
-    "restart_required": true,
-    "cli_flag": "--forget-minutes",
-    "negative_cli_flag": null,
-    "true_cli_value": null,
-    "minimum": 1,
-    "maximum": 1440
-   },
-   "value": 10,
-   "argv": [
-    "--forget-minutes",
-    "10"
-   ]
-  },
-  {
-   "parameter": {
     "name": "alert_for",
     "type": "enum",
     "default": "all",
@@ -1776,36 +1858,6 @@
    "argv": [
     "--alert-for",
     "all"
-   ]
-  },
-  {
-   "parameter": {
-    "name": "time_zone",
-    "type": "enum",
-    "default": "system",
-    "description": "Time zone for the times on the panel. \"system\" uses the Pi's own.",
-    "restart_required": true,
-    "cli_flag": "--time-zone",
-    "negative_cli_flag": null,
-    "true_cli_value": null,
-    "choices": [
-     "system",
-     "America/New_York",
-     "America/Chicago",
-     "America/Denver",
-     "America/Phoenix",
-     "America/Los_Angeles",
-     "America/Anchorage",
-     "Pacific/Honolulu",
-     "Europe/London",
-     "UTC"
-    ],
-    "maximum_length": 256
-   },
-   "value": "system",
-   "argv": [
-    "--time-zone",
-    "system"
    ]
   },
   {

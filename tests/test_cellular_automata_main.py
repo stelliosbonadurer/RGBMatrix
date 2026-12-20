@@ -168,6 +168,32 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(drawn.lit, expected)
         self.assertEqual(drawn.clears, 1)
 
+    def test_a_popup_freezes_the_automaton_and_then_it_carries_on(self) -> None:
+        runner, engine, swaps, _ = self._runner("--seed", "4")
+        clock = types.SimpleNamespace(now=0.0)
+        generations = []
+
+        def popup():
+            generations.append(engine.generation)
+            if 3 <= len(generations) < 8:
+                return lambda canvas: (canvas.Clear(), canvas.SetPixel(0, 0, 1, 2, 3))
+            return None
+
+        def serve() -> None:  # a page action mid-pop-up must not draw over it
+            if len(generations) == 5:
+                runner.show_current()
+
+        def sleep(seconds: float) -> None:
+            clock.now += seconds
+
+        shown = []
+        swap = runner._swap
+        runner._swap = lambda canvas: (shown.append(set(canvas.lit)), swap(canvas))[1]
+        ca_main.run_paced(runner, 10, clock=lambda: clock.now, sleep=sleep, max_ticks=10, serve=serve, popup=popup)
+        self.assertEqual(generations, [0, 1, 2, 2, 2, 2, 2, 2, 3, 4])
+        self.assertEqual(shown[2:7], [{(0, 0)}] * 5)
+        self.assertEqual(shown[7], shown[1])  # the frozen board is back before it steps
+
     def test_still_board_holds_the_frame_and_stops_stepping(self) -> None:
         runner, engine, swaps, messages = self._runner("--start", "library", "--pattern", "classic/diehard")
         runner.show_current()
@@ -329,6 +355,18 @@ class ControllerArgvTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
+    def test_the_network_is_watched_only_when_asked(self) -> None:
+        for extra, expected in (([], 0), (["--scan-network", "--time-zone", "America/Denver"], 1)):
+            with patch.object(sys, "argv", ["main.py", "--seed", "1", *extra]), patch.object(
+                ca_main.NativeMatrixApp, "initialize_matrix", return_value=False
+            ), patch.object(ca_main, "load_fonts"), patch.object(
+                ca_main, "BackgroundWatch"
+            ) as watch, contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(ca_main.main(), 1)
+            self.assertEqual(watch.call_count, expected)
+        self.assertEqual(watch.call_args.kwargs, {
+            "interval": 60, "popup_seconds": 5, "forget_minutes": 10, "time_zone": "America/Denver"})
+
     def test_list_patterns_prints_every_id_without_the_matrix(self) -> None:
         out = io.StringIO()
         with patch.object(sys, "argv", ["main.py", "--list-patterns"]), contextlib.redirect_stdout(out):

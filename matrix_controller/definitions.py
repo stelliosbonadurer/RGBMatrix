@@ -483,6 +483,38 @@ CELLULAR_AUTOMATA_ELEMENTARY_RULES = (0, 255)
 CELLULAR_AUTOMATA_STARTERS: tuple[str, ...] = ("clock", "diode", "or-gate")
 CELLULAR_AUTOMATA_NEIGHBORHOODS: tuple[str, ...] = ("von-neumann", "moore")
 CELLULAR_AUTOMATA_SEED_MAXIMUM = 2**32 - 1
+# Shared by Network Watcher and the programs that can scan behind themselves.
+NETWORK_FORGET_MINUTES = ParameterSpec(
+    "forget_minutes",
+    "--forget-minutes",
+    "int",
+    10,
+    "Minutes a device must go unseen to count as gone. When it comes back after "
+    "that, the panel shows it. Raise it if a sleeping phone sets it off.",
+    1,
+    1440,
+)
+NETWORK_TIME_ZONE = ParameterSpec(
+    "time_zone",
+    "--time-zone",
+    "enum",
+    "system",
+    "Time zone for the times on the panel. \"system\" "
+    "uses the Pi's own.",
+    choices=(
+        "system",
+        "America/New_York",
+        "America/Chicago",
+        "America/Denver",
+        "America/Phoenix",
+        "America/Los_Angeles",
+        "America/Anchorage",
+        "Pacific/Honolulu",
+        "Europe/London",
+        "UTC",
+    ),
+)
+
 CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
     *MATRIX_PARAMETERS,
     ParameterSpec(
@@ -646,6 +678,35 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "Color cells by how long they have lived, with fading trails where cells "
         "died. Changes apply at once while running.",
     ),
+    ParameterSpec(
+        "scan_network",
+        "--scan-network",
+        "bool",
+        False,
+        "Watch the network in the background. After each scan the automaton freezes "
+        "while the results show, then carries on.",
+    ),
+    ParameterSpec(
+        "scan_interval",
+        "--scan-interval",
+        "int",
+        60,
+        "Seconds between the starts of network scans, so also between pop-ups.",
+        30,
+        3600,
+    ),
+    ParameterSpec(
+        "popup_seconds",
+        "--popup-seconds",
+        "int",
+        5,
+        "How long each scan's results stay up. A device that just arrived gets its "
+        "own card first, for as long again.",
+        2,
+        15,
+    ),
+    NETWORK_FORGET_MINUTES,
+    NETWORK_TIME_ZONE,
 )
 
 
@@ -682,16 +743,7 @@ NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
         3,
         300,
     ),
-    ParameterSpec(
-        "forget_minutes",
-        "--forget-minutes",
-        "int",
-        10,
-        "Minutes a device must go unseen to count as gone. When it comes back after "
-        "that, the panel shows it. Raise it if a sleeping phone sets it off.",
-        1,
-        1440,
-    ),
+    NETWORK_FORGET_MINUTES,
     ParameterSpec(
         "alert_for",
         "--alert-for",
@@ -701,26 +753,7 @@ NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
         "is still listed on this page.",
         choices=("all", "iphones"),
     ),
-    ParameterSpec(
-        "time_zone",
-        "--time-zone",
-        "enum",
-        "system",
-        "Time zone for the times on the panel. \"system\" "
-        "uses the Pi's own.",
-        choices=(
-            "system",
-            "America/New_York",
-            "America/Chicago",
-            "America/Denver",
-            "America/Phoenix",
-            "America/Los_Angeles",
-            "America/Anchorage",
-            "Pacific/Honolulu",
-            "Europe/London",
-            "UTC",
-        ),
-    ),
+    NETWORK_TIME_ZONE,
 )
 
 

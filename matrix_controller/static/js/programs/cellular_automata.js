@@ -160,6 +160,9 @@ export function applyRules(values, _previousMst, shared = hub) {
     for (const name of ['cyclic_colors', 'cyclic_threshold', 'cyclic_neighborhood']) hidden.add(name);
   }
   if (!hasAgeMode(automaton)) hidden.add('age_mode');
+  if (next.scan_network === false) {
+    for (const name of ['scan_interval', 'popup_seconds', 'forget_minutes', 'time_zone']) hidden.add(name);
+  }
   const help = {};
   if (life && next.rule === 'pattern') {
     help.rule = start === 'library'

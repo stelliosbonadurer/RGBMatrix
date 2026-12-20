@@ -22,6 +22,7 @@ for path in (ROOT, ROOT / "my_programs"):
 from matrix_controller.runtime_transport import RuntimeControlError
 from network_watcher import discovery, names, render
 from network_watcher.alerts import Alerts
+from network_watcher.background import BackgroundWatch
 from network_watcher.discovery import (
     Interface,
     Neighbor,
@@ -41,7 +42,7 @@ from network_watcher.discovery import (
 from network_watcher.history import History, open_history
 from network_watcher.identity import Profile, classify, parse_records, profile_from_records
 from network_watcher.live import LiveControl
-from network_watcher.main import Watcher
+from network_watcher.watcher import Watcher
 from network_watcher.tracker import Device, Tracker
 
 ADDR_JSON = json.dumps([
@@ -650,6 +651,31 @@ class WatcherTests(unittest.TestCase):
             live.apply("stats", {})
         with self.assertRaises(RuntimeControlError):
             live.apply("command", {"command": {"operation": "action", "action": "pause"}})
+
+
+class BackgroundTests(unittest.TestCase):
+    def test_results_pop_up_after_each_scan_with_arrivals_first(self) -> None:
+        clock = Clock()
+        results = [scan(ROUTER)] * 3 + [scan(ROUTER, PHONE)]
+        watch = BackgroundWatch(interval=60, popup_seconds=5, forget_minutes=10, time_zone="America/Denver",
+                                scanner=FakeScanner(results), clock=clock, wall=clock, history=History(None),
+                                identify=lambda ips: {}, out=lambda line: None)
+
+        def shown(at: float) -> str | None:
+            clock.now = at
+            ops = watch.frame(64, 64)
+            texts = [op.text for op in ops or [] if isinstance(op, render.Text)]
+            return None if ops is None else "card" if "NEW DEVICE" in texts else "home" if "DEVICES" in texts else "?"
+
+        self.assertIsNone(shown(1000.0))  # nothing before the first scan ends
+        for start in (1000.0, 1060.0, 1120.0):
+            clock.now = start
+            watch.watcher.scan_once()
+            self.assertEqual([shown(start + t) for t in (0, 4.9, 5, 50)], ["home", "home", None, None])
+        watch.watcher.scan_once()
+        at = clock.now
+        self.assertEqual([shown(at + t / 10) for t in range(0, 101, 20)],
+                         ["card", "card", "card", "home", "home", None])
 
 
 if __name__ == "__main__":

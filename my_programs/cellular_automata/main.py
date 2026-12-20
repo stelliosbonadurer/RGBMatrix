@@ -67,6 +67,8 @@ from matrix_controller.runtime_transport import (
     FrameBoundaryRuntimeBridge,
     RuntimeControlClient,
 )
+from network_watcher.background import FRAME_SECONDS as POPUP_FRAME_SECONDS, BackgroundWatch
+from network_watcher.panel import draw as draw_popup, load_fonts
 
 # D-012's speed, density, and seed ranges live in the parameter specs.
 DEFAULT_DENSITY = next(
@@ -351,6 +353,7 @@ class Runner:
         self._log = log
         self.held = False
         self.reason: str | None = None
+        self._covered = False  # a pop-up has the panel (network-watcher D-016)
         # The engine's rule decides the automaton and its states (D-030, D-035).
         self.states = engine.states
         self.automaton = engine.rule.automaton
@@ -418,7 +421,20 @@ class Runner:
     def steps_back(self) -> int:
         return self.engine.history.steps_back_available
 
+    def cover(self, draw: Callable[[Any], None]) -> None:
+        """Show a pop-up's frame; the board stays put and undrawn until ``uncover``."""
+        self._covered = True
+        draw(self.canvas)
+        self.canvas = self._swap(self.canvas)
+
+    def uncover(self) -> None:
+        if self._covered:
+            self._covered = False
+            self.show_current()
+
     def show_current(self) -> None:
+        if self._covered:  # a step or edit from the page; shown after the pop-up
+            return
         self._draw()
         self.canvas = self._swap(self.canvas)
 
@@ -501,9 +517,10 @@ class Runner:
         if self._watch is not None:
             self._notice()
         stepped = clock()
-        live = self._draw()
+        live = 0 if self._covered else self._draw()
         drawn = clock()
-        self.canvas = self._swap(self.canvas)
+        if not self._covered:
+            self.canvas = self._swap(self.canvas)
         swapped = clock()
         if self._recorder is not None:
             self._recorder.record(started, stepped - started, drawn - stepped, swapped - drawn, live)
@@ -517,6 +534,7 @@ def run_paced(
     sleep: Callable[[float], None] = time.sleep,
     max_ticks: int | None = None,
     serve: Callable[[], Any] | None = None,
+    popup: Callable[[], Callable[[Any], None] | None] | None = None,
 ) -> None:
     """Tick at ``speed`` generations per second until interrupted.
 
@@ -527,6 +545,9 @@ def run_paced(
     each tick and after every slice of at most ``SERVE_SLICE_SECONDS`` of waiting,
     so a request is answered within the supervisor's timeout at any speed
     (D-020). Leaving a hold restarts the period, so playing never bursts.
+
+    While ``popup`` returns something to draw, it has the panel and no generation
+    passes (network-watcher D-016).
     """
     period = 1.0 / speed
     deadline = clock()
@@ -535,6 +556,14 @@ def run_paced(
         ticks += 1
         if serve is not None:
             serve()
+        if popup is not None:
+            draw = popup()
+            if draw is not None:
+                runner.cover(draw)
+                sleep(POPUP_FRAME_SECONDS)
+                deadline = clock()
+                continue
+            runner.uncover()
         if not runner.tick():
             sleep(HOLD_POLL_SECONDS if serve is None else SERVE_SLICE_SECONDS)
             deadline = clock()
@@ -553,6 +582,8 @@ def run_paced(
 
 
 def _request_exit(_signum, _frame) -> None:
+    # The supervisor can signal twice; a second one must not cut the cleanup short.
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
     raise KeyboardInterrupt
 
 
@@ -585,6 +616,17 @@ def main() -> int:
 
     # Opened before the matrix drops root, so the descriptor stays writable.
     timing_stream = open(args.timing_out, "w", encoding="utf-8") if args.timing_out else None
+
+    # Also before the drop: the device history and the fonts (network-watcher D-016).
+    watch = fonts = None
+    if args.scan_network:
+        fonts = load_fonts()
+        watch = BackgroundWatch(
+            interval=args.scan_interval,
+            popup_seconds=args.popup_seconds,
+            forget_minutes=args.forget_minutes,
+            time_zone=args.time_zone,
+        )
 
     if not app.initialize_matrix():
         if timing_stream is not None:
@@ -630,13 +672,23 @@ def main() -> int:
         live = LiveControl(runner, run_id=os.environ.get("RGB_MATRIX_RUN_ID", "local"))
         serve = lambda: bridge.process_pending(live.apply, max_items=4)  # noqa: E731
 
+    popup: Callable[[], Callable[[Any], None] | None] | None = None
+    if watch is not None:
+        import rgbmatrix.graphics as graphics
+
+        def popup() -> Callable[[Any], None] | None:
+            ops = watch.frame(width, height)
+            return None if ops is None else lambda canvas: draw_popup(canvas, ops, fonts, graphics)
+
     previous_sigterm = signal.getsignal(signal.SIGTERM)
     signal.signal(signal.SIGTERM, _request_exit)
     try:
         runner.show_current()
+        if watch is not None:
+            watch.start()
         if runtime_client is not None and bridge is not None:
             listener = start_listener(runtime_client.serve, bridge.handle, stop_listener)
-        run_paced(runner, args.speed, serve=serve)
+        run_paced(runner, args.speed, serve=serve, popup=popup)
     except KeyboardInterrupt:
         pass
     finally:
@@ -645,6 +697,8 @@ def main() -> int:
             bridge.close()
         if listener is not None:
             listener.join(timeout=1.0)
+        if watch is not None:
+            watch.stop()
         # A second signal while the timing JSON is written would truncate it.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         signal.signal(signal.SIGINT, signal.SIG_IGN)

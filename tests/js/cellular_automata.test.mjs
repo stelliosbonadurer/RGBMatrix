@@ -53,6 +53,13 @@ test('the custom rule shows only for custom', () => {
   assert.equal(applyRules({...defaults, rule: 'life'}).help.rule, undefined);
 });
 
+test('the network settings show only while scanning is on', () => {
+  for (const [on, name] of [false, true].flatMap(on => ['scan_interval', 'popup_seconds', 'forget_minutes', 'time_zone'].map(name => [on, name]))) {
+    assert.equal(applyRules({...defaults, scan_network: on}).hidden.has(name), !on, name);
+  }
+  assert.ok(!applyRules({...defaults, scan_network: false}).hidden.has('scan_network'));
+});
+
 test('rules never change a value, so hidden choices are kept', () => {
   const values = {...defaults, start: 'library', seed: 77, density: 12, custom_rule: 'B36/S23'};
   assert.deepEqual(applyRules(values).values, values);

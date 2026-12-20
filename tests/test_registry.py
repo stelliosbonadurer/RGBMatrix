@@ -86,7 +86,7 @@ class RegistryTests(unittest.TestCase):
             [
                 "automaton", "start", "pattern", "starter", "saved_pattern", "rule", "custom_rule", "cyclic_colors",
                 "cyclic_threshold", "cyclic_neighborhood", "ant_rule", "ant_count", "elementary_rule", "density", "seed", "speed",
-                "palette", "age_mode",
+                "palette", "age_mode", "scan_network", "scan_interval", "popup_seconds", "forget_minutes", "time_zone",
             ],
         )
         self.assertEqual(
@@ -96,7 +96,8 @@ class RegistryTests(unittest.TestCase):
                 "saved_pattern": "", "rule": "pattern", "custom_rule": "B3/S23", "cyclic_colors": 12,
                 "cyclic_threshold": 1, "cyclic_neighborhood": "von-neumann", "ant_rule": "RL", "ant_count": 1,
                 "elementary_rule": 30, "density": 30, "seed": 0,
-                "speed": 10, "palette": "white", "age_mode": False,
+                "speed": 10, "palette": "white", "age_mode": False, "scan_network": False,
+                "scan_interval": 60, "popup_seconds": 5, "forget_minutes": 10, "time_zone": "system",
             },
         )
         self.assertEqual(
