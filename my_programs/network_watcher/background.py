@@ -1,4 +1,4 @@
-"""Scan behind another program, popping the results up after each scan (D-016).
+"""Scan behind another program, popping the results up now and then (D-016, D-019).
 
 The host program opens this before matrix init (the device history needs root), then
 asks :meth:`BackgroundWatch.frame` each time round its loop: None means the panel is
@@ -21,6 +21,7 @@ from .tracker import Tracker
 from .watcher import Watcher, log
 
 FRAME_SECONDS = 0.05  # between pop-up frames, so an arrival's border breathes evenly
+QUIET_SECONDS = 300.0  # at least this between pop-ups, unless a device arrives (D-019)
 
 
 class BackgroundWatch:
@@ -31,6 +32,7 @@ class BackgroundWatch:
         self._clock = clock
         self._scanned = threading.Event()
         self._until = 0.0
+        self._next = 0.0  # when results with no arrival may pop up again
         history = options.pop("history", None) or open_history(log)
         tracker = Tracker(forget_seconds=forget_minutes * 60.0)
         tracker.restore(history.load())
@@ -63,10 +65,14 @@ class BackgroundWatch:
         return render.badge(tracker.count if tracker.scans else None, width, height)
 
     def frame(self, width: int, height: int) -> list[render.Op] | None:
-        """The pop-up now: each arrival's card, then the network screen; None between them."""
+        """The pop-up now: each arrival's card, then the network screen; None between them.
+
+        Results that come too soon after the last pop-up wait, and the latest show.
+        """
 
         now = self._clock()
-        if self.watcher.alerting() or self._scanned.is_set():
+        if self.watcher.alerting() or (self._scanned.is_set() and now >= self._next):
             self._scanned.clear()
             self._until = now + self.popup_seconds
+            self._next = now + QUIET_SECONDS
         return self.watcher.frame(width, height) if now < self._until else None

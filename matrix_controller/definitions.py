@@ -684,15 +684,16 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "bool",
         False,
         "Watch the network in the background, with the device count in yellow in the "
-        "corner. After each scan the automaton freezes while the results show, then "
-        "carries on.",
+        "corner. Every 5 minutes, or at once when a device arrives, the automaton "
+        "freezes while the results show, then carries on.",
     ),
     ParameterSpec(
         "scan_interval",
         "--scan-interval",
         "int",
         60,
-        "Seconds between the starts of network scans, so also between pop-ups.",
+        "Seconds between the starts of network scans; a new device shows up within "
+        "about this long.",
         30,
         3600,
     ),
@@ -701,7 +702,7 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "--popup-seconds",
         "int",
         5,
-        "How long each scan's results stay up. A device that just arrived gets its "
+        "How long the scan results stay up. A device that just arrived gets its "
         "own card first, for as long again.",
         2,
         15,

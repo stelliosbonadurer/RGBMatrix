@@ -684,9 +684,9 @@ class WatcherTests(unittest.TestCase):
 
 
 class BackgroundTests(unittest.TestCase):
-    def test_results_pop_up_after_each_scan_with_arrivals_first(self) -> None:
+    def test_results_pop_up_every_five_minutes_and_arrivals_at_once(self) -> None:
         clock = Clock()
-        results = [scan(ROUTER)] * 3 + [scan(ROUTER, PHONE)]
+        results = [scan(ROUTER)] * 7 + [scan(ROUTER, PHONE)] * 2
         watch = BackgroundWatch(interval=60, popup_seconds=5, forget_minutes=10, time_zone="America/Denver",
                                 scanner=FakeScanner(results), clock=clock, wall=clock, history=History(None),
                                 identify=lambda ips: {}, out=lambda line: None)
@@ -706,16 +706,21 @@ class BackgroundTests(unittest.TestCase):
 
         self.assertIsNone(shown(1000.0))  # nothing before the first scan ends
         self.assertEqual(badge(), "..")
-        for start in (1000.0, 1060.0, 1120.0):
+        for start in (1000.0, 1060.0, 1120.0, 1180.0, 1240.0, 1300.0, 1360.0):
             clock.now = start
             watch.watcher.scan_once()
-            self.assertEqual([shown(start + t) for t in (0, 4.9, 5, 50)], ["home", "home", None, None])
+            first = "home" if start in (1000.0, 1300.0) else None  # the rest are too soon
+            self.assertEqual([shown(start + t) for t in (0, 4.9, 5, 50)], [first, first, None, None])
         self.assertEqual(badge(), "2")
         watch.watcher.scan_once()
         self.assertEqual(badge(), "3")
         at = clock.now
         self.assertEqual([shown(at + t / 10) for t in range(0, 101, 20)],
                          ["card", "card", "card", "home", "home", None])
+        clock.now = at + 60
+        watch.watcher.scan_once()
+        self.assertIsNone(shown(at + 60))  # an arrival's pop-up restarts the five minutes
+        self.assertEqual(shown(at + 310), "home")
 
 
 if __name__ == "__main__":
