@@ -375,6 +375,11 @@ test('the cost note counts distinct bar mappings over every layer (D-066)', () =
   assert.match(fft.costNote(more), /^4 layers use 3 different bar mappings of the one spectrum\./);
   assert.match(fft.costNote(more), /35% missed refreshes/);
   assert.equal(fft.costNote([]), '');
+  // A layer type without a frequency range takes no bar mapping (music-automata M1).
+  const dots = {layer_type: 'test-dots', settings: {color: 'red', count: 4}, visible: true};
+  assert.equal(fft.mappingCount([...layers, dots]), 1);
+  assert.equal(fft.costNote([...layers, dots]), '');
+  assert.match(fft.costNote([dots, ...more]), /^4 layers use 3 different bar mappings/);
 });
 
 test('aggregation splits a bar mapping; response curve and spread do not (fft-level-controls D-012, D-040)', () => {

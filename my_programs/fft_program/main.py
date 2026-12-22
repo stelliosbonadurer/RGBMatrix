@@ -44,9 +44,10 @@ from core import (
     DIRECT_OUTPUT_PATH,
     MatrixApp,
     OUTPUT_PATH_ENVIRONMENT,
-    compile_current_bars_layer_plan,
+    PRODUCTION_LAYER_TYPES,
+    compile_layer_plan,
     compile_runtime_graph,
-    current_bars_runtime_capabilities,
+    runtime_capabilities,
     current_bars_runtime_definition,
     current_bars_settings_from_runtime,
     resolve_audio_source,
@@ -197,7 +198,7 @@ def main():
             output_backend=output_path,
             layer_settings=initial_layer_settings,
         )
-        capabilities = current_bars_runtime_capabilities()
+        capabilities = runtime_capabilities(PRODUCTION_LAYER_TYPES)
         compiled_graph = compile_runtime_graph(initial_definition, capabilities)
         analyzer_registry = AnalyzerRegistry(
             compiled_graph,
@@ -215,9 +216,10 @@ def main():
         # Compile the default single layer and selected output executor once.
         # Each layer owns scaling, peaks, visual state, and backend execution; the
         # frame loop retains only direct plan calls and the existing NumPy lease.
-        initial_layer_plan = compile_current_bars_layer_plan(
+        initial_layer_plan = compile_layer_plan(
             compiled_graph,
             analyzer_registry,
+            PRODUCTION_LAYER_TYPES,
             settings=settings,
             width=app.width,
             height=app.height,
@@ -249,9 +251,10 @@ def main():
             graph = compile_runtime_graph(definition, capabilities)
             prepared = analyzer_registry.begin_projection_prepare()
             try:
-                plan = compile_current_bars_layer_plan(
+                plan = compile_layer_plan(
                     graph,
                     analyzer_registry,
+                    PRODUCTION_LAYER_TYPES,
                     settings=settings,
                     width=app.width,
                     height=app.height,

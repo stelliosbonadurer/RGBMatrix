@@ -597,7 +597,7 @@ class RealAnalyzerRegistryBehaviorTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn("analyzer_registry.resolve(", layer_plan_source)
-        self.assertIn("compile_current_bars_layer_plan(", source[: source.index("            while True:")])
+        self.assertIn("compile_layer_plan(", source[: source.index("            while True:")])
         self.assertNotIn("analyzer_registry", loop)
         self.assertIn("frame_plan.prepare_frame()", loop)
         self.assertNotIn("get_fft_magnitudes()", loop)

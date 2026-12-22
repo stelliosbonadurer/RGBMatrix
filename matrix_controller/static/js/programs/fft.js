@@ -614,14 +614,20 @@ export function mappingKey(settings) {
   ]);
 }
 
+// Only a layer with a frequency range takes a bar mapping; another layer type
+// (music-automata M1) reads the spectrum without one and costs none here.
+const mappedLayers = layers => layers.filter(layer =>
+  layer.settings && Object.hasOwn(layer.settings, 'min_freq'));
+
 export function mappingCount(layers) {
-  return new Set(layers.map(layer => mappingKey(layer.settings))).size;
+  return new Set(mappedLayers(layers).map(layer => mappingKey(layer.settings))).size;
 }
 
 export function costNote(layers) {
-  const count = mappingCount(layers);
+  const mapped = mappedLayers(layers);
+  const count = mappingCount(mapped);
   if (count <= 1) return '';
-  return `${layers.length} layers use ${count} different bar mappings of the one spectrum. ` +
+  return `${mapped.length} layers use ${count} different bar mappings of the one spectrum. ` +
     'Layers with the same range, scale, noise floor and floor points, aggregation, and weighting points share one. ' +
     'Each extra one costs frame rate; ' +
     'two were measured at about 35% missed refreshes.';

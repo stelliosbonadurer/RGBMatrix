@@ -25,6 +25,9 @@ SUPPORTED_OUTPUT_BACKENDS = frozenset({
 CanonicalValue: TypeAlias = tuple[str, object]
 AnalyzerSettingsValidator: TypeAlias = Callable[["FrozenSettings"], None]
 LayerSettingsValidator: TypeAlias = Callable[["FrozenSettings", str], None]
+# Validates one complete settings object for a backend and returns the normalized
+# copy that structural validation stores (music-automata D-009).
+LayerSettingsNormalizer: TypeAlias = Callable[[Mapping[str, object], str], dict[str, object]]
 
 
 class RuntimeGraphValidationError(ValueError):
@@ -105,6 +108,12 @@ class LayerCapability:
     )
     settings_descriptor: Mapping[str, object] = field(
         default_factory=dict,
+        compare=False,
+        repr=False,
+    )
+    # Not published: the snapshot and catalog carry only the descriptor.
+    settings_normalizer: LayerSettingsNormalizer | None = field(
+        default=None,
         compare=False,
         repr=False,
     )
@@ -458,6 +467,13 @@ def _compile_capabilities(
         ):
             raise RuntimeGraphValidationError(
                 f"layer capability {layer_type!r} has an invalid settings validator"
+            )
+        if (
+            capability.settings_normalizer is not None
+            and not callable(capability.settings_normalizer)
+        ):
+            raise RuntimeGraphValidationError(
+                f"layer capability {layer_type!r} has an invalid settings normalizer"
             )
         layer_capabilities[layer_type] = capability
 

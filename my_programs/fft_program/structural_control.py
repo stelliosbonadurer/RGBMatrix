@@ -6,7 +6,7 @@ The FFT's only configuration path is one declarative structure document
     {"output_backend": "direct",
      "layers": [{"layer_id": "bass", "layer_type": "current-bars",
                  "analyzer_id": "main-audio", "visible": true,
-                 "settings": {...every current-bars setting...}}]}
+                 "settings": {...every setting of the layer's type...}}]}
 
 It arrives either as the ``structure.set`` action's ``args`` or, at launch, through
 ``RGB_MATRIX_LAUNCH_STRUCTURE`` (D-016). Both use the same validator and compiler.
@@ -25,10 +25,10 @@ from core.layer_plan import (
     LayerPlanCompilationError,
     LayerSettingsError,
     OrderedLayerPlan,
-    normalize_current_bars_settings,
 )
 from core.runtime_graph import (
     MAX_RUNTIME_LAYERS,
+    LayerCapability,
     LayerDefinition,
     RuntimeCapabilities,
     RuntimeDefinition,
@@ -179,11 +179,23 @@ def _name(value: object, *, path: str) -> str:
 def _settings(
     value: object,
     *,
+    capability: LayerCapability,
     output_backend: str,
     path: str,
 ) -> dict[str, object]:
+    """Normalize with the layer's own type (music-automata D-009).
+
+    A capability with no normalizer keeps a copy of the object; the graph
+    compiler's settings validator still checks it.
+    """
+
+    normalize = capability.settings_normalizer
     try:
-        return normalize_current_bars_settings(value, output_backend)  # type: ignore[arg-type]
+        if normalize is None:
+            if not isinstance(value, Mapping):
+                raise LayerSettingsError("settings must be an object")
+            return dict(value)
+        return normalize(value, output_backend)  # type: ignore[arg-type]
     except LayerSettingsError as exc:
         raise StructuralValidationError(
             "invalid_value",
@@ -264,7 +276,7 @@ def structure_document_to_definition(
         )
 
     analyzer_ids = {analyzer.analyzer_id for analyzer in base.analyzers}
-    layer_types = {capability.layer_type for capability in capabilities.layers}
+    layer_types = {capability.layer_type: capability for capability in capabilities.layers}
     layers: list[LayerDefinition] = []
     seen_ids: set[str] = set()
     for index, raw_layer in enumerate(raw_layers):
@@ -279,10 +291,19 @@ def structure_document_to_definition(
             )
         seen_ids.add(layer_id)
         layer_type = _name(layer["layer_type"], path=f"{path}.layer_type")
-        if layer_type not in layer_types:
+        capability = layer_types.get(layer_type)
+        if capability is None:
             raise StructuralValidationError(
                 "invalid_reference",
                 f"unknown layer type {layer_type!r}",
+                path=f"{path}.layer_type",
+            )
+        if output_backend not in capability.output_backends:
+            # D-011: only a type without every backend can reach this.
+            raise StructuralValidationError(
+                "invalid_value",
+                f"layer type {layer_type!r} does not support output backend "
+                f"{output_backend!r}",
                 path=f"{path}.layer_type",
             )
         analyzer_id = _name(layer["analyzer_id"], path=f"{path}.analyzer_id")
@@ -307,6 +328,7 @@ def structure_document_to_definition(
                 visible=visible,
                 settings=_settings(
                     layer["settings"],
+                    capability=capability,
                     output_backend=output_backend,
                     path=f"{path}.settings",
                 ),

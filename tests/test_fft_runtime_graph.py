@@ -442,7 +442,7 @@ class RuntimeGraphBoundaryTests(unittest.TestCase):
         self.assertIn("compile_runtime_graph", core_init_source)
         self.assertIn("AnalyzerRegistry", main_source)
         self.assertIn("current_bars_runtime_definition", main_source)
-        self.assertIn("compile_current_bars_layer_plan", main_source)
+        self.assertIn("compile_layer_plan", main_source)
         self.assertIn("LayerDefinition(", layer_plan_source)
         self.assertIn("draw_peaks", layer_plan_source)
         self.assertIn("layers=()", registry_source)

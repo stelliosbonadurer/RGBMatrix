@@ -556,7 +556,7 @@ class LayerPlanHotPathTests(unittest.TestCase):
 
         self.assertIn("current_bars_runtime_definition(", setup)
         self.assertIn("compile_runtime_graph(", setup)
-        self.assertIn("compile_current_bars_layer_plan(", setup)
+        self.assertIn("compile_layer_plan(", setup)
         self.assertIn("ActiveLayerPlan(initial_layer_plan)", setup)
         self.assertIn("frame_plan.prepare_frame()", loop)
         self.assertIn("frame_plan.draw_frame(app.canvas)", loop)
@@ -569,6 +569,7 @@ class LayerPlanHotPathTests(unittest.TestCase):
         for forbidden in (
             "current_bars_runtime_definition(",
             "compile_runtime_graph(",
+            "compile_layer_plan(",
             "compile_current_bars_layer_plan(",
             "analyzer_registry.resolve(",
             "OUTPUT_PATH_ENVIRONMENT",

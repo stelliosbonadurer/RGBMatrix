@@ -181,12 +181,16 @@ LayerRuntimeFactory: TypeAlias = Callable[
 
 @dataclass(frozen=True, slots=True)
 class LayerRuntimeComponents:
-    """Factory result containing one layer's precompiled execution callables."""
+    """Factory result containing one layer's precompiled execution callables.
+
+    ``smoothed_bars`` is None for a layer type that has no bars; telemetry then
+    reads the next visible layer that has them (music-automata D-010).
+    """
 
     presentation_state: object
     prepare: PrepareLayer
     draw: DrawLayer
-    smoothed_bars: SmoothedBars
+    smoothed_bars: SmoothedBars | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,7 +202,7 @@ class CompiledLayerRuntime:
     presentation_state: object
     prepare: PrepareLayer
     draw: DrawLayer
-    smoothed_bars: SmoothedBars
+    smoothed_bars: SmoothedBars | None
 
     @property
     def layer_id(self) -> str:
@@ -232,6 +236,7 @@ class OrderedLayerPlan:
         "_end_draw",
         "_layers",
         "_output_backend",
+        "_telemetry_bars",
         "_visible_layers",
     )
 
@@ -255,6 +260,15 @@ class OrderedLayerPlan:
         self._begin_draw = begin_draw
         self._end_draw = end_draw
         self._blank_smoothed = np.zeros(0, dtype=np.float32)
+        # The first visible layer with bars, chosen once (D-010).
+        self._telemetry_bars: SmoothedBars | None = next(
+            (
+                layer.smoothed_bars
+                for layer in visible_layers
+                if layer.smoothed_bars is not None
+            ),
+            None,
+        )
 
     @property
     def output_backend(self) -> str:
@@ -290,7 +304,10 @@ class OrderedLayerPlan:
             finally:
                 group.analyzer.release_fft_magnitudes()
 
-        return self._visible_layers[0].smoothed_bars()
+        telemetry_bars = self._telemetry_bars
+        if telemetry_bars is None:
+            return self._blank_smoothed
+        return telemetry_bars()
 
     def draw_frame(self, canvas: Any) -> None:
         """Clear the selected backend once and execute visible layers in order."""
@@ -367,7 +384,10 @@ def _validate_components(
             "LayerRuntimeComponents"
         )
     for name in ("prepare", "draw", "smoothed_bars"):
-        if not callable(getattr(components, name)):
+        value = getattr(components, name)
+        if name == "smoothed_bars" and value is None:
+            continue
+        if not callable(value):
             raise LayerPlanCompilationError(
                 f"factory for layer {definition.layer_id!r} returned invalid {name}"
             )
@@ -918,29 +938,77 @@ def normalize_current_bars_settings(
     return normalized
 
 
-def _validate_current_bars_settings(settings: Any, output_backend: str) -> None:
-    normalize_current_bars_settings(thaw_settings(settings), output_backend)
+@dataclass(frozen=True, slots=True)
+class LayerBuildContext:
+    """What one plan compilation gives each layer type's ``build``."""
+
+    graph: CompiledRuntimePlan
+    analyzer_registry: AnalyzerRegistry
+    settings: Any
+    width: int
+    height: int
+    clock: Callable[[], float]
+
+
+@dataclass(frozen=True, slots=True)
+class LayerTypeRuntime:
+    """One layer type's callables for one plan compilation.
+
+    ``frame_hooks`` is the (begin_draw, end_draw) pair of a backend this type owns
+    beyond ``direct``; pillow-bulk's shared image belongs to ``current-bars``.
+    """
+
+    factory: LayerRuntimeFactory
+    resolve_analyzer: Callable[[CompiledLayerDefinition], Any]
+    frame_hooks: tuple[Callable[[Any], None], Callable[[Any], None]] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LayerType:
+    """One entry of the layer-type table (music-automata D-009).
+
+    The compiler, structural validation, and the snapshot's capabilities all read
+    a type from here: its descriptor, its settings normalizer, the analyzer types
+    and backends it supports, and ``build``, which makes its runtime factory and
+    analyzer resolver once per plan compilation.
+    """
+
+    layer_type: str
+    analyzer_types: frozenset[str]
+    output_backends: frozenset[str]
+    descriptor: Callable[[], dict[str, object]]
+    normalize: Callable[[Mapping[str, object], str], dict[str, object]]
+    build: Callable[[LayerBuildContext], LayerTypeRuntime]
+
+    def capability(self) -> LayerCapability:
+        normalize = self.normalize
+
+        def validate(settings: Any, output_backend: str) -> None:
+            normalize(thaw_settings(settings), output_backend)
+
+        return LayerCapability(
+            layer_type=self.layer_type,
+            analyzer_types=self.analyzer_types,
+            output_backends=self.output_backends,
+            settings_validator=validate,
+            settings_descriptor=self.descriptor(),
+            settings_normalizer=normalize,
+        )
+
+
+def runtime_capabilities(layer_types: tuple[LayerType, ...]) -> RuntimeCapabilities:
+    """The standard analyzer plus every layer type in ``layer_types``, in order."""
+
+    return RuntimeCapabilities(
+        analyzers=standard_analyzer_capabilities().analyzers,
+        layers=tuple(layer_type.capability() for layer_type in layer_types),
+    )
 
 
 def current_bars_runtime_capabilities() -> RuntimeCapabilities:
-    """Trusted Step 3 catalog for the standard analyzer and current bars layer."""
+    """Trusted catalog for the standard analyzer and the production layer types."""
 
-    analyzer_capabilities = standard_analyzer_capabilities().analyzers
-    return RuntimeCapabilities(
-        analyzers=analyzer_capabilities,
-        layers=(
-            LayerCapability(
-                layer_type=CURRENT_BARS_LAYER_TYPE,
-                analyzer_types=frozenset({STANDARD_ANALYZER_TYPE}),
-                output_backends=frozenset({
-                    DIRECT_OUTPUT_PATH,
-                    PILLOW_BULK_OUTPUT_PATH,
-                }),
-                settings_validator=_validate_current_bars_settings,
-                settings_descriptor=current_bars_settings_descriptor(),
-            ),
-        ),
-    )
+    return runtime_capabilities(PRODUCTION_LAYER_TYPES)
 
 
 def current_bars_runtime_definition(
@@ -1064,28 +1132,25 @@ def _presentation_objects(
     return settings, visualizer
 
 
-def compile_current_bars_layer_plan(
-    graph: CompiledRuntimePlan,
-    analyzer_registry: AnalyzerRegistry,
-    *,
-    settings: Any,
-    width: int,
-    height: int,
-    clock: Callable[[], float] = time.monotonic,
-) -> OrderedLayerPlan:
-    """Compile every layer's presentation objects and the selected executor.
+def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
+    """The bars factory, its projection resolver, and pillow-bulk's shared image."""
 
-    ``clock`` gives each layer's scaler its call times in seconds (D-026).
-    """
-
-    if any(layer.layer_type != CURRENT_BARS_LAYER_TYPE for layer in graph.layers):
-        raise LayerPlanCompilationError("current bars compiler received another layer type")
+    graph = context.graph
+    settings = context.settings
+    width = context.width
+    height = context.height
+    clock = context.clock
+    analyzer_registry = context.analyzer_registry
 
     shared_output = None
     if graph.output_backend == PILLOW_BULK_OUTPUT_PATH:
-        if graph.layers:
+        bars_layers = [
+            layer for layer in graph.layers
+            if layer.layer_type == CURRENT_BARS_LAYER_TYPE
+        ]
+        if bars_layers:
             prototype_settings = normalize_current_bars_settings(
-                thaw_settings(graph.layers[0].settings),
+                thaw_settings(bars_layers[0].settings),
                 graph.output_backend,
             )
         else:
@@ -1148,14 +1213,6 @@ def compile_current_bars_layer_plan(
             smoothed_bars=presentation.smoothed_bars,
         )
 
-    if graph.output_backend == DIRECT_OUTPUT_PATH:
-        begin_draw = lambda canvas: canvas.Clear()
-        end_draw = lambda _canvas: None
-    else:
-        assert shared_output is not None
-        begin_draw = lambda _canvas: shared_output.begin_frame()
-        end_draw = shared_output.end_frame
-
     def projection_analyzer(definition: CompiledLayerDefinition) -> Any:
         normalized = normalize_current_bars_settings(
             thaw_settings(definition.settings),
@@ -1175,18 +1232,138 @@ def compile_current_bars_layer_plan(
                 str(exc), layer_id=definition.layer_id
             ) from exc
 
+    frame_hooks = None
+    if shared_output is not None:
+        frame_hooks = (
+            lambda _canvas: shared_output.begin_frame(),
+            shared_output.end_frame,
+        )
+    return LayerTypeRuntime(
+        factory=bars_factory,
+        resolve_analyzer=projection_analyzer,
+        frame_hooks=frame_hooks,
+    )
+
+
+CURRENT_BARS = LayerType(
+    layer_type=CURRENT_BARS_LAYER_TYPE,
+    analyzer_types=frozenset({STANDARD_ANALYZER_TYPE}),
+    output_backends=frozenset({DIRECT_OUTPUT_PATH, PILLOW_BULK_OUTPUT_PATH}),
+    descriptor=current_bars_settings_descriptor,
+    normalize=normalize_current_bars_settings,
+    build=_build_current_bars,
+)
+# The layer types this program offers. Tests compile with their own tables.
+PRODUCTION_LAYER_TYPES: tuple[LayerType, ...] = (CURRENT_BARS,)
+
+
+def compile_layer_plan(
+    graph: CompiledRuntimePlan,
+    analyzer_registry: AnalyzerRegistry,
+    layer_types: tuple[LayerType, ...],
+    *,
+    settings: Any,
+    width: int,
+    height: int,
+    clock: Callable[[], float] = time.monotonic,
+) -> OrderedLayerPlan:
+    """Compile every layer through its own type's entry in ``layer_types``.
+
+    Every type that supports the graph's backend is built once, used or not, so a
+    backend's shared output exists even with no layers. ``clock`` gives each layer
+    its call times in seconds (D-026).
+    """
+
+    table: dict[str, LayerType] = {}
+    for layer_type in layer_types:
+        if layer_type.layer_type in table:
+            raise LayerPlanCompilationError(
+                f"duplicate layer type {layer_type.layer_type!r}"
+            )
+        table[layer_type.layer_type] = layer_type
+    backend = graph.output_backend
+    for layer in graph.layers:
+        entry = table.get(layer.layer_type)
+        if entry is None:
+            raise LayerPlanCompilationError(
+                f"no layer type {layer.layer_type!r}", layer_id=layer.layer_id
+            )
+        if backend not in entry.output_backends:
+            raise LayerPlanCompilationError(
+                f"layer type {layer.layer_type!r} does not support backend {backend!r}",
+                layer_id=layer.layer_id,
+            )
+
+    context = LayerBuildContext(
+        graph=graph,
+        analyzer_registry=analyzer_registry,
+        settings=settings,
+        width=width,
+        height=height,
+        clock=clock,
+    )
+    runtimes = {
+        name: entry.build(context)
+        for name, entry in table.items()
+        if backend in entry.output_backends
+    }
+
+    if backend == DIRECT_OUTPUT_PATH:
+        begin_draw: Callable[[Any], None] = lambda canvas: canvas.Clear()
+        end_draw: Callable[[Any], None] = lambda _canvas: None
+    else:
+        hooks = next(
+            (runtime.frame_hooks for runtime in runtimes.values() if runtime.frame_hooks),
+            None,
+        )
+        if hooks is None:
+            raise LayerPlanCompilationError(
+                f"no layer type provides the {backend!r} output"
+            )
+        begin_draw, end_draw = hooks
+
     return compile_ordered_layer_plan(
         graph,
         analyzer_registry,
-        {CURRENT_BARS_LAYER_TYPE: bars_factory},
+        {name: runtime.factory for name, runtime in runtimes.items()},
         begin_draw=begin_draw,
         end_draw=end_draw,
-        analyzer_resolver=projection_analyzer,
+        analyzer_resolver=lambda definition: runtimes[
+            definition.layer_type
+        ].resolve_analyzer(definition),
+    )
+
+
+def compile_current_bars_layer_plan(
+    graph: CompiledRuntimePlan,
+    analyzer_registry: AnalyzerRegistry,
+    *,
+    settings: Any,
+    width: int,
+    height: int,
+    clock: Callable[[], float] = time.monotonic,
+) -> OrderedLayerPlan:
+    """Compile a bars-only plan with the production table.
+
+    ``clock`` gives each layer's scaler its call times in seconds (D-026).
+    """
+
+    if any(layer.layer_type != CURRENT_BARS_LAYER_TYPE for layer in graph.layers):
+        raise LayerPlanCompilationError("current bars compiler received another layer type")
+    return compile_layer_plan(
+        graph,
+        analyzer_registry,
+        PRODUCTION_LAYER_TYPES,
+        settings=settings,
+        width=width,
+        height=height,
+        clock=clock,
     )
 
 
 __all__ = [
     "ActiveLayerPlan",
+    "CURRENT_BARS",
     "CURRENT_BARS_LAYER_ID",
     "CURRENT_BARS_LAYER_TYPE",
     "CURRENT_BARS_PROJECTION_SETTING_NAMES",
@@ -1194,14 +1371,20 @@ __all__ = [
     "CompiledLayerRuntime",
     "LayerPlanCompilationError",
     "LayerRuntimeComponents",
+    "LayerBuildContext",
     "LayerSettingsError",
+    "LayerType",
+    "LayerTypeRuntime",
     "OrderedLayerPlan",
+    "PRODUCTION_LAYER_TYPES",
     "compile_current_bars_graph",
     "compile_current_bars_layer_plan",
+    "compile_layer_plan",
     "compile_ordered_layer_plan",
     "current_bars_runtime_definition",
     "current_bars_runtime_capabilities",
     "current_bars_settings_descriptor",
     "current_bars_settings_from_runtime",
     "normalize_current_bars_settings",
+    "runtime_capabilities",
 ]

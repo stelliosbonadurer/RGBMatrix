@@ -24,12 +24,16 @@ from core.interfaces import AudioCapture, FrameRenderer, MagnitudeAnalyzer
 from core.layer_plan import (
     ActiveLayerPlan,
     LayerPlanCompilationError,
+    LayerType,
     OrderedLayerPlan,
+    PRODUCTION_LAYER_TYPES,
     compile_current_bars_graph,
     compile_current_bars_layer_plan,
+    compile_layer_plan,
     current_bars_runtime_capabilities,
     current_bars_runtime_definition,
     current_bars_settings_from_runtime,
+    runtime_capabilities,
 )
 from core.runtime_graph import compile_runtime_graph
 from core.output import (
@@ -54,6 +58,8 @@ __all__ = [
     'FFTData',
     'FrameRenderer',
     'LayerPlanCompilationError',
+    'LayerType',
+    'PRODUCTION_LAYER_TYPES',
     'MagnitudeAnalyzer',
     'DIRECT_OUTPUT_PATH',
     'OUTPUT_PATH_ENVIRONMENT',
@@ -67,10 +73,12 @@ __all__ = [
     'compile_standard_analyzer_plan',
     'compile_current_bars_graph',
     'compile_current_bars_layer_plan',
+    'compile_layer_plan',
     'compile_runtime_graph',
     'current_bars_runtime_capabilities',
     'current_bars_runtime_definition',
     'current_bars_settings_from_runtime',
+    'runtime_capabilities',
     'compile_pillow_bulk_bars_output',
     'resolve_audio_source',
     'MatrixApp',

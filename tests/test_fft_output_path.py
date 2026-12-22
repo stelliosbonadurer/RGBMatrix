@@ -291,7 +291,7 @@ class PillowBulkBarsCompilationTests(unittest.TestCase):
             "os.environ.get(OUTPUT_PATH_ENVIRONMENT, DIRECT_OUTPUT_PATH)",
             setup,
         )
-        self.assertIn("compile_current_bars_layer_plan(", setup)
+        self.assertIn("compile_layer_plan(", setup)
         self.assertIn("compile_pillow_bulk_bars_output(", layer_plan_source)
         self.assertIn("frame_plan.draw_frame(app.canvas)", loop)
         self.assertNotIn("OUTPUT_PATH_ENVIRONMENT", loop)
