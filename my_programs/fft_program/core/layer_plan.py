@@ -45,6 +45,8 @@ from core.analyzer_registry import (
     AnalyzerRegistry,
     STANDARD_ANALYZER_ID,
     STANDARD_ANALYZER_TYPE,
+    music_signals_analyzer_capability,
+    music_signals_analyzer_definition,
     standard_analyzer_capabilities,
     standard_analyzer_definition,
 )
@@ -997,10 +999,13 @@ class LayerType:
 
 
 def runtime_capabilities(layer_types: tuple[LayerType, ...]) -> RuntimeCapabilities:
-    """The standard analyzer plus every layer type in ``layer_types``, in order."""
+    """The standard and music-signals analyzers plus every type in ``layer_types``."""
 
     return RuntimeCapabilities(
-        analyzers=standard_analyzer_capabilities().analyzers,
+        analyzers=(
+            *standard_analyzer_capabilities().analyzers,
+            music_signals_analyzer_capability(),
+        ),
         layers=tuple(layer_type.capability() for layer_type in layer_types),
     )
 
@@ -1030,8 +1035,11 @@ def current_bars_runtime_definition(
         num_bins=num_bins,
     )
     normalized = normalize_current_bars_settings(layer_settings, output_backend)
+    # Every launch offers the signals analyzer after main-audio, so readers of
+    # analyzers[0] still see the standard one (music-automata D-013).
+    signals = music_signals_analyzer_definition(audio_settings=audio_settings)
     return RuntimeDefinition(
-        analyzers=(analyzer,),
+        analyzers=(analyzer, signals),
         layers=(
             LayerDefinition(
                 layer_id=CURRENT_BARS_LAYER_ID,

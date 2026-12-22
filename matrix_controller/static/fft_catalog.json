@@ -14,6 +14,15 @@
      "fft_size": 8192,
      "block_size": 512
     }
+   },
+   {
+    "analyzer_id": "music-signals",
+    "analyzer_type": "music-signals",
+    "settings": {
+     "sample_rate": 44100,
+     "fft_size": 8192,
+     "block_size": 512
+    }
    }
   ],
   "layers": [
@@ -84,7 +93,8 @@
    }
   ],
   "available_analyzer_ids": [
-   "main-audio"
+   "main-audio",
+   "music-signals"
   ],
   "bin_layout": {
    "analyzer_id": "main-audio",
@@ -108,6 +118,53 @@
       1
      ],
      "settings": {}
+    },
+    {
+     "analyzer_type": "music-signals",
+     "result_dtypes": [
+      "float64"
+     ],
+     "result_ranks": [
+      1
+     ],
+     "settings": {},
+     "signals": [
+      {
+       "name": "bass.level",
+       "kind": "level",
+       "help": "40-200 Hz energy, 0-1 of its recent peak; 0 in silence."
+      },
+      {
+       "name": "bass.onset",
+       "kind": "event",
+       "help": "A hit in 40-200 Hz: a running count and strength sum (each 0-1)."
+      },
+      {
+       "name": "mid.level",
+       "kind": "level",
+       "help": "400-2500 Hz energy, 0-1 of its recent peak; 0 in silence."
+      },
+      {
+       "name": "mid.onset",
+       "kind": "event",
+       "help": "A hit in 400-2500 Hz: a running count and strength sum (each 0-1)."
+      },
+      {
+       "name": "treble.level",
+       "kind": "level",
+       "help": "2500-12000 Hz energy, 0-1 of its recent peak; 0 in silence."
+      },
+      {
+       "name": "treble.onset",
+       "kind": "event",
+       "help": "A hit in 2500-12000 Hz: a running count and strength sum (each 0-1)."
+      },
+      {
+       "name": "loudness",
+       "kind": "level",
+       "help": "Whole-spectrum (40-16000 Hz) energy, 0-1 of its recent peak."
+      }
+     ]
     }
    ],
    "layer_types": [

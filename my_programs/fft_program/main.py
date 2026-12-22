@@ -53,6 +53,7 @@ from core import (
     resolve_audio_source,
 )
 from core.analysis_window import AnalysisWindowError, resolve_analysis_window
+from core.analyzer_registry import STANDARD_ANALYZER_TYPE
 from themes import list_themes
 from themes.custom import load_custom_themes
 from matrix_controller.definitions import application_parameters
@@ -203,7 +204,7 @@ def main():
         analyzer_registry = AnalyzerRegistry(
             compiled_graph,
             {
-                compiled_graph.analyzers[0].analyzer_type: lambda _definition: AudioProcessor(
+                STANDARD_ANALYZER_TYPE: lambda _definition: AudioProcessor(
                     audio_settings=settings.audio,
                     freq_settings=settings.frequency,
                     sensitivity_settings=settings.sensitivity,

@@ -21,6 +21,7 @@ import threading
 import time
 from typing import Any
 
+from core.analyzer_registry import STANDARD_ANALYZER_TYPE
 from core.layer_plan import (
     LayerPlanCompilationError,
     LayerSettingsError,
@@ -224,13 +225,21 @@ BIN_LAYOUT_RULES = {
 def bin_layout_snapshot(definition: RuntimeDefinition) -> dict[str, object] | None:
     """Describe the inputs each layer's bars are computed from.
 
-    Every layer reads the one standard analyzer, so its sample rate, FFT size,
-    and bar count apply to every layer. ``None`` when there is no analyzer.
+    Every bars layer reads the one standard analyzer, so its sample rate, FFT
+    size, and bar count apply to every such layer. ``None`` when there is none.
+    The music-signals analyzer has no bars (music-automata D-013).
     """
 
-    if not definition.analyzers:
+    analyzer = next(
+        (
+            candidate
+            for candidate in definition.analyzers
+            if candidate.analyzer_type == STANDARD_ANALYZER_TYPE
+        ),
+        None,
+    )
+    if analyzer is None:
         return None
-    analyzer = definition.analyzers[0]
     return {
         "analyzer_id": analyzer.analyzer_id,
         "sample_rate": analyzer.settings.get("sample_rate"),
@@ -275,7 +284,9 @@ def structure_document_to_definition(
             path="structure.layers",
         )
 
-    analyzer_ids = {analyzer.analyzer_id for analyzer in base.analyzers}
+    analyzer_types = {
+        analyzer.analyzer_id: analyzer.analyzer_type for analyzer in base.analyzers
+    }
     layer_types = {capability.layer_type: capability for capability in capabilities.layers}
     layers: list[LayerDefinition] = []
     seen_ids: set[str] = set()
@@ -307,10 +318,17 @@ def structure_document_to_definition(
                 path=f"{path}.layer_type",
             )
         analyzer_id = _name(layer["analyzer_id"], path=f"{path}.analyzer_id")
-        if analyzer_id not in analyzer_ids:
+        if analyzer_id not in analyzer_types:
             raise StructuralValidationError(
                 "invalid_reference",
                 f"unknown analyzer ID {analyzer_id!r}",
+                path=f"{path}.analyzer_id",
+            )
+        if analyzer_types[analyzer_id] not in capability.analyzer_types:
+            raise StructuralValidationError(
+                "invalid_reference",
+                f"layer type {layer_type!r} cannot read analyzer {analyzer_id!r} "
+                f"of type {analyzer_types[analyzer_id]!r}",
                 path=f"{path}.analyzer_id",
             )
         visible = layer["visible"]

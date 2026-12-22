@@ -22,6 +22,7 @@ from core.analysis_plan import (
     compile_standard_analysis_plan,
 )
 from core.level_meter import LevelMeter, level_bars
+from core.music_signals import SIGNAL_COUNT, MusicSignalsDetector
 
 
 # What a capture dtype's samples are multiplied by to reach float32 in [-1, 1].
@@ -52,12 +53,12 @@ class FFTData:
 
 
 class _LatestAnalysisTransport:
-    """Fixed two-slot, latest-value transport for standard analysis."""
+    """Fixed two-slot, latest-value transport for one analysis result."""
 
-    def __init__(self, num_bins: int) -> None:
+    def __init__(self, num_bins: int, dtype: type = np.float32) -> None:
         self.slots = (
-            np.zeros(num_bins, dtype=np.float32),
-            np.zeros(num_bins, dtype=np.float32),
+            np.zeros(num_bins, dtype=dtype),
+            np.zeros(num_bins, dtype=dtype),
         )
         self._lock = threading.Lock()
         self._active_epoch = 0
@@ -130,6 +131,15 @@ class _LatestAnalysisTransport:
             ]
             return self.slots[self._leased_index]
 
+    def forget_published(self) -> None:
+        """Drop the published result so a later reader gets None until a new one.
+
+        For music signals only: after reactivation a reader must never see the
+        vector from before (a lease already held is unaffected).
+        """
+        with self._lock:
+            self._published_index = None
+
     def release_latest(self) -> None:
         """Release the consumer lease after scaling finishes reading the slot."""
         with self._lock:
@@ -162,12 +172,22 @@ class _WorkerProjectionState:
 
 
 @dataclass(frozen=True, slots=True)
+class _WorkerSignalsState:
+    """The active music-signals detector and its transport (music-automata D-012)."""
+
+    detector: MusicSignalsDetector
+    transport: _LatestAnalysisTransport
+    epoch: int
+
+
+@dataclass(frozen=True, slots=True)
 class _WorkerAnalysisState:
     """One transform plus all projections for a sample generation."""
 
     fft_size: int
     window: np.ndarray
     projections: tuple[_WorkerProjectionState, ...]
+    signals: Optional[_WorkerSignalsState] = None
 
     @property
     def plan(self) -> StandardAnalysisPlan:
@@ -239,6 +259,38 @@ class AudioProjection:
         return self._owner._projection_record(
             self._token
         ).transport.last_acquired_time_ns
+
+
+class AudioSignalsView:
+    """The music-signals result of one shared capture/FFT owner (D-013, D-015).
+
+    It has the same lease surface as a projection, so the layer plan leases it once
+    per frame like any analyzer. The leased vector is in ``SIGNAL_LAYOUT`` order.
+    """
+
+    def __init__(self, owner: "AudioProcessor") -> None:
+        self._owner = owner
+
+    def setup(self) -> int:
+        return self._owner.sample_rate
+
+    def start(self) -> None:
+        return None
+
+    def stop(self) -> None:
+        return None
+
+    def get_fft_magnitudes(self) -> Optional[np.ndarray]:
+        owner = self._owner
+        owner._raise_worker_failure()
+        return owner._signals_transport.acquire_latest(owner._signals_epoch)
+
+    def release_fft_magnitudes(self) -> None:
+        self._owner._signals_transport.release_latest()
+
+    @property
+    def analysis_sequence(self) -> int:
+        return self._owner._signals_transport.published_sequence
 
 
 class AudioProcessor:
@@ -313,6 +365,17 @@ class AudioProcessor:
             self._primary_projection_token
         ].transport
 
+        # Music signals run only while a layer reads them (music-automata D-012).
+        # The transport, its view, and the running event totals live as long as
+        # the processor; each activation gets a fresh detector.
+        self._signals_transport = _LatestAnalysisTransport(
+            SIGNAL_COUNT, dtype=np.float64
+        )
+        self._signals_view = AudioSignalsView(self)
+        self._signals_detector: Optional[MusicSignalsDetector] = None
+        self._signals_active = False
+        self._signals_epoch = 0
+
         # Stream (initialized in start())
         self._stream: Optional[sd.InputStream] = None
 
@@ -354,6 +417,46 @@ class AudioProcessor:
             self._projection_records.pop(token, None)
             raise
         return AudioProjection(self, token)
+
+    def signals_view(self) -> AudioSignalsView:
+        """The one music-signals view; it reads nothing until signals are active."""
+        return self._signals_view
+
+    @property
+    def signals_active(self) -> bool:
+        return self._signals_active
+
+    def set_signals_active(self, active: bool) -> None:
+        """Turn the music-signals detector on or off (control thread, D-012).
+
+        Turning it on starts a fresh detector whose event totals continue from the
+        last ones, so a count never moves backwards. Either change moves the
+        signals epoch, so a result from the previous state is never published.
+        """
+        active = bool(active)
+        if active == self._signals_active:
+            return
+        self._signals_active = active
+        self._signals_epoch += 1
+        self._signals_transport.activate_epoch(self._signals_epoch)
+        self._signals_transport.forget_published()
+        if active and self.sample_rate > 0:
+            self._signals_detector = self._new_signals_detector()
+        if self.sample_rate > 0:
+            self._publish_worker_state(set())
+
+    def _new_signals_detector(self) -> MusicSignalsDetector:
+        previous = self._signals_detector
+        plan = self._projection_record(self._primary_projection_token).plan
+        if plan is None:
+            raise RuntimeError("Call setup() before activating music signals")
+        return MusicSignalsDetector(
+            sample_rate=self.sample_rate,
+            block_size=self.audio_settings.block_size,
+            fft_size=plan.fft_size,
+            window=plan.window,
+            initial_values=None if previous is None else previous.values.copy(),
+        )
 
     def remove_projection(self, projection: AudioProjection) -> None:
         """Retire a view after no active layer plan can reference it."""
@@ -417,6 +520,11 @@ class AudioProcessor:
                 continue
             record.plan = self.compile_analysis_candidate(record.candidate)
             changed_tokens.add(token)
+        if self._signals_active:
+            # A new detector is a new state: retire the old one's results too.
+            self._signals_epoch += 1
+            self._signals_transport.activate_epoch(self._signals_epoch)
+            self._signals_detector = self._new_signals_detector()
         self._publish_worker_state(changed_tokens)
         
         # Check bin coverage
@@ -468,10 +576,19 @@ class AudioProcessor:
         if not projections or window is None:
             self._worker_state = None
             return
+        signals = None
+        detector = self._signals_detector
+        if self._signals_active and detector is not None:
+            signals = _WorkerSignalsState(
+                detector=detector,
+                transport=self._signals_transport,
+                epoch=self._signals_epoch,
+            )
         self._worker_state = _WorkerAnalysisState(
             fft_size=fft_size,
             window=window,
             projections=tuple(projections),
+            signals=signals,
         )
         self._analysis_wake.set()
     
@@ -556,12 +673,20 @@ class AudioProcessor:
             if destination is None:
                 continue
             claimed.append((projection, destination))
+        signals = state.signals
+        # Active signals run every analyzed block, even with every bar slot busy,
+        # so their history stays continuous (D-014). Their own slot is optional.
+        signals_slot = signals.transport.claim_write() if signals is not None else None
         if not claimed:
+            # No bars this block, even if the signals run: the counter keeps
+            # meaning bar starvation.
             self.skipped_generation_count += 1
-            return False
+            if signals is None:
+                return False
 
         try:
-            if len(claimed) == 1:
+            if signals is None and len(claimed) == 1:
+                # Bars only: exactly the path that ran before signals existed.
                 projection, destination = claimed[0]
                 self._analyze_into(
                     samples,
@@ -570,6 +695,7 @@ class AudioProcessor:
                     projection.meter,
                 )
             else:
+                # One FFT per block for every projection and the signals (D-013).
                 x = samples * state.window
                 spectrum = np.abs(np.fft.rfft(x, n=state.fft_size))
                 for projection, destination in claimed:
@@ -579,16 +705,27 @@ class AudioProcessor:
                         destination,
                         projection.meter,
                     )
+                if signals is not None:
+                    values = signals.detector.process(spectrum, generation)
+                    if signals_slot is not None:
+                        np.copyto(signals_slot, values)
         except BaseException:
             for projection, _destination in claimed:
                 projection.transport.abort_claimed()
+            if signals_slot is not None:
+                signals.transport.abort_claimed()  # type: ignore[union-attr]
             raise
 
-        self.last_analyzed_generation = generation
+        if claimed:
+            self.last_analyzed_generation = generation
         published = False
         for projection, _destination in claimed:
             published = projection.transport.publish_claimed(
                 projection.epoch
+            ) or published
+        if signals_slot is not None:
+            published = signals.transport.publish_claimed(  # type: ignore[union-attr]
+                signals.epoch  # type: ignore[union-attr]
             ) or published
         return published
 

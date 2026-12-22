@@ -264,12 +264,6 @@ export function contentKey(content, descriptorOf) {
 
 // ---- Reconciling with the descriptor (D-064) -----------------------------------
 
-function analyzerIds(info) {
-  const listed = info?.available_analyzer_ids;
-  if (Array.isArray(listed) && listed.length) return listed;
-  return (info?.analyzers || []).map(analyzer => analyzer.analyzer_id);
-}
-
 // One stored layer against `info`'s descriptor, under `backend`'s fixed values.
 // Returns {layer: null, layerType} for a layer type `info` doesn't list, else the
 // layer (no uid), the values the lock replaced (for the D-061 stash), and what
@@ -304,7 +298,7 @@ export function reconcileLayer(stored, info, backend) {
   const fixed = Object.keys(locked.replaced)
     .filter(name => JSON.stringify(before[name]) !== JSON.stringify(locked.settings[name]))
     .map(name => labels.get(name) || name);
-  const ids = analyzerIds(info);
+  const ids = fft.analyzerIdsFor(info, stored.layer_type);
   const analyzer = ids.length && !ids.includes(stored.analyzer_id) ? ids[0] : null;
   return {
     layer: {

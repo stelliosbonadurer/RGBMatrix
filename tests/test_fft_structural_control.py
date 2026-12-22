@@ -931,7 +931,7 @@ class StructuralCoordinatorTests(unittest.TestCase):
         self.assertEqual(structure["capabilities"]["limits"], {"max_layers": 8})
         self.assertEqual(structure["capabilities"]["actions"], ["structure.set"])
         self.assertNotIn("operations", structure["capabilities"])
-        self.assertEqual(structure["available_analyzer_ids"], ["main-audio"])
+        self.assertEqual(structure["available_analyzer_ids"], ["main-audio", "music-signals"])
         # Nothing live owns analyzer settings any more, so they are published.
         analyzer_settings = structure["analyzers"][0]["settings"]
         self.assertIn("block_size", analyzer_settings)

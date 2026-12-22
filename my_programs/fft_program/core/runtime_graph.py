@@ -92,6 +92,13 @@ class AnalyzerCapability:
         compare=False,
         repr=False,
     )
+    # The named signals a signals analyzer publishes: name, kind, and help
+    # (music-automata D-005). Empty for an analyzer that publishes bars.
+    signal_catalog: tuple[Mapping[str, str], ...] = field(
+        default=(),
+        compare=False,
+        repr=False,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -354,6 +361,11 @@ def runtime_capabilities_to_dict(
                 "result_dtypes": sorted(capability.result_dtypes),
                 "result_ranks": sorted(capability.result_ranks),
                 "settings": dict(capability.settings_descriptor),
+                **(
+                    {"signals": [dict(entry) for entry in capability.signal_catalog]}
+                    if capability.signal_catalog
+                    else {}
+                ),
             }
             for capability in analyzer_capabilities.values()
         ],

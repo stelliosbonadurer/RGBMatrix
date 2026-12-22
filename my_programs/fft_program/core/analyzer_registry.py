@@ -19,6 +19,12 @@ from core.analysis_plan import (
     floor_points_document,
     weight_points_document,
 )
+from core.music_signals import (
+    MUSIC_SIGNALS_ANALYZER_ID,
+    MUSIC_SIGNALS_ANALYZER_TYPE,
+    SIGNAL_COUNT,
+    signal_catalog,
+)
 from core.runtime_graph import (
     AnalyzerCapability,
     AnalyzerDefinition,
@@ -78,6 +84,20 @@ _PROJECTION_SETTING_NAMES = (
 )
 
 
+# The signals analyzer owns no projection: only what picks the capture and the
+# transform it shares with the standard analyzer (music-automata D-013).
+_SIGNALS_SETTING_NAMES = (*_CAPTURE_SETTING_NAMES, "fft_size")
+
+
+def _signals_settings_for(definition: CompiledAnalyzerDefinition) -> dict[str, object]:
+    settings = thaw_settings(definition.settings)
+    if set(settings) != set(_SIGNALS_SETTING_NAMES):
+        raise AnalyzerRegistryError(
+            f"analyzer {definition.analyzer_id!r} has incomplete music-signals settings"
+        )
+    return settings
+
+
 def _settings_for(definition: CompiledAnalyzerDefinition) -> dict[str, object]:
     settings = thaw_settings(definition.settings)
     required = set(_CAPTURE_SETTING_NAMES) | {"fft_size"} | set(
@@ -122,11 +142,18 @@ def _projection_candidate(
 
 @dataclass(slots=True)
 class PreparedProjectionPlan:
-    """Per-layer projection views staged until a frame-boundary swap."""
+    """Per-layer projection views staged until a frame-boundary swap.
+
+    It also stages whether music signals run (D-012): a layer that resolves the
+    signals analyzer turns them on at once; commit turns them off when no layer of
+    the new plan used them; rollback restores what was there before.
+    """
 
     _registry: "AnalyzerRegistry"
     _used_keys: set[object]
     _created_keys: list[object]
+    _signals_were_active: bool = False
+    _signals_used: bool = False
     _finished: bool = False
 
     def commit(self) -> None:
@@ -177,6 +204,43 @@ def standard_analyzer_definition(
             "frequency_scale": frequency_settings.frequency_scale,
             "floor_points": floor_points_document(sensitivity_settings.floor_points),
         },
+    )
+
+
+def music_signals_analyzer_definition(
+    analyzer_id: str = MUSIC_SIGNALS_ANALYZER_ID,
+    *,
+    audio_settings: Any,
+) -> AnalyzerDefinition:
+    """The music-signals analyzer on the standard analyzer's capture and FFT."""
+
+    return AnalyzerDefinition(
+        analyzer_id=analyzer_id,
+        analyzer_type=MUSIC_SIGNALS_ANALYZER_TYPE,
+        result_shape=(SIGNAL_COUNT,),
+        result_dtype="float64",
+        settings={
+            "source": audio_settings.source_id,
+            "device": audio_settings.device,
+            "resolved_device": audio_settings.resolved_device,
+            "sample_rate": audio_settings.resolved_sample_rate,
+            "capture_channels": audio_settings.capture_channels,
+            "capture_dtype": audio_settings.capture_dtype,
+            "channel": audio_settings.channel,
+            "block_size": audio_settings.block_size,
+            "fft_size": audio_settings.fft_size,
+        },
+    )
+
+
+def music_signals_analyzer_capability() -> AnalyzerCapability:
+    """The music-signals analyzer type and its signal catalog (D-005)."""
+
+    return AnalyzerCapability(
+        analyzer_type=MUSIC_SIGNALS_ANALYZER_TYPE,
+        result_dtypes=frozenset({"float64"}),
+        result_ranks=frozenset({1}),
+        signal_catalog=signal_catalog(),
     )
 
 
@@ -234,21 +298,42 @@ class AnalyzerRegistry:
             raise AnalyzerRegistryError("plan must be a CompiledRuntimePlan")
         if not plan.analyzers:
             raise AnalyzerRegistryError("analyzer registry requires one analyzer")
-        if len(plan.canonical_analyzer_keys) != 1:
+        # The signals analyzer shares the standard one's capture and transform
+        # (D-013); every other analyzer is the standard FFT owner.
+        signals = tuple(
+            definition for definition in plan.analyzers
+            if definition.analyzer_type == MUSIC_SIGNALS_ANALYZER_TYPE
+        )
+        standard = tuple(
+            definition for definition in plan.analyzers
+            if definition.analyzer_type != MUSIC_SIGNALS_ANALYZER_TYPE
+        )
+        if not standard:
+            raise AnalyzerRegistryError(
+                "music signals need a standard analyzer to share its capture and FFT"
+            )
+        if len({definition.canonical_key for definition in standard}) != 1:
             raise AnalyzerRegistryError(
                 "runtime supports exactly one canonical FFT transform"
             )
-        first = plan.analyzers[0]
+        if len({definition.canonical_key for definition in signals}) > 1:
+            raise AnalyzerRegistryError(
+                "runtime supports exactly one music-signals analyzer"
+            )
+        first = standard[0]
         factory = factories.get(first.analyzer_type)
         if factory is None:
             raise AnalyzerRegistryError(
                 f"no runtime factory for analyzer type {first.analyzer_type!r}"
             )
-        owner = factory(first)
-        self._validate_runtime(owner, first)
         first_settings = _settings_for(first)
         self._capture_key = _capture_key(first_settings)
         self._transform_key = _transform_key(first_settings)
+        self._signals_key = signals[0].canonical_key if signals else None
+        for definition in signals:
+            self._validate_signals_pipeline(definition)
+        owner = factory(first)
+        self._validate_runtime(owner, first)
         self._owner = owner
         self._primary_key = first.canonical_key
         self._primary_projection_key = self._layer_projection_key(
@@ -258,12 +343,6 @@ class AnalyzerRegistry:
             self._primary_projection_key: owner
         }
         self._projection_prepared: PreparedProjectionPlan | None = None
-        for definition in plan.analyzers:
-            if (
-                definition.canonical_slot != 0
-                or definition.canonical_key != self._primary_key
-            ):
-                raise AnalyzerRegistryError("compiled analyzer slots are inconsistent")
         self._state = "created"
 
     @staticmethod
@@ -294,14 +373,26 @@ class AnalyzerRegistry:
             canonical_floor_points(settings["floor_points"]),
         )
 
+    def _validate_signals_pipeline(
+        self,
+        definition: CompiledAnalyzerDefinition,
+    ) -> None:
+        settings = _signals_settings_for(definition)
+        if _capture_key(settings) != self._capture_key:
+            raise AnalyzerRegistryError(
+                "music signals must share the standard analyzer's capture source"
+            )
+        if _transform_key(settings) != self._transform_key:
+            raise AnalyzerRegistryError(
+                "music signals must share the standard analyzer's block_size, "
+                "fft_size, and Hann window"
+            )
+
     def _validate_shared_pipeline(
         self,
         definition: CompiledAnalyzerDefinition,
     ) -> dict[str, object]:
-        if (
-            definition.canonical_slot != 0
-            or definition.canonical_key != self._primary_key
-        ):
+        if definition.canonical_key != self._primary_key:
             raise AnalyzerRegistryError(
                 f"analyzer {definition.analyzer_id!r} is not owned by this registry"
             )
@@ -363,9 +454,37 @@ class AnalyzerRegistry:
         """Begin one bounded layer-plan projection transaction."""
         if self._projection_prepared is not None:
             raise RuntimeError("a layer projection plan is already prepared")
-        prepared = PreparedProjectionPlan(self, set(), [])
+        prepared = PreparedProjectionPlan(
+            self, set(), [], _signals_were_active=self._signals_active()
+        )
         self._projection_prepared = prepared
         return prepared
+
+    def _signals_active(self) -> bool:
+        return bool(getattr(self._owner, "signals_active", False))
+
+    def _set_signals_active(self, active: bool) -> None:
+        setter = getattr(self._owner, "set_signals_active", None)
+        if callable(setter):
+            setter(active)
+        elif active:
+            raise AnalyzerRegistryError("analyzer runtime does not support music signals")
+
+    def _resolve_signals(self, definition: CompiledAnalyzerDefinition) -> Any:
+        if self._signals_key is None or definition.canonical_key != self._signals_key:
+            raise AnalyzerRegistryError(
+                f"analyzer {definition.analyzer_id!r} is not owned by this registry"
+            )
+        view_of = getattr(self._owner, "signals_view", None)
+        if not callable(view_of):
+            raise AnalyzerRegistryError("analyzer runtime does not support music signals")
+        view = view_of()
+        self._validate_runtime(view, definition)
+        self._set_signals_active(True)
+        prepared = self._projection_prepared
+        if prepared is not None:
+            prepared._signals_used = True
+        return view
 
     def resolve_projection(
         self,
@@ -417,6 +536,8 @@ class AnalyzerRegistry:
         for key in tuple(self._projection_runtimes):
             if key not in keep and key != self._primary_projection_key:
                 self._remove_projection_runtime(key)
+        if not prepared._signals_used and self._signals_active():
+            self._set_signals_active(False)
         self._projection_prepared = None
 
     def _rollback_projection_prepare(
@@ -427,6 +548,8 @@ class AnalyzerRegistry:
             return
         for key in reversed(prepared._created_keys):
             self._remove_projection_runtime(key)
+        if self._signals_active() != prepared._signals_were_active:
+            self._set_signals_active(prepared._signals_were_active)
         self._projection_prepared = None
 
     def resolve(self, definition: CompiledAnalyzerDefinition) -> _AnalyzerRuntime:
@@ -436,10 +559,9 @@ class AnalyzerRegistry:
             raise AnalyzerRegistryError(
                 "analyzer reference must be a CompiledAnalyzerDefinition"
             )
-        if (
-            definition.canonical_slot != 0
-            or definition.canonical_key != self._primary_key
-        ):
+        if definition.analyzer_type == MUSIC_SIGNALS_ANALYZER_TYPE:
+            return self._resolve_signals(definition)
+        if definition.canonical_key != self._primary_key:
             raise AnalyzerRegistryError(
                 f"analyzer {definition.analyzer_id!r} is not owned by this registry"
             )
@@ -504,8 +626,12 @@ __all__ = [
     "AnalyzerRegistry",
     "AnalyzerRegistryError",
     "STANDARD_ANALYZER_ID",
+    "MUSIC_SIGNALS_ANALYZER_ID",
+    "MUSIC_SIGNALS_ANALYZER_TYPE",
     "STANDARD_ANALYZER_TYPE",
     "compile_standard_analyzer_plan",
+    "music_signals_analyzer_capability",
+    "music_signals_analyzer_definition",
     "standard_analyzer_capabilities",
     "standard_analyzer_definition",
 ]

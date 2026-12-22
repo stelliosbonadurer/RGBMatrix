@@ -523,3 +523,13 @@ test('a refused update says nothing was saved and never to reload (quick-items D
   assert.doesNotMatch(text, /reload/i);
   assert.equal(presets.failureText({status: 503, message: 'no.'}, 'Warm bass', 'update'), 'Could not update Warm bass: no.');
 });
+
+test('a reconciled layer moves to an analyzer its type accepts (music-automata D-016)', () => {
+  const structure = catalog.structure;
+  const bars = {...structure.layers[0], analyzer_id: 'music-signals'};
+  const result = presets.reconcileLayer(bars, structure, structure.output_backend);
+  assert.equal(result.layer.analyzer_id, 'main-audio');
+  assert.equal(result.analyzer, 'main-audio');
+  const kept = presets.reconcileLayer(structure.layers[0], structure, structure.output_backend);
+  assert.equal(kept.analyzer, null);
+});

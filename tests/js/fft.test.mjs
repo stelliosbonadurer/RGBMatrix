@@ -625,3 +625,22 @@ test('pillow-bulk fixes brightness at 100 % and a switch back restores it (D-038
   assert.equal(replaced.brightness, 0.4);
   assert.equal(fft.toDisplay(brightnessField(), locked.brightness), 100);
 });
+
+test('a layer gets the first listed analyzer its type accepts (music-automata D-016)', () => {
+  const structure = catalog.structure;
+  assert.deepEqual(structure.available_analyzer_ids, ['main-audio', 'music-signals']);
+  assert.deepEqual(fft.analyzerIdsFor(structure, 'current-bars'), ['main-audio']);
+  // A type that reads signals, listed after main-audio, still gets music-signals.
+  const withSignals = {
+    ...structure,
+    capabilities: {
+      ...structure.capabilities,
+      layer_types: [...structure.capabilities.layer_types,
+        {layer_type: 'reads-signals', analyzer_types: ['music-signals'], settings: {}}],
+    },
+  };
+  assert.deepEqual(fft.analyzerIdsFor(withSignals, 'reads-signals'), ['music-signals']);
+  // Without types to go by, every listed analyzer.
+  assert.deepEqual(fft.analyzerIdsFor({available_analyzer_ids: ['ear']}, 'made-up'), ['ear']);
+  assert.deepEqual(fft.analyzerIdsFor(structure, 'unknown-type'), ['main-audio', 'music-signals']);
+});

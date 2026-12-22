@@ -28,6 +28,18 @@ export function descriptorFor(structure, layerType) {
   return layerTypes(structure).find(item => item.layer_type === layerType)?.settings || null;
 }
 
+// The analyzers a layer of `layerType` may read, in listed order: those whose
+// type the layer type accepts (music-automata D-016). With no types to go by, all.
+export function analyzerIdsFor(structure, layerType) {
+  const analyzers = structure?.analyzers || [];
+  const listed = structure?.available_analyzer_ids;
+  const ids = Array.isArray(listed) && listed.length ? listed : analyzers.map(item => item.analyzer_id);
+  const accepted = layerTypes(structure).find(item => item.layer_type === layerType)?.analyzer_types;
+  const typeOf = new Map(analyzers.map(item => [item.analyzer_id, item.analyzer_type]));
+  if (!Array.isArray(accepted) || !typeOf.size) return ids;
+  return ids.filter(id => accepted.includes(typeOf.get(id)));
+}
+
 export function outputBackends(structure) {
   const listed = structure?.capabilities?.output_backends;
   if (Array.isArray(listed) && listed.length) return listed;

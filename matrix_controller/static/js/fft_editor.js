@@ -990,7 +990,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     insertLayer({
       layer_id: fft.freeName(layerType, names),
       layer_type: layerType,
-      analyzer_id: info?.available_analyzer_ids?.[0] ?? info?.analyzers?.[0]?.analyzer_id,
+      analyzer_id: fft.analyzerIdsFor(info, layerType)[0] ??
+        info?.available_analyzer_ids?.[0] ?? info?.analyzers?.[0]?.analyzer_id,
       visible: true,
       settings,
     }, replaced);
