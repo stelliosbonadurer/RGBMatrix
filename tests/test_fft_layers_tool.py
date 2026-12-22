@@ -136,6 +136,59 @@ class LayerPlanTests(unittest.TestCase):
             ):
                 fft_layers.build_structure_action(value, count, backend)
 
+    def test_another_layer_type_is_refused_unless_asked(self) -> None:
+        mixed = snapshot()
+        automata = {
+            "layer_id": "swarm",
+            "layer_type": "music-automata",
+            "analyzer_id": "music-signals",
+            "visible": True,
+            "settings": {"bass_color": "orange"},
+        }
+        mixed["structure"]["layers"].append(automata)
+        with self.assertRaisesRegex(
+            fft_layers.LayerToolError, "'swarm' is a 'music-automata' layer.*--replace-other-types"
+        ):
+            fft_layers.build_structure_action(mixed, 2, "direct")
+        action = fft_layers.build_structure_action(
+            mixed, 2, "direct", replace_other_types=True
+        )
+        layers = action["args"]["layers"]
+        self.assertEqual([layer["layer_type"] for layer in layers], ["current-bars"] * 2)
+        self.assertEqual(layers[0]["settings"]["theme"], "warm")  # still from the bars layer
+        self.assertTrue(fft_layers.parse_args(["--layers", "1", "--replace-other-types"]).replace_other_types)
+        self.assertFalse(fft_layers.parse_args(["--layers", "1"]).replace_other_types)
+
+    def test_replacing_never_takes_the_analyzer_of_another_type(self) -> None:
+        named = snapshot(layers=[{
+            "layer_id": "current-bars", "layer_type": "music-automata",
+            "analyzer_id": "music-signals", "visible": True, "settings": {},
+        }])
+        named["structure"]["available_analyzer_ids"] = ["main-audio", "music-signals"]
+        action = fft_layers.build_structure_action(
+            named, 2, "direct", replace_other_types=True
+        )
+        self.assertEqual(
+            {layer["analyzer_id"] for layer in action["args"]["layers"]}, {"main-audio"}
+        )
+
+    def test_a_dry_run_refuses_the_same_way(self) -> None:
+        mixed = snapshot()
+        mixed["structure"]["layers"].append({
+            "layer_id": "swarm", "layer_type": "music-automata",
+            "analyzer_id": "music-signals", "visible": True, "settings": {},
+        })
+        errors = io.StringIO()
+        with (
+            mock.patch.object(fft_layers, "_read_token", return_value="secret"),
+            mock.patch.object(fft_layers, "_request_json", return_value=mixed) as request,
+            contextlib.redirect_stderr(errors),
+        ):
+            code = fft_layers.main(["--layers", "1", "--dry-run", "--token-file", "unused"])
+        self.assertEqual(code, 2)
+        self.assertIn("--replace-other-types", errors.getvalue())
+        self.assertEqual(request.call_count, 1)  # the snapshot only; nothing posted
+
     def test_direct_is_the_command_default(self) -> None:
         args = fft_layers.parse_args(["--layers", "3"])
         self.assertEqual(args.backend, "direct")

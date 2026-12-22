@@ -221,11 +221,12 @@ function defaults(descriptor) {
 export const themeKindLabel = item => (item?.builtin ? 'Built-in theme' : 'Custom theme');
 export const axisLabel = axis => themes.AXIS_LABELS[axis] || 'Not listed';
 
-// Name the fallback in a delete warning only when every current layer type uses
-// the same one. The present catalog has one type (`current-bars` -> `ocean`), but
-// a later type with a different default must not make the warning misleading.
+// Name the fallback in a delete warning only when every layer type that has a
+// theme uses the same one (`current-bars` -> `ocean`; `music-automata` has no
+// theme). A type with a different default must not make the warning misleading.
 export function sharedFallbackTheme(structure) {
-  const types = fft.layerTypes(structure);
+  const types = fft.layerTypes(structure)
+    .filter(type => (type.settings?.fields || []).some(field => field.name === 'theme'));
   const defaults = types.map(type => themes.themeDefault(structure, type.layer_type));
   return types.length && defaults.every(name => typeof name === 'string' && name && name === defaults[0])
     ? defaults[0]

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
+import * as fft from '../../matrix_controller/static/js/programs/fft.js';
 import * as library from '../../matrix_controller/static/js/programs/fft_library.js';
 import * as presets from '../../matrix_controller/static/js/programs/fft_presets.js';
 import {CHANNEL_NAME, savedKind} from '../../matrix_controller/static/js/fft_saved_assets.js';
@@ -85,6 +86,8 @@ test('built-ins drawn by code have a badge but no color list', () => {
 });
 
 test('the delete warning names a fallback only when all layer types share it', () => {
+  // music-automata has no theme, so it doesn't count.
+  assert.ok(fft.layerTypes(structure).some(type => type.layer_type === 'music-automata'));
   assert.equal(library.sharedFallbackTheme(structure), 'ocean');
   const mixed = copy(structure);
   const other = copy(mixed.capabilities.layer_types[0]);
@@ -92,7 +95,7 @@ test('the delete warning names a fallback only when all layer types share it', (
   other.settings.fields.find(field => field.name === 'theme').default = 'vice_city';
   mixed.capabilities.layer_types.push(other);
   assert.equal(library.sharedFallbackTheme(mixed), null);
-  delete mixed.capabilities.layer_types[1].settings.fields.find(field => field.name === 'theme').default;
+  delete mixed.capabilities.layer_types.at(-1).settings.fields.find(field => field.name === 'theme').default;
   assert.equal(library.sharedFallbackTheme(mixed), null);
   assert.equal(library.sharedFallbackTheme(null), null);
 });

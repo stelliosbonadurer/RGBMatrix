@@ -37,7 +37,7 @@ test('the catalog has the shape the page reads', () => {
   const facts = fft.analyzerFacts(structure, catalog.assumed_until_launch);
   assert.deepEqual([facts.sampleRate, facts.fftSize, facts.blockSize], [44100, 8192, 512]);
   assert.ok(facts.assumed.has('sample_rate'));
-  assert.deepEqual(fft.layerTypes(structure).map(item => item.layer_type), ['current-bars']);
+  assert.deepEqual(fft.layerTypes(structure).map(item => item.layer_type), ['current-bars', 'music-automata']);
   const descriptor = fft.descriptorFor(structure, 'current-bars');
   const groups = fft.settingGroups(descriptor);
   assert.deepEqual(groups.map(group => group.label), ['Range & weighting', 'Level', 'Look', 'Peaks', 'Motion', 'Dynamic theme']);
@@ -137,9 +137,25 @@ test('the six descriptor groups become the three authoring sections without losi
   assert.deepEqual([...new Set(sections[2].fields.map(field => field.group))], ['look', 'peaks', 'motion', 'dynamic']);
   assert.deepEqual(sections.flatMap(section => section.fields.map(field => field.name)).sort(),
     descriptor.fields.map(field => field.name).sort());
-  // A future or unknown descriptor group stays editable under Appearance.
-  assert.deepEqual(fft.layerSections(madeUp).map(section => section.fields.map(field => field.name)),
-    [[], [], ['width', 'glow', 'tint', 'cycle_rate', 'loose']]);
+  // An unknown group in a bars descriptor stays editable under Appearance.
+  const barsPlus = {...descriptor, groups: [...descriptor.groups, {id: 'sparkle', label: 'Sparkle'}],
+    fields: [...descriptor.fields, {name: 'twinkle', label: 'Twinkle', group: 'sparkle', type: 'boolean', default: false}]};
+  assert.equal(fft.layerSections(barsPlus)[2].fields.at(-1).name, 'twinkle');
+});
+
+test('another layer type shows its own groups as sections, never an empty one (D-018)', () => {
+  assert.deepEqual(fft.layerSections(madeUp).map(section => [section.id, section.label, section.fields.map(field => field.name)]),
+    [['shape', 'Shape', ['width', 'glow']], ['color', 'Color', ['tint', 'cycle_rate']], ['other', 'Other', ['loose']]]);
+  const automata = fft.layerSections(fft.descriptorFor(catalog.structure, 'music-automata'));
+  assert.deepEqual(automata.map(section => section.label), ['Bass', 'Mid', 'Treble']);
+  assert.deepEqual(automata.map(section => section.fields.length), [7, 7, 7]);
+  assert.deepEqual(fft.defaultLayerSectionState(automata), {bass: true, mid: false, treble: false});
+  // Memory keeps these ids; a name that was a bars layer falls back to the default.
+  const states = {swarm: {bass: false, mid: true, treble: false}, bars: {range: true, level: false, appearance: true}};
+  assert.deepEqual(fft.layerSectionState(states, 'swarm', automata), {bass: false, mid: true, treble: false});
+  assert.deepEqual(fft.layerSectionState(states, 'bars', automata), {bass: true, mid: false, treble: false});
+  assert.deepEqual(fft.reconcileLayerSectionStates(states, [{name: 'swarm 2', previousName: 'swarm'}]),
+    {'swarm 2': {bass: false, mid: true, treble: false}});
 });
 
 test('layer disclosure memory defaults, migrates names, prunes removed layers, and stays bounded', () => {
@@ -169,7 +185,7 @@ test('layer disclosure storage round-trips valid state and ignores malformed rec
   assert.deepEqual(fft.readLayerSectionStates(storage), states);
   assert.deepEqual(fft.layerSectionState(states, 'missing'), {range: false, level: false, appearance: true});
   for (const raw of ['not json', '{}', '{"version":2,"layers":{}}',
-    '{"version":1,"layers":{"bass":{"range":true}}}']) {
+    '{"version":1,"layers":{"bass":{"range":"yes"}}}', '{"version":1,"layers":{"bass":{}}}']) {
     values.set(fft.LAYER_SECTION_STORAGE_KEY, raw);
     assert.deepEqual(fft.readLayerSectionStates(storage), {}, raw);
   }

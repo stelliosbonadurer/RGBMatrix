@@ -1668,6 +1668,273 @@
        }
       }
      }
+    },
+    {
+     "layer_type": "music-automata",
+     "analyzer_types": [
+      "music-signals"
+     ],
+     "output_backends": [
+      "direct"
+     ],
+     "settings": {
+      "groups": [
+       {
+        "id": "bass",
+        "label": "Bass"
+       },
+       {
+        "id": "mid",
+        "label": "Mid"
+       },
+       {
+        "id": "treble",
+        "label": "Treble"
+       }
+      ],
+      "fields": [
+       {
+        "name": "bass_color",
+        "label": "Color",
+        "group": "bass",
+        "type": "choice",
+        "choices": [
+         "orange",
+         "green",
+         "blue",
+         "red",
+         "yellow",
+         "lime",
+         "cyan",
+         "purple",
+         "pink",
+         "white"
+        ],
+        "default": "orange",
+        "help": "Color of the bass colony. Where colonies overlap their colors add."
+       },
+       {
+        "name": "bass_speed_min",
+        "label": "Speed when quiet (gen/s)",
+        "group": "bass",
+        "type": "number",
+        "min": 1.0,
+        "max": 60.0,
+        "default": 8.0,
+        "help": "Generations per second while the bass level is zero. Above zero, so silence clears the colony."
+       },
+       {
+        "name": "bass_speed_max",
+        "label": "Speed when loud (gen/s)",
+        "group": "bass",
+        "type": "number",
+        "min": 1.0,
+        "max": 60.0,
+        "default": 30.0,
+        "help": "Generations per second at full bass level. At least the quiet speed."
+       },
+       {
+        "name": "bass_life_min",
+        "label": "Life of a weak spawn",
+        "group": "bass",
+        "type": "integer",
+        "min": 2,
+        "max": 100,
+        "default": 8,
+        "help": "Generations a spawn from the weakest hit can spread for; each generation of children lives one less."
+       },
+       {
+        "name": "bass_life_max",
+        "label": "Life of a strong spawn",
+        "group": "bass",
+        "type": "integer",
+        "min": 2,
+        "max": 100,
+        "default": 36,
+        "help": "Generations a spawn from the strongest hit can spread for. At least the weak spawn's life."
+       },
+       {
+        "name": "bass_burst_min",
+        "label": "Clusters per weak hit",
+        "group": "bass",
+        "type": "integer",
+        "min": 1,
+        "max": 20,
+        "default": 2,
+        "help": "How many 4x4 clusters the weakest bass hit spawns."
+       },
+       {
+        "name": "bass_burst_max",
+        "label": "Clusters per strong hit",
+        "group": "bass",
+        "type": "integer",
+        "min": 1,
+        "max": 20,
+        "default": 8,
+        "help": "How many 4x4 clusters the strongest bass hit spawns. At least the weak hit's count."
+       },
+       {
+        "name": "mid_color",
+        "label": "Color",
+        "group": "mid",
+        "type": "choice",
+        "choices": [
+         "orange",
+         "green",
+         "blue",
+         "red",
+         "yellow",
+         "lime",
+         "cyan",
+         "purple",
+         "pink",
+         "white"
+        ],
+        "default": "green",
+        "help": "Color of the mid colony. Where colonies overlap their colors add."
+       },
+       {
+        "name": "mid_speed_min",
+        "label": "Speed when quiet (gen/s)",
+        "group": "mid",
+        "type": "number",
+        "min": 1.0,
+        "max": 60.0,
+        "default": 8.0,
+        "help": "Generations per second while the mid level is zero. Above zero, so silence clears the colony."
+       },
+       {
+        "name": "mid_speed_max",
+        "label": "Speed when loud (gen/s)",
+        "group": "mid",
+        "type": "number",
+        "min": 1.0,
+        "max": 60.0,
+        "default": 30.0,
+        "help": "Generations per second at full mid level. At least the quiet speed."
+       },
+       {
+        "name": "mid_life_min",
+        "label": "Life of a weak spawn",
+        "group": "mid",
+        "type": "integer",
+        "min": 2,
+        "max": 100,
+        "default": 8,
+        "help": "Generations a spawn from the weakest hit can spread for; each generation of children lives one less."
+       },
+       {
+        "name": "mid_life_max",
+        "label": "Life of a strong spawn",
+        "group": "mid",
+        "type": "integer",
+        "min": 2,
+        "max": 100,
+        "default": 36,
+        "help": "Generations a spawn from the strongest hit can spread for. At least the weak spawn's life."
+       },
+       {
+        "name": "mid_burst_min",
+        "label": "Clusters per weak hit",
+        "group": "mid",
+        "type": "integer",
+        "min": 1,
+        "max": 20,
+        "default": 2,
+        "help": "How many 4x4 clusters the weakest mid hit spawns."
+       },
+       {
+        "name": "mid_burst_max",
+        "label": "Clusters per strong hit",
+        "group": "mid",
+        "type": "integer",
+        "min": 1,
+        "max": 20,
+        "default": 8,
+        "help": "How many 4x4 clusters the strongest mid hit spawns. At least the weak hit's count."
+       },
+       {
+        "name": "treble_color",
+        "label": "Color",
+        "group": "treble",
+        "type": "choice",
+        "choices": [
+         "orange",
+         "green",
+         "blue",
+         "red",
+         "yellow",
+         "lime",
+         "cyan",
+         "purple",
+         "pink",
+         "white"
+        ],
+        "default": "blue",
+        "help": "Color of the treble colony. Where colonies overlap their colors add."
+       },
+       {
+        "name": "treble_speed_min",
+        "label": "Speed when quiet (gen/s)",
+        "group": "treble",
+        "type": "number",
+        "min": 1.0,
+        "max": 60.0,
+        "default": 8.0,
+        "help": "Generations per second while the treble level is zero. Above zero, so silence clears the colony."
+       },
+       {
+        "name": "treble_speed_max",
+        "label": "Speed when loud (gen/s)",
+        "group": "treble",
+        "type": "number",
+        "min": 1.0,
+        "max": 60.0,
+        "default": 30.0,
+        "help": "Generations per second at full treble level. At least the quiet speed."
+       },
+       {
+        "name": "treble_life_min",
+        "label": "Life of a weak spawn",
+        "group": "treble",
+        "type": "integer",
+        "min": 2,
+        "max": 100,
+        "default": 8,
+        "help": "Generations a spawn from the weakest hit can spread for; each generation of children lives one less."
+       },
+       {
+        "name": "treble_life_max",
+        "label": "Life of a strong spawn",
+        "group": "treble",
+        "type": "integer",
+        "min": 2,
+        "max": 100,
+        "default": 36,
+        "help": "Generations a spawn from the strongest hit can spread for. At least the weak spawn's life."
+       },
+       {
+        "name": "treble_burst_min",
+        "label": "Clusters per weak hit",
+        "group": "treble",
+        "type": "integer",
+        "min": 1,
+        "max": 20,
+        "default": 2,
+        "help": "How many 4x4 clusters the weakest treble hit spawns."
+       },
+       {
+        "name": "treble_burst_max",
+        "label": "Clusters per strong hit",
+        "group": "treble",
+        "type": "integer",
+        "min": 1,
+        "max": 20,
+        "default": 8,
+        "help": "How many 4x4 clusters the strongest treble hit spawns. At least the weak hit's count."
+       }
+      ]
+     }
     }
    ],
    "output_backends": [

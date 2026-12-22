@@ -268,30 +268,49 @@ export function settingGroups(descriptor) {
   return [...groups, other].filter(group => group.fields.length);
 }
 
-// The runtime descriptor retains its six semantic groups. The authoring page
-// presents those fields in three larger tools without changing field ownership.
+// The bars descriptor's six semantic groups are presented in three larger tools
+// without changing field ownership; an unknown group in it goes under Appearance.
+const BARS_SECTIONS = [
+  {id: 'range', label: 'Range & weighting'},
+  {id: 'level', label: 'Level'},
+  {id: 'appearance', label: 'Appearance'},
+];
+const BARS_SECTION_OF_GROUP = new Map([
+  ['range', 'range'], ['level', 'level'],
+  ['look', 'appearance'], ['peaks', 'appearance'], ['motion', 'appearance'], ['dynamic', 'appearance'],
+]);
+const SECTION_KEYS_MAX = 16;
+
+// A descriptor with none of the bars groups (another layer type) shows its own
+// groups as the sections (music-automata D-018). An empty section is never shown.
 export function layerSections(descriptor) {
-  const sections = [
-    {id: 'range', label: 'Range & weighting', fields: []},
-    {id: 'level', label: 'Level', fields: []},
-    {id: 'appearance', label: 'Appearance', fields: []},
-  ];
-  const byId = new Map(sections.map(section => [section.id, section]));
-  for (const group of settingGroups(descriptor)) {
-    const section = byId.get(group.id) || byId.get('appearance');
-    section.fields.push(...group.fields);
+  const groups = settingGroups(descriptor);
+  if (!groups.some(group => BARS_SECTION_OF_GROUP.has(group.id))) {
+    return groups.map(group => ({id: group.id || 'other', label: group.label, fields: group.fields}));
   }
-  return sections;
+  const sections = BARS_SECTIONS.map(section => ({...section, fields: []}));
+  const byId = new Map(sections.map(section => [section.id, section]));
+  for (const group of groups) {
+    byId.get(BARS_SECTION_OF_GROUP.get(group.id) || 'appearance').fields.push(...group.fields);
+  }
+  return sections.filter(section => section.fields.length);
 }
 
-export function defaultLayerSectionState() {
-  return {range: false, level: false, appearance: true};
+// Which sections start open: Appearance for bars, else the first section.
+export function defaultLayerSectionState(sections = BARS_SECTIONS) {
+  const ids = sections.map(section => section.id);
+  const open = ids.includes('appearance') ? 'appearance' : ids[0];
+  return Object.fromEntries(ids.map(id => [id, id === open]));
 }
 
+// A remembered state is an object of section id -> open (any ids, so every layer
+// type's sections can be kept; D-018).
 function normalizedLayerSectionState(value) {
-  if (!value || typeof value !== 'object') return null;
-  if (!['range', 'level', 'appearance'].every(name => typeof value[name] === 'boolean')) return null;
-  return {range: value.range, level: value.level, appearance: value.appearance};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const entries = Object.entries(value);
+  if (!entries.length || entries.length > SECTION_KEYS_MAX) return null;
+  if (!entries.every(([id, open]) => id && id.length <= NAME_MAX && typeof open === 'boolean')) return null;
+  return Object.fromEntries(entries);
 }
 
 // Returns a plain object so callers can reconcile it without retaining browser
@@ -325,8 +344,12 @@ export function readLayerSectionStates(storage) {
   }
 }
 
-export function layerSectionState(states, name) {
-  return normalizedLayerSectionState(states?.[String(name ?? '').trim()]) || defaultLayerSectionState();
+// The open state of each of `sections` (the bars sections by default): remembered
+// where known, else the default.
+export function layerSectionState(states, name, sections = BARS_SECTIONS) {
+  const stored = normalizedLayerSectionState(states?.[String(name ?? '').trim()]);
+  const fallback = defaultLayerSectionState(sections);
+  return Object.fromEntries(sections.map(({id}) => [id, typeof stored?.[id] === 'boolean' ? stored[id] : fallback[id]]));
 }
 
 // `layers` are the currently drawn identities. `previousName` migrates a rename;

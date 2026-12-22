@@ -46,13 +46,17 @@ try:
         ActiveLayerPlan,
         CURRENT_BARS,
         LayerPlanCompilationError,
-        PRODUCTION_LAYER_TYPES,
         compile_layer_plan,
         current_bars_runtime_capabilities,
         current_bars_runtime_definition,
         current_bars_settings_from_runtime,
         runtime_capabilities,
     )
+    from core.layer_types import (  # noqa: E402
+        PRODUCTION_LAYER_TYPES,
+        production_runtime_capabilities,
+    )
+    from core.music_automata import MUSIC_AUTOMATA  # noqa: E402
     from core.output import DIRECT_OUTPUT_PATH, PILLOW_BULK_OUTPUT_PATH  # noqa: E402
     from core.runtime_graph import (  # noqa: E402
         MAX_RUNTIME_LAYERS,
@@ -208,11 +212,16 @@ class CapabilityTests(unittest.TestCase):
         # The normalizer is code, never published.
         self.assertNotIn("settings_normalizer", json.dumps(published))
 
-    def test_production_offers_only_current_bars(self) -> None:
-        self.assertEqual(PRODUCTION_LAYER_TYPES, (CURRENT_BARS,))
-        production = runtime_capabilities_to_dict(current_bars_runtime_capabilities())
+    def test_production_offers_bars_then_music_automata(self) -> None:
+        self.assertEqual(PRODUCTION_LAYER_TYPES, (CURRENT_BARS, MUSIC_AUTOMATA))
+        production = runtime_capabilities_to_dict(production_runtime_capabilities())
         self.assertEqual(
-            [item["layer_type"] for item in production["layer_types"]], ["current-bars"]
+            [item["layer_type"] for item in production["layer_types"]],
+            ["current-bars", "music-automata"],
+        )
+        bars_only = runtime_capabilities_to_dict(current_bars_runtime_capabilities())
+        self.assertEqual(
+            [item["layer_type"] for item in bars_only["layer_types"]], ["current-bars"]
         )
         self.assertEqual(
             production, runtime_capabilities_to_dict(runtime_capabilities(PRODUCTION_LAYER_TYPES))

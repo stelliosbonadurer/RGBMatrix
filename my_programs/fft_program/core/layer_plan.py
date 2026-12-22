@@ -1011,9 +1011,13 @@ def runtime_capabilities(layer_types: tuple[LayerType, ...]) -> RuntimeCapabilit
 
 
 def current_bars_runtime_capabilities() -> RuntimeCapabilities:
-    """Trusted catalog for the standard analyzer and the production layer types."""
+    """Trusted catalog for both analyzers and the bars type alone.
 
-    return runtime_capabilities(PRODUCTION_LAYER_TYPES)
+    The production catalog (every offered type) is
+    ``core.layer_types.production_runtime_capabilities``.
+    """
+
+    return runtime_capabilities((CURRENT_BARS,))
 
 
 def current_bars_runtime_definition(
@@ -1261,8 +1265,7 @@ CURRENT_BARS = LayerType(
     normalize=normalize_current_bars_settings,
     build=_build_current_bars,
 )
-# The layer types this program offers. Tests compile with their own tables.
-PRODUCTION_LAYER_TYPES: tuple[LayerType, ...] = (CURRENT_BARS,)
+# The layer types this program offers are core.layer_types.PRODUCTION_LAYER_TYPES.
 
 
 def compile_layer_plan(
@@ -1351,7 +1354,7 @@ def compile_current_bars_layer_plan(
     height: int,
     clock: Callable[[], float] = time.monotonic,
 ) -> OrderedLayerPlan:
-    """Compile a bars-only plan with the production table.
+    """Compile a bars-only plan with the bars type alone.
 
     ``clock`` gives each layer's scaler its call times in seconds (D-026).
     """
@@ -1361,7 +1364,7 @@ def compile_current_bars_layer_plan(
     return compile_layer_plan(
         graph,
         analyzer_registry,
-        PRODUCTION_LAYER_TYPES,
+        (CURRENT_BARS,),
         settings=settings,
         width=width,
         height=height,
@@ -1384,7 +1387,6 @@ __all__ = [
     "LayerType",
     "LayerTypeRuntime",
     "OrderedLayerPlan",
-    "PRODUCTION_LAYER_TYPES",
     "compile_current_bars_graph",
     "compile_current_bars_layer_plan",
     "compile_layer_plan",

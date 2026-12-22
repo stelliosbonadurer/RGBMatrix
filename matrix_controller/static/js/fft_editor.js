@@ -621,8 +621,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       fieldElement.querySelector('.field-head').append(button);
       copyButtons.set(field.name, button);
     };
-    const rememberedSections = fft.layerSectionState(sectionStates, layer.layer_id);
-    for (const section of fft.layerSections(descriptor)) {
+    const sectionList = fft.layerSections(descriptor);
+    const rememberedSections = fft.layerSectionState(sectionStates, layer.layer_id, sectionList);
+    for (const section of sectionList) {
       const container = h('div', {className: 'fields'});
       const disclosure = h('details', {className: 'layer-section'},
         h('summary', {}, h('span', {className: 'summary-title'}, section.label)), container);

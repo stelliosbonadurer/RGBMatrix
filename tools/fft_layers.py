@@ -12,7 +12,9 @@ Examples, run where the controller token is available::
     python3 tools/fft_layers.py --layers 8 --backend pillow-bulk
 
 Applying a document replaces the complete layer list and therefore resets
-layer-owned presentation history. The analyzer runtime remains shared by every generated
+layer-owned presentation history. When the live structure holds a layer of
+another type (such as ``music-automata``), the tool refuses unless
+``--replace-other-types`` is given, so such a layer is never dropped silently. The analyzer runtime remains shared by every generated
 layer. The API token is read from a file and is never printed.
 """
 
@@ -132,6 +134,8 @@ def build_structure_document(
     snapshot: Mapping[str, Any],
     layer_count: int,
     backend: str = DIRECT_BACKEND,
+    *,
+    replace_other_types: bool = False,
 ) -> dict[str, Any]:
     """Build one complete ``structure.set`` document from a public snapshot."""
 
@@ -187,9 +191,16 @@ def build_structure_document(
         if layer_id in existing_ids:
             raise LayerToolError(f"runtime snapshot repeats layer ID {layer_id!r}")
         existing_ids.append(layer_id)
+        layer_type = layer.get("layer_type")
+        if layer_type != CURRENT_BARS_LAYER_TYPE and not replace_other_types:
+            raise LayerToolError(
+                f"layer {layer_id!r} is a {layer_type!r} layer, which this tool would "
+                "remove; pass --replace-other-types to replace it"
+            )
         analyzer_id = layer.get("analyzer_id")
         if (
             layer_id == CURRENT_BARS_LAYER_ID
+            and layer_type == CURRENT_BARS_LAYER_TYPE
             and analyzer_id in analyzer_ids
         ):
             preferred_analyzer = str(analyzer_id)
@@ -217,6 +228,8 @@ def build_structure_action(
     snapshot: Mapping[str, Any],
     layer_count: int,
     backend: str = DIRECT_BACKEND,
+    *,
+    replace_other_types: bool = False,
 ) -> dict[str, Any]:
     """Build the public HTTP action body for a complete layer replacement."""
 
@@ -228,7 +241,9 @@ def build_structure_action(
         "run_id": run_id,
         "expected_revision": revision,
         "action": "structure.set",
-        "args": build_structure_document(snapshot, layer_count, backend),
+        "args": build_structure_document(
+            snapshot, layer_count, backend, replace_other_types=replace_other_types
+        ),
     }
 
 
@@ -336,6 +351,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--token-file", type=Path, default=DEFAULT_TOKEN_FILE)
     parser.add_argument("--timeout", type=float, default=10.0)
     parser.add_argument(
+        "--replace-other-types",
+        action="store_true",
+        help="replace live layers of other types (such as music-automata) too",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="print the action body but do not apply it",
@@ -356,7 +376,12 @@ def main(argv: list[str] | None = None) -> int:
             "/api/v1/runtime",
             timeout=args.timeout,
         )
-        action = build_structure_action(snapshot, args.layers, args.backend)
+        action = build_structure_action(
+            snapshot,
+            args.layers,
+            args.backend,
+            replace_other_types=args.replace_other_types,
+        )
         if args.dry_run:
             print(json.dumps(action, indent=2, sort_keys=True))
             return 0

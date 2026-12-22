@@ -40,8 +40,8 @@ _prior_sounddevice = sys.modules.get("sounddevice")
 sys.modules["sounddevice"] = _sounddevice
 try:
     from config.settings import Settings  # noqa: E402
+    from core.layer_types import production_runtime_capabilities  # noqa: E402
     from core.layer_plan import (  # noqa: E402
-        current_bars_runtime_capabilities,
         current_bars_runtime_definition,
         current_bars_settings_descriptor,
         current_bars_settings_from_runtime,
@@ -86,7 +86,7 @@ def build_catalog() -> dict:
         }
         for analyzer in public["analyzers"]
     ]
-    capabilities = runtime_capabilities_to_dict(current_bars_runtime_capabilities())
+    capabilities = runtime_capabilities_to_dict(production_runtime_capabilities())
     capabilities["actions"] = [STRUCTURE_SET_ACTION]
     return {
         "about": "Generated from the FFT code by tests/test_fft_catalog.py "
@@ -126,8 +126,16 @@ class CatalogTests(unittest.TestCase):
             structure["analyzers"][0]["settings"],
             {"sample_rate": 44_100, "fft_size": 8192, "block_size": 512},
         )
-        (layer_type,) = capabilities["layer_types"]
+        layer_type, automata = capabilities["layer_types"]
         self.assertEqual(layer_type["layer_type"], "current-bars")
+        self.assertEqual(automata["layer_type"], "music-automata")
+        self.assertEqual(automata["analyzer_types"], ["music-signals"])
+        self.assertEqual(automata["output_backends"], ["direct"])
+        self.assertEqual(
+            [group["id"] for group in automata["settings"]["groups"]],
+            ["bass", "mid", "treble"],
+        )
+        self.assertEqual(len(automata["settings"]["fields"]), 21)
         descriptor = layer_type["settings"]
         self.assertIn("groups", descriptor)
         self.assertIn("pillow-bulk", descriptor["backend_constraints"])

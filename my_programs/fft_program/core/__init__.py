@@ -26,7 +26,6 @@ from core.layer_plan import (
     LayerPlanCompilationError,
     LayerType,
     OrderedLayerPlan,
-    PRODUCTION_LAYER_TYPES,
     compile_current_bars_graph,
     compile_current_bars_layer_plan,
     compile_layer_plan,
@@ -35,6 +34,7 @@ from core.layer_plan import (
     current_bars_settings_from_runtime,
     runtime_capabilities,
 )
+from core.layer_types import PRODUCTION_LAYER_TYPES
 from core.runtime_graph import compile_runtime_graph
 from core.output import (
     DIRECT_OUTPUT_PATH,
