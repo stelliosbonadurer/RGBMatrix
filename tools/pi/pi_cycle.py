@@ -8,6 +8,7 @@
                                               [--max-samples 100000]
                                               [--analysis-window <samples>]
                                               [--run-plan source:mode:s[:window],...]
+                                              [--launch-structure <file.json>]
     python3 tools/pi/pi_cycle.py restore <ref>
     python3 tools/pi/pi_cycle.py measure-split <baseline> <candidate> \
         --expect-start <sha> --audio-note "..."
@@ -60,6 +61,8 @@ MEASURE_SETTLE_SECONDS = 60.0
 MEASURE_DURATION_SECONDS = 900.0
 MEASURE_MAX_SAMPLES = 250000
 # Only the long measure-split call: probe every 30 s, give up after 5 silent minutes.
+# The FFT process's launch limit (matrix_controller.runtime_transport).
+MAX_LAUNCH_STRUCTURE_BYTES = 32 * 1024
 SSH_KEEPALIVE_OPTIONS = ("-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=10")
 
 EXIT_OK = 0
@@ -287,6 +290,30 @@ def _run_plan(text: str) -> list[tuple[str, str, float, Optional[int]]]:
     return runs
 
 
+def load_launch_structure(path: str) -> str:
+    """The file's JSON object, compact, as the FFT process's launch variable takes it."""
+
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError as exc:
+        raise UsageError(f"cannot read launch structure {path}: {exc}") from exc
+    try:
+        document = json.loads(text)
+    except ValueError as exc:
+        raise UsageError(f"launch structure {path} is not valid JSON: {exc}") from exc
+    if not isinstance(document, dict):
+        raise UsageError(f"launch structure {path} must be a JSON object")
+    try:
+        encoded = json.dumps(document, separators=(",", ":"), allow_nan=False)
+    except ValueError as exc:
+        raise UsageError(f"launch structure {path} must be plain JSON: {exc}") from exc
+    if len(encoded.encode("utf-8")) > MAX_LAUNCH_STRUCTURE_BYTES:
+        raise UsageError(
+            f"launch structure {path} is over {MAX_LAUNCH_STRUCTURE_BYTES} bytes compact"
+        )
+    return encoded
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pi_cycle.py",
@@ -322,6 +349,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="FFT analysis window in samples for every run (a run-plan window"
              " overrides it). Must be one of the Pi checkout's choices. Default:"
              " the controller's value.",
+    )
+    check.add_argument(
+        "--launch-structure",
+        metavar="FILE",
+        help="JSON layer structure every run launches with (RGB_MATRIX_LAUNCH_STRUCTURE);"
+             " a run fails unless the FFT log shows it was applied. Default: the"
+             " controller's default layer.",
     )
     check.add_argument("--settle", type=_nonnegative_float, default=5.0,
                        help="Unmeasured warm-up seconds per run.")
@@ -405,6 +439,9 @@ def main(argv: Optional[Sequence[str]] = None, *,
             ])
         if args.analysis_window is not None:
             check_args.extend(["--analysis-window", str(args.analysis_window)])
+        if args.launch_structure is not None:
+            check_args.extend(["--launch-structure",
+                               load_launch_structure(args.launch_structure)])
         code, result = run_remote(target, check_args, popen=popen, out=out)
         if result and result.get("results_markdown"):
             _print(out)

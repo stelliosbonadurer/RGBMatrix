@@ -65,6 +65,13 @@ CHILD_MARGIN_SECONDS = 90.0
 # Throttle bits 0-3 are current conditions; bits 16-19 are sticky since boot.
 THROTTLE_CURRENT_MASK = 0xF
 THROTTLE_STICKY_MASK = 0xF0000
+# The FFT launch structure (music-automata D-021). This script runs alone on the Pi,
+# so these copy matrix_controller.runtime_transport and fft_program/main.py; tests
+# hold them equal.
+LAUNCH_STRUCTURE_ENV = "RGB_MATRIX_LAUNCH_STRUCTURE"
+MAX_LAUNCH_STRUCTURE_BYTES = 32 * 1024
+LAUNCH_APPLIED_LINE = "Applied the launch layer structure"
+LAUNCH_REJECTED_PREFIX = "Launch structure rejected"
 
 # Step 4 matrix-process measurement, v2 report-only (measurement-plan-v2.md; the
 # unchanged parts of measurement-plan.md, A-1 to A-3 and A-6 to A-8).
@@ -940,6 +947,10 @@ def evaluate_run(run: dict[str, Any], summary: Optional[dict[str, Any]],
     gates["capacity_intact"] = get("capacity_exhausted") is False
     throttle_ok, throttle_text = _throttle_gate(run.get("throttled"), throttle_baseline)
     gates["no_throttling"] = throttle_ok
+    if "launch_structure_applied" in run:
+        gates["launch_structure_applied"] = run["launch_structure_applied"] is True
+        if run.get("launch_structure_rejected"):
+            notes.append(run["launch_structure_rejected"])
 
     return {
         "label": run["label"],
@@ -992,6 +1003,7 @@ def results_markdown(context: dict[str, Any], evaluations: list[dict[str, Any]])
         f"- Throttle before: {_fmt(None if context['throttle_before'] is None else hex(context['throttle_before']))}"
         " (sticky bits already set can't show a repeat event)",
         f"- Service after: {'healthy' if context['healthy'] else 'UNHEALTHY'}",
+        f"- Launch structure: {context.get('launch_structure') or 'none (default layer)'}",
         "",
         "| Run | Mode | Window | Valid | Frames | Swap FPS | Unique FPS | Analyses/s "
         "| Callback Hz (expected) | Analyzed/published | Result-age p95 (limit) "
@@ -1312,6 +1324,49 @@ def _check_windows(launch: dict[str, Any], runs: Sequence[PlannedRun]) -> None:
     _with_analysis_window(launch["argv"], windows[0])
 
 
+def parse_launch_structure(raw: str) -> dict[str, Any]:
+    """The launch document, refused as the Mac side would (D-021)."""
+
+    if len(raw.encode("utf-8")) > MAX_LAUNCH_STRUCTURE_BYTES:
+        raise Refused(f"launch structure is over {MAX_LAUNCH_STRUCTURE_BYTES} bytes")
+    try:
+        document = json.loads(raw)
+    except ValueError as exc:
+        raise Refused(f"launch structure is not valid JSON: {exc}") from exc
+    if not isinstance(document, dict):
+        raise Refused("launch structure must be a JSON object")
+    return document
+
+
+def describe_launch_structure(document: dict[str, Any]) -> str:
+    """One line for the results table: layer types in order, and the evidence file."""
+
+    layers = document.get("layers")
+    types = (
+        [str(layer.get("layer_type", "?")) if isinstance(layer, dict) else "?" for layer in layers]
+        if isinstance(layers, list) else []
+    )
+    listed = ", ".join(types) if types else "no layers list"
+    return f"{len(types)} layer(s): {listed} (`launch-structure.json`)"
+
+
+def launch_outcome(log_path: Path) -> tuple[bool, Optional[str]]:
+    """Whether the FFT log shows the launch structure applied, and any rejection line."""
+
+    try:
+        lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return False, "launch structure outcome unknown: run log unreadable"
+    applied = any(line.strip() == LAUNCH_APPLIED_LINE for line in lines)
+    rejected = next(
+        (line.strip() for line in lines if line.strip().startswith(LAUNCH_REJECTED_PREFIX)),
+        None,
+    )
+    if not applied and rejected is None:
+        rejected = "launch structure not confirmed: no applied line in the run log"
+    return applied, rejected
+
+
 def fft_launch(host: PiHost) -> dict[str, Any]:
     built = host.run(["/usr/bin/python3", "-c", FFT_ARGV_SNIPPET], cwd=host.checkout)
     if built.returncode != 0:
@@ -1334,11 +1389,16 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
               settle: float, duration: float, max_samples: int,
               run_plan: Optional[Sequence[RunPlanEntry]] = None,
               analysis_window: Optional[int] = None,
+              launch_structure: Optional[str] = None,
               install_signals: bool = True) -> int:
     payload: dict[str, Any] = {"command": "check"}
     try:
         _validate_check_args(modes, settle, duration, max_samples, run_plan,
                              analysis_window)
+        structure_document = (
+            parse_launch_structure(launch_structure)
+            if launch_structure is not None else None
+        )
         before = collect_status(host)
         payload["status_before"] = before
         if before["porcelain"] != []:
@@ -1386,6 +1446,8 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
 
     write_commands()
     _write_json(evidence_dir / "status-before.json", before)
+    if structure_document is not None:
+        _write_json(evidence_dir / "launch-structure.json", structure_document)
 
     runs: list[dict[str, Any]] = []
     errors: list[str] = []
@@ -1422,6 +1484,8 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
                         "--telemetry-max-samples", str(max_samples)]
                 env = {"RGBMATRIX_FFT_OUTPUT_PATH": mode,
                        "RGBMATRIX_STATE_DIR": str(run_dir / "state")}
+                if launch_structure is not None:
+                    env[LAUNCH_STRUCTURE_ENV] = launch_structure
                 commands[label] = {"argv": argv, "env": env}
                 write_commands()
                 report.line(
@@ -1440,6 +1504,11 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
                     timeout=settle + run_duration + CHILD_MARGIN_SECONDS,
                     log_path=evidence_dir / f"{label}.log",
                 ))
+                if launch_structure is not None:
+                    applied, rejected = launch_outcome(evidence_dir / f"{label}.log")
+                    record["launch_structure_applied"] = applied
+                    if rejected is not None:
+                        record["launch_structure_rejected"] = rejected
                 record["throttled"] = _parse_throttled(
                     host.run(["vcgencmd", "get_throttled"]).stdout
                 )
@@ -1510,6 +1579,10 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
         "healthy": healthy, "errors": errors, "passed": passed,
         "throttle_before": before["throttled"],
         "window_comparison": comparison,
+        "launch_structure": (
+            describe_launch_structure(structure_document)
+            if structure_document is not None else None
+        ),
     }
     markdown = results_markdown(context, evaluations)
     (evidence_dir / "results.md").write_text(markdown, encoding="utf-8")
@@ -2541,6 +2614,7 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--run-plan", type=parse_run_plan)
     check.add_argument("--analysis-window", type=int)
     check.add_argument("--max-samples", type=int, required=True)
+    check.add_argument("--launch-structure")
     measure = sub.add_parser("measure-split")
     measure.add_argument("baseline")
     measure.add_argument("candidate")
@@ -2575,6 +2649,7 @@ def main(argv: Optional[Sequence[str]] = None,
         host, report, sha=args.sha, modes=[m for m in args.modes.split(",") if m],
         settle=args.settle, duration=args.duration, max_samples=args.max_samples,
         run_plan=args.run_plan, analysis_window=args.analysis_window,
+        launch_structure=args.launch_structure,
     )
 
 

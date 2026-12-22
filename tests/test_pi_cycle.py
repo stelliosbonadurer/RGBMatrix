@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -214,8 +215,8 @@ class FakeHost(remote.PiHost):
         label = argv[argv.index("--telemetry-label") + 1]
         self.calls.append(("foreground", label, tuple(argv), dict(env), timeout))
         assert not self.service_running, "foreground run while the service is up"
-        log_path.write_text(f"log for {label}\n", encoding="utf-8")
         behaviour = self.behaviour.get(label, {})
+        log_path.write_text(behaviour.get("log", f"log for {label}\n"), encoding="utf-8")
         if "raise" in behaviour:
             raise behaviour["raise"]
         if "signal" in behaviour:
@@ -1398,6 +1399,145 @@ class TreeCpuTests(unittest.TestCase):
             self.assertIsNotNone(outcome["cpu_cores"])
         else:
             self.assertIsNone(outcome["cpu_cores"])  # macOS has no /proc
+
+
+LAUNCH_DOCUMENT = {
+    "version": 1,
+    "layers": [
+        {"layer_id": "a", "layer_type": "music-automata", "settings": {}},
+        {"layer_id": "b", "layer_type": "current-bars", "settings": {}},
+    ],
+}
+APPLIED_LOG = "Opened audio\nApplied the launch layer structure\n"
+
+
+class LaunchStructureCheckTests(TempHostCase):
+    """music-automata D-021: a check launches every run with one layer structure."""
+
+    def check_with(self, host, raw=None):
+        raw = raw if raw is not None else json.dumps(LAUNCH_DOCUMENT, separators=(",", ":"))
+        return _run(host, "check", HEAD[:7], "--modes", "direct,direct",
+                    "--settle", "5", "--duration", "30", "--max-samples", "10000",
+                    "--launch-structure", raw)
+
+    def applied_host(self, **overrides):
+        behaviour = {label: {"log": APPLIED_LOG} for label in ("direct-1", "direct-2")}
+        behaviour.update(overrides)
+        return self.host(behaviour=behaviour)
+
+    def test_every_run_gets_the_structure_and_the_evidence_keeps_it(self):
+        host = self.applied_host()
+        raw = json.dumps(LAUNCH_DOCUMENT, separators=(",", ":"))
+        code, result, _ = self.check_with(host, raw)
+        self.assertEqual(code, remote.EXIT_OK, result.get("errors"))
+        runs = [call for call in host.calls if call[0] == "foreground"]
+        self.assertEqual(len(runs), 2)
+        for call in runs:
+            self.assertEqual(call[3][remote.LAUNCH_STRUCTURE_ENV], raw)
+        for item in result["runs"]:
+            self.assertTrue(item["gates"]["launch_structure_applied"])
+        evidence = Path(result["evidence_dir"])
+        self.assertEqual(json.loads((evidence / "launch-structure.json").read_text()),
+                         LAUNCH_DOCUMENT)
+        env = json.loads((evidence / "env.json").read_text())
+        self.assertEqual(env["direct-1"][remote.LAUNCH_STRUCTURE_ENV], raw)
+        self.assertIn("Launch structure: 2 layer(s): music-automata, current-bars",
+                      result["results_markdown"])
+
+    def test_a_rejected_structure_fails_its_gate_with_the_reason(self):
+        rejected = ("Launch structure rejected; running the default layer: "
+                    "structure.layers[0].settings.bass_color: unknown color\n")
+        host = self.applied_host(**{"direct-2": {"log": rejected}})
+        code, result, _ = self.check_with(host)
+        self.assertEqual(code, remote.EXIT_GATE_FAILED)
+        first, second = result["runs"]
+        self.assertEqual(first["failed_gates"], [])
+        self.assertEqual(second["failed_gates"], ["launch_structure_applied"])
+        self.assertIn(rejected.strip(), second["notes"])
+        self.assertIn("unknown color", result["results_markdown"])
+
+    def test_a_log_without_the_applied_line_fails(self):
+        host = self.applied_host(**{"direct-1": {"log": "Opened audio\n"}})
+        code, result, _ = self.check_with(host)
+        self.assertEqual(code, remote.EXIT_GATE_FAILED)
+        self.assertEqual(result["runs"][0]["failed_gates"], ["launch_structure_applied"])
+        self.assertTrue(any("not confirmed" in note for note in result["runs"][0]["notes"]))
+
+    def test_without_the_option_nothing_changes(self):
+        host = self.host()
+        code, result, _ = _check(host)
+        self.assertEqual(code, remote.EXIT_OK, result.get("errors"))
+        for call in (c for c in host.calls if c[0] == "foreground"):
+            self.assertNotIn(remote.LAUNCH_STRUCTURE_ENV, call[3])
+        for item in result["runs"]:
+            self.assertNotIn("launch_structure_applied", item["gates"])
+        self.assertFalse((Path(result["evidence_dir"]) / "launch-structure.json").exists())
+        self.assertIn("Launch structure: none (default layer)", result["results_markdown"])
+
+    def test_bad_structures_are_refused_before_changes(self):
+        for raw in ("{not json", "[1, 2]", json.dumps({"pad": "x" * (32 * 1024)})):
+            with self.subTest(raw=raw[:12]):
+                host = FakeHost(Path(tempfile.mkdtemp(dir=self.root)))
+                code, result, _ = self.check_with(host, raw)
+                self.assertEqual(code, remote.EXIT_REFUSED)
+                self.assertIn("launch structure", result["refused"])
+                for name in ("stop", "start", "make_run_dir", "foreground"):
+                    self.assertNotIn(name, host.names())
+
+    def test_copied_constants_match_the_runtime(self):
+        sys.path.insert(0, str(REPO_ROOT))
+        try:
+            from matrix_controller import runtime_transport
+        finally:
+            sys.path.remove(str(REPO_ROOT))
+        self.assertEqual(remote.LAUNCH_STRUCTURE_ENV,
+                         runtime_transport.LAUNCH_STRUCTURE_ENVIRONMENT)
+        self.assertEqual(remote.MAX_LAUNCH_STRUCTURE_BYTES,
+                         runtime_transport.MAX_LAUNCH_STRUCTURE_BYTES)
+        self.assertEqual(pi_cycle.MAX_LAUNCH_STRUCTURE_BYTES,
+                         runtime_transport.MAX_LAUNCH_STRUCTURE_BYTES)
+        main_source = (REPO_ROOT / "my_programs" / "fft_program" / "main.py").read_text()
+        self.assertIn(f'"{remote.LAUNCH_APPLIED_LINE}"', main_source)
+        self.assertIn(f'"{remote.LAUNCH_REJECTED_PREFIX};', main_source)
+
+
+class MacLaunchStructureTests(MacCommandTests):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def write(self, name, text):
+        path = self.root / name
+        path.write_text(text, encoding="utf-8")
+        return str(path)
+
+    def test_check_forwards_the_structure_compact(self):
+        popen = FakePopen(result={"command": "check"})
+        path = self.write("s.json", json.dumps(LAUNCH_DOCUMENT, indent=2))
+        code, _ = self.main(["check", HEAD[:7], "--launch-structure", path], popen)
+        self.assertEqual(code, 0)
+        compact = json.dumps(LAUNCH_DOCUMENT, separators=(",", ":"))
+        self.assertTrue(popen.calls[0][0][-1].endswith(
+            "--launch-structure " + shlex.quote(compact)))
+
+    def test_bad_structure_files_are_refused_before_ssh(self):
+        popen = FakePopen()
+        cases = {
+            "missing": str(self.root / "missing.json"),
+            "not json": self.write("bad.json", "{nope"),
+            "list": self.write("list.json", "[]"),
+            "nan": self.write("nan.json", '{"x": NaN}'),
+            "too large": self.write("big.json", json.dumps({"pad": "x" * (32 * 1024)})),
+        }
+        for name, path in cases.items():
+            with self.subTest(name=name):
+                code, output = self.main(["check", HEAD, "--launch-structure", path], popen)
+                self.assertEqual(code, pi_cycle.EXIT_REFUSED)
+                self.assertIn("refused: ", output)
+        self.assertEqual(popen.calls, [])
 
 
 class MacWindowArgumentTests(MacCommandTests):
