@@ -28,7 +28,7 @@ export const FLOOR_AXIS = Object.freeze([-120, -20]); // dBFS, linear (fft-level
 export const FLOOR_TICKS = Object.freeze([-120, -100, -80, -60, -40, -20]);
 export const FLOOR_OFFSET = Object.freeze([-100, 100]); // a floor point's dB offset (auto-noise-floor D-008)
 export const NOISE_CALIBRATION_SECONDS = 10;
-export const NOISE_CALIBRATION_MARGIN_DB = 3;
+export const NOISE_CALIBRATION_MARGIN_DB = 5; // dB added above the room's fitted noise; raise for a quieter idle panel
 
 // ---- Rounding (D-060) --------------------------------------------------------
 

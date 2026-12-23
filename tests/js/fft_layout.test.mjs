@@ -208,6 +208,7 @@ const calibrationWindows = (count, level, length = 40) =>
   }));
 const evenPositions = count => Array.from({length: count}, (_unused, index) => (index + 0.5) / count);
 const fittedFloor = (fit, positions) => rules.floorCurve(positions, fit.base, fit.points);
+const MARGIN = rules.NOISE_CALIBRATION_MARGIN_DB;
 
 test('calibration gives every bar its own target and fits a curve at or near it (auto-noise-floor D-004)', () => {
   const positions = evenPositions(64);
@@ -218,14 +219,14 @@ test('calibration gives every bar its own target and fits a curve at or near it 
   assert.equal(fit.unstable, false);
   assert.equal(fit.clamped, false);
   assert.ok(fit.points.length >= 3 && fit.points.length <= 16, `${fit.points.length} points`);
-  // The 90th percentile of 0, 0.5, 1, 1.5 dB ripple is +1.5, plus 3 dB headroom.
-  assert.equal(fit.targets[0], -60 + 4.5);
+  // The 90th percentile of 0, 0.5, 1, 1.5 dB ripple is +1.5, plus the headroom.
+  assert.equal(fit.targets[0], -60 + 1.5 + MARGIN);
   const floor = fittedFloor(fit, positions);
   fit.targets.forEach((target, index) => {
     assert.ok(floor[index] >= target - rules.NOISE_CALIBRATION_FIT_DB - 1e-9, `bar ${index} under its target`);
   });
   // The hum keeps its own point instead of being smoothed away.
-  assert.ok(floor[5] >= -48 + 1.5 + 3 - rules.NOISE_CALIBRATION_FIT_DB);
+  assert.ok(floor[5] >= -48 + 1.5 + MARGIN - rules.NOISE_CALIBRATION_FIT_DB);
   assert.ok(floor[20] < floor[5] - 10);
   // Base is the targets' median; points are whole dB and sorted, positions 3 decimals.
   assert.ok(Number.isInteger(fit.base));
@@ -239,7 +240,7 @@ test('calibration gives every bar its own target and fits a curve at or near it 
 test('flat noise needs few points, and one loud window does not move the 90th percentile', () => {
   const positions = evenPositions(64);
   const fit = rules.calibratedFloorCurve(calibrationWindows(64, (_b, w) => (w === 7 ? -30 : -70)), positions);
-  assert.equal(fit.base, -67);
+  assert.equal(fit.base, -70 + MARGIN);
   assert.ok(fit.points.length <= 2);
   assert.ok(fit.points.every(point => point.offset_db === 0));
   assert.equal(fit.unstable, false);
@@ -256,8 +257,8 @@ test('calibration warns when background changes during the recording', () => {
 test('empty bars follow their neighbors, and mismatched or empty readings give no curve', () => {
   const positions = evenPositions(8);
   const fit = rules.calibratedFloorCurve(calibrationWindows(8, b => (b === 0 || b === 3 ? null : -70)), positions);
-  assert.equal(fit.targets[0], -67);
-  assert.equal(fit.targets[3], -67);
+  assert.equal(fit.targets[0], -70 + MARGIN);
+  assert.equal(fit.targets[3], -70 + MARGIN);
   assert.equal(rules.calibratedFloorCurve([], positions), null);
   assert.equal(rules.calibratedFloorCurve(calibrationWindows(7, () => -70), positions), null);
   assert.equal(rules.calibratedFloorCurve(calibrationWindows(8, () => null), positions), null);
@@ -269,8 +270,8 @@ test('a 90 dB span fits without lifting the quiet bars (auto-noise-floor D-008)'
   const fit = rules.calibratedFloorCurve(calibrationWindows(32, b => (b < 16 ? -25 : -115)), positions);
   assert.equal(fit.clamped, false);
   const floor = fittedFloor(fit, positions);
-  assert.ok(floor[0] >= -22 - rules.NOISE_CALIBRATION_FIT_DB, `loud bar floor ${floor[0]}`);
-  assert.ok(floor[31] <= -112 + rules.NOISE_CALIBRATION_OVER_DB, `quiet bar floor ${floor[31]}`);
+  assert.ok(floor[0] >= Math.min(-20, -25 + MARGIN) - rules.NOISE_CALIBRATION_FIT_DB, `loud bar floor ${floor[0]}`);
+  assert.ok(floor[31] <= -115 + MARGIN + rules.NOISE_CALIBRATION_OVER_DB, `quiet bar floor ${floor[31]}`);
   // Targets clamp to the floor axis.
   const loud = rules.calibratedFloorCurve(calibrationWindows(4, () => -10), evenPositions(4));
   assert.ok(loud.targets.every(value => value === -20));
