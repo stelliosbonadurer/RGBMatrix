@@ -972,6 +972,15 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     return {runId: snapshot.run_id, layerId: applied.layer_id, row, layer};
   }
 
+  // Unsent edits to the floor or its points, which a calibration would replace.
+  function floorEdited(target) {
+    const names = fftLayout.GRAPH_FIELDS;
+    const applied = baseline.layers.find(item => item.uid === target.layer.uid)?.settings || {};
+    const draft = target.layer.settings;
+    return applied[names.floor] !== draft[names.floor] ||
+      !fft.samePoints(applied[names.floorPoints], draft[names.floorPoints], 'offset_db');
+  }
+
   async function calibrateNoiseFloor(uid) {
     if (calibration?.state === 'running') return;
     const target = calibrationTarget(readDraft(), uid);
@@ -980,6 +989,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       refresh();
       return;
     }
+    // Calibration replaces the whole floor curve (auto-noise-floor D-006).
+    if (floorEdited(target) &&
+        !window.confirm('Replace the unsent noise floor and floor points with a new calibration?')) return;
     const task = {
       uid,
       state: 'running',
@@ -1020,16 +1032,19 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       const layout = fftLayout.projectionLayout(
         settings.min_freq, settings.max_freq, settings.weight_points,
         context.sampleRate, context.fftSize, context.numBars, settings.frequency_scale);
-      const offsets = layout ? fftLayout.floorOffsets(layout.positions, settings.floor_points) : [];
-      const floor = fftLayout.calibratedNoiseFloor(
-        task.windows, fftLayout.NOISE_CALIBRATION_MARGIN_DB, offsets);
-      if (floor === null) throw new Error('No audio level readings were received.');
-      current.row.fields.get(fftLayout.GRAPH_FIELDS.floor).write(floor);
-      calibration = {
-        uid,
-        state: 'complete',
-        message: `Calibrated to ${floor} dBFS with ${fftLayout.NOISE_CALIBRATION_MARGIN_DB} dB headroom. Send to apply.`,
-      };
+      if (!layout) throw new Error('The layer\'s bars could not be laid out.');
+      const fit = fftLayout.calibratedFloorCurve(task.windows, layout.positions);
+      if (!fit) throw new Error('No audio level readings were received.');
+      const names = fftLayout.GRAPH_FIELDS;
+      current.row.fields.get(names.floor).write(fit.base);
+      current.row.pointLists.get(names.floorPoints)?.write(fit.points);
+      const notes = [
+        `Calibrated an editable floor curve from ${fit.samples} samples. ` +
+          `Added ${fftLayout.NOISE_CALIBRATION_MARGIN_DB} dB headroom. Review the curve, then Send to apply.`,
+      ];
+      if (fit.clamped) notes.push('The background spans more than the floor points can follow; quiet bars were set higher than measured.');
+      if (fit.unstable) notes.push('Background changed significantly during calibration. Try again while the room is quiet.');
+      calibration = {uid, state: fit.unstable ? 'warning' : 'complete', message: notes.join(' ')};
       edited();
     } catch (error) {
       if (calibration !== task) return;
@@ -1717,6 +1732,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         row.calibrator.note.textContent = active?.message || target.error ||
           'Keep the room quiet while the running layer listens for 10 seconds.';
         row.calibrator.note.classList.toggle('field-error', active?.state === 'error');
+        row.calibrator.note.classList.toggle('field-warning', active?.state === 'warning');
       }
       row.saver.refresh({valid: Object.keys(errors).length === 0 && !rowMessage, draft});
     });

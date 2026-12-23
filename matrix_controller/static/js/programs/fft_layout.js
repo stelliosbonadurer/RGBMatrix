@@ -114,36 +114,129 @@ export function floorCurve(positions, base, floorPoints) {
     clamp(base + (points.length ? interp(position, xp, fp) : 0), FLOOR_AXIS[0], FLOOR_AXIS[1]));
 }
 
-export function floorOffsets(positions, floorPoints) {
-  const points = byPosition(Array.isArray(floorPoints) ? floorPoints : []);
-  const xp = points.map(point => point.position);
-  const fp = points.map(point => point.offset_db);
-  return positions.map(position => (points.length ? interp(position, xp, fp) : 0));
+export const NOISE_CALIBRATION_PERCENTILE = 0.9;
+export const NOISE_CALIBRATION_FIT_DB = 1; // the fit may sit at most this far below a bar
+export const NOISE_CALIBRATION_OVER_DB = 1.5; // and at most this far above one
+const MAX_FLOOR_POINTS = 16;
+const UNSTABLE_MAD_DB = 3; // typical bar's spread across windows
+const LOUD_WINDOW_DB = 6; // a window this far above the typical level is an event
+
+const median = values => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+};
+// Nearest rank, so 40 windows at 0.9 is the 36th quietest.
+const percentile = (values, fraction) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.max(0, Math.ceil(fraction * sorted.length) - 1)];
+};
+
+// The piecewise-linear curve through `knots` (bar indices) at each bar.
+function knotCurve(positions, values, knots) {
+  const xp = knots.map(index => positions[index]);
+  const fp = knots.map(index => values[index]);
+  return positions.map(position => interp(position, xp, fp));
 }
 
-// A scalar floor from live pre-floor meter windows. For every bar, take the
-// 95th percentile of its window means; then cover the loudest persistent bar
-// with a small margin. A brief bump can occupy one window without setting the
-// floor for the whole layer (auto-noise-floor D-002).
-export function calibratedNoiseFloor(windows, marginDb = NOISE_CALIBRATION_MARGIN_DB, offsets = []) {
-  const byBar = [];
+// An editable floor curve from live pre-floor meter windows (auto-noise-floor
+// D-004–D-007). Each displayed bar gets its own target: the 90th percentile of its
+// window means plus `marginDb`, clamped to FLOOR_AXIS; bars with no reading follow
+// their neighbors. A three-bar average may lift a narrow dip but never lowers a
+// bar, so a steady hum keeps its peak. Then points are added one at a time where
+// the curve sits furthest below a target (below counts double), until every bar is
+// within NOISE_CALIBRATION_FIT_DB under and NOISE_CALIBRATION_OVER_DB over it, or
+// there are 16 points. The base is the targets' median, moved only as far as the
+// ±30 dB offsets need to keep the loudest target covered.
+//
+// Returns null without readings, else {base, points, targets, samples, unstable,
+// clamped}: `points` are floor_points ({position, offset_db}), whole dB, rounded
+// up so the curve stays at or above the fit.
+export function calibratedFloorCurve(windows, positions, {marginDb = NOISE_CALIBRATION_MARGIN_DB} = {}) {
+  const count = Array.isArray(positions) ? positions.length : 0;
+  if (!count) return null;
+  const byBar = Array.from({length: count}, () => []);
+  let samples = 0;
   for (const bars of windows || []) {
-    if (!Array.isArray(bars)) continue;
+    if (!Array.isArray(bars) || bars.length !== count) continue;
+    let any = false;
     bars.forEach((bar, index) => {
-      const value = bar?.mean;
-      if (!Number.isFinite(value)) return;
-      (byBar[index] ||= []).push(value);
+      if (!Number.isFinite(bar?.mean)) return;
+      byBar[index].push(bar.mean);
+      any = true;
     });
+    if (any) samples += 1;
   }
-  const persistent = [];
-  byBar.forEach((values, index) => {
-    if (!values?.length) return;
-    const sorted = [...values].sort((a, b) => a - b);
-    const offset = Number.isFinite(offsets[index]) ? offsets[index] : 0;
-    persistent.push(sorted[Math.ceil(0.95 * sorted.length) - 1] - offset);
+  const measured = byBar.map((values, index) => (values.length ? index : -1)).filter(index => index >= 0);
+  if (!measured.length) return null;
+
+  // Stability: a noisy typical bar, or enough loud windows to reach the percentile.
+  const medians = byBar.map(values => (values.length ? median(values) : null));
+  const spread = median(measured.map(index => median(byBar[index].map(value => Math.abs(value - medians[index])))));
+  let loud = 0;
+  for (const bars of windows || []) {
+    if (!Array.isArray(bars) || bars.length !== count) continue;
+    const rises = measured.filter(index => Number.isFinite(bars[index]?.mean))
+      .map(index => bars[index].mean - medians[index]);
+    if (rises.length && median(rises) > LOUD_WINDOW_DB) loud += 1;
+  }
+  const unstable = spread > UNSTABLE_MAD_DB || loud > Math.floor((1 - NOISE_CALIBRATION_PERCENTILE) * samples);
+
+  const raw = new Array(count).fill(null);
+  for (const index of measured) {
+    raw[index] = clamp(percentile(byBar[index], NOISE_CALIBRATION_PERCENTILE) + marginDb, FLOOR_AXIS[0], FLOOR_AXIS[1]);
+  }
+  const filled = positions.map((position, index) => (raw[index] !== null ? raw[index]
+    : interp(position, measured.map(at => positions[at]), measured.map(at => raw[at]))));
+  const targets = filled.map((value, index) => {
+    const near = filled.slice(Math.max(0, index - 1), index + 2);
+    return Math.max(value, near.reduce((sum, item) => sum + item, 0) / near.length);
   });
-  if (!persistent.length) return null;
-  return clamp(Math.ceil(Math.max(...persistent) + marginDb), FLOOR_AXIS[0], FLOOR_AXIS[1]);
+
+  // Greedy fit over the measured span; flat beyond its ends, as the floor is.
+  const first = measured[0];
+  const last = measured[measured.length - 1];
+  const knots = first === last ? [first] : [first, last];
+  for (;;) {
+    if (knots.length >= MAX_FLOOR_POINTS) break;
+    const curve = knotCurve(positions, targets, knots);
+    let worst = -1;
+    let worstScore = 0;
+    for (let index = first; index <= last; index += 1) {
+      if (knots.includes(index)) continue;
+      const under = targets[index] - curve[index];
+      const score = under > NOISE_CALIBRATION_FIT_DB ? 2 * under
+        : -under > NOISE_CALIBRATION_OVER_DB ? -under : 0;
+      if (score > worstScore) {
+        worstScore = score;
+        worst = index;
+      }
+    }
+    if (worst < 0) break;
+    knots.push(worst);
+    knots.sort((a, b) => a - b);
+  }
+
+  const values = knots.map(index => targets[index]);
+  const top = Math.max(...values);
+  const bottom = Math.min(...values);
+  // Covering the loudest wins; past 60 dB of span the quietest points are lifted.
+  const lowest = Math.ceil(top) - FLOOR_OFFSET[1];
+  const highest = Math.max(lowest, Math.floor(bottom) - FLOOR_OFFSET[0]);
+  const base = clamp(clamp(Math.round(median(measured.map(index => targets[index]))), lowest, highest),
+    FLOOR_AXIS[0], FLOOR_AXIS[1]);
+  const bounds = offsetBounds(base);
+  let clamped = false;
+  const points = [];
+  knots.forEach((index, at) => {
+    const position = round3(positions[index]);
+    if (points.length && points[points.length - 1].position === position) return;
+    const wanted = Math.ceil(values[at] - base - 1e-9);
+    const offset = clamp(wanted, bounds.low, bounds.high);
+    if (offset !== wanted) clamped = true;
+    points.push({position, offset_db: offset});
+  });
+  return {base, points, targets, samples, unstable, clamped};
 }
 
 export const emptyBars = layout => (layout ? layout.binCounts.filter(count => count === 0).length : 0);

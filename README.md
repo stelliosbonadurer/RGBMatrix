@@ -215,9 +215,9 @@ Then open `http://raspberrypi.local:8080` from a phone on the same network.
   Nothing reaches the panel until you submit.
 - **FFT page:** add, reorder, hide, or edit layers. Drag the points on a layer's graph
   to shape its weighting. A running bars layer can listen to 10 seconds of background
-  sound and set its noise floor automatically. Save or load scenes, and save or add
-  layers. Under **Analyzer**, pair a Bluetooth phone and switch between the mic and
-  Bluetooth.
+  sound and fit its noise-floor curve, bar by bar, as editable floor points. Save or
+  load scenes, and save or add layers. Under **Analyzer**, pair a Bluetooth phone and
+  switch between the mic and Bluetooth.
 - **No known network:** join the `Evolvi-RGB-XXXX` Wi-Fi and open
   `http://192.168.50.1:8080/setup`. Its password is in
   `/var/lib/rgb-matrix-network/setup-passphrase` on the Pi.
