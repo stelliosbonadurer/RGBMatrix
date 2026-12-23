@@ -27,6 +27,8 @@ export const WEIGHT_AXIS = Object.freeze([0.1, 100]); // log, plus an "off" row 
 export const FLOOR_AXIS = Object.freeze([-120, -20]); // dBFS, linear (fft-level-controls D-034)
 export const FLOOR_TICKS = Object.freeze([-120, -100, -80, -60, -40, -20]);
 export const FLOOR_OFFSET = Object.freeze([-30, 30]); // a floor point's dB offset (D-015)
+export const NOISE_CALIBRATION_SECONDS = 10;
+export const NOISE_CALIBRATION_MARGIN_DB = 3;
 
 // ---- Rounding (D-060) --------------------------------------------------------
 
@@ -110,6 +112,38 @@ export function floorCurve(positions, base, floorPoints) {
   const fp = points.map(point => point.offset_db);
   return positions.map(position =>
     clamp(base + (points.length ? interp(position, xp, fp) : 0), FLOOR_AXIS[0], FLOOR_AXIS[1]));
+}
+
+export function floorOffsets(positions, floorPoints) {
+  const points = byPosition(Array.isArray(floorPoints) ? floorPoints : []);
+  const xp = points.map(point => point.position);
+  const fp = points.map(point => point.offset_db);
+  return positions.map(position => (points.length ? interp(position, xp, fp) : 0));
+}
+
+// A scalar floor from live pre-floor meter windows. For every bar, take the
+// 95th percentile of its window means; then cover the loudest persistent bar
+// with a small margin. A brief bump can occupy one window without setting the
+// floor for the whole layer (auto-noise-floor D-002).
+export function calibratedNoiseFloor(windows, marginDb = NOISE_CALIBRATION_MARGIN_DB, offsets = []) {
+  const byBar = [];
+  for (const bars of windows || []) {
+    if (!Array.isArray(bars)) continue;
+    bars.forEach((bar, index) => {
+      const value = bar?.mean;
+      if (!Number.isFinite(value)) return;
+      (byBar[index] ||= []).push(value);
+    });
+  }
+  const persistent = [];
+  byBar.forEach((values, index) => {
+    if (!values?.length) return;
+    const sorted = [...values].sort((a, b) => a - b);
+    const offset = Number.isFinite(offsets[index]) ? offsets[index] : 0;
+    persistent.push(sorted[Math.ceil(0.95 * sorted.length) - 1] - offset);
+  });
+  if (!persistent.length) return null;
+  return clamp(Math.ceil(Math.max(...persistent) + marginDb), FLOOR_AXIS[0], FLOOR_AXIS[1]);
 }
 
 export const emptyBars = layout => (layout ? layout.binCounts.filter(count => count === 0).length : 0);

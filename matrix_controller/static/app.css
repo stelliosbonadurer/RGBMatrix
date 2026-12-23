@@ -761,6 +761,14 @@ details.panel[open] > summary { margin-bottom: 12px; }
 }
 .empty-layers { padding: 8px 0; }
 
+.noise-floor-calibration {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding-top: 4px;
+}
+.noise-floor-calibration .field-help { margin: 0; }
+
 .layer-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 
 .layer-row {

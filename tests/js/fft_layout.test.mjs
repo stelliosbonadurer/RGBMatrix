@@ -200,6 +200,30 @@ test('floorCurve matches the Python floor on every fixture floor case (M5 criter
   assert.deepEqual(rules.floorCurve([0, 0.5, 1], -65, [{position: 0.3, offset_db: 0}]), [-65, -65, -65]);
 });
 
+test('noise-floor calibration covers persistent background and ignores one brief bump', () => {
+  const windows = Array.from({length: 40}, (_unused, index) => [
+    {mean: index === 0 ? -30 : -70, peak: -20},
+    {mean: -62 + (index % 3), peak: -45},
+    null,
+  ]);
+  // Bar 1's 95th-percentile mean is -60 dBFS; the 3 dB margin rounds to -57.
+  assert.equal(rules.calibratedNoiseFloor(windows), -57);
+  assert.equal(rules.NOISE_CALIBRATION_SECONDS, 10);
+  assert.equal(rules.NOISE_CALIBRATION_MARGIN_DB, 3);
+});
+
+test('noise-floor calibration handles sparse readings and clamps to the supported range', () => {
+  assert.equal(rules.calibratedNoiseFloor([]), null);
+  assert.equal(rules.calibratedNoiseFloor([[null, {mean: 'quiet'}]]), null);
+  assert.equal(rules.calibratedNoiseFloor([[{mean: -119.7}]], 0), -119);
+  assert.equal(rules.calibratedNoiseFloor([[{mean: -10}]]), -20);
+  assert.equal(rules.calibratedNoiseFloor([[{mean: -200}]]), -120);
+  assert.equal(rules.calibratedNoiseFloor([[{mean: -60}, {mean: -60}]], 3, [10, -5]), -52);
+  assert.deepEqual(rules.floorOffsets([0, 0.5, 1], [
+    {position: 0, offset_db: -4}, {position: 1, offset_db: 6},
+  ]), [-4, 1, 6]);
+});
+
 test('floor points drag and nudge in whole dB within 30 dB and the axis (criterion 8, D-031)', () => {
   assert.deepEqual(rules.offsetBounds(-65), {low: -30, high: 30});
   assert.deepEqual(rules.offsetBounds(-30), {low: -30, high: 10});
