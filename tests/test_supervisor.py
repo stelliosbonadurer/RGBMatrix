@@ -23,7 +23,10 @@ from matrix_controller.runtime_transport import (
     RuntimeRunMismatch,
 )
 from matrix_controller.schema import ValidationError
-from matrix_controller.supervisor import VisualizationSupervisor
+from matrix_controller.supervisor import (
+    STRUCTURE_SET_TIMEOUT_SECONDS,
+    VisualizationSupervisor,
+)
 
 
 class FakeProcess:
@@ -327,6 +330,40 @@ class SupervisorTests(unittest.TestCase):
         self.supervisor.start("fft")
         with self.assertRaisesRegex(ValueError, "runtime_stats"):
             self.supervisor.runtime_request("stats", {})
+
+    def test_only_structure_set_gets_the_long_compile_timeout(self) -> None:
+        structure = {
+            "operation": "action",
+            "action": "structure.set",
+            "args": {"output_backend": "direct", "layers": []},
+        }
+        with unittest.mock.patch.object(
+            self.supervisor, "_runtime_request", return_value={"revision": 1}
+        ) as request:
+            self.supervisor.runtime_command(structure, run_id=7, expected_revision=0)
+        request.assert_called_once_with(
+            "command",
+            {"command": structure, "expected_revision": 0},
+            run_id=7,
+            timeout=STRUCTURE_SET_TIMEOUT_SECONDS,
+        )
+
+        other = {"operation": "action", "action": "dynamic.reseed", "args": {}}
+        with unittest.mock.patch.object(
+            self.supervisor, "_runtime_request", return_value={"revision": 2}
+        ) as request:
+            self.supervisor.runtime_command(other, run_id=7)
+        request.assert_called_once_with(
+            "command", {"command": other}, run_id=7, timeout=None
+        )
+
+        with unittest.mock.patch.object(
+            self.supervisor, "_runtime_request", return_value={"revision": 3}
+        ) as request:
+            self.supervisor.runtime_command(structure, run_id=7, timeout=2.0)
+        request.assert_called_once_with(
+            "command", {"command": structure}, run_id=7, timeout=2.0
+        )
 
     def test_runtime_stats_refuses_at_once_before_the_child_connects(self) -> None:
         running = self.supervisor.start("fft")

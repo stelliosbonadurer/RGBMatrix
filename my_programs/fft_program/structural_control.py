@@ -370,7 +370,7 @@ class StructuralRuntimeCoordinator:
             [RuntimeDefinition], OrderedLayerPlan | PreparedStructuralPlan
         ],
         bridge: FrameBoundaryRuntimeBridge,
-        deadline_seconds: float = 0.7,
+        deadline_seconds: float = 4.0,
     ) -> None:
         self._controller = controller
         self._active_plan = active_plan

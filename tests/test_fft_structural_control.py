@@ -59,7 +59,7 @@ try:
         RuntimeControlError,
         RuntimeOperationTimeout,
     )
-    from matrix_controller.supervisor import VisualizationSupervisor  # noqa: E402
+    from matrix_controller.supervisor import STRUCTURE_SET_TIMEOUT_SECONDS  # noqa: E402
     from runtime_control import FftRuntimeController  # noqa: E402
     from structural_control import (  # noqa: E402
         FALLBACK_THEME,
@@ -1526,17 +1526,14 @@ class StructuralCoordinatorTests(unittest.TestCase):
         self._assert_unchanged()
         self.assertTrue(coordinator.structure_snapshot()["layers"][0]["visible"])
 
-    def test_default_deadline_and_grace_finish_before_supervisor_timeout(self) -> None:
+    def test_default_deadline_and_grace_finish_before_structure_timeout(self) -> None:
         deadline = inspect.signature(StructuralRuntimeCoordinator).parameters[
             "deadline_seconds"
         ].default
         grace = inspect.signature(FrameBoundaryRuntimeBridge).parameters[
             "started_grace"
         ].default
-        supervisor_timeout = inspect.signature(VisualizationSupervisor).parameters[
-            "runtime_request_timeout"
-        ].default
-        self.assertLess(deadline + grace, supervisor_timeout)
+        self.assertLess(deadline + grace, STRUCTURE_SET_TIMEOUT_SECONDS)
 
     def test_valid_launch_structure_is_active_before_any_frame(self) -> None:
         coordinator = self._coordinator()

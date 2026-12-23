@@ -45,6 +45,13 @@ STATS_OPERATION = "stats"
 # D-016). Each read starts a new window in the child.
 LEVELS_OPERATION = "levels"
 LEVELS_TIMEOUT_SECONDS = 0.5
+# A whole FFT structure can compile up to eight distinct projection plans before
+# the child replies. Calibrate all commonly makes those projections distinct by
+# giving every layer its own floor curve, so it needs more than the generic 1 s
+# runtime budget on the Pi. Keep the exception semantic and bounded; other runtime
+# actions still use the normal fast-failure timeout.
+STRUCTURE_SET_ACTION = "structure.set"
+STRUCTURE_SET_TIMEOUT_SECONDS = 5.0
 # ``{file name: (revision, document)}`` for one program's launch; document None
 # means the tracked default (web-control-refactor D-043, D-047).
 ProgramFilesProvider = Callable[[str], Mapping[str, tuple[Any, Any]]]
@@ -424,6 +431,12 @@ class VisualizationSupervisor:
         payload: dict[str, Any] = {"command": dict(command)}
         if expected_revision is not None:
             payload["expected_revision"] = expected_revision
+        if (
+            timeout is None
+            and command.get("operation") == "action"
+            and command.get("action") == STRUCTURE_SET_ACTION
+        ):
+            timeout = STRUCTURE_SET_TIMEOUT_SECONDS
         return self.runtime_request("command", payload, run_id=run_id, timeout=timeout)
 
     def _require_runtime_run_locked(self, run_id: int | str | None) -> None:
