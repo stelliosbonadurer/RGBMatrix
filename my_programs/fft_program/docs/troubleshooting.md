@@ -96,7 +96,7 @@ Common issues and their solutions.
 **Solutions:**
 
 1. **Check audio device** is correct
-2. **Lower the layer's Noise floor (dBFS):** try `-120` to see the raw signal
+2. **Lower the layer's Base floor (dBFS):** try `-120` to see the raw signal
 3. **Increase sensitivity:**
    - Raise the layer's Gain
    - Lower the layer's Headroom, or raise its Max auto boost (auto level on)
@@ -108,7 +108,7 @@ Common issues and their solutions.
 
 **Solutions:**
 
-1. **Raise the layer's Noise floor (dBFS):** try `-50` or higher
+1. **Raise the layer's Base floor (dBFS):** try `-50` or higher
 2. **Increase scaling:**
    - Lower the layer's Gain
    - Raise the layer's Headroom (auto level on)
@@ -133,7 +133,7 @@ Common issues and their solutions.
 
 **Solutions:**
 
-1. **Raise the layer's Noise floor (dBFS):** filter out background noise
+1. **Raise the layer's Base floor (dBFS):** filter out background noise
 2. **Raise the layer's Rise (s):** for example `0.05` for smoother movement
 3. **Raise the layer's Attack and Release:** steadier scaling, less reactive to
    sudden sounds

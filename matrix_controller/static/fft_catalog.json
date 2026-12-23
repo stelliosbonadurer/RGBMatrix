@@ -1457,13 +1457,13 @@
        },
        {
         "name": "noise_floor_dbfs",
-        "label": "Noise floor (dBFS)",
+        "label": "Base floor (dBFS)",
         "group": "range",
         "type": "number",
         "min": -120.0,
         "max": -20.0,
         "default": -65.0,
-        "help": "Level subtracted from every bar before weighting, in dB below full scale. Raise it (toward -20) if bars move with no audio; lower it (toward -120) to show quieter sound. The floor points below shape it per bar."
+        "help": "Level subtracted from every bar before weighting, in dB below full scale. Raise it (toward -20) if bars move with no audio; lower it (toward -120) to show quieter sound. The floor points shape it per bar; Calibrate noise floor sets both from the room."
        },
        {
         "name": "floor_points",
@@ -1496,7 +1496,7 @@
           "offset_db": 0.0
          }
         ],
-        "help": "Noise floor curve: each bar's floor is the noise floor plus the offset at its position, linear between points and flat beyond the first and last, kept between -120 and -20 dBFS. One point at 0 dB is a flat floor. Points are sorted by position, and two points can't share one."
+        "help": "Noise floor curve: each bar's floor is the base floor plus the offset at its position, linear between points and flat beyond the first and last, kept between -120 and -20 dBFS. One point at 0 dB is a flat floor. Points are sorted by position, and two points can't share one."
        },
        {
         "name": "aggregation",
@@ -1559,26 +1559,6 @@
          }
         ],
         "help": "Frequency weighting curve: linear between points, flat beyond the first and last. Points are sorted by position, and two points can't share one."
-       },
-       {
-        "name": "gain",
-        "label": "Gain",
-        "group": "level",
-        "type": "number",
-        "min": 0.1,
-        "max": 10.0,
-        "default": 1.5,
-        "help": "Multiplies bar height after auto level: 2 is twice as tall, 0.5 half. With overflow on, taller bars wrap into the next color."
-       },
-       {
-        "name": "response_curve",
-        "label": "Response curve",
-        "group": "level",
-        "type": "number",
-        "min": 0.25,
-        "max": 4.0,
-        "default": 1.0,
-        "help": "Shapes bar height after auto level and gain (height = level ^ curve). Below 1 lifts quiet bars toward loud ones; above 1 makes loud bars stand out more. 1 is linear."
        },
        {
         "name": "auto_level",
@@ -1651,6 +1631,26 @@
         "max": 120.0,
         "default": 68.0,
         "help": "Most auto level may raise quiet music, in dB. Higher keeps quiet passages tall; lower lets them stay short."
+       },
+       {
+        "name": "gain",
+        "label": "Gain",
+        "group": "level",
+        "type": "number",
+        "min": 0.1,
+        "max": 10.0,
+        "default": 1.5,
+        "help": "Multiplies bar height after auto level: 2 is twice as tall, 0.5 half. With overflow on, taller bars wrap into the next color."
+       },
+       {
+        "name": "response_curve",
+        "label": "Response curve",
+        "group": "level",
+        "type": "number",
+        "min": 0.25,
+        "max": 4.0,
+        "default": 1.0,
+        "help": "Shapes bar height after auto level and gain (height = level ^ curve). Below 1 lifts quiet bars toward loud ones; above 1 makes loud bars stand out more. 1 is linear."
        }
       ],
       "backend_constraints": {

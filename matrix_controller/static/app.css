@@ -761,6 +761,7 @@ details.panel[open] > summary { margin-bottom: 12px; }
 }
 .empty-layers { padding: 8px 0; }
 
+.layer-part:first-child > .subsection-title { margin-top: 4px; padding-top: 0; border-top: 0; }
 .noise-floor-calibration {
   display: grid;
   justify-items: start;

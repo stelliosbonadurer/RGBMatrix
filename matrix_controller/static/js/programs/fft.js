@@ -278,7 +278,8 @@ export function settingGroups(descriptor) {
 // without changing field ownership; an unknown group in it goes under Appearance.
 const BARS_SECTIONS = [
   {id: 'range', label: 'Range & weighting'},
-  {id: 'level', label: 'Level'},
+  {id: 'level', label: 'Level',
+    help: 'Overall bar height, the same for every frequency: auto level, then gain, then response curve.'},
   {id: 'appearance', label: 'Appearance'},
 ];
 const BARS_SECTION_OF_GROUP = new Map([
@@ -286,6 +287,24 @@ const BARS_SECTION_OF_GROUP = new Map([
   ['look', 'appearance'], ['peaks', 'appearance'], ['motion', 'appearance'], ['dynamic', 'appearance'],
 ]);
 const SECTION_KEYS_MAX = 16;
+
+// The bars Range section in signal order: which bars, then what is removed from
+// each, then how bands are balanced. Level then sets the overall height. A range
+// field not listed here goes under the first part.
+export const BARS_RANGE_PARTS = Object.freeze([
+  {id: 'range', label: 'Range', fields: ['min_freq', 'max_freq', 'frequency_scale', 'aggregation'],
+    help: 'Which frequencies the bars cover, and how the FFT bins in each bar combine.'},
+  {id: 'floor', label: 'Noise floor', fields: ['noise_floor_dbfs', 'floor_points'],
+    help: 'Background level removed from every bar first, so the panel stays dark in a quiet room.'},
+  {id: 'weighting', label: 'Weighting', fields: ['weight_points'],
+    help: 'Boosts or cuts frequency bands against each other. It changes the balance, not the ' +
+      'overall height: Level sets that, after weighting, for every bar alike.'},
+]);
+
+// Which part of the bars Range section a field sits in.
+export function rangePartOf(name) {
+  return (BARS_RANGE_PARTS.find(part => part.fields.includes(name)) || BARS_RANGE_PARTS[0]).id;
+}
 
 // A descriptor with none of the bars groups (another layer type) shows its own
 // groups as the sections (music-automata D-018). An empty section is never shown.

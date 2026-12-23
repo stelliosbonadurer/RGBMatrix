@@ -628,6 +628,22 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       const container = h('div', {className: 'fields'});
       const disclosure = h('details', {className: 'layer-section'},
         h('summary', {}, h('span', {className: 'summary-title'}, section.label)), container);
+      // The bars Range section is drawn in labelled parts (Range, Noise floor,
+      // Weighting); any other section is one list of fields.
+      const parts = new Map();
+      if (section.id === 'range' && section.fields.some(field => field.name === fftLayout.GRAPH_FIELDS.floor)) {
+        for (const part of fft.BARS_RANGE_PARTS) {
+          const fieldsBox = h('div', {className: 'fields'});
+          const element = h('div', {className: 'layer-part', 'data-part': part.id},
+            h('h4', {className: 'subsection-title'}, part.label),
+            h('p', {className: 'field-help'}, part.help),
+            fieldsBox);
+          parts.set(part.id, {element, fieldsBox});
+          container.append(element);
+        }
+      }
+      if (section.help) container.append(h('p', {className: 'field-help section-intro'}, section.help));
+      const boxFor = field => (parts.size ? parts.get(fft.rangePartOf(field.name)).fieldsBox : container);
       disclosure.open = rememberedSections[section.id];
       disclosure.addEventListener('toggle', () => {
         if (rows.has(uid)) rememberLayerSections();
@@ -638,7 +654,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           const points = createPointsEditor(field, uid);
           points.write(layer.settings?.[field.name]);
           addCopyButton(points.element, field);
-          container.append(points.element);
+          boxFor(field).append(points.element);
           pointLists.set(field.name, points);
         } else {
           const onInput = field.name === fftLayout.GRAPH_FIELDS.scale ? () => scaleEdited(uid) : edited;
@@ -652,7 +668,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
               : createField(fft.settingParameter(field), layer.settings?.[field.name], {onInput});
           fields.set(field.name, control);
           addCopyButton(control.element, field);
-          container.append(control.element);
+          boxFor(field).append(control.element);
         }
       }
       if (section.fields.some(field => field.name === fftLayout.GRAPH_FIELDS.floor)) {
@@ -660,7 +676,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         const note = h('p', {className: 'field-help', role: 'status'},
           'Keep the room quiet while the running layer listens for 10 seconds.');
         button.addEventListener('click', () => calibrateNoiseFloor(uid));
-        container.append(h('div', {className: 'noise-floor-calibration'}, button, note));
+        // First in the Noise floor part: calibrate, then fine-tune below.
+        const box = parts.get('floor')?.fieldsBox || container;
+        box.prepend(h('div', {className: 'noise-floor-calibration'}, button, note));
         calibrator = {button, note};
       }
       sections.push({id: section.id, element: disclosure, fields: section.fields.map(field => field.name)});
@@ -736,13 +754,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     pair.append(min.element, max.element);
     // Min and Max Hz explain themselves; without help text the two boxes match.
     for (const field of [min, max]) field.element.querySelector('.field-help')?.remove();
-    // The scale sits between the range and the detail view it spaces.
-    if (scale) {
-      pair.after(scale.element);
-      scale.element.after(graph.detail);
-    } else {
-      pair.after(graph.detail);
-    }
+    if (scale) pair.after(scale.element);
+    // The detail view draws each bar at its weight, so it heads the Weighting part.
+    points.element.before(graph.detail);
     floor.input.after(graph.floor);
     return graph;
   }

@@ -42,8 +42,8 @@ test('the catalog has the shape the page reads', () => {
   const descriptor = fft.descriptorFor(structure, 'current-bars');
   const groups = fft.settingGroups(descriptor);
   assert.deepEqual(groups.map(group => group.label), ['Range & weighting', 'Level', 'Look', 'Peaks', 'Motion', 'Dynamic theme']);
-  assert.deepEqual(groups[0].fields.map(field => field.label), ['Min Hz', 'Max Hz', 'Frequency scale', 'Noise floor (dBFS)', 'Floor points', 'Bar aggregation', 'Weighting points']);
-  assert.deepEqual(groups[1].fields.map(field => field.label), ['Gain', 'Response curve', 'Auto level', 'Headroom', 'Attack (s)', 'Release (s)', 'Max auto boost (dB)']);
+  assert.deepEqual(groups[0].fields.map(field => field.label), ['Min Hz', 'Max Hz', 'Frequency scale', 'Base floor (dBFS)', 'Floor points', 'Bar aggregation', 'Weighting points']);
+  assert.deepEqual(groups[1].fields.map(field => field.label), ['Auto level', 'Headroom', 'Attack (s)', 'Release (s)', 'Max auto boost (dB)', 'Gain', 'Response curve']);
   assert.deepEqual(groups[2].fields.map(field => field.label).slice(-2), ['Spread (columns)', 'Spread falloff']);
   // The default layer is every descriptor default.
   assert.deepEqual(structure.layers[0].settings, fft.defaultSettings(descriptor));
