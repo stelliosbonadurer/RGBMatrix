@@ -167,8 +167,14 @@ class CatalogTests(unittest.TestCase):
             {record["category"] for record in records}, {"default", "default_vice"}
         )
         self.assertTrue(all(record["badge"] for record in records))
+        copyable_defaults = {
+            "amethyst", "aurora", "blossom", "moonlight", "vu_meter"
+        }
         self.assertTrue(all(
-            (record["copy_source"] is not None) == record["name"].startswith("vice_")
+            (record["copy_source"] is not None) == (
+                record["name"].startswith("vice_")
+                or record["name"] in copyable_defaults
+            )
             for record in records
         ))
 
