@@ -234,38 +234,6 @@ test('a constrained backend sets and locks its fields; switching back restores t
   assert.deepEqual(afterSend.changes, []);
 });
 
-test('apply to all copies one value into every other same-type layer, not into fixed fields (fft-level-controls D-018, D-029)', () => {
-  const other = {...madeUp, fields: [...madeUp.fields]};
-  const descriptorOf = type => (type === 'other' ? other : madeUp);
-  const from = layer('from', {width: 5, tint: 'cycle'});
-  const same = layer('same', {width: 2});
-  const hidden = layer('hidden', {width: 3}, {visible: false});
-  const already = layer('already', {width: 5});
-  const foreign = {...layer('foreign', {width: 1}), layer_type: 'other'};
-  const layers = [from, same, hidden, already, foreign];
-
-  const width = fft.applyToAll(layers, from.uid, 'width', descriptorOf, 'fast-path');
-  assert.deepEqual(width.changes.map(change => [change.uid, change.from, change.to]),
-    [[same.uid, 2, 5], [hidden.uid, 3, 5]]);
-  assert.equal(width.targets, 3); // same, hidden, already; never another type
-  assert.deepEqual(layers.map(item => item.settings.width), [5, 2, 3, 5, 1]); // not mutated
-
-  // A field the backend fixes is never copied.
-  const fixed = fft.applyToAll(layers, from.uid, 'tint', descriptorOf, 'slow-path');
-  assert.deepEqual([fixed.changes, fixed.targets], [[], 0]);
-  const free = fft.applyToAll(layers, from.uid, 'tint', descriptorOf, 'fast-path');
-  assert.equal(free.changes.length, 3);
-
-  // Values are copies, so editing one layer later can't change another.
-  const points = {...madeUp, fields: [...madeUp.fields, {name: 'marks', type: 'points', default: []}]};
-  const a = layer('a', {marks: [{position: 0, weight: 2}]});
-  const b = layer('b', {marks: []});
-  const copied = fft.applyToAll([a, b], a.uid, 'marks', () => points, 'fast-path');
-  assert.deepEqual(copied.changes[0].to, [{position: 0, weight: 2}]);
-  assert.notEqual(copied.changes[0].to, a.settings.marks);
-  assert.deepEqual(fft.applyToAll([a], a.uid, 'marks', () => points, 'fast-path'), {changes: [], targets: 0});
-});
-
 test('a constraint removed from the descriptor disappears from the page', () => {
   const fewer = {...madeUp, backend_constraints: {'slow-path': {glow: false}}};
   const result = fft.switchBackend([layer('a', {tint: 'cycle'})], () => fewer, {}, 'slow-path');
@@ -380,23 +348,17 @@ test('the window reads in samples and time at the page rate (fft-analysis-window
   assert.match(help, /Changing it relaunches Music FFT\.$/);
 });
 
-test('the cost note counts distinct bar mappings over every layer (D-066)', () => {
+test('bar mappings are counted over every layer (D-066)', () => {
   const settings = {min_freq: 100, max_freq: 6300, noise_floor_dbfs: -65, weight_points: [{position: 0, weight: 1}, {position: 1, weight: 2}]};
   const same = {...settings, weight_points: [...settings.weight_points].reverse(), theme: 'warm'};
   const hidden = {...settings, min_freq: 2000};
   const layers = [{settings, visible: true}, {settings: same, visible: true}];
   assert.equal(fft.mappingCount(layers), 1);
-  assert.equal(fft.costNote(layers), '');
   const more = [...layers, {settings: hidden, visible: false}, {settings: {...settings, noise_floor_dbfs: -50}, visible: true}];
   assert.equal(fft.mappingCount(more), 3);
-  assert.match(fft.costNote(more), /^4 layers use 3 different bar mappings of the one spectrum\./);
-  assert.match(fft.costNote(more), /35% missed refreshes/);
-  assert.equal(fft.costNote([]), '');
   // A layer type without a frequency range takes no bar mapping (music-automata M1).
   const dots = {layer_type: 'test-dots', settings: {color: 'red', count: 4}, visible: true};
   assert.equal(fft.mappingCount([...layers, dots]), 1);
-  assert.equal(fft.costNote([...layers, dots]), '');
-  assert.match(fft.costNote([dots, ...more]), /^4 layers use 3 different bar mappings/);
 });
 
 test('aggregation splits a bar mapping; response curve and spread do not (fft-level-controls D-012, D-040)', () => {
@@ -407,7 +369,6 @@ test('aggregation splits a bar mapping; response curve and spread do not (fft-le
   const energy = {...settings, aggregation: 'band_energy'};
   const loudest = {...settings, aggregation: 'max'};
   assert.equal(fft.mappingCount([{settings}, {settings: energy}, {settings: loudest}]), 3);
-  assert.match(fft.costNote([{settings}, {settings: energy}]), /same range, scale, noise floor and floor points, aggregation, and weighting points/);
 });
 
 test('frequency scale splits a bar mapping; a missing scale is log (fft-frequency-projection D-019, D-014)', () => {

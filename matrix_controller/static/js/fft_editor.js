@@ -115,7 +115,6 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   let contextKey = ''; // the bin context the page last drew
   let refreshFrame = 0;
   let submitCount = 0; // so a preset reply that outlived a submit is dropped
-  let applyNote = null; // {uid, text} after an apply-to-all copy (D-018)
 
   // ---- Analyzer row (D-065) -------------------------------------------------
 
@@ -231,7 +230,6 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   const typeSelect = h('select', {'aria-label': 'Layer type'});
   const addButton = h('button', {type: 'button', className: 'button secondary small', onClick: addLayer}, '+ Add layer');
   const layerCount = h('span', {className: 'meta'});
-  const costNote = h('p', {className: 'note', hidden: true});
   const listError = h('p', {className: 'field-error', role: 'alert', hidden: true});
   const emptyNote = h('p', {className: 'meta empty-layers', hidden: true},
     'No layers. The panel stays dark until you add one.');
@@ -240,7 +238,6 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     h('div', {className: 'section-head'},
       h('h2', {className: 'section-title', id: `fft-layers-${number}`}, 'Layers'),
       h('span', {className: 'section-hint'}, 'the top layer draws over the ones below')),
-    costNote,
     h('div', {className: 'layer-add'}, typeSelect, addButton, presetControls.copyButton,
       h('span', {className: 'spacer'}), layerCount),
     presetControls.copyArea,
@@ -595,7 +592,6 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const down = h('button', {type: 'button', className: 'icon-button', 'aria-label': 'Move down'}, '▼');
     const remove = h('button', {type: 'button', className: 'icon-button danger-text', 'aria-label': 'Remove layer'}, '✕');
     const layerError = h('p', {className: 'field-error', role: 'alert', hidden: true});
-    const copyNote = h('p', {className: 'note', role: 'status', hidden: true});
 
     const nameField = createField(
       // No input maxLength: browsers count UTF-16 units; nameError counts characters.
@@ -608,20 +604,11 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       }},
     );
     const fields = new Map();
-    const copyButtons = new Map(); // field name -> its apply-to-all button (D-018)
     const pointLists = new Map(); // points field name -> its list editor
     const sections = [];
     let calibrator = null;
     const body = h('div', {className: 'layer-body', id: bodyId, hidden: true},
       h('div', {className: 'fields'}, nameField.element), layerError);
-    const addCopyButton = (fieldElement, field) => {
-      const label = field.label || field.name;
-      const button = h('button', {type: 'button', className: 'button secondary small apply-all',
-        title: `Copy this ${label} into every other layer`, 'aria-label': `Apply ${label} to all layers`}, 'All layers');
-      button.addEventListener('click', () => copyToAll(uid, field.name));
-      fieldElement.querySelector('.field-head').append(button);
-      copyButtons.set(field.name, button);
-    };
     const sectionList = fft.layerSections(descriptor);
     const rememberedSections = fft.layerSectionState(sectionStates, layer.layer_id, sectionList);
     for (const section of sectionList) {
@@ -653,7 +640,6 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         if (field.type === 'points') {
           const points = createPointsEditor(field, uid);
           points.write(layer.settings?.[field.name]);
-          addCopyButton(points.element, field);
           boxFor(field).append(points.element);
           pointLists.set(field.name, points);
         } else {
@@ -667,19 +653,23 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
                   .map(theme => ({...theme, display_name: themeLabel(theme.name)}))})
               : createField(fft.settingParameter(field), layer.settings?.[field.name], {onInput});
           fields.set(field.name, control);
-          addCopyButton(control.element, field);
           boxFor(field).append(control.element);
         }
       }
       if (section.fields.some(field => field.name === fftLayout.GRAPH_FIELDS.floor)) {
-        const button = h('button', {type: 'button', className: 'button secondary'}, 'Calibrate noise floor');
+        const button = h('button', {type: 'button', className: 'button secondary small',
+          'aria-label': 'Calibrate this layer\'s noise floor'}, 'Calibrate layer');
+        const allButton = h('button', {type: 'button', className: 'button secondary small',
+          'aria-label': 'Calibrate every layer\'s noise floor'}, 'Calibrate all');
         const note = h('p', {className: 'field-help', role: 'status'},
           'Keep the room quiet while the running layer listens for 10 seconds.');
         button.addEventListener('click', () => calibrateNoiseFloor(uid));
+        allButton.addEventListener('click', () => calibrateNoiseFloor(uid, {all: true}));
         // First in the Noise floor part: calibrate, then fine-tune below.
         const box = parts.get('floor')?.fieldsBox || container;
-        box.prepend(h('div', {className: 'noise-floor-calibration'}, button, note));
-        calibrator = {button, note};
+        box.prepend(h('div', {className: 'noise-floor-calibration'},
+          h('div', {className: 'calibration-buttons'}, button, allButton), note));
+        calibrator = {button, allButton, note};
       }
       sections.push({id: section.id, element: disclosure, fields: section.fields.map(field => field.name)});
       body.append(disclosure);
@@ -696,7 +686,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const row = {
       uid, layer_type: layer.layer_type, analyzer_id: layer.analyzer_id, descriptor, extraSettings,
       element, handle, title, unsent, visibleInput, chevron, summary, up, down, remove, body, layerError,
-      copyNote, nameField, fields, copyButtons, pointLists, sections, graph, saver, calibrator, graphGood: null,
+      nameField, fields, pointLists, sections, graph, saver, calibrator, graphGood: null,
       memoryName: String(layer.layer_id ?? '').trim(),
       // The scale at the last refresh: what a scale switch converts from (D-014).
       scaleShown: layer.settings?.[fftLayout.GRAPH_FIELDS.scale],
@@ -995,41 +985,69 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       !fft.samePoints(applied[names.floorPoints], draft[names.floorPoints], 'offset_db');
   }
 
-  async function calibrateNoiseFloor(uid) {
+  // Rows with a Calibrate control, in page order (bars layers).
+  const calibratableUids = () => order.filter(uid => rows.get(uid)?.calibrator);
+
+  // A cancelled or failed calibration keeps naming the layers it was for.
+  function stopCalibration(message, state = 'cancelled') {
+    if (calibration?.state !== 'running') return;
+    calibration = {uid: calibration.uid, uids: calibration.uids, all: calibration.all, state, message};
+  }
+
+  // One layer, or every bars layer that can be calibrated now (`all`). One
+  // 10-second listen serves them all: layers that share a projection share its
+  // level meter on the Pi, and each read starts that meter's window, so one layer
+  // per shared projection is read and its windows fit every layer in the group.
+  async function calibrateNoiseFloor(uid, {all = false} = {}) {
     if (calibration?.state === 'running') return;
-    const target = calibrationTarget(readDraft(), uid);
-    if (target.error) {
-      calibration = {uid, state: 'error', message: target.error};
+    const draft = readDraft();
+    const wanted = all ? calibratableUids() : [uid];
+    const targets = wanted.map(id => ({uid: id, ...calibrationTarget(draft, id)}));
+    const ready = targets.filter(target => !target.error);
+    if (!ready.length) {
+      calibration = {uid, uids: wanted, all, state: 'error', message: targets[0]?.error || 'Nothing to calibrate.'};
       refresh();
       return;
     }
     // Calibration replaces the whole floor curve (auto-noise-floor D-006).
-    if (floorEdited(target) &&
-        !window.confirm('Replace the unsent noise floor and floor points with a new calibration?')) return;
+    const replacing = ready.filter(floorEdited).length;
+    if (replacing && !window.confirm(all
+      ? `Replace the unsent noise floor and floor points of ${replacing} ${replacing === 1 ? 'layer' : 'layers'} with a new calibration?`
+      : 'Replace the unsent noise floor and floor points with a new calibration?')) return;
+    const groups = new Map(); // analyzer + running mapping -> {layerId, uids, windows}
+    for (const target of ready) {
+      const applied = baseline.layers.find(item => item.uid === target.uid);
+      const key = JSON.stringify([applied.analyzer_id, fft.mappingKey(applied.settings)]);
+      if (!groups.has(key)) groups.set(key, {layerId: target.layerId, uids: [], windows: []});
+      groups.get(key).uids.push(target.uid);
+    }
     const task = {
       uid,
+      uids: ready.map(target => target.uid),
+      all,
       state: 'running',
       remaining: fftLayout.NOISE_CALIBRATION_SECONDS,
       message: '',
-      runId: target.runId,
-      layerId: target.layerId,
-      windows: [],
+      runId: ready[0].runId,
     };
     calibration = task;
     stopMeter();
     refresh();
+    const readAll = () => Promise.all([...groups.values()].map(group =>
+      api.runtimeLevels(task.runId, group.layerId).then(reply => ({group, reply}))));
     try {
       // A meter request already in flight owns the current short window. Let it
-      // finish, then make one read that arms a clean calibration window.
+      // finish, then make one read per meter that arms a clean calibration window.
       while (meterInFlight && calibration === task) await sleep(25);
       if (calibration !== task) return;
-      await api.runtimeLevels(task.runId, task.layerId);
+      await readAll();
       const deadline = Date.now() + fftLayout.NOISE_CALIBRATION_SECONDS * 1000;
       while (calibration === task && Date.now() < deadline) {
         await sleep(Math.min(fftLayout.METER_POLL_MS, Math.max(0, deadline - Date.now())));
         if (calibration !== task) return;
-        const reply = await api.runtimeLevels(task.runId, task.layerId);
-        if (reply?.frames > 0 && Array.isArray(reply.bars)) task.windows.push(reply.bars);
+        for (const {group, reply} of await readAll()) {
+          if (reply?.frames > 0 && Array.isArray(reply.bars)) group.windows.push(reply.bars);
+        }
         const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
         if (remaining !== task.remaining) {
           task.remaining = remaining;
@@ -1037,32 +1055,44 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         }
       }
       if (calibration !== task) return;
-      const current = calibrationTarget(readDraft(), uid);
-      if (current.error || String(current.runId) !== String(task.runId) || current.layerId !== task.layerId) {
-        throw new Error(current.error || 'The running layer changed during calibration.');
-      }
-      const settings = current.layer.settings;
+      const results = new Map(); // uid -> {state, message}
+      for (const target of targets.filter(item => item.error)) results.set(target.uid, {state: 'error', message: target.error});
+      const now = readDraft();
       const context = binContextNow();
-      const layout = fftLayout.projectionLayout(
-        settings.min_freq, settings.max_freq, settings.weight_points,
-        context.sampleRate, context.fftSize, context.numBars, settings.frequency_scale);
-      if (!layout) throw new Error('The layer\'s bars could not be laid out.');
-      const fit = fftLayout.calibratedFloorCurve(task.windows, layout.positions);
-      if (!fit) throw new Error('No audio level readings were received.');
       const names = fftLayout.GRAPH_FIELDS;
-      current.row.fields.get(names.floor).write(fit.base);
-      current.row.pointLists.get(names.floorPoints)?.write(fit.points);
-      const notes = [
-        `Calibrated an editable floor curve from ${fit.samples} samples. ` +
-          `Added ${fftLayout.NOISE_CALIBRATION_MARGIN_DB} dB headroom. Review the curve, then Send to apply.`,
-      ];
-      if (fit.clamped) notes.push('Some floor points were set higher than measured to stay inside the offset limits.');
-      if (fit.unstable) notes.push('Background changed significantly during calibration. Try again while the room is quiet.');
-      calibration = {uid, state: fit.unstable ? 'warning' : 'complete', message: notes.join(' ')};
+      for (const group of groups.values()) {
+        for (const id of group.uids) {
+          const before = ready.find(item => item.uid === id);
+          const current = calibrationTarget(now, id);
+          if (current.error || String(current.runId) !== String(task.runId) || current.layerId !== before.layerId) {
+            results.set(id, {state: 'error', message: `Calibration failed: ${current.error || 'the running layer changed during calibration.'}`});
+            continue;
+          }
+          const settings = current.layer.settings;
+          const layout = fftLayout.projectionLayout(
+            settings.min_freq, settings.max_freq, settings.weight_points,
+            context.sampleRate, context.fftSize, context.numBars, settings.frequency_scale);
+          const fit = layout ? fftLayout.calibratedFloorCurve(group.windows, layout.positions) : null;
+          if (!fit) {
+            results.set(id, {state: 'error', message: `Calibration failed: ${layout ? 'no audio level readings were received.' : 'the layer\'s bars could not be laid out.'}`});
+            continue;
+          }
+          current.row.fields.get(names.floor).write(fit.base);
+          current.row.pointLists.get(names.floorPoints)?.write(fit.points);
+          const notes = [
+            `Calibrated an editable floor curve from ${fit.samples} samples. ` +
+              `Added ${fftLayout.NOISE_CALIBRATION_MARGIN_DB} dB headroom. Review the curve, then Send to apply.`,
+          ];
+          if (fit.clamped) notes.push('Some floor points were set higher than measured to stay inside the offset limits.');
+          if (fit.unstable) notes.push('Background changed significantly during calibration. Try again while the room is quiet.');
+          results.set(id, {state: fit.unstable ? 'warning' : 'complete', message: notes.join(' ')});
+        }
+      }
+      calibration = {uid, uids: wanted, all, state: 'done', results};
       edited();
     } catch (error) {
       if (calibration !== task) return;
-      calibration = {uid, state: 'error', message: `Calibration failed: ${error?.message || 'no answer'}`};
+      stopCalibration(`Calibration failed: ${error?.message || 'no answer'}`, 'error');
       refresh();
     }
   }
@@ -1426,10 +1456,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
   function edited() {
     if (calibration?.state === 'running') {
-      calibration = {uid: calibration.uid, state: 'cancelled', message: 'Calibration cancelled because the draft changed.'};
+      stopCalibration('Calibration cancelled because the draft changed.');
     }
     serverError = null;
-    applyNote = null;
     refresh();
   }
 
@@ -1485,39 +1514,6 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const next = row?.fields.get(fftLayout.GRAPH_FIELDS.scale)?.read().value;
     if (row) convertRowPoints(row, row.scaleShown, next);
     edited();
-  }
-
-  // Apply to all (D-018, D-029): a draft edit, so nothing is sent until submit and
-  // the receiving layers show unsent. A field with an error isn't copied.
-  function copyToAll(uid, name) {
-    const draft = readDraft();
-    const own = draft.errors.get(uid) || {};
-    if (Object.keys(own).some(key => key === name || key.startsWith(`${name}[`))) return;
-    const {changes} = fft.applyToAll(draft.layers, uid, name, descriptorOf, backend);
-    for (const change of changes) {
-      const row = rows.get(change.uid);
-      const field = (row?.descriptor?.fields || []).find(item => item.name === name);
-      if (field?.type === 'points') {
-        row.pointLists.get(name)?.write(change.to);
-        continue;
-      }
-      // A copied scale converts the receiving layer's points like a switch (D-029).
-      if (name === fftLayout.GRAPH_FIELDS.scale) convertRowPoints(row, change.from, change.to);
-      row?.fields.get(name)?.write(change.to);
-    }
-    const source = rows.get(uid);
-    const label = (source?.descriptor?.fields || []).find(item => item.name === name)?.label || name;
-    // The note sits in the copied field, beside the button that was pressed.
-    source?.copyButtons.get(name)?.closest('.field')?.append(source.copyNote);
-    const count = changes.length;
-    serverError = null;
-    applyNote = {
-      uid,
-      text: count
-        ? `Copied ${label} into ${count} other ${count === 1 ? 'layer' : 'layers'}. Send to apply.`
-        : `Every other layer already has this ${label}.`,
-    };
-    refresh();
   }
 
   // The run whose snapshot this page holds is the one the last status shows running.
@@ -1637,9 +1633,6 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const listMessage = serverError?.target === 'list' ? serverError.message : '';
     listError.textContent = listMessage;
     listError.hidden = !listMessage;
-    const note = fft.costNote(draft.layers);
-    costNote.textContent = note;
-    costNote.hidden = !note;
     emptyNote.hidden = count > 0;
     layerCount.textContent = Number.isFinite(limit) ? `${count} of ${limit}` : `${count}`;
     addButton.disabled = busy || count >= limit || !typeSelect.value;
@@ -1679,10 +1672,6 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       row.remove.disabled = busy;
       row.layerError.textContent = rowMessage;
       row.layerError.hidden = !rowMessage;
-      const copyText = applyNote?.uid === layer.uid ? applyNote.text : '';
-      row.copyNote.textContent = copyText;
-      row.copyNote.hidden = !copyText;
-      const peers = draft.layers.some(other => other.uid !== layer.uid && other.layer_type === layer.layer_type);
 
       row.nameField.setChanged(Boolean(base) && name !== base.layer_id);
       row.nameField.setError(errors.layer_id || null);
@@ -1695,11 +1684,6 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         // A field with an error shows even when its condition hides it.
         const shown = fft.isShown(field, layer.settings) || Object.keys(fieldErrors).length > 0;
         shownByName[field.name] = shown;
-        const copyButton = row.copyButtons.get(field.name);
-        if (copyButton) {
-          copyButton.hidden = !peers;
-          copyButton.disabled = busy || locked.has(field.name) || Object.keys(fieldErrors).length > 0;
-        }
         const changed = Boolean(base) && !sameJson(base.settings?.[field.name], layer.settings[field.name]);
         if (field.type === 'points') {
           const list = row.pointLists.get(field.name);
@@ -1737,16 +1721,23 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           (hasErrors || !fft.samePoints(layer.settings[fieldName], target, list.valueName)));
       }
       if (row.calibrator) {
-        const active = calibration?.uid === layer.uid ? calibration : null;
+        // This row's part of the current or last calibration, if any.
+        const mine = calibration?.uids?.includes(layer.uid) ? calibration : null;
+        const result = mine?.results?.get(layer.uid) || (mine && !mine.results ? mine : null);
+        const running = mine?.state === 'running';
         const target = calibrationTarget(draft, layer.uid);
-        row.calibrator.button.textContent = active?.state === 'running'
-          ? `Calibrating... ${active.remaining} s`
-          : 'Calibrate noise floor';
+        const anyReady = calibratableUids().some(id => !calibrationTarget(draft, id).error);
+        row.calibrator.button.textContent = running && !mine.all ? `${mine.remaining} s left` : 'Calibrate layer';
+        row.calibrator.allButton.textContent = running && mine.all ? `${mine.remaining} s left` : 'Calibrate all';
         row.calibrator.button.disabled = busy || calibration?.state === 'running' || Boolean(target.error);
-        row.calibrator.note.textContent = active?.message || target.error ||
-          'Keep the room quiet while the running layer listens for 10 seconds.';
-        row.calibrator.note.classList.toggle('field-error', active?.state === 'error');
-        row.calibrator.note.classList.toggle('field-warning', active?.state === 'warning');
+        row.calibrator.allButton.disabled = busy || calibration?.state === 'running' || !anyReady;
+        row.calibrator.allButton.hidden = calibratableUids().length < 2;
+        const text = running ? '' : result?.message;
+        row.calibrator.note.textContent = text || target.error ||
+          (mine?.all && running ? 'Keep the room quiet while every layer listens for 10 seconds.'
+            : 'Keep the room quiet while the running layer listens for 10 seconds.');
+        row.calibrator.note.classList.toggle('field-error', !running && result?.state === 'error');
+        row.calibrator.note.classList.toggle('field-warning', !running && result?.state === 'warning');
       }
       row.saver.refresh({valid: Object.keys(errors).length === 0 && !rowMessage, draft});
     });
@@ -1857,7 +1848,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     setBusy(next) {
       if (busy === next) return;
       if (next && calibration?.state === 'running') {
-        calibration = {uid: calibration.uid, state: 'cancelled', message: 'Calibration cancelled.'};
+        stopCalibration('Calibration cancelled.');
       }
       busy = next;
       refresh();
@@ -1869,7 +1860,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
     discard() {
       if (calibration?.state === 'running') {
-        calibration = {uid: calibration.uid, state: 'cancelled', message: 'Calibration cancelled.'};
+        stopCalibration('Calibration cancelled.');
       }
       loadDraft();
     },

@@ -762,6 +762,7 @@ details.panel[open] > summary { margin-bottom: 12px; }
 .empty-layers { padding: 8px 0; }
 
 .layer-part:first-child > .subsection-title { margin-top: 4px; padding-top: 0; border-top: 0; }
+.calibration-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .noise-floor-calibration {
   display: grid;
   justify-items: start;
@@ -1099,7 +1100,6 @@ details.panel[open] > summary { margin-bottom: 12px; }
 body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
 
 /* Apply one setting to every layer (fft-level-controls D-018). */
-.field-head .apply-all { min-height: 30px; padding: 0 10px; font-size: 13px; }
 
 /* ---- Custom FFT themes (fft-themes M3, D-015) ------------------------------ */
 
