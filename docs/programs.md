@@ -1,0 +1,353 @@
+# Managed Visualization Inventory
+
+## Performance status
+
+On 2026-11-10 the user accepted FFT latency without a measured baseline. Since then,
+FFT changes have been checked with the [Pi cycle](development.md#pi-cycle-scripts)
+telemetry gates. Measured numbers are in [benchmarks](benchmarks/README.md); see also
+[known issues](known-issues.md#fft-runtime-limits-by-design).
+
+## Product allowlist
+
+Only the following programs are exposed through `matrix_controller.Registry`:
+
+| ID | Program | Service default | Required resources |
+| --- | --- | --- | --- |
+| `system_info` | `my_programs/system_info.py` | Active SSID, bare address, and boot pairing code | HUB75 matrix, `rgbmatrix`, controller/network status |
+| `fft` | `my_programs/fft_program/main.py` | `usb-mic`, ocean theme, overflow on, `direct` backend | HUB75 matrix, `rgbmatrix`, NumPy, sounddevice, Pillow, a working input (`bluetooth` also needs the installed bridge) |
+| `sorts` | `my_programs/visualize_sorts.py` | Continuous seeded random sorts | HUB75 matrix, `rgbmatrix`, upstream `samplebase.py` |
+| `graph_traversal` | `my_programs/dsa_visualizations/graph_traversal.py` | Seeded, connected BFS on an acyclic planar graph | HUB75 matrix, `rgbmatrix` |
+| `cellular_automata` | `my_programs/cellular_automata/main.py` | Life from a random board (30%, seed 0) at 10 generations/s, white | HUB75 matrix, `rgbmatrix`, NumPy |
+| `network_watcher` | `my_programs/network_watcher/main.py` | Scan every 30 s, 30 s info card with a 7.5 s breathing border first, forget after 10 min | HUB75 matrix, `rgbmatrix`, `ip` (iproute2), an IPv4 network |
+
+The broader discovery results from `launch_rgbmatrix.py` are developer conveniences,
+not reviewed product entries. Do not automatically copy discovered files into the web
+registry.
+
+## Shared matrix launch parameters
+
+Every managed visualization takes these CLI parameters. Since web-control-refactor
+M4 (D-035) they are one shared set stored on the Pi and edited on the home page, not
+per-program launch parameters; `/run` refuses them:
+
+- `led_rows`
+- `led_cols`
+- `led_chain`
+- `led_parallel`
+- `led_pwm_bits`
+- `led_brightness`
+- `led_gpio_mapping`
+- `led_slowdown_gpio`
+- `led_scan_mode`
+- `led_pwm_lsb_nanoseconds`
+- `led_show_refresh`
+- `led_no_hardware_pulse`
+- `led_rgb_sequence`
+- `led_pixel_mapper`
+- `led_row_addr_type`
+- `led_multiplexing`
+- `led_panel_type`
+- `led_no_drop_privs`
+
+The supervisor passes all 18 explicitly on every launch, from
+`matrix-settings.json` when one is saved, else from the checked-in
+`config/matrix-controller.json`, which owns the service's normal 64x64,
+`adafruit-hat-pwm`, slowdown-2 profile and the remaining native-driver defaults
+(see [quality (PWM) mode](development.md#quality-pwm-mode)). The pages generate
+controls for this contract; they don't maintain a second parameter list.
+
+## FFT details
+
+Managed application parameters:
+
+- `audio_source`: `usb-mic` (default) or `bluetooth`. Device names, ALSA selectors,
+  and phone identities never cross the API; `core/audio_source.py` resolves them
+  privately and fails before matrix init if the source is unavailable.
+- `analysis_window` (`--analysis-window`, fft-analysis-window D-001, D-002): an
+  integer in samples, one of 512 (default), 1024, 2048, 4096, 8192 (`ParameterSpec`
+  integer `choices`). The child sets `AudioSettings.block_size` from it, so it is the
+  PortAudio block, the Hann window length, and the analysis hop. A managed launch
+  always passes it. A direct run without the flag uses a `--settings` file's
+  `audio.block_size`, else 512 (D-009); `core/analysis_window.py` checks either
+  against the same choices before matrix init.
+
+These are the only ones (web-control-refactor D-050): theme, gradient, and overflow
+are settings of each layer in the structure, and `/run` refuses them by name.
+Scenes and saved layers don't hold either (fft-analysis-window D-004).
+
+`non_interactive` was removed in web-control-refactor M1 (D-017); there are no
+keyboard controls.
+
+The output backend is not a launch parameter. The supervisor doesn't set
+`RGBMATRIX_FFT_OUTPUT_PATH`, so a managed launch starts on `direct` unless its launch
+`structure` names another backend; otherwise switch at runtime with `structure.set`.
+
+Direct CLI execution still supports `--settings` and `--list-themes`. `--settings` is
+not web-exposed because accepting an arbitrary server-side path from HTTP would cross
+the intended security boundary.
+
+The FFT child has no per-control live controls (web-control-refactor D-001). Its
+snapshot publishes the layer structure and a settings descriptor. Every change
+(1–8 ordered `current-bars` layers with their own ranges and presentation, plus the
+backend) is one whole `structure.set` document, and a launch may carry the same
+document as `structure`. The FFT page (`/programs/fft`, M5) and
+`tools/fft_layers.py` build it; while FFT is stopped the page reads the descriptor
+from the generated `static/fft_catalog.json` (D-049). Matrix flags, the audio source, and stream geometry stay
+launch/restart settings.
+
+Service-safety changes already present:
+
+- no keyboard adapter, so there is no `termios`/TTY access;
+- SIGTERM follows the Ctrl+C cleanup path;
+- the FFT writes no state file; and
+- the CLI's `--audio-source` definition shares the controller schema.
+
+The configured default audio device is still `iMM-6C`. The service reports a failed
+child if that device or PortAudio setup is unavailable; it does not guess another
+input.
+
+## Sorting details
+
+Direct launch with no application mode preserves the numbered terminal menu when stdin
+is a TTY. A non-TTY launch defaults to continuous random mode rather than blocking on
+`input()`.
+
+Managed parameters:
+
+- `mode`: `single`, `all`, or `random`;
+- `sort`: `insertion`, `selection`, `bubble`, or `quick` for single mode;
+- `delay`: seconds per rendered sorting frame;
+- `seed`: deterministic random-array seed; and
+- `max_runs`: completed sorts before exit, with zero meaning continuous in `all` or
+  `random` mode.
+
+The visualizer now retains the back buffer returned by every VSync swap and clears the
+current buffer during controlled exit. SIGTERM exits even if the interactive random
+menu would otherwise catch Ctrl+C and return to its prompt.
+
+This script still depends on the ignored upstream samples checkout for `samplebase.py`
+and the native binding. Removing that layout dependency is saved for the portable
+runtime/deployment work.
+
+## Graph traversal details
+
+The graph traversal visualization supports BFS, DFS, and Dijkstra. It places up to 32
+nodes on the 64x64 panel, builds short straight-line edges without crossings, and
+replays the same graph for a reproducible seed. Connected undirected and weakly
+connected directed graphs begin with a Euclidean spanning tree. Strong directed graphs
+begin with an oriented cycle. Additional short non-crossing edges are added only when
+cycles are enabled. Directed edges use a configurable number of orange pixels
+immediately before the destination node instead of arrowheads; the default is two.
+
+`e=0` selects a dependent default: an undirected graph uses `n-1` with cycles
+disabled and `ceil(1.5n)` with cycles enabled; a directed graph uses `ceil(1.5n)` and
+orients acyclic edges according to a seeded topological order. A connected undirected
+acyclic graph requires exactly `n-1` edges. Strictly planar graphs have the general
+upper bound `3n-6`; strong directed connectivity requires cycles and at least `n`
+edges. The application reports invalid combinations before matrix initialization.
+Directed graphs default to `ensure_path=true`, which reserves and orients a viable
+start-to-target path even when no overall connectivity guarantee is selected. A
+strongly connected graph satisfies this automatically. The phone form exposes this
+setting only for directed graphs and includes its one-edge minimum in the displayed
+edge constraints.
+
+Frames can advance by processed node or examined edge. The untouched opening frame and
+completed frame are each held for `holding_period * frame_duration`, then the same
+traversal replays. DFS colors every edge in a discovered cycle. Dijkstra maps unvisited
+weights 1 through 9 from white to yellow, colors examined edges separately, and
+highlights the final shortest path.
+For undirected BFS and DFS, `animate_back_edges=false` suppresses the redundant reverse
+examination of the edge that discovered the current node. Setting it to `true` animates
+that check consistently in both algorithms; DFS does not misclassify the parent edge as
+a cycle. The same setting applies to both sides of BFS/DFS split mode.
+During Dijkstra, explored edges and the current predecessor tree use separate colors;
+when relaxation replaces a predecessor, the old edge returns to the explored color.
+Edges are rendered in state layers so the predecessor tree appears above overlapping
+explored edges, with the currently examined edge and final path above the tree.
+On the completed frame, only the shortest path remains highlighted; every other edge,
+including non-path predecessor edges, returns to its white-to-yellow weight color.
+Edges leading to already-settled nodes are not examined again because they cannot
+improve a distance; this avoids a predecessor edge flashing as current a second time.
+`traverse=components` performs an endpoint-free scan of the entire vertex set,
+including isolated vertices. `component_type=weak` animates the stable outer-loop DFS
+partition, while `component_type=strong` animates both passes of Kosaraju's algorithm
+for directed graphs. Component colors appear as vertices are classified and remain
+stable through the completed frame. The start and target have no special size, color,
+or termination behavior in this mode; only the currently examined node temporarily
+overrides its component color. The editable component palette contains a distinct
+color for every possible node.
+Ordinary nodes are one pixel while the start and target default to 2x2; both sizes are
+configurable. Nodes retain their normal, start, or target color after processing; only
+the currently processed node changes color. Rendering colors and sizes come from
+`my_programs/dsa_visualizations/graph_traversal_config.json`, the default. The program
+page's "Colors & rendering" section saves an override on the Pi that every web launch
+receives in `RGB_MATRIX_PROGRAM_CONFIG`
+([program config files](operations/web-service.md#program-config-files)); a
+standalone run reads the tracked file.
+
+The phone launch form conditionally shows undirected or directed connectivity controls
+and recalculates the explicit `e` range plus the automatic value before launch. The
+registry repeats those dependent checks server-side before replacing an active process.
+
+`display_mode=bfs_dfs_split` generates one logical 32x64 graph and renders it into two
+clipped viewports: BFS on the left and DFS on the right. Both algorithms receive the
+same nodes, edges, directions, weights, start, and target. They advance once per shared
+tick; when one finishes first, its completed frame remains visible until the other
+finishes. The opening hold begins before either traversal and the final hold begins only
+after both have completed.
+
+`traverse=prim` and `traverse=kruskal` independently animate minimum spanning tree
+construction on connected, undirected graphs. Prim grows from the start node; Kruskal
+has no start or target semantics and rejects edges that would close a cycle. Both use
+deterministic `(weight, edge_index)` tie-breaking. Accepted and rejected edges have
+separate editable colors during construction. On completion, accepted tree edges stay
+highlighted while every non-tree edge returns to its white-to-yellow weight color.
+`display_mode=prim_kruskal_split` runs Prim on the left and Kruskal on the right using
+the same logical 32x64 weighted graph and holds an early finisher until both minimum
+trees are complete.
+
+## Supervisor lifecycle
+
+The state machine reports `idle`, `starting`, `running`, `stopping`, or `failed`.
+Lifecycle mutations are serialized under one lock. A valid new `run` request performs
+a complete process-group stop/reap before starting its child; an invalid switch is
+rejected without stopping the current display.
+
+Finite programs that exit with status zero return to `idle`. Unexpected nonzero exit
+returns `failed` with a bounded summary. Calling stop is idempotent and acknowledges a
+failure back to `idle` while retaining the last exit fields for diagnosis.
+
+## Deliberately deferred
+
+- automatic resume after reboot;
+- registration of other project/upstream demos;
+- portable installer and other Pi compatibility work;
+- container evaluation; and
+- TLS or a stronger local pairing transport.
+
+## Cellular automata details
+
+Six automata in one program (cellular-automata M1–M9; decisions in the project's
+records, `RGBMatrix_Agents` history). Managed application
+parameters, from `matrix_controller/definitions.py`; each only applies to the
+automata named, and the page hides the rest:
+
+- `automaton`: `life` (default), `brians-brain`, `cyclic`, `wireworld`,
+  `langtons-ant`, `elementary`.
+- `start`: `random` (default; Wireworld has none), `library` (Life only),
+  `starter` (Wireworld only), `one-cell` (elementary only), or `saved`.
+  `rule_notation.check_start` refuses the rest in the registry and the child.
+- `pattern`: one of the 42 Life library ids (`classic/*`, then the jslife files that
+  fit 64x64), default `classic/glider`; the list is data in `definitions.py`, pinned
+  to `build_index()` by a test, so the controller never scans the `.lif` files.
+  `starter`: `clock` (default), `diode`, `or-gate`. `saved_pattern`: a name in the
+  program file, tagged with the chosen automaton.
+- Life: `rule` is `pattern` (the pattern's own rule; Life for random), five presets,
+  or `custom` with `custom_rule` (B/S, checked by the NumPy-free
+  `rule_notation.parse_counts`).
+- Cyclic: `cyclic_colors` 3–16 (12), `cyclic_threshold` 1–8 (1, at most the
+  neighborhood size), `cyclic_neighborhood` `von-neumann` (default) or `moore`.
+- Langton's Ant: `ant_rule` 2–16 of L/R/N/U (`RL`), `ant_count` 1–16 (1); ant 1
+  starts in the middle facing up, the seed places the others.
+- Elementary: `elementary_rule` 0–255 (30); the newest row is the bottom one and
+  older rows scroll up.
+- `density` 1–99 (30), `seed` 0–2³²−1 (0), `speed` 1–30 generations/s (10).
+- `palette`: every automaton's built-ins (Life `white` `green` `amber` `ember`;
+  Brian's Brain `electric` `flame` `neon`; cyclic `rainbow` `ocean` `sunset`;
+  Wireworld `classic` `copper` `circuit`; ant `mono` `heat` `aurora`; elementary
+  `snow` `phosphor` `rose`) plus `custom`; the registry refuses another automaton's.
+  `age_mode` (Life and Brian's Brain) colors cells by age with fading trails.
+
+**Program file** `config` ("Patterns and colors"): saved patterns (RLE, tagged by
+automaton; Langton's ants as `#ant x y N|E|S|W` lines; 1-D patterns one row) and
+Custom palettes per automaton, validated by `config_file.validate_document` before
+each save. Tracked default: `my_programs/cellular_automata/config/ca_config.json`.
+
+The page module `static/js/programs/cellular_automata.js` shows only the fields the
+chosen automaton, start, and rule use, and adds a New seed button beside `seed`
+through `program.js`'s `fieldActions` hook. A managed launch always passes a seed,
+so the same settings repeat the same run. Run directly without `--seed`, the
+program picks one and prints it.
+
+Live controls (cellular-automata M3–M5, D-017 to D-028). The registry entry has
+`supports_live_control`, and the run reuses the generic runtime routes without
+changing them.
+- **Child.** `live.py`'s `LiveControl` answers `snapshot` with `state`:
+  `generation`, `paused`, `reason` (`user` or `still`), `steps_back`, `edited`,
+  `rule` (notation), `palette`, `age_mode`, `automaton`, `states`, `seed` (the
+  random start's current seed, else null), and `restarts`. Actions:
+  `pause`, `play`, `step_forward`, `step_back`, `get_frame`, `set_frame`,
+  `set_palette`. The render loop applies them through a
+  `FrameBoundaryRuntimeBridge`, and waits are sliced to 20 ms so a reply beats the
+  supervisor's 1 s timeout at any speed.
+- **Frames.** A frame is 32 strings of 128 hex digits (`frame_codec`, up to 16
+  states) plus `ants` for Langton's Ant, inside the relay's limits (strings ≤ 256,
+  lists ≤ 32). Pause and step replies carry the frame when asked (`frame: true`).
+- **Rules.** Steps and frame edits are refused while playing. A still board (board
+  and ants unchanged) pauses with reason `still`; Play or a step from it advances
+  one generation and pauses again. `set_frame` alone enforces `expected_revision`
+  (`revision_conflict`); an edit is a new history entry at the same generation and
+  discards the generations after it. For the 1-D rules, only the newest row may
+  change. `set_palette` works playing or paused and leaves the revision unchanged.
+- **Sampler.** `stats` is refused, so the FFT frame-rate sampler stops asking.
+- **Restarts (D-055).** A random start (every automaton but cyclic, whose spirals
+  are themselves a loop) restarts while playing when its board empties or
+  `cycles.CycleWatch` sees a loop of 2–333 generations play three times in a row.
+  The new board is a history entry (not `edited`), so Step back reaches the loop;
+  each seed is `cycles.next_seed(first seed, restart number)`, so a seed replays
+  its restarts too. A non-empty still board still pauses. The watch costs about
+  6 µs per generation on the Mac, counted in the step time.
+- **Direct runs.** Without the runtime environment, a still board holds.
+- **Page.** `createLivePanel`, added through `program.js`'s hook of the same name,
+  draws "Live controls" above Options while this program runs and polls the
+  snapshot on the 1.5 s page poll only while playing. A paused frame loads into the
+  pattern editor (`ca_editor.js`); "Play from here" or Step forward sends the edit
+  first.
+
+## Network Watcher details
+
+Decisions are in the network-watcher project records (`RGBMatrix_Agents` history).
+Parameters: `scan_interval` 15–600 s (30), `pulse_seconds` 0–30 (7.5; 0 skips the
+breathing border), `alert_hold_seconds` 3–300 (30), `forget_minutes` 1–1440 (10),
+`alert_for` `all` (default) or `iphones`, `time_zone` `America/Denver` (default), another listed zone, or `system`, the Pi's own (London).
+
+- **Scan.** Runs as `daemon`, without root or extra packages: one empty UDP datagram
+  per address, sent twice, makes the kernel ARP it, and 7 s later `ip -j -s neigh` says who
+  answered. The default route's subnet, or the Pi's /24 when it is wider.
+  Probes go out 32 to a socket: datagrams waiting for ARP fill a send buffer at about
+  224, and one socket silently skipped the last 30 addresses. Refused probes now show
+  as a scan problem on the page and in the log.
+- **Count.** Includes the Pi, the router, and any device seen within
+  `forget_minutes`. Devices are keyed by MAC, so a phone that changes its private
+  MAC counts as a new device.
+- **Identity** (`identity.py`). DNS and mDNS names, mDNS service records (model, maker,
+  friendly name), and whether TCP 62078, Apple's device-sync port, accepts a connection.
+  That port with no better name or model gives "iPhone or iPad", which counts as an
+  iPhone. The page can mark a device as an iPhone by hand.
+- **Home screen.** The Wi-Fi name (`iwgetid`, else the subnet), the count, the time, then the
+  last device to connect or disconnect, by type, and when (D-014). A departure is timed at the device's last answer, not
+  when `forget_minutes` ran out, and is saved with the history. Only a ring of dots in
+  the corner moves, while a scan runs (D-015).
+- **Alerts.** Deliberately discreet (D-012): an info card on black whose blue border
+  breathes slowly, then rests. No flashing. Shown for a device never seen before, or back after `forget_minutes` unseen. The
+  first two scans of a run are the baseline and never alert. With `alert_for=iphones`, a
+  device recognized within 5 minutes of arriving still alerts.
+- **Behind another program** (`background.py`, D-016, D-017, D-019). Cellular Automata's
+  `scan_network` (off by default) runs the same watcher on a thread: `scan_interval`
+  30–3600 s (60), `popup_seconds` 2–15 (5), `forget_minutes`, and `time_zone`. The
+  automaton freezes during a pop-up, and the count stays in yellow in the corner. Results
+  pop up at most every 5 minutes (`QUIET_SECONDS`), but an arrival does at once.
+  `BackgroundWatch` must open before matrix init, for the history and the fonts.
+- **History** (`history.py`). `/var/lib/rgb-matrix-controller/network-watcher/devices.json`,
+  owned by `daemon` and written through a directory handle opened before the privilege
+  drop. Saved on every change, every 5 minutes, and on stop. Only this program and
+  background scans record it, so time spent on another program counts as unobserved.
+- **Live control.** `snapshot` carries up to 45 devices and 15 away ones (iPhones
+  first), the last 20 events, and scan state. Actions: `test_alert` and `mark_iphone`
+  (`mac`, `iphone`). `stats` is refused.
+- **Seen on the Pi (2026-12-19/20, `3f8865d`).** Scanning and saving as `daemon`, six
+  devices identified, history kept across a restart, Test alert, marking an iPhone, and
+  a real arrival all worked. With `forget_minutes` 1, iPhones were logged leaving and
+  returning after 80 s and 140 s, so 1 minute is too short. Behind Cellular Automata,
+  Brian's Brain at 15 generations/s froze 5 s per pop-up and resumed; the 5-minute
+  pop-up limit is proved by tests only.

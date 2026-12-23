@@ -231,9 +231,8 @@ input('Press Enter to exit')
 # Check Python path
 python -c "import sys; print('\n'.join(sys.path))"
 
-# Show available themes/visualizers
+# Show available themes
 python main.py --list-themes
-python main.py --list-visualizers
 ```
 
 ## Getting Help

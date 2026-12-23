@@ -1,0 +1,113 @@
+# Roadmap and deferred work
+
+Issues and ideas that are outside the active project. **Nothing here is approved
+work, and this is not a queue.** The active project is
+[quick-items](plans/quick-items/SCOPE.md); its milestones are the approved work.
+
+## Lifecycle
+
+- **Defer** (with the user's agreement): add a dated entry under
+  [Quick items](#quick-items) (one heading and up to three lines), or a section
+  below when it needs evidence or a design discussion. Link it from the session
+  `handoff.md` and the project's `SCOPE.md` deferred list.
+- **Promote** (user approval): start a project in [`plans/`](plans/README.md), or add
+  it to the active project through its scope change log, then delete the entry here.
+- **Resolve or drop:** delete the entry. A dropped item gets a one-line reason in the
+  closing session's `handoff.md` so it isn't proposed again; git history keeps the text.
+
+Quick-item format, newest first:
+`### YYYY-MM-DD · <scope> · <high|medium|low> · <title>`, then what was seen
+(file:line or evidence), the smallest next step, and where it came from.
+
+## FFT performance
+
+Kept by the user (2026-12-02). Profile a multi-layer setup on the Pi first to see
+which item dominates.
+
+- **Cheaper bar mappings.** Each layer with its own range, scale, floor, weights, or
+  aggregation adds a 64-bar Python loop per audio block (`_project_into` in
+  `core/audio.py`). Two mappings missed the ~9.9 ms refresh on about 35% of frames,
+  against about 8% for one shared mapping. Candidates: `reduceat` or contiguous bin
+  views, keying mappings by range only, releasing the unused launch mapping.
+- **Frame pacing.** Every frame ends in a fixed 5 ms sleep, and `SwapOnVSync` holds
+  the GIL, so about half the swaps repeat content. Candidates: a shorter or adaptive
+  sleep with a `nogil` swap. Same GIL contention as the mapping loop; plan them
+  together.
+- **`music-automata` drawing cost** (medium). Bars alone 117.6 swap FPS, automata
+  alone 93.9, both 64.8 with the bars' result-age p95 at 27.6 ms (gate 23.2 ms). The
+  layer draws one Python `SetPixel` per lit pixel (`core/music_automata.py`).
+  Candidates: one bulk write of the lit pixels, or a reusable image. Profile first.
+- **`pillow-bulk` accepts only `ocean`.** Worth extending only if bulk output still
+  matters after the items above and the deprecation below.
+
+Evidence: [pi-check-results.md](benchmarks/pi-check-results.md).
+
+## Deprecate pillow-bulk
+
+Medium. The user said on 2026-12-02 that `pillow-bulk` will be deprecated
+([ADR-0004](decisions/0004-direct-backend-default.md)); how wasn't decided. It is named
+in `core/layer_plan.py`, `core/runtime_graph.py`, `core/output.py`, `main.py`, the
+generated `fft_catalog.json`, `tools/fft_layers.py`, `tools/pi/`, docs, and many tests,
+and saved scenes can name it. Next: decide between hiding the choice and removing it,
+and what saved records and Pi checks that name it should do. Removal leaves the
+output lock (web-control-refactor D-061) and quick-items D-008 with nothing to do.
+
+## Several FFT transforms
+
+Kept by the user; do it after FFT performance. With one capture owner feeding several
+transforms, each layer could pick its own window or update rate (a long window for
+bass detail, a short one for treble). Never open a second `InputStream` for the same
+device ([ADR-0003](decisions/0003-one-capture-one-transform.md)). Part of a later,
+larger expansion of analyzers.
+
+## 64 custom themes and the snapshot size
+
+Low (64 themes), medium (message size). A running FFT's snapshot must fit one 64 KiB
+control frame and carries every custom theme's stops twice (`badge` and
+`copy_source`, `themes/registry.py`). Estimated at `df00618`: 32 themes of 8 colors
+with two 4-color overflow lists is 54,617 bytes; 64 themes of 5 colors is 69,785 bytes
+(too big). A themes file near its 48 KiB limit can exceed the frame at 32 themes; from
+reading the code, the send then fails outside its error handling and closes the
+control connection (not reproduced). Next: reproduce with a local child, then send
+the stops once before raising the limit.
+
+## Quick items
+
+### 2026-12-22 · fft runtime, pi tools · medium · Telemetry follows only the bars result
+Telemetry's frame sequence and result age, and the live content FPS, come from the bars analyzer's lease (`main.py`, `core/audio.py` `last_acquired_analysis_*`). With only a `music-automata` layer the age is time since boot and unique FPS ~0, so `pi_cycle check` fails `result_age_p95`. Next: take sequence and age from the result each frame reads, or skip the gate when no bars layer draws. From music-automata Pi check.
+
+### 2026-12-22 · fft page · low · Page doesn't check an automata min above its max
+`crossFieldErrors` (`fft.js`) checks only the bars Hz range; a `music-automata` speed, life, or burst min above its max shows only when the runtime refuses it at send. Next: a per-descriptor cross-field rule (e.g. a `not_above` hint on `*_min` fields).
+
+### 2026-12-22 · fft page · low · Color-picker field type
+`music-automata` colors are a named list (D-017). A `color` descriptor type with the browser picker would allow any color; touches `ui.js` `createField`, `fft.js`, saved layers and scenes. Only if named colors prove too limiting.
+
+### 2026-12-22 · tests · low · Audio-source test fails only in the full FFT run
+`test_fft_audio_source...test_portaudio_host_failure_is_a_public_bounded_error` errors under `discover -p 'test_fft_*.py'` and passes alone: test-order dependence, likely a shared `sounddevice` stub. Next: find which earlier suite leaves the stub in place ([known issues](known-issues.md#entry-point-and-test-traps)).
+
+### 2026-12-18 · branding · low · Rebrand to Evolvi RGB beyond the visible name
+The visible rebrand is done. Still `rgb-matrix`: env vars, `launch_rgbmatrix.py`, session header and cookie, phone storage keys (need a migration), systemd units, `/var/lib` and `/run` paths, the Bluetooth loopback label, the Pi checkout, the repository, and skills. Next: decide which layers to rename; Pi layers need their own plan.
+
+### 2026-12-18 · cellular-automata pi · medium · Speed measurement never ran
+Gate: p95 ≤ 33.3 ms and ≥ 29.5 generations/s per automaton at speed 30, plus the restart watch. Use `main.py --timing-out` and `legacy_baseline.py` ([development.md](development.md#useful-commands)). Next: approve a measurement plan and run it on the current base.
+
+### 2026-12-16 · cellular-automata · low · Program ideas
+Each is a small, independent idea from the cellular-automata project: elementary rules default to a one-cell start; several ant moves per generation (`RL`'s highway takes 5.5 min at 30/s); turmites with internal states; Live panel disabled while a launch is pending and kept on one failed status read; ×10 step buttons (a `count` on step actions); keyboard shortcuts for the transport; change speed while running (`set_speed` action); friendlier pattern names; a live board on the phone while playing (measure the cost first); cycle detection or a generation limit; history beyond 1,000 generations (keyframes plus replay).
+
+### 2026-12-16 · controller runtime · low · A partial runtime environment crashes a direct run
+`RuntimeControlClient.from_environment()` raises when only some `RGB_MATRIX_RUNTIME_*`/`RGB_MATRIX_RUN_ID` variables are set; cellular automata and FFT call it before their try blocks. Only a hand-set environment hits it. Next: catch it and run without live control, with a printed note.
+
+### 2026-12-16 · pi tools · low · `pi_cycle` run for programs other than FFT
+`check` covers only FFT, so other programs' Pi checks stop the service, run in the foreground, and restart it by hand. Next: `run <sha> --program <id> --duration N` doing that sequence with output under `/run`.
+
+### 2026-12-16 · tests · low · Widen the source rules
+`tests/test_source_rules.py` misses `asyncio.start_server`, `socketserver.UDPServer` (also `xmlrpc.server`, `wsgiref`, `urlopen`) in `matrix_network/`, and a shell reached through `["sh", "-c", ...]`, `os.exec*`/`spawn*`, or `pty.spawn`. Any `create_connection`/`create_server` attribute in `matrix_network/` is flagged, so a future `nmcli.create_connection()` helper would trip it.
+
+### 2026-12-16 · docs · low · Doc checks: links, anchors, ambiguous names
+`tests/test_doc_paths.py` passes a bare name like `registry.py` if any file has that name, and nothing checks relative links and `#anchors`. Next: flag ambiguous bare names, and add a link and anchor check beside the path check.
+
+### 2026-12-16 · tools · low · Pick the T1 suites from the changed paths
+T1 suites are chosen by hand from the [tests table](repository-map.md#tests). Next: a script mapping changed paths to the table's prefixes and printing one `-q` command.
+
+### 2026-12-02 · fft runtime, fft page · low · Separate IDs for layers inside scenes
+`layer_id` is also the displayed layer name, so renaming a layer and sending resets its running state (`core/layer_plan.py`). Next: decide whether layers get a fixed ID and a display name, as custom themes did (quick-items D-016).

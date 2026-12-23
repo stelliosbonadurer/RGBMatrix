@@ -1,0 +1,65 @@
+# FFT layer editor
+
+The Layers panel on the Music FFT page edits the draft layer stack (1 to 8
+`current-bars` layers): add, open and change settings, rename, hide, reorder,
+remove, and discard. A layer can be saved by name and added to any page later. Every
+change is a local draft counted as unsent changes until the user launches.
+
+## Sub-features
+
+- `layer-add` adds a layer of the chosen type (`+ Add layer`, up to `8 of 8`).
+- `layer-edit` opens a layer and changes its settings (Range & weighting, Level, Appearance groups).
+- `layer-rename` changes the layer's `Name` (unique, at most 64 characters).
+- `layer-visibility` hides or shows a layer (`Show <name>` switch).
+- `layer-reorder` moves a layer (`Move <name> up` / `down`, or the drag handle).
+- `layer-remove` removes a layer after a confirmation.
+- `layer-discard` throws away all unsent changes (bottom bar `Discard`).
+- `layer-save` saves an open layer by name (`Save layer…`).
+- `layer-add-saved` adds a saved layer to the page (`Add a saved layer…`).
+
+## How to get to it (user POV)
+
+- Music FFT page (`/programs/fft`), Layers panel, and the fixed bottom bar (unsent-change count, `Discard`).
+- Saved layers are also listed in the FFT Library, Layers section.
+
+## Driving it with rgbm-browser
+
+Preconditions:
+
+- A fresh run (one layer `current-bars`, no saved layers). `doctor` reports `HEALTHY`.
+- No journey file exists yet. Write `journeys/fft-layer-editor.mjs` the way
+  `fft-scenes.mjs` is written, with `layers = page.getByRole("region", { name: "Layers" })`.
+
+- **Add.** `layers.getByRole("button", { name: "+ Add layer" }).click()`. A second layer
+  item appears, and the count reads `2 of 8`.
+- **Open and edit.** `layers.getByRole("button", { name: "Open current-bars" }).click()`. The
+  button becomes `Close layer`, and the fields show (`Layer brightness (%)`, `Gradient`,
+  `Overflow`, `Bars`, `Peaks`, `Rise (s)`, `Fall (s)`, the `Theme <name> <category>`
+  picker, …). Change one and press Tab. The bottom bar's unsent-change count rises.
+- **Hide.** `layers.getByRole("checkbox", { name: "Show current-bars" }).uncheck()`. The
+  switch is off.
+- **Reorder.** With two layers, `getByRole("button", { name: "Move <name> down" })`. The
+  list order swaps. With one layer, both move buttons are disabled.
+- **Remove.** `getByRole("button", { name: "Remove <name>" }).click()`. The confirm text is
+  `Remove layer <name>?`. Accept it and the item is gone. Use
+  `answerDialogs = "dismiss"` to prove that cancel keeps it.
+- **Discard.** Bottom bar `getByRole("button", { name: "Discard" })`. The confirm text is
+  `Discard <n> unsent change(s)?`. The page returns to its last loaded state.
+- **Save layer.** In an open layer, `getByRole("button", { name: "Save layer…" })`, fill
+  the form, and save. The status reads
+  `Saved the layer <name> on the Pi. Add a saved layer… adds it to any page.`
+  Read-back: `GET /api/v1/presets` lists an entry with `kind` for layers (not `preset`).
+- **Add saved layer.** `layers.getByRole("button", { name: "Add a saved layer…" })` opens
+  region `Add a saved layer`. With none saved, it reads
+  `No saved layers yet. Save layer… in an open layer saves one.`
+
+## Gotchas
+
+- The open layer has its own `Name` textbox. Scope to the Layers region, or the
+  scene form's `Name` will match too.
+- Nothing here changes the stored state except `Save layer…`. Prove draft edits by
+  their on-page result and the unsent count, not by the API.
+- The fixed bottom bar overlaps the lower part of the Layers panel. Screenshot the
+  region (return the Locator), not the full page.
+- The layer `kind` value for saved layers is not yet confirmed in a run. Read it
+  from the API response before asserting on it.

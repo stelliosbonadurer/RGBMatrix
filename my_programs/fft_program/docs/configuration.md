@@ -8,7 +8,7 @@ All settings are defined in `config/settings.py` as dataclasses. You can modify 
 
 | Argument | Description | Default |
 | `--led-rows` | Panel height in pixels | 32 |
-| `--led-cols` | Panel width in pixels | 32 |
+| `--led-cols` | Panel width in pixels | 64 |
 | `--led-chain` | Number of daisy-chained panels | 1 |
 | `--led-parallel` | Parallel chains (Pi 2/3/4: 1-3) | 1 |
 | `--led-gpio-mapping` | Hardware mapping (`adafruit-hat`, `regular`) | regular |
@@ -23,10 +23,8 @@ All settings are defined in `config/settings.py` as dataclasses. You can modify 
 | Argument | Description |
 | `--audio-source` | Audio input: `usb-mic` (default) or `bluetooth` |
 | `--analysis-window` | Samples per analysis: `512` (default), `1024`, `2048`, `4096`, or `8192`; see [Analysis window](#analysis-window) |
-| `--visualizer` | Visualizer type (`bars`, `bars_overflow`) |
 | `--settings` | Path to JSON settings file |
 | `--list-themes` | Show available themes and exit |
-| `--list-visualizers` | Show available visualizers and exit |
 
 ## Settings Categories
 

@@ -1,0 +1,4 @@
+# Verification tooling installs and run output; never committed.
+node_modules/
+.browsers/
+artifacts/

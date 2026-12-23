@@ -13,11 +13,10 @@ __pycache__/
 .env
 .venv
 
-# Private development context lives in the RGBMatrix_Agents repository. Keep the
-# local agent entry point and context directories out of this public repository.
-/AGENTS.md
-/docs_agents/
-/docs_overview/
+# Agent docs are tracked (AGENTS.md, CLAUDE.md, docs/, .claude/skills/); personal
+# Claude Code settings are not. Skill installs and run output are ignored by
+# .claude/skills/verify-rgbmatrix-local/.gitignore.
+.claude/settings.local.json
 
 # Local scratch image, not project documentation.
 /docs_external/image.png

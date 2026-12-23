@@ -76,10 +76,14 @@ above has been tested.
   graph-traversal visualization.
   [`my_programs/visualize_sorts.py`](my_programs/visualize_sorts.py) holds the
   sorting animations.
+- [`my_programs/cellular_automata/`](my_programs/cellular_automata/) runs six
+  wrapping automata with live controls and a pattern editor;
+  [`my_programs/network_watcher/`](my_programs/network_watcher/) shows LAN arrivals.
 
-The public [architecture guide](architecture/README.md) goes deeper into the process
+The [architecture guide](ARCHITECTURE.md) goes deeper into the process
 and privilege boundaries, runtime update protocol, FFT equations, and every FFT
-parameter.
+parameter. Developer and operations docs, design decisions, and benchmarks are under
+[`docs/`](docs/); [AGENTS.md](AGENTS.md) maps them.
 
 ## How the music visualizer works
 
@@ -140,7 +144,7 @@ The FFT controls fall into these groups:
 | Look | theme, layer brightness, gradient, overflow, bars/full mode, column spread |
 | Motion and peaks | shadows, rise/fall smoothing, peak enable/color/hold/fall, dynamic-theme speed/freeze |
 
-The [complete parameter reference and equations](architecture/README.md#complete-fft-parameter-reference)
+The [complete parameter reference and equations](ARCHITECTURE.md#complete-fft-parameter-reference)
 lists every field, type, bound, default, backend restriction, and the exact signal
 path.
 
@@ -249,13 +253,10 @@ The page JavaScript tests need Node 22 or newer and are skipped without it. The 
 fake the audio, subprocesses, and the matrix, so passing them says nothing about
 GPIO timing, the panel, or real audio. Check those on the Pi.
 
-The web service also runs locally on loopback, without a token or hardware:
-
-```bash
-python3 -m matrix_controller.web_service --config config/matrix-controller.json
-```
-
-Its pages load, but launching a program fails without the Pi's native libraries.
+The web service can run locally on loopback for page work, but it reads Linux's
+kernel boot id, so on macOS use the [local page smoke check](docs/development.md#local-page-smoke-check)
+(or the `verify-rgbmatrix-local` skill in `.claude/skills/`), which stubs it. Pages
+load; launching a program fails without the Pi's native libraries.
 
 [`tools/pi/pi_cycle.py`](tools/pi/pi_cycle.py) deploys a commit to the Pi and checks
 it from the laptop over SSH (`status`, `deploy`, `check`, `restore`).
@@ -270,10 +271,12 @@ FFT.
 | `matrix_network/` | Root network helper and recovery-button watcher |
 | `my_programs/fft_program/` | The music visualizer and its docs (`docs/`) |
 | `my_programs/dsa_visualizations/` | Graph traversal |
+| `my_programs/cellular_automata/`, `my_programs/network_watcher/` | Cellular automata and the LAN device watcher |
 | `my_programs/` (other files) | Sorting and older standalone experiments |
 | `config/` | Launch defaults and matrix settings |
 | `deploy/` | systemd units, the Bluetooth audio bridge, onboard-audio settings |
-| `architecture/` | Public system architecture, FFT math, and complete FFT parameter reference |
+| `ARCHITECTURE.md` | System architecture, FFT math, and the complete FFT parameter reference |
+| `docs/` | Development, operations, decisions, benchmarks, plans ([AGENTS.md](AGENTS.md) is the map) |
 | `tools/` | Pi deploy/check cycle and the FFT layer tool |
 | `tests/` | Hardware-free Python and page JavaScript tests |
 | `rpi-rgb-led-matrix/` | A local checkout of the matrix library, ignored by git |

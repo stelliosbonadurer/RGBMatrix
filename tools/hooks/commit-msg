@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""commit-msg hook: refuse Claude attribution in commit messages (CLAUDE.md, Commits).
+
+Commits must look exactly like the user's own: no ``Co-Authored-By:`` trailer of any
+kind and no "Generated with Claude Code" line. Enable it once per clone:
+
+    git config core.hooksPath "$(git rev-parse --show-toplevel)/tools/hooks"
+
+An absolute path lets linked worktrees find it too. ``git commit --no-verify`` skips
+it, so the rule in CLAUDE.md still applies.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ATTRIBUTION_LINES = (
+    re.compile(r"^\s*co-authored-by:", re.IGNORECASE),
+    re.compile(r"generated with \[?claude code", re.IGNORECASE),
+)
+# git passes the raw message file; with `commit -v` it includes a scissors line and
+# the diff below it, which git drops after this hook runs. Comment lines are kept,
+# because git keeps them too under -m, -F, and --cleanup=verbatim.
+SCISSORS = re.compile(r"^\S+ -{24} >8 -{24}$")
+
+
+def attribution_violations(message: str) -> list[str]:
+    """Lines before the scissors line that break the no-attribution rule."""
+    bad = []
+    for line in message.splitlines():
+        if SCISSORS.match(line):
+            break
+        if any(pattern.search(line) for pattern in ATTRIBUTION_LINES):
+            bad.append(line.strip())
+    return bad
+
+
+def main(argv: list[str]) -> int:
+    text = Path(argv[1]).read_text(encoding="utf-8", errors="replace")
+    bad = attribution_violations(text)
+    if bad:
+        print(
+            "commit-msg hook: refusing to commit: commits must look exactly like the "
+            "user's own, with no Co-Authored-By: line and no Claude attribution "
+            "(CLAUDE.md, Commits). Remove these lines:\n    " + "\n    ".join(bad),
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

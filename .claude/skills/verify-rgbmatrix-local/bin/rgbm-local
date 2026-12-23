@@ -1,0 +1,379 @@
+#!/usr/bin/env python3
+"""Launch, check, and stop throwaway local RGBMatrix web services for verification.
+
+Standard library only. Every instance gets its own port, state directory, and log,
+and is identified by a marker in its own command line, so `stop` only ever signals
+processes this tool started. Evidence lives under the skill's artifacts/ directory
+and is never removed by `stop`.
+
+    bin/rgbm-local launch [--port N]
+    bin/rgbm-local doctor [--run ID]
+    bin/rgbm-local list
+    bin/rgbm-local stop   [--run ID | --all]
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+SKILL_DIR = Path(__file__).resolve().parents[1]
+REPO_ROOT = SKILL_DIR.parents[2]  # .claude/skills/<skill> lives in the source repository
+SOURCE_ROOT = Path(os.environ.get("RGBMATRIX_SOURCE", REPO_ROOT)).resolve()
+RUNS_DIR = Path(
+    os.environ.get("RGBM_VERIFY_HOME", Path.home() / ".cache" / "rgbm-verify")
+) / "runs"
+ARTIFACTS_DIR = SKILL_DIR / "artifacts"
+BROWSERS_DIR = SKILL_DIR / ".browsers"
+DEFAULT_PORT = 8765
+READY_TIMEOUT_S = 30.0
+STOP_TIMEOUT_S = 10.0
+
+# Same bootstrap as the "Local page smoke check" in docs/development.md: macOS has no /proc boot_id, so stub it. The marker
+# comment puts the run id into this process's command line for identity checks.
+BOOTSTRAP = """# rgbm-verify run={run_id}
+import sys, matrix_controller.boot_code as boot
+boot.current_boot_id = lambda *_args: "local-verify"
+from matrix_controller import web_service
+sys.argv = ["web_service", *sys.argv[1:]]
+raise SystemExit(web_service.main())
+"""
+
+
+def die(message: str, code: int = 2) -> None:
+    print(f"rgbm-local: {message}", file=sys.stderr)
+    raise SystemExit(code)
+
+
+def marker(run_id: str) -> str:
+    return f"rgbm-verify run={run_id}"
+
+
+def source_fingerprint() -> dict[str, str | None]:
+    """HEAD plus a hash of uncommitted changes, so doctor can spot a stale server."""
+
+    def git(*args: str) -> str | None:
+        result = subprocess.run(
+            ["git", "-C", str(SOURCE_ROOT), *args],
+            capture_output=True, text=True, check=False,
+        )
+        return result.stdout if result.returncode == 0 else None
+
+    head = (git("rev-parse", "HEAD") or "").strip() or None
+    porcelain = git("status", "--porcelain") or ""
+    diff = git("diff", "HEAD") or ""
+    dirty = None
+    if porcelain.strip():
+        dirty = hashlib.sha256((porcelain + diff).encode()).hexdigest()[:12]
+    return {"head": head, "dirty": dirty}
+
+
+def port_free(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        # Match http.server's allow_reuse_address so a just-stopped run's
+        # TIME_WAIT socket does not push us off the default port.
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
+
+
+def pick_port(requested: int | None) -> int:
+    if requested is not None:
+        if not port_free(requested):
+            die(f"port {requested} is already in use; pick another or omit --port")
+        return requested
+    if port_free(DEFAULT_PORT):
+        return DEFAULT_PORT
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def http_get(url: str, timeout: float = 3.0) -> tuple[int | None, bytes]:
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read()
+    except (urllib.error.URLError, OSError):
+        return None, b""
+
+
+def process_command(pid: int) -> str | None:
+    result = subprocess.run(
+        ["ps", "-o", "command=", "-p", str(pid)],
+        capture_output=True, text=True, check=False,
+    )
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
+
+
+def is_ours(run: dict) -> bool:
+    command = process_command(run["pid"])
+    return command is not None and marker(run["run_id"]) in command
+
+
+def listening_pids(port: int) -> set[int]:
+    result = subprocess.run(
+        ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
+        capture_output=True, text=True, check=False,
+    )
+    return {int(line) for line in result.stdout.split() if line.isdigit()}
+
+
+def load_runs() -> list[dict]:
+    runs = []
+    if RUNS_DIR.is_dir():
+        for path in sorted(RUNS_DIR.glob("*/run.json")):
+            try:
+                runs.append(json.loads(path.read_text()))
+            except (OSError, ValueError):
+                print(f"rgbm-local: unreadable run record {path}", file=sys.stderr)
+    return runs
+
+
+def resolve_run(run_id: str | None) -> dict:
+    runs = load_runs()
+    if run_id is not None:
+        for run in runs:
+            if run["run_id"] == run_id:
+                return run
+        die(f"no run {run_id!r} under {RUNS_DIR}")
+    if len(runs) == 1:
+        return runs[0]
+    if not runs:
+        die("no local runs; start one with: bin/rgbm-local launch")
+    die("several runs exist; pass --run ID (see: bin/rgbm-local list)")
+    raise AssertionError
+
+
+def cmd_launch(args: argparse.Namespace) -> int:
+    python = SOURCE_ROOT / ".venv" / "bin" / "python"
+    if not (SOURCE_ROOT / "matrix_controller" / "web_service.py").is_file():
+        die(f"RGBMatrix source not found at {SOURCE_ROOT} (set RGBMATRIX_SOURCE)")
+    if not python.is_file():
+        die(
+            f"{python} missing. Create the Mac test venv first, from {SOURCE_ROOT}:\n"
+            "  python3.11 -m venv .venv && .venv/bin/python -m pip install "
+            "--only-binary=:all: -r requirements-test.txt"
+        )
+    port = pick_port(args.port)
+    run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
+    run_root = RUNS_DIR / run_id
+    if run_root.exists():
+        die(f"run directory {run_root} already exists; wait a second and retry")
+    state = run_root / "state"
+    state.mkdir(parents=True)
+    evidence = ARTIFACTS_DIR / run_id
+    evidence.mkdir(parents=True, exist_ok=True)
+    log_path = run_root / "server.log"
+
+    argv = [
+        str(python), "-c", BOOTSTRAP.format(run_id=run_id),
+        # The Pi's unit passes this file; without it the service silently uses
+        # built-in defaults (e.g. adafruit-hat instead of the configured mapping).
+        "--config", str(SOURCE_ROOT / "config" / "matrix-controller.json"),
+        "--host", "127.0.0.1", "--port", str(port),
+        "--no-sudo", "--no-boot-display",
+        "--boot-code-file", str(state / "boot-code"),
+        "--preset-file", str(state / "presets.json"),
+        "--matrix-settings-file", str(state / "matrix-settings.json"),
+        "--program-files-dir", str(state / "program-files"),
+        "--frame-rate-log-file", str(state / "fft-frame-rate.jsonl"),
+        "--network-socket", str(state / "network-helper.sock"),
+    ]
+    env = dict(os.environ, RGBMATRIX_STATE_DIR=str(state), RGBMATRIX_RUNTIME_DIR=str(state))
+    with log_path.open("wb") as log:
+        process = subprocess.Popen(
+            argv, cwd=SOURCE_ROOT, env=env, stdin=subprocess.DEVNULL,
+            stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+        )
+    base_url = f"http://127.0.0.1:{port}"
+    run = {
+        "run_id": run_id,
+        "pid": process.pid,
+        "port": port,
+        "base_url": base_url,
+        "run_root": str(run_root),
+        "state_dir": str(state),
+        "log": str(log_path),
+        "evidence_dir": str(evidence),
+        "source_root": str(SOURCE_ROOT),
+        "source": source_fingerprint(),
+        "started_at": datetime.now().isoformat(timespec="seconds"),
+    }
+    (run_root / "run.json").write_text(json.dumps(run, indent=2) + "\n")
+
+    # Ready means usable: the API answers and the FFT page and its data load.
+    deadline = time.monotonic() + READY_TIMEOUT_S
+    ready_paths = ["/healthz", "/api/v1/visualizations", "/programs/fft"]
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            print(log_path.read_text(errors="replace")[-3000:], file=sys.stderr)
+            stop_run(run)
+            die(f"web service exited with code {process.returncode} during startup", 1)
+        if all(http_get(base_url + path)[0] == 200 for path in ready_paths):
+            print(json.dumps(run, indent=2))
+            print(f"READY {base_url}  run={run_id}")
+            return 0
+        time.sleep(0.3)
+    print(log_path.read_text(errors="replace")[-3000:], file=sys.stderr)
+    stop_run(run)
+    die(f"web service not ready within {READY_TIMEOUT_S:.0f}s", 1)
+    return 1
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    run = resolve_run(args.run)
+    base = run["base_url"]
+    results: list[tuple[bool, str, str]] = []
+
+    def check(ok: bool, name: str, detail: str) -> None:
+        results.append((ok, name, detail))
+
+    alive_and_ours = is_ours(run)
+    check(alive_and_ours, "process", f"pid {run['pid']} running with marker "
+          f"'{marker(run['run_id'])}'" if alive_and_ours else
+          f"pid {run['pid']} is gone or is not this run's process")
+    owners = listening_pids(run["port"])
+    check(run["pid"] in owners, "port", f"127.0.0.1:{run['port']} listened on by "
+          f"{sorted(owners) or 'nobody'}")
+    status, body = http_get(base + "/healthz")
+    check(status == 200 and b'"ok"' in body, "healthz", f"HTTP {status} {body[:60]!r}")
+    status, body = http_get(base + "/api/v1/status")
+    detail = f"HTTP {status}"
+    idle = False
+    if status == 200:
+        payload = json.loads(body)
+        state = payload.get("state")
+        idle = state == "idle" and payload.get("pid") is None
+        detail += (f" state={state!r} pid={payload.get('pid')!r} "
+                   f"visualization={payload.get('visualization_id')!r}")
+    check(status == 200 and idle, "supervisor idle", detail +
+          ("" if idle else " (something was launched; the Mac cannot run programs)"))
+    status, body = http_get(base + "/api/v1/visualizations")
+    has_fft = status == 200 and b'"fft"' in body
+    check(has_fft, "visualizations", f"HTTP {status}, fft listed={has_fft}")
+    status, _ = http_get(base + "/programs/fft")
+    check(status == 200, "fft page", f"HTTP {status}")
+    # The run must use the checkout's config, as the Pi's unit does (--config).
+    config = json.loads((Path(run["source_root"]) / "config" / "matrix-controller.json").read_text())
+    want_mapping = config.get("matrix", {}).get("led_gpio_mapping")
+    status, body = http_get(base + "/api/v1/matrix-settings")
+    served = json.loads(body).get("config_values", {}) if status == 200 else {}
+    got_mapping = served.get("led_gpio_mapping")
+    check(status == 200 and got_mapping == want_mapping, "config in use",
+          f"config_values.led_gpio_mapping={got_mapping!r}, config file says {want_mapping!r}")
+    state_dir = Path(run["state_dir"])
+    check(state_dir.is_dir() and str(state_dir).startswith(str(RUNS_DIR)),
+          "throwaway state", str(state_dir))
+    now = source_fingerprint()
+    same = now == run["source"]
+    check(same, "source unchanged", f"launched at {run['source']}, now {now}" +
+          ("" if same else ". Page files are re-read per request, but Python changes "
+           "need: stop, then launch again"))
+    browser_ok = (SKILL_DIR / "node_modules" / "playwright").is_dir() and any(
+        BROWSERS_DIR.glob("chromium_headless_shell-*"))
+    check(browser_ok, "playwright", "installed" if browser_ok else
+          "missing; run: npm install && PLAYWRIGHT_BROWSERS_PATH=$PWD/.browsers "
+          "npx playwright install --only-shell chromium   (from the skill dir)")
+
+    for ok, name, detail in results:
+        print(f"{'PASS' if ok else 'FAIL'}  {name:<17} {detail}")
+    healthy = all(ok for ok, _, _ in results)
+    print(f"{'HEALTHY' if healthy else 'UNHEALTHY'} run={run['run_id']} {base}")
+    return 0 if healthy else 1
+
+
+def cmd_list(_args: argparse.Namespace) -> int:
+    runs = load_runs()
+    if not runs:
+        print("no local runs")
+    for run in runs:
+        print(f"{run['run_id']}  {run['base_url']}  pid={run['pid']}  "
+              f"{'running' if is_ours(run) else 'not running'}  "
+              f"evidence={run['evidence_dir']}")
+    return 0
+
+
+def stop_run(run: dict) -> bool:
+    """Stop one run's process group, keep its log as evidence, drop its state."""
+
+    clean = True
+    if is_ours(run):
+        try:
+            os.killpg(run["pid"], signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        deadline = time.monotonic() + STOP_TIMEOUT_S
+        while time.monotonic() < deadline and is_ours(run):
+            time.sleep(0.2)
+        if is_ours(run):
+            os.killpg(run["pid"], signal.SIGKILL)
+            time.sleep(0.5)
+        if is_ours(run):
+            print(f"rgbm-local: pid {run['pid']} survived SIGKILL", file=sys.stderr)
+            return False
+    elif process_command(run["pid"]) is not None:
+        print(f"rgbm-local: pid {run['pid']} now belongs to another process; "
+              "not signalling it", file=sys.stderr)
+    evidence = Path(run["evidence_dir"])
+    evidence.mkdir(parents=True, exist_ok=True)
+    for name in ("server.log", "run.json"):
+        source = Path(run["run_root"]) / name
+        if source.is_file():
+            shutil.copy2(source, evidence / name)
+    run_root = Path(run["run_root"])
+    if run_root.is_dir() and run_root.parent == RUNS_DIR:
+        shutil.rmtree(run_root)
+    else:
+        clean = False
+        print(f"rgbm-local: refusing to remove unexpected path {run_root}", file=sys.stderr)
+    print(f"STOPPED run={run['run_id']}  evidence kept at {evidence}")
+    return clean
+
+
+def cmd_stop(args: argparse.Namespace) -> int:
+    runs = load_runs() if args.all else [resolve_run(args.run)]
+    if not runs:
+        print("no local runs")
+        return 0
+    return 0 if all([stop_run(run) for run in runs]) else 1
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="rgbm-local", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    launch = sub.add_parser("launch", help="start a throwaway instance and wait until usable")
+    launch.add_argument("--port", type=int, help=f"default {DEFAULT_PORT}, else a free port")
+    doctor = sub.add_parser("doctor", help="read-only: is this instance worth driving?")
+    doctor.add_argument("--run")
+    sub.add_parser("list", help="show runs this tool started")
+    stop = sub.add_parser("stop", help="stop runs this tool started; keeps evidence")
+    group = stop.add_mutually_exclusive_group()
+    group.add_argument("--run")
+    group.add_argument("--all", action="store_true")
+    args = parser.parse_args()
+    return {"launch": cmd_launch, "doctor": cmd_doctor, "list": cmd_list,
+            "stop": cmd_stop}[args.command](args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

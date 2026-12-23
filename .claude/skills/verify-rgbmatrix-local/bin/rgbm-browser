@@ -1,0 +1,253 @@
+#!/usr/bin/env node
+// Drive a local RGBMatrix run (started by bin/rgbm-local) in headless Chromium.
+//
+//   bin/rgbm-browser shot <path> --name <name> [--run ID]
+//   bin/rgbm-browser journey <file.mjs> --name <name> [--run ID]   (see journey below)
+//
+// Opens <path> (e.g. /programs/fft) at a phone viewport, waits for the network to
+// settle, and writes to the run's evidence directory:
+//   <name>.png        full-page screenshot
+//   <name>.aria.yml   accessibility snapshot (roles and accessible names)
+//   <name>.log        URL, HTTP status, console messages, page errors, failed requests
+// Exits 1 if the page returned non-200, threw an uncaught error, or logged a
+// console error, so a broken page never passes as a picture.
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const skillDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+process.env.PLAYWRIGHT_BROWSERS_PATH = path.join(skillDir, ".browsers");
+const runsDir = path.join(
+  process.env.RGBM_VERIFY_HOME || path.join(os.homedir(), ".cache", "rgbm-verify"),
+  "runs",
+);
+
+function die(message, code = 2) {
+  console.error(`rgbm-browser: ${message}`);
+  process.exit(code);
+}
+
+function parseArgs(argv) {
+  const [command, ...rest] = argv;
+  const options = { positional: [] };
+  for (let i = 0; i < rest.length; i += 1) {
+    if (rest[i].startsWith("--")) options[rest[i].slice(2)] = rest[++i];
+    else options.positional.push(rest[i]);
+  }
+  return { command, options };
+}
+
+function resolveRun(runId) {
+  const ids = fs.existsSync(runsDir)
+    ? fs.readdirSync(runsDir).filter((id) => fs.existsSync(path.join(runsDir, id, "run.json")))
+    : [];
+  if (runId) {
+    if (!ids.includes(runId)) die(`no run ${runId} under ${runsDir}`);
+  } else if (ids.length === 1) {
+    [runId] = ids;
+  } else {
+    die(ids.length ? "several runs exist; pass --run ID" : "no local runs; run bin/rgbm-local launch");
+  }
+  return JSON.parse(fs.readFileSync(path.join(runsDir, runId, "run.json"), "utf8"));
+}
+
+async function shot(options) {
+  const [target] = options.positional;
+  if (!target || !target.startsWith("/")) die("usage: shot </path> --name <name> [--run ID]");
+  if (!options.name || !/^[\w.-]+$/.test(options.name)) die("--name must be letters, digits, . _ -");
+  const run = resolveRun(options.run);
+  const out = run.evidence_dir;
+  fs.mkdirSync(out, { recursive: true });
+  for (const ext of ["png", "aria.yml", "log"]) {
+    if (fs.existsSync(path.join(out, `${options.name}.${ext}`))) {
+      die(`${options.name}.${ext} already exists in ${out}; pick a new --name`);
+    }
+  }
+
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch({ headless: true });
+  const log = [];
+  let failed = false;
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+    });
+    const page = await context.newPage();
+    page.on("console", (msg) => {
+      log.push(`console.${msg.type()}: ${msg.text()}`);
+      if (msg.type() === "error") failed = true;
+    });
+    page.on("pageerror", (err) => {
+      log.push(`pageerror: ${err.message}`);
+      failed = true;
+    });
+    page.on("requestfailed", (req) => log.push(`requestfailed: ${req.url()} ${req.failure()?.errorText}`));
+    const url = run.base_url + target;
+    const response = await page.goto(url, { waitUntil: "networkidle" });
+    const status = response?.status();
+    if (status !== 200) failed = true;
+    log.unshift(`url: ${url}`, `status: ${status}`, `title: ${await page.title()}`,
+      `run: ${run.run_id}`, `source: ${JSON.stringify(run.source)}`,
+      `captured_at: ${new Date().toISOString()}`);
+    await page.screenshot({ path: path.join(out, `${options.name}.png`), fullPage: true });
+    fs.writeFileSync(path.join(out, `${options.name}.aria.yml`), await page.locator("body").ariaSnapshot());
+  } finally {
+    await browser.close();
+    fs.writeFileSync(path.join(out, `${options.name}.log`), log.join("\n") + "\n");
+  }
+  console.log(`${failed ? "FAIL" : "OK"}  ${options.name}: ${path.join(out, options.name)}.{png,aria.yml,log}`);
+  process.exit(failed ? 1 : 0);
+}
+
+// ---- journey ---------------------------------------------------------------------
+//
+//   bin/rgbm-browser journey <file.mjs> --name <name> [--run ID]
+//
+// <file.mjs> default-exports `async function (ctx)`. ctx has:
+//   page              a Page at the phone viewport (fresh context: empty localStorage)
+//   step(label, fn)   runs fn; afterwards saves NN-<label>.png and .aria.yml. If fn
+//                     returns a Locator, the screenshot is of that element and the
+//                     snapshot is of the page it belongs to (so a step on a
+//                     freshPage() captures that page). Return a Locator: the fixed
+//                     launch bar covers parts of full-page shots.
+//   check(ok, msg)    fails the current step unless ok
+//   api(path, {method, body})  fetch against the run, no Origin header;
+//                     returns {status, json}. Use for read-back, not for the action.
+//   freshPage()       a second, independent browser context (second view)
+//   dialogs           every alert/confirm seen: {type, message, answer}
+//   answerDialogs     "accept" (default) or "dismiss"; set before the click
+//   allowConsole      RegExps for console errors this journey expects
+//   base, run         the run's base URL and run.json
+// Writes <evidence>/<name>/ with per-step artifacts and journey.log; stops at the
+// first failing step (capturing its state as NN-<label>-FAILED). Exit 0 only if
+// every step passed with no page error and no unexpected console error.
+
+async function journey(options) {
+  const [file] = options.positional;
+  if (!file) die("usage: journey <file.mjs> --name <name> [--run ID]");
+  if (!options.name || !/^[\w.-]+$/.test(options.name)) die("--name must be letters, digits, . _ -");
+  const journeyPath = path.resolve(file);
+  if (!fs.existsSync(journeyPath)) die(`no journey file ${journeyPath}`);
+  const run = resolveRun(options.run);
+  const out = path.join(run.evidence_dir, options.name);
+  if (fs.existsSync(out)) die(`${out} already exists; pick a new --name`);
+  fs.mkdirSync(out, { recursive: true });
+
+  const { chromium } = await import("playwright");
+  const { default: body } = await import(journeyPath);
+  if (typeof body !== "function") die(`${file} must default-export an async function`);
+
+  const browser = await chromium.launch({ headless: true });
+  const log = [
+    `journey: ${journeyPath}`, `run: ${run.run_id}  ${run.base_url}`,
+    `source: ${JSON.stringify(run.source)}`, `started_at: ${new Date().toISOString()}`, "",
+  ];
+  const problems = [];
+  const ctx = {
+    base: run.base_url, run, dialogs: [], answerDialogs: "accept", allowConsole: [],
+  };
+  const watch = (page, tag) => {
+    page.on("console", (msg) => {
+      log.push(`  [${tag}] console.${msg.type()}: ${msg.text()}`);
+      if (msg.type() === "error" && !ctx.allowConsole.some((re) => re.test(msg.text()))) {
+        problems.push(`unexpected console.error: ${msg.text()}`);
+      }
+    });
+    page.on("pageerror", (err) => {
+      log.push(`  [${tag}] pageerror: ${err.message}`);
+      problems.push(`page error: ${err.message}`);
+    });
+    page.on("dialog", async (dialog) => {
+      const answer = ctx.answerDialogs;
+      ctx.dialogs.push({ type: dialog.type(), message: dialog.message(), answer });
+      log.push(`  [${tag}] dialog ${dialog.type()} "${dialog.message()}" -> ${answer}`);
+      if (answer === "accept") await dialog.accept();
+      else await dialog.dismiss();
+    });
+    page.on("requestfailed", (req) => log.push(`  [${tag}] requestfailed: ${req.url()}`));
+    return page;
+  };
+  const contextOptions = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+  let pages = 0;
+  ctx.freshPage = async () => {
+    const context = await browser.newContext(contextOptions);
+    pages += 1;
+    return watch(await context.newPage(), `page${pages}`);
+  };
+  ctx.page = await ctx.freshPage();
+  ctx.check = (ok, message) => {
+    if (!ok) throw new Error(`check failed: ${message}`);
+  };
+  ctx.api = async (apiPath, { method = "GET", body: payload } = {}) => {
+    const response = await fetch(run.base_url + apiPath, {
+      method,
+      headers: payload === undefined ? {} : { "Content-Type": "application/json" },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+    });
+    const text = await response.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { json = text; }
+    log.push(`  api ${method} ${apiPath} -> ${response.status}`);
+    return { status: response.status, json };
+  };
+  let number = 0;
+  let failed = false;
+  ctx.step = async (label, fn) => {
+    number += 1;
+    const stem = `${String(number).padStart(2, "0")}-${label.replace(/[^\w.-]+/g, "-").toLowerCase()}`;
+    const before = problems.length;
+    let target = null;
+    try {
+      const result = await fn();
+      if (result && typeof result.screenshot === "function") target = result;
+      if (problems.length > before) throw new Error(problems.slice(before).join("; "));
+      log.push(`PASS ${stem}  ${label}`);
+    } catch (error) {
+      failed = true;
+      log.push(`FAIL ${stem}  ${label}`, `  ${error.message.split("\n")[0]}`);
+      await capture(ctx.page, null, path.join(out, `${stem}-FAILED`));
+      throw error;
+    }
+    await capture(ctx.page, target, path.join(out, stem));
+  };
+
+  try {
+    await body(ctx);
+    if (problems.length) {
+      failed = true;
+      log.push(`FAIL after steps: ${problems.join("; ")}`);
+    }
+  } catch (error) {
+    failed = true;
+    if (!log.some((line) => line.startsWith("FAIL"))) log.push(`FAIL outside a step: ${error.message}`);
+  } finally {
+    await browser.close();
+    log.push("", `finished_at: ${new Date().toISOString()}`, `result: ${failed ? "FAIL" : "PASS"}`);
+    fs.writeFileSync(path.join(out, "journey.log"), log.join("\n") + "\n");
+  }
+  console.log(log.filter((line) => /^(PASS|FAIL)/.test(line)).join("\n"));
+  console.log(`${failed ? "FAIL" : "OK"}  ${options.name}: ${out}/`);
+  process.exit(failed ? 1 : 0);
+}
+
+async function capture(page, target, stem) {
+  try {
+    await (target ?? page).screenshot({ path: `${stem}.png`, ...(target ? {} : { fullPage: true }) });
+    // A returned Locator may belong to a freshPage(); snapshot the page it is on.
+    const owner = target ? target.page() : page;
+    fs.writeFileSync(`${stem}.aria.yml`, await owner.locator("body").ariaSnapshot());
+  } catch (error) {
+    fs.writeFileSync(`${stem}.capture-error.txt`, String(error));
+  }
+}
+
+const { command, options } = parseArgs(process.argv.slice(2));
+if (command === "shot") await shot(options);
+else if (command === "journey") await journey(options);
+else die("usage: rgbm-browser shot </path> --name <name> [--run ID]\n" +
+  "       rgbm-browser journey <file.mjs> --name <name> [--run ID]");

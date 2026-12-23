@@ -1,0 +1,9 @@
+{
+  "name": "verify-rgbmatrix-local",
+  "private": true,
+  "description": "Browser driver for the verify-rgbmatrix-local skill. Not part of the RGBMatrix app.",
+  "type": "module",
+  "dependencies": {
+    "playwright": "1.66.0"
+  }
+}

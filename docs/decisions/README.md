@@ -1,0 +1,42 @@
+# Architecture decision records
+
+Decisions that shape the code across projects. Each record gives the context, the
+decision, its consequences, and the evidence. A superseded record stays, marked with
+what replaced it.
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-single-process-fft-runtime.md) | The FFT runtime is one process; no separate matrix process | Accepted 2026-11-20 |
+| [0002](0002-compiled-hot-path.md) | Compile modular configuration into a concrete per-frame plan; no general compositor | Accepted 2026-11-19 (supersedes the November 17 refactor design) |
+| [0003](0003-one-capture-one-transform.md) | One audio capture and one FFT per process; ranges are per-layer projections | Accepted 2026-11-22 |
+| [0004](0004-direct-backend-default.md) | `direct` is the default backend; `pillow-bulk` is explicit and deprecated | Accepted 2026-11-19; amended 2026-12-16 |
+| [0005](0005-whole-structure-updates.md) | FFT changes are whole `structure.set` documents applied between frames | Accepted 2026-11-23 |
+| [0006](0006-lan-control-access.md) | Visualization control is open on the trusted LAN until a security update | Accepted 2026-11-23; revisit in quick-items M5 |
+| [0007](0007-pi-deploys-by-commit.md) | The Pi runs exact commits deployed from the Mac; checks gate from the Mac's tools | Accepted 2026-11-20 |
+| [0008](0008-docs-in-source-repo.md) | Agent docs, plans, and workflows live in this repository; `devgit` is retired | Accepted 2026-12-22 (supersedes the 2026-11-20 companion-repo split) |
+
+## Conventions
+
+- Add a record for a decision that constrains future work beyond one project:
+  process topology, data-plane rules, public contracts, security posture, tooling.
+  Project-level choices stay in the project's `plan.md` and `STATE.md`.
+- Number sequentially; never renumber. To reverse a decision, add a new record and
+  set the old one's status to `Superseded by NNNN`.
+- Citations like "web-control-refactor D-015" name a numbered decision in a project's
+  records. Projects finished before 2026-12-22 live in the history of the retired
+  `RGBMatrix_Agents` repository (private); the ADRs here summarize the ones still in
+  force.
+
+Template:
+
+```markdown
+# NNNN: <decision>
+
+Status: Proposed | Accepted YYYY-MM-DD | Superseded by NNNN
+Source: <project and decision IDs>
+
+## Context
+## Decision
+## Consequences
+## Evidence
+```

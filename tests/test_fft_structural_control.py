@@ -1701,7 +1701,6 @@ class DebugModeRemovalTests(unittest.TestCase):
             "core/output.py",
             "visualizers/bars_unified.py",
             "docs/README.md",
-            "docs/architecture.md",
             "docs/visualizers.md",
         ):
             with self.subTest(source=relative):

@@ -1,4 +1,4 @@
-"""The FFT layer-setting tables in architecture/README.md (agent-doc-checks M5).
+"""The FFT layer-setting tables in ARCHITECTURE.md (agent-doc-checks M5).
 
 Each group of ``current_bars_settings_descriptor()`` has one generated region in the
 README, between ``<!-- BEGIN GENERATED fft-settings:<group> -->`` and
@@ -21,7 +21,7 @@ from tests.test_fft_catalog import current_bars_settings_descriptor
 
 
 ROOT = Path(__file__).resolve().parents[1]
-README = ROOT / "architecture" / "README.md"
+README = ROOT / "ARCHITECTURE.md"
 WRITE_COMMAND = "python -m tests.test_fft_settings_reference --write"
 REGION = re.compile(
     r"<!-- BEGIN GENERATED fft-settings:(?P<group>[\w-]+) -->\n"
