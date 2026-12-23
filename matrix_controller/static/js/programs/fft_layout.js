@@ -26,7 +26,7 @@ export const RANGE_RATIO = 1.05; // the narrowest range a drag makes
 export const WEIGHT_AXIS = Object.freeze([0.1, 100]); // log, plus an "off" row (D-059)
 export const FLOOR_AXIS = Object.freeze([-120, -20]); // dBFS, linear (fft-level-controls D-034)
 export const FLOOR_TICKS = Object.freeze([-120, -100, -80, -60, -40, -20]);
-export const FLOOR_OFFSET = Object.freeze([-30, 30]); // a floor point's dB offset (D-015)
+export const FLOOR_OFFSET = Object.freeze([-100, 100]); // a floor point's dB offset (auto-noise-floor D-008)
 export const NOISE_CALIBRATION_SECONDS = 10;
 export const NOISE_CALIBRATION_MARGIN_DB = 3;
 
@@ -147,7 +147,7 @@ function knotCurve(positions, values, knots) {
 // the curve sits furthest below a target (below counts double), until every bar is
 // within NOISE_CALIBRATION_FIT_DB under and NOISE_CALIBRATION_OVER_DB over it, or
 // there are 16 points. The base is the targets' median, moved only as far as the
-// ±30 dB offsets need to keep the loudest target covered.
+// offsets need to keep the loudest target covered.
 //
 // Returns null without readings, else {base, points, targets, samples, unstable,
 // clamped}: `points` are floor_points ({position, offset_db}), whole dB, rounded
@@ -220,7 +220,8 @@ export function calibratedFloorCurve(windows, positions, {marginDb = NOISE_CALIB
   const values = knots.map(index => targets[index]);
   const top = Math.max(...values);
   const bottom = Math.min(...values);
-  // Covering the loudest wins; past 60 dB of span the quietest points are lifted.
+  // Covering the loudest wins. With ±100 dB offsets over the 100 dB axis this never
+  // lifts a point, but the rule stays if the limits narrow again.
   const lowest = Math.ceil(top) - FLOOR_OFFSET[1];
   const highest = Math.max(lowest, Math.floor(bottom) - FLOOR_OFFSET[0]);
   const base = clamp(clamp(Math.round(median(measured.map(index => targets[index]))), lowest, highest),

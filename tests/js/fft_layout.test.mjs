@@ -230,7 +230,7 @@ test('calibration gives every bar its own target and fits a curve at or near it 
   // Base is the targets' median; points are whole dB and sorted, positions 3 decimals.
   assert.ok(Number.isInteger(fit.base));
   for (const point of fit.points) {
-    assert.ok(Number.isInteger(point.offset_db) && point.offset_db >= -30 && point.offset_db <= 30);
+    assert.ok(Number.isInteger(point.offset_db) && point.offset_db >= -100 && point.offset_db <= 100);
     assert.equal(point.position, Math.round(point.position * 1000) / 1000);
   }
   assert.deepEqual(fit.points.map(point => point.position), [...fit.points.map(point => point.position)].sort((a, b) => a - b));
@@ -264,29 +264,31 @@ test('empty bars follow their neighbors, and mismatched or empty readings give n
   assert.equal(rules.calibratedFloorCurve(calibrationWindows(8, () => -70), []), null);
 });
 
-test('a span past the offsets\' 60 dB covers the loudest bars and lifts the quietest', () => {
+test('a 90 dB span fits without lifting the quiet bars (auto-noise-floor D-008)', () => {
   const positions = evenPositions(32);
   const fit = rules.calibratedFloorCurve(calibrationWindows(32, b => (b < 16 ? -25 : -115)), positions);
-  assert.equal(fit.clamped, true);
+  assert.equal(fit.clamped, false);
   const floor = fittedFloor(fit, positions);
   assert.ok(floor[0] >= -22 - rules.NOISE_CALIBRATION_FIT_DB, `loud bar floor ${floor[0]}`);
-  assert.ok(floor[31] > -112);
+  assert.ok(floor[31] <= -112 + rules.NOISE_CALIBRATION_OVER_DB, `quiet bar floor ${floor[31]}`);
   // Targets clamp to the floor axis.
   const loud = rules.calibratedFloorCurve(calibrationWindows(4, () => -10), evenPositions(4));
   assert.ok(loud.targets.every(value => value === -20));
   assert.equal(loud.base, -20);
 });
 
-test('floor points drag and nudge in whole dB within 30 dB and the axis (criterion 8, D-031)', () => {
-  assert.deepEqual(rules.offsetBounds(-65), {low: -30, high: 30});
-  assert.deepEqual(rules.offsetBounds(-30), {low: -30, high: 10});
-  assert.deepEqual(rules.offsetBounds(-110), {low: -10, high: 30});
-  assert.deepEqual(rules.offsetBounds(-65.5), {low: -30, high: 30});
-  assert.deepEqual(rules.offsetBounds(-25.5), {low: -30, high: 5});
+test('floor points drag and nudge in whole dB within the offsets and the axis (criterion 8, D-031, auto-noise-floor D-008)', () => {
+  // ±100 dB spans the whole axis, so the axis is what bounds a point.
+  assert.deepEqual(rules.offsetBounds(-65), {low: -55, high: 45});
+  assert.deepEqual(rules.offsetBounds(-30), {low: -90, high: 10});
+  assert.deepEqual(rules.offsetBounds(-110), {low: -10, high: 90});
+  assert.deepEqual(rules.offsetBounds(-65.5), {low: -54, high: 45});
+  assert.deepEqual(rules.offsetBounds(-25.5), {low: -94, high: 5});
+  assert.deepEqual(rules.offsetBounds(-120), {low: 0, high: 100});
   const points = [{id: 1, position: 0, offset_db: 0}, {id: 2, position: 0.5, offset_db: 3}];
   const bounds = rules.pointBounds(points, 2);
   assert.deepEqual(rules.dragFloorPoint(0.6666, -58.6, -65, bounds), {position: 0.667, offset_db: 6});
-  assert.deepEqual(rules.dragFloorPoint(0.5, -10, -65, bounds), {position: 0.5, offset_db: 30});
+  assert.deepEqual(rules.dragFloorPoint(0.5, -10, -65, bounds), {position: 0.5, offset_db: 45});
   assert.deepEqual(rules.dragFloorPoint(0.5, -10, -30, bounds), {position: 0.5, offset_db: 10});
   assert.deepEqual(rules.dragFloorPoint(0.5, -200, -110, bounds), {position: 0.5, offset_db: -10});
   assert.deepEqual(rules.dragFloorPoint(0.0, -65.2, -65, bounds), {position: 0.001, offset_db: 0});

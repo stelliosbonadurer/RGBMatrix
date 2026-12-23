@@ -1056,7 +1056,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         `Calibrated an editable floor curve from ${fit.samples} samples. ` +
           `Added ${fftLayout.NOISE_CALIBRATION_MARGIN_DB} dB headroom. Review the curve, then Send to apply.`,
       ];
-      if (fit.clamped) notes.push('The background spans more than the floor points can follow; quiet bars were set higher than measured.');
+      if (fit.clamped) notes.push('Some floor points were set higher than measured to stay inside the offset limits.');
       if (fit.unstable) notes.push('Background changed significantly during calibration. Try again while the room is quiet.');
       calibration = {uid, state: fit.unstable ? 'warning' : 'complete', message: notes.join(' ')};
       edited();

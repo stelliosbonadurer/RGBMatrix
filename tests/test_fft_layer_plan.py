@@ -910,7 +910,7 @@ class FloorPointsFieldTests(unittest.TestCase):
         )
         items = {item["name"]: item for item in field["item_fields"]}
         self.assertEqual(set(items), {"position", "offset_db"})
-        self.assertEqual((items["offset_db"]["min"], items["offset_db"]["max"]), (-30.0, 30.0))
+        self.assertEqual((items["offset_db"]["min"], items["offset_db"]["max"]), (-100.0, 100.0))
         self.assertEqual((items["position"]["min"], items["position"]["max"]), (0.0, 1.0))
         self.assertIn("-120 and -20 dBFS", field["help"])
 
@@ -931,7 +931,7 @@ class FloorPointsFieldTests(unittest.TestCase):
     def test_bad_points_fail_naming_the_field(self) -> None:
         cases = (
             ([], "floor_points"),
-            ([{"position": 0.0, "offset_db": 31}], "floor_points[0].offset_db"),
+            ([{"position": 0.0, "offset_db": 101}], "floor_points[0].offset_db"),
             ([{"position": 0.0, "weight": 1}], "floor_points[0]"),
             ([{"position": 0.2, "offset_db": 0}, {"position": 0.2, "offset_db": 1}],
              "floor_points[1].position"),
@@ -956,7 +956,7 @@ class FloorPointsFieldTests(unittest.TestCase):
         settings.sensitivity.floor_points = [{"position": 0.5, "offset_db": 3}]
         layer = current_bars_settings_from_runtime(settings)
         self.assertEqual(layer["floor_points"], [{"position": 0.5, "offset_db": 3.0}])
-        settings.sensitivity.floor_points = [{"position": 0.5, "offset_db": 99}]
+        settings.sensitivity.floor_points = [{"position": 0.5, "offset_db": 101}]
         with self.assertRaises(ValueError):
             current_bars_settings_from_runtime(settings)
 

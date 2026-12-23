@@ -208,7 +208,7 @@ the file also has `weight_points`, those win and the old keys are ignored. The r
 `silence_threshold` setting is dropped with a note.
 
 `floor_points` shapes the floor per bar. It has 1–16 points with the same position
-rules as `weight_points`, each with an `offset_db` from −30 to +30. A bar's floor is
+rules as `weight_points`, each with an `offset_db` from −100 to +100. A bar's floor is
 `noise_floor_dbfs` plus the curve's offset at the bar's position, linear between
 points and flat beyond the first and last, kept between −120 and −20 dBFS. Positions
 are spaced by the layer's frequency scale, like the weighting points. The default, one

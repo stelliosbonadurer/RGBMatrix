@@ -1485,8 +1485,8 @@
           "name": "offset_db",
           "label": "Offset (dB)",
           "type": "number",
-          "min": -30.0,
-          "max": 30.0,
+          "min": -100.0,
+          "max": 100.0,
           "help": "Added to the noise floor for the bars at this position, in dB."
          }
         ],

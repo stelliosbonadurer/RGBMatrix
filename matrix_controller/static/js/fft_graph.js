@@ -405,7 +405,7 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
     floorDots.replaceChildren(...dots);
     floorCaption.textContent = "Each bar's floor is the base floor (dashed) plus the curve's offset at the bar, " +
       'kept between -120 and -20 dBFS; the shaded part is subtracted before weighting. Drag the tab to move the ' +
-      'base floor, or a point to shape the curve (up to 30 dB either way).';
+      'base floor, or a point to shape the curve.';
   }
 
   // The meter's marks over the floor cut (D-033), redrawn on each reading

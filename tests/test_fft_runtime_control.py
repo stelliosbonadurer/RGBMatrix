@@ -273,7 +273,7 @@ class SettingsFileTests(unittest.TestCase):
             [{"position": 0.0, "offset_db": -4.0}, {"position": 1.0, "offset_db": 4.0}],
         )
         with self.assertRaises(ValueError) as caught:
-            self._load({"floor_points": [{"position": 0, "offset_db": 40}]})
+            self._load({"floor_points": [{"position": 0, "offset_db": 140}]})
         self.assertIn("floor_points[0].offset_db", str(caught.exception))
 
     def test_silence_threshold_is_dropped_with_a_note(self) -> None:

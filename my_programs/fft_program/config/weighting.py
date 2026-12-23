@@ -31,8 +31,9 @@ DEFAULT_HIGH_FREQ_WEIGHT = 10.0
 # rules as weight points, each with a dB offset from the layer's noise_floor_dbfs.
 MIN_FLOOR_POINTS = 1
 MAX_FLOOR_POINTS = 16
-FLOOR_OFFSET_DB_MIN = -30.0
-FLOOR_OFFSET_DB_MAX = 30.0
+# The whole floor axis, so any curve inside -120..-20 dBFS fits (auto-noise-floor D-008).
+FLOOR_OFFSET_DB_MIN = -100.0
+FLOOR_OFFSET_DB_MAX = 100.0
 FLOOR_POINT_FIELDS = frozenset({"position", "offset_db"})
 
 # Canonical, hashable forms: ((position, value), ...) sorted by position.

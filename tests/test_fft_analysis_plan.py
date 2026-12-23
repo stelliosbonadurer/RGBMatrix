@@ -729,9 +729,9 @@ class FloorPointTests(unittest.TestCase):
             ([{"position": 0.0, "weight": 1}], "floor_points[0]"),
             ([0.5], "floor_points[0]"),
             ([{"position": 1.5, "offset_db": 0}], "floor_points[0].position"),
-            ([{"position": 0, "offset_db": 0}, {"position": 0.5, "offset_db": 30.1}],
+            ([{"position": 0, "offset_db": 0}, {"position": 0.5, "offset_db": 100.1}],
              "floor_points[1].offset_db"),
-            ([{"position": 0, "offset_db": -30.5}], "floor_points[0].offset_db"),
+            ([{"position": 0, "offset_db": -100.5}], "floor_points[0].offset_db"),
             ([{"position": 0, "offset_db": True}], "floor_points[0].offset_db"),
             ([{"position": 0, "offset_db": float("nan")}], "floor_points[0].offset_db"),
             ([{"position": 0.5, "offset_db": 1}, {"position": 0.5, "offset_db": 2}],
@@ -765,7 +765,7 @@ class FloorCurveCompilationTests(unittest.TestCase):
             {"floor_points": ()},
             {"floor_points": ((1.0, 0.0), (0.0, 0.0))},  # not sorted
             {"floor_points": [{"position": 0.0, "offset_db": 0.0}]},  # not canonical
-            {"floor_points": ((0.0, 31.0),)},
+            {"floor_points": ((0.0, 101.0),)},
         ):
             with self.subTest(overrides=overrides):
                 with self.assertRaises(AnalysisPlanValidationError):

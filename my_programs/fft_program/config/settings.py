@@ -128,7 +128,7 @@ class SensitivitySettings:
     # retired low_freq_weight=0.45 / high_freq_weight=10.0 curve.
     weight_points: list = field(default_factory=legacy_weight_points)
     # Noise floor curve (fft-frequency-projection D-015): {"position": 0-1 along the
-    # range, "offset_db": -30 to +30} added to noise_floor_dbfs per bar, linear
+    # range, "offset_db": -100 to +100} added to noise_floor_dbfs per bar, linear
     # between points and flat beyond the ends. The default is flat at the base.
     floor_points: list = field(default_factory=default_floor_points)
 
