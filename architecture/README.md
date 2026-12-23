@@ -486,7 +486,7 @@ when it is switched back on.
 | `spread_radius` | integer, 0-16 | `0` | How many columns to each side a bar lifts its neighbors toward its height. Higher spreads wider; 0 is off. |
 | `spread_falloff` | number, 0-1 | `0.5` | Fraction of a bar's visible height kept per column of distance, 0 to 1. Higher gives broader, flatter shoulders; 0 lifts nothing. Used only when `spread_radius` is 1-16. |
 
-The `theme` choices are `autumn`, `dynamic`, `dynamic_lateral_gradient`, `forest`, `ocean`, `rainbow`, `vice_city`, `vice_orange`, `vice_pink`, `vice_purple`, `vice_skyline`, `vice_teal`, and `warm`.
+The `theme` choices are `amethyst`, `aurora`, `autumn`, `blossom`, `dynamic`, `dynamic_lateral_gradient`, `forest`, `moonlight`, `ocean`, `rainbow`, `vice_city`, `vice_orange`, `vice_pink`, `vice_purple`, `vice_skyline`, `vice_teal`, `vu_meter`, and `warm`.
 <!-- END GENERATED fft-settings:look -->
 
 Besides the built-in choices above, a layer can name a custom theme by its `my_*` ID,

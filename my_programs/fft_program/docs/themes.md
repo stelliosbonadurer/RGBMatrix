@@ -15,6 +15,11 @@ Themes control the colors used to render the visualization.
 | `rainbow` | Full spectrum by column position | Colorful displays |
 | `dynamic` | Animated hue cycling, same color across columns | Shows, ambient |
 | `dynamic_lateral_gradient` | Animated hue cycling that drifts across columns | Shows, ambient |
+| `blossom` | Deep rose → Pink → Blush | Soft, warm pink |
+| `amethyst` | Indigo → Violet → Lavender | Cool, deep purple |
+| `aurora` | Emerald → Teal → Violet | Northern lights, cool multi-hue |
+| `vu_meter` | Green → Yellow → Red | Classic audio level meter |
+| `moonlight` | Dim slate → Silver-blue → White | Neutral, calm, or under a colorful layer |
 | `vice_pink` | Hot pink, dark → light | One layer of a multi-layer Miami look |
 | `vice_orange` | Sunset orange, dark → light | One layer of a multi-layer Miami look |
 | `vice_purple` | Violet, dark → light | One layer of a multi-layer Miami look |

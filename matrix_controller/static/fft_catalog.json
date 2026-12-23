@@ -211,10 +211,14 @@
         "group": "look",
         "type": "choice",
         "choices": [
+         "amethyst",
+         "aurora",
          "autumn",
+         "blossom",
          "dynamic",
          "dynamic_lateral_gradient",
          "forest",
+         "moonlight",
          "ocean",
          "rainbow",
          "vice_city",
@@ -223,10 +227,209 @@
          "vice_purple",
          "vice_skyline",
          "vice_teal",
+         "vu_meter",
          "warm"
         ],
         "default": "ocean",
         "choice_metadata": [
+         {
+          "name": "amethyst",
+          "description": "Indigo (low) -> Violet -> Lavender (high)",
+          "category": "default",
+          "category_label": "Default",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             30,
+             0,
+             90
+            ]
+           },
+           {
+            "position": 0.6,
+            "color": [
+             145,
+             45,
+             235
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             215,
+             175,
+             255
+            ]
+           }
+          ],
+          "copy_source": {
+           "axis": "height",
+           "stops": [
+            {
+             "position": 0.0,
+             "color": [
+              30,
+              0,
+              90
+             ]
+            },
+            {
+             "position": 0.6,
+             "color": [
+              145,
+              45,
+              235
+             ]
+            },
+            {
+             "position": 1.0,
+             "color": [
+              215,
+              175,
+              255
+             ]
+            }
+           ],
+           "overflow": [
+            [
+             {
+              "position": 0.0,
+              "color": [
+               215,
+               175,
+               255
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               235,
+               215,
+               255
+              ]
+             }
+            ],
+            [
+             {
+              "position": 0.0,
+              "color": [
+               235,
+               215,
+               255
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               255,
+               255
+              ]
+             }
+            ]
+           ]
+          }
+         },
+         {
+          "name": "aurora",
+          "description": "Emerald (low) -> Teal -> Violet (high) - northern lights",
+          "category": "default",
+          "category_label": "Default",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             0,
+             120,
+             60
+            ]
+           },
+           {
+            "position": 0.5,
+            "color": [
+             0,
+             200,
+             170
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             150,
+             80,
+             255
+            ]
+           }
+          ],
+          "copy_source": {
+           "axis": "height",
+           "stops": [
+            {
+             "position": 0.0,
+             "color": [
+              0,
+              120,
+              60
+             ]
+            },
+            {
+             "position": 0.5,
+             "color": [
+              0,
+              200,
+              170
+             ]
+            },
+            {
+             "position": 1.0,
+             "color": [
+              150,
+              80,
+              255
+             ]
+            }
+           ],
+           "overflow": [
+            [
+             {
+              "position": 0.0,
+              "color": [
+               150,
+               80,
+               255
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               215,
+               190,
+               255
+              ]
+             }
+            ],
+            [
+             {
+              "position": 0.0,
+              "color": [
+               215,
+               190,
+               255
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               255,
+               255
+              ]
+             }
+            ]
+           ]
+          }
+         },
          {
           "name": "autumn",
           "description": "Deep brown (low) -> Burnt orange -> Golden yellow (high) - autumn foliage",
@@ -267,6 +470,105 @@
            }
           ],
           "copy_source": null
+         },
+         {
+          "name": "blossom",
+          "description": "Deep rose (low) -> Pink -> Blush (high)",
+          "category": "default",
+          "category_label": "Default",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             120,
+             0,
+             45
+            ]
+           },
+           {
+            "position": 0.6,
+            "color": [
+             255,
+             60,
+             140
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             255,
+             175,
+             205
+            ]
+           }
+          ],
+          "copy_source": {
+           "axis": "height",
+           "stops": [
+            {
+             "position": 0.0,
+             "color": [
+              120,
+              0,
+              45
+             ]
+            },
+            {
+             "position": 0.6,
+             "color": [
+              255,
+              60,
+              140
+             ]
+            },
+            {
+             "position": 1.0,
+             "color": [
+              255,
+              175,
+              205
+             ]
+            }
+           ],
+           "overflow": [
+            [
+             {
+              "position": 0.0,
+              "color": [
+               255,
+               175,
+               205
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               215,
+               230
+              ]
+             }
+            ],
+            [
+             {
+              "position": 0.0,
+              "color": [
+               255,
+               215,
+               230
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               255,
+               255
+              ]
+             }
+            ]
+           ]
+          }
          },
          {
           "name": "dynamic",
@@ -414,6 +716,105 @@
            }
           ],
           "copy_source": null
+         },
+         {
+          "name": "moonlight",
+          "description": "Dim slate (low) -> Silver-blue -> White (high)",
+          "category": "default",
+          "category_label": "Default",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             30,
+             40,
+             70
+            ]
+           },
+           {
+            "position": 0.6,
+            "color": [
+             150,
+             170,
+             210
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             225,
+             232,
+             255
+            ]
+           }
+          ],
+          "copy_source": {
+           "axis": "height",
+           "stops": [
+            {
+             "position": 0.0,
+             "color": [
+              30,
+              40,
+              70
+             ]
+            },
+            {
+             "position": 0.6,
+             "color": [
+              150,
+              170,
+              210
+             ]
+            },
+            {
+             "position": 1.0,
+             "color": [
+              225,
+              232,
+              255
+             ]
+            }
+           ],
+           "overflow": [
+            [
+             {
+              "position": 0.0,
+              "color": [
+               225,
+               232,
+               255
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               255,
+               255
+              ]
+             }
+            ],
+            [
+             {
+              "position": 0.0,
+              "color": [
+               255,
+               255,
+               255
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               236,
+               200
+              ]
+             }
+            ]
+           ]
+          }
          },
          {
           "name": "ocean",
@@ -1165,6 +1566,105 @@
                200,
                255,
                250
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               255,
+               255
+              ]
+             }
+            ]
+           ]
+          }
+         },
+         {
+          "name": "vu_meter",
+          "description": "Green (low) -> Yellow -> Red (high) - classic level meter",
+          "category": "default",
+          "category_label": "Default",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             0,
+             200,
+             0
+            ]
+           },
+           {
+            "position": 0.6,
+            "color": [
+             255,
+             220,
+             0
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             255,
+             30,
+             0
+            ]
+           }
+          ],
+          "copy_source": {
+           "axis": "height",
+           "stops": [
+            {
+             "position": 0.0,
+             "color": [
+              0,
+              200,
+              0
+             ]
+            },
+            {
+             "position": 0.6,
+             "color": [
+              255,
+              220,
+              0
+             ]
+            },
+            {
+             "position": 1.0,
+             "color": [
+              255,
+              30,
+              0
+             ]
+            }
+           ],
+           "overflow": [
+            [
+             {
+              "position": 0.0,
+              "color": [
+               255,
+               30,
+               0
+              ]
+             },
+             {
+              "position": 1.0,
+              "color": [
+               255,
+               40,
+               140
+              ]
+             }
+            ],
+            [
+             {
+              "position": 0.0,
+              "color": [
+               255,
+               40,
+               140
               ]
              },
              {
