@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evolvi RGB: phone and Pi, in a browser</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0b0d0c; --panel: #121513; --line: #2a302b; --muted: #9aa39b; --accent: #d8ff54; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: #e8ece8; font: 15px/1.5 system-ui, sans-serif; }
+    header { padding: 1.2rem 2rem; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 1rem; align-items: center; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 1.2rem; }
+    header p { margin: .2rem 0 0; color: var(--muted); font-size: .875rem; max-width: 70ch; }
+    main { display: grid; grid-template-columns: auto 1fr; gap: 2.5rem; padding: 2rem; align-items: start; }
+    .side-label { font: 700 .72rem ui-monospace, monospace; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; margin: 0 0 .7rem; }
+    .phone { width: 390px; height: 800px; border: 10px solid #1d211e; border-radius: 44px; background: #000; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.45), inset 0 0 0 1px #333; position: relative; }
+    .phone iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+    .phone .loading { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 2rem; color: var(--muted); font: .85rem ui-monospace, monospace; background: #0d0f0e; }
+    [hidden] { display: none !important; }
+    .pi { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+    .board { background: #070807; border: 1px solid var(--line); padding: 1.2rem; border-radius: 6px; }
+    canvas { display: block; width: min(560px, 100%); aspect-ratio: 1; margin: 0 auto; background: #050605; image-rendering: pixelated; }
+    .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+    button, input[type=file]::file-selector-button { background: var(--panel); color: #fff; border: 1px solid #4a514b; padding: .45rem .8rem; font: inherit; font-size: .85rem; cursor: pointer; border-radius: 4px; }
+    button.active { border-color: var(--accent); color: var(--accent); }
+    button:disabled { opacity: .45; cursor: default; }
+    .stats, .status { font: .78rem ui-monospace, monospace; color: var(--muted); }
+    .status.error { color: #ff7b6b; }
+    .note { color: var(--muted); font-size: .82rem; max-width: 62ch; }
+    .footer-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+    @media (max-width: 1000px) { main { grid-template-columns: 1fr; justify-items: center; } .pi { width: 100%; } }
+    @media (max-width: 440px) { .phone { width: 100%; height: 720px; border-width: 6px; border-radius: 30px; } main { padding: 1rem; } }
+    /* Embedded in another page (?embed=1): no header, the host's background. */
+    body.embed { background: transparent; --panel: rgba(255,255,255,.05); --line: rgba(255,255,255,.12); --muted: rgba(255,255,255,.62); }
+    body.embed .board { background: rgba(0,0,0,.35); }
+    body.embed header { display: none; }
+    body.embed main { padding: 1.5rem 0 .5rem; }
+  </style>
+</head>
+<body>
+  <script>
+    // ?embed=1 hides the header; ?accent=rrggbb matches the host page.
+    const options = new URLSearchParams(location.search);
+    if (options.has('embed')) document.body.classList.add('embed');
+    const accent = options.get('accent');
+    if (accent && /^[0-9a-f]{6}$/i.test(accent)) document.documentElement.style.setProperty('--accent', `#${accent}`);
+  </script>
+  <header>
+    <div>
+      <h1>Evolvi RGB: the phone controller and the Pi, in one browser tab</h1>
+      <p>Left: the controller's real phone pages. Right: the Pi. Its real control plane and FFT runtime run as Python in your browser (Pyodide), with no server.</p>
+    </div>
+  </header>
+  <main>
+    <section aria-label="Phone">
+      <p class="side-label">Phone · the controller's web pages</p>
+      <div class="phone">
+        <div class="loading" id="phone-loading">Starting the Pi…</div>
+        <iframe id="phone" title="Evolvi RGB phone controller" hidden></iframe>
+      </div>
+    </section>
+    <section class="pi" aria-label="Raspberry Pi and panel">
+      <p class="side-label">Raspberry Pi · 64×64 panel</p>
+      <div class="board"><canvas id="panel" width="512" height="512" aria-label="LED panel output"></canvas></div>
+      <div id="stats" class="stats">panel idle: start Music FFT on the phone</div>
+      <div>
+        <p class="side-label">Into the Pi's USB microphone</p>
+        <div class="row">
+          <button id="src-synth" disabled>Demo track</button>
+          <button id="src-mic" disabled>Your microphone</button>
+          <input id="src-file" type="file" accept="audio/*" disabled>
+          <button id="src-off" disabled>Silence</button>
+        </div>
+      </div>
+      <p id="status" class="status" role="status">Loading…</p>
+      <div class="footer-row">
+        <p class="note">Bluetooth audio and Wi-Fi setup need the real hardware, so the demo leaves them out. Other programs are coming. Scenes you save stay in this browser.</p>
+        <button id="reset" title="Forget saved scenes, settings and custom themes">Reset demo</button>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="demo.js"></script>
+</body>
+</html>
