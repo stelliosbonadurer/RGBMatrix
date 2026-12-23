@@ -10,7 +10,6 @@ from .definitions import (
     CELLULAR_AUTOMATA_PARAMETERS,
     FFT_PARAMETERS,
     GRAPH_TRAVERSAL_PARAMETERS,
-    MASTER_THEOREM_PARAMETERS,
     MATRIX_PARAMETERS,
     NETWORK_WATCHER_PARAMETERS,
     SORT_PARAMETERS,
@@ -417,21 +416,6 @@ def build_default_registry(
                 ),
                 # Read-only phone view plus Test alert (network-watcher D-007).
                 supports_live_control=True,
-                matrix_parameters=MATRIX_PARAMETERS,
-            ),
-            VisualizationSpec(
-                visualization_id="master_theorem",
-                display_name="Master Theorem",
-                description="Builds a recurrence tree and highlights where its work is concentrated.",
-                script_path=(
-                    root / "my_programs" / "dsa_visualizations" / "master_theorem.py"
-                ),
-                working_directory=root / "my_programs" / "dsa_visualizations",
-                parameters=_program_parameters(
-                    MASTER_THEOREM_PARAMETERS,
-                    defaults.get("master_theorem", {}),
-                ),
-                supports_live_control=False,
                 matrix_parameters=MATRIX_PARAMETERS,
             ),
         )

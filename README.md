@@ -3,7 +3,7 @@
 A Raspberry Pi that drives a 64×64 RGB LED panel, controlled from your phone. Its main
 program is a real-time music visualizer that listens through a USB microphone or to a
 phone streaming over Bluetooth. There are also teaching visualizations for sorting
-algorithms, graph traversal, and the Master Theorem.
+algorithms and graph traversal.
 
 Open the Pi's web page on your phone, pick a program, adjust it, and send it to the
 panel. You don't need a keyboard, SSH, or a monitor.
@@ -73,7 +73,7 @@ above has been tested.
   visualizer: capture, a shared FFT, per-layer bar mappings, themes, and two output
   backends.
 - [`my_programs/dsa_visualizations/`](my_programs/dsa_visualizations/) holds the
-  graph-traversal and Master Theorem visualizations.
+  graph-traversal visualization.
   [`my_programs/visualize_sorts.py`](my_programs/visualize_sorts.py) holds the
   sorting animations.
 
@@ -152,7 +152,6 @@ path.
 | Music FFT | `fft` | Layered spectrum bars from the mic or a Bluetooth phone |
 | Sorting algorithms | `sorts` | Animated sorts, one at a time or in a random loop |
 | Graph traversal | `graph_traversal` | BFS, DFS, Dijkstra, components, and Prim/Kruskal on a seeded planar graph |
-| Master Theorem | `master_theorem` | The recurrence tree for `T(n) = aT(n/b) + n^k` |
 
 ## Setting up a Pi
 
@@ -270,7 +269,7 @@ FFT.
 | `matrix_controller/` | Web service, supervisor, pairing, scenes and layers, Bluetooth, phone pages (`static/`) |
 | `matrix_network/` | Root network helper and recovery-button watcher |
 | `my_programs/fft_program/` | The music visualizer and its docs (`docs/`) |
-| `my_programs/dsa_visualizations/` | Graph traversal and Master Theorem |
+| `my_programs/dsa_visualizations/` | Graph traversal |
 | `my_programs/` (other files) | Sorting and older standalone experiments |
 | `config/` | Launch defaults and matrix settings |
 | `deploy/` | systemd units, the Bluetooth audio bridge, onboard-audio settings |

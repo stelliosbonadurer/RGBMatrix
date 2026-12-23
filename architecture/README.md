@@ -600,7 +600,7 @@ retry networks; the user explicitly requests a retry from the setup page.
 | [`matrix_controller/`](../matrix_controller/) | HTTP service, program catalog, supervisor, scenes and saved layers, Bluetooth, pairing, and phone UI |
 | [`matrix_network/`](../matrix_network/) | Privileged NetworkManager policy and recovery-button service |
 | [`my_programs/fft_program/`](../my_programs/fft_program/) | Audio capture, FFT analysis, layer planning, themes, and rendering |
-| [`my_programs/dsa_visualizations/`](../my_programs/dsa_visualizations/) | Graph traversal and Master Theorem visualizations |
+| [`my_programs/dsa_visualizations/`](../my_programs/dsa_visualizations/) | Graph traversal visualization |
 | [`config/`](../config/) | Tracked controller, launch, and matrix defaults |
 | [`deploy/`](../deploy/) | systemd units, Bluetooth bridge, and audio deployment helpers |
 | [`tools/`](../tools/) | FFT structure tool and Pi deploy/check utilities |

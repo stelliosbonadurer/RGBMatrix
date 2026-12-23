@@ -35,18 +35,6 @@
     "fft": {
       "audio_source": "usb-mic"
     },
-    "master_theorem": {
-      "example": "custom",
-      "a": 2,
-      "b": 2,
-      "n": 32,
-      "k": 1.0,
-      "base_case": 1,
-      "animate": false,
-      "delay": 0.45,
-      "hold": 3.0,
-      "cycles": 0
-    },
     "graph_traversal": {
       "n": 12,
       "e": 0,

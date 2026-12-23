@@ -185,7 +185,7 @@ class ImportBoundaryTests(unittest.TestCase):
 
     def test_dsa_models_and_renderers_import_no_hardware_or_audio(self) -> None:
         problems = []
-        for name in ("model.py", "rendering.py", "graph_model.py", "graph_rendering.py"):
+        for name in ("graph_model.py", "graph_rendering.py"):
             seen = _reachable(DSA_ROOT / name)
             for path, (_parent, external) in seen.items():
                 for bad in sorted(external & {"rgbmatrix", "sounddevice"}):

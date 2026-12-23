@@ -187,82 +187,6 @@ SORT_PARAMETERS: tuple[ParameterSpec, ...] = (
 )
 
 
-MASTER_THEOREM_PARAMETERS: tuple[ParameterSpec, ...] = (
-    *MATRIX_PARAMETERS,
-    ParameterSpec(
-        "example",
-        "--example",
-        "enum",
-        "custom",
-        "Use a named recurrence example instead of the custom a, b, n, and k values.",
-        choices=(
-            "custom",
-            "binary_search",
-            "merge_sort",
-            "root_heavy",
-            "strassen",
-            "leaf_heavy",
-        ),
-    ),
-    ParameterSpec("a", "--a", "int", 2, "Recursive calls made by each node.", 1, 8),
-    ParameterSpec("b", "--b", "int", 2, "Input-size divisor for each child.", 2, 8),
-    ParameterSpec("n", "--n", "int", 32, "Literal root input width in pixels.", 2, 32),
-    ParameterSpec(
-        "k",
-        "--k",
-        "float",
-        1.0,
-        "Exponent in the non-recursive work f(n) = n^k.",
-        0.0,
-        4.0,
-    ),
-    ParameterSpec(
-        "base_case",
-        "--base-case",
-        "int",
-        1,
-        "Problem size at which recursion stops.",
-        1,
-        64,
-    ),
-    ParameterSpec(
-        "animate",
-        "--animate",
-        "bool",
-        False,
-        "Legacy animation switch; the refactored matrix view is static.",
-        negative_cli_flag="--no-animate",
-    ),
-    ParameterSpec(
-        "delay",
-        "--delay",
-        "float",
-        0.45,
-        "Seconds between level-reveal and comparison frames.",
-        0.02,
-        5.0,
-    ),
-    ParameterSpec(
-        "hold",
-        "--hold",
-        "float",
-        3.0,
-        "Seconds to hold the final Master Theorem result.",
-        0.1,
-        30.0,
-    ),
-    ParameterSpec(
-        "cycles",
-        "--cycles",
-        "int",
-        0,
-        "Animation cycles before exit; zero repeats continuously.",
-        0,
-        1000,
-    ),
-)
-
-
 GRAPH_TRAVERSAL_PARAMETERS: tuple[ParameterSpec, ...] = (
     *MATRIX_PARAMETERS,
     ParameterSpec("n", "--n", "int", 12, "Number of graph nodes.", 2, 32),
@@ -771,7 +695,6 @@ def application_parameters(visualization_id: str) -> tuple[ParameterSpec, ...]:
         "cellular_automata": CELLULAR_AUTOMATA_PARAMETERS,
         "fft": FFT_PARAMETERS,
         "graph_traversal": GRAPH_TRAVERSAL_PARAMETERS,
-        "master_theorem": MASTER_THEOREM_PARAMETERS,
         "network_watcher": NETWORK_WATCHER_PARAMETERS,
         "sorts": SORT_PARAMETERS,
     }

@@ -22,7 +22,6 @@ class RegistryTests(unittest.TestCase):
                 "cellular_automata",
                 "fft",
                 "graph_traversal",
-                "master_theorem",
                 "network_watcher",
                 "sorts",
                 "system_info",
@@ -34,7 +33,7 @@ class RegistryTests(unittest.TestCase):
         # If a future definition imports either application, this test environment's
         # missing rgbmatrix binding will make the regression visible.
         listing = [item.as_public_dict() for item in self.registry.list()]
-        self.assertEqual(len(listing), 7)
+        self.assertEqual(len(listing), 6)
         by_id = {item["id"]: item for item in listing}
         self.assertEqual(by_id["system_info"]["parameters"], [])
         self.assertTrue(all(by_id[item]["parameters"] for item in by_id if item != "system_info"))
@@ -174,11 +173,6 @@ class RegistryTests(unittest.TestCase):
         sorts = self.registry.get("sorts")
         with self.assertRaises(ValidationError):
             sorts.validate_parameters({"delay": math.inf})
-
-        theorem = self.registry.get("master_theorem")
-        for supplied in ({"a": 0}, {"b": 1}, {"n": 257}, {"k": -1.0}):
-            with self.subTest(supplied=supplied), self.assertRaises(ValidationError):
-                theorem.validate_parameters(supplied)
 
     def test_defaults_are_fresh_and_deterministic(self) -> None:
         fft = self.registry.get("fft")

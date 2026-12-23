@@ -28,7 +28,7 @@ class LauncherArgumentTests(unittest.TestCase):
         argv = [
             "launch_rgbmatrix.py",
             "--program",
-            "my_programs.dsa_visualizations.master_theorem",
+            "my_programs.dsa_visualizations.graph_traversal",
             "--a",
             "4",
             "--b",

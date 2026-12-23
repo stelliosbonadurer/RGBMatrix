@@ -41,8 +41,6 @@ EXTRA_VALUES = {
     "led_pixel_mapper": ("Rotate:90", "U-mapper;Rotate:180"),
     "led_panel_type": ("FM6126A",),
     "delay": (0.0, 2.0, 0.00005, 1.25, 0.1, 0.0001),
-    "k": (4.0, 0.5, 2.5),
-    "hold": (0.1, 30.0),
     "frame_duration": (0.01, 10.0, 0.333),
     "directed": (True,),
     "connected": (False,),
@@ -102,7 +100,7 @@ class FlagFixtureTests(unittest.TestCase):
         self.assertIn(["--not-connected"], argv)
         self.assertIn(["--led-no-hardware-pulse", "1"], argv)
         self.assertIn(["--delay", "5e-05"], argv)
-        self.assertIn(["--k", "1.0"], argv)
+        self.assertIn(["--delay", "2.0"], argv)  # a whole float keeps its ".0"
         self.assertIn(["--led-pixel-mapper", ""], argv)
 
 

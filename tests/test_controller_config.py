@@ -30,8 +30,6 @@ class ControllerConfigTests(unittest.TestCase):
         self.assertEqual(config.matrix_defaults["led_slowdown_gpio"], 2)
         # D-050: the audio source is FFT's only launch option.
         self.assertEqual(config.visualization_defaults["fft"], {"audio_source": "usb-mic"})
-        self.assertEqual(config.visualization_defaults["master_theorem"]["a"], 2)
-        self.assertFalse(config.visualization_defaults["master_theorem"]["animate"])
         self.assertEqual(config.visualization_defaults["graph_traversal"]["e"], 0)
         self.assertEqual(
             config.visualization_defaults["graph_traversal"]["display_mode"],
@@ -87,7 +85,6 @@ class ControllerConfigTests(unittest.TestCase):
                     "visualizations": {
                         "graph_traversal": {"n": 20, "traverse": "dfs"},
                         "sorts": {"sort": "bubble"},
-                        "master_theorem": {"a": 3},
                     },
                 }
             )
@@ -96,7 +93,6 @@ class ControllerConfigTests(unittest.TestCase):
         graph = registry.get("graph_traversal").validate_parameters({})
         self.assertEqual((graph["n"], graph["traverse"]), (20, "dfs"))
         self.assertEqual(registry.get("sorts").validate_parameters({})["sort"], "bubble")
-        self.assertEqual(registry.get("master_theorem").validate_parameters({})["a"], 3)
 
     def test_shipped_config_applies_to_graph_traversal(self) -> None:
         config = load_controller_config(
