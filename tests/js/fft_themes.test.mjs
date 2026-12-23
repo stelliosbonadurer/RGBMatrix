@@ -137,8 +137,8 @@ test('the fallback note and the layer summary use a theme\'s display name when i
   assert.equal(themes.fallbackNote([{layer_id: 'a', theme: 'my_x'}, {layer_id: 'b', theme: 'my_y'}], 'ocean', labelOf),
     "Dusk isn't saved on the Pi, so layer a uses ocean. my_y isn't saved on the Pi, so layer b uses ocean.");
   const layer = {visible: true, settings: {theme: 'my_x'}};
-  assert.equal(fft.layerSummary(layer, labelOf), 'Dusk');
-  assert.equal(fft.layerSummary(layer), 'my_x');
+  assert.deepEqual(fft.layerSummary(layer, labelOf), ['Dusk']);
+  assert.deepEqual(fft.layerSummary(layer), ['my_x']);
 });
 
 test('a new theme is valid, with a random ID and the next free name (quick-items D-017, D-018)', () => {

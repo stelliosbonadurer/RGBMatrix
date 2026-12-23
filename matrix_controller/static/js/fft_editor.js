@@ -725,6 +725,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     min.element.before(graph.strip);
     graph.strip.after(pair);
     pair.append(min.element, max.element);
+    // Min and Max Hz explain themselves; without help text the two boxes match.
+    for (const field of [min, max]) field.element.querySelector('.field-help')?.remove();
     // The scale sits between the range and the detail view it spaces.
     if (scale) {
       pair.after(scale.element);
@@ -1071,6 +1073,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     typeSelect.replaceChildren(...types.map(type => h('option', {value: type}, type)));
     const backends = fft.outputBackends(info);
     outputSelect.replaceChildren(...backends.map(name => h('option', {value: name}, name)));
+    outputPanel.hidden = backends.length < 2;
   }
 
   // Replaces the draft with the baseline (a load, a reply, or Discard). The open
@@ -1535,7 +1538,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       row.up.setAttribute('aria-label', `Move ${name || 'layer'} up`);
       row.down.setAttribute('aria-label', `Move ${name || 'layer'} down`);
       row.remove.setAttribute('aria-label', `Remove ${name || 'layer'}`);
-      row.summary.textContent = fft.layerSummary(layer, themeLabel);
+      row.summary.replaceChildren(...fft.layerSummary(layer, themeLabel)
+        .map(line => h('span', {className: 'layer-summary-line'}, line)));
       const rowChanges = changes.rows[layer.uid];
       row.unsent.hidden = !rowChanges;
       row.unsent.textContent = rowChanges === 'new' ? 'new' : `${rowChanges}`;

@@ -33,7 +33,8 @@ const layer = (name, settings = {}, extra = {}) => ({
 test('the catalog has the shape the page reads', () => {
   const structure = catalog.structure;
   assert.equal(fft.maxLayers(structure), 8);
-  assert.deepEqual(fft.outputBackends(structure), ['direct', 'pillow-bulk']);
+  assert.deepEqual(structure.capabilities.output_backends, ['direct', 'pillow-bulk']);
+  assert.deepEqual(fft.outputBackends(structure), ['direct'], 'the page does not offer pillow-bulk');
   const facts = fft.analyzerFacts(structure, catalog.assumed_until_launch);
   assert.deepEqual([facts.sampleRate, facts.fftSize, facts.blockSize], [44100, 8192, 512]);
   assert.ok(facts.assumed.has('sample_rate'));
@@ -159,7 +160,7 @@ test('another layer type shows its own groups as sections, never an empty one (D
 });
 
 test('layer disclosure memory defaults, migrates names, prunes removed layers, and stays bounded', () => {
-  assert.deepEqual(fft.defaultLayerSectionState(), {range: false, level: false, appearance: true});
+  assert.deepEqual(fft.defaultLayerSectionState(), {range: false, level: false, appearance: false});
   const old = {bass: {range: true, level: false, appearance: true},
     gone: {range: false, level: true, appearance: false}};
   const next = fft.reconcileLayerSectionStates(old, [
@@ -168,7 +169,7 @@ test('layer disclosure memory defaults, migrates names, prunes removed layers, a
   ]);
   assert.deepEqual(next, {
     'low bass': {range: true, level: false, appearance: true},
-    treble: {range: false, level: false, appearance: true},
+    treble: {range: false, level: false, appearance: false},
   });
   const many = Array.from({length: 12}, (_item, index) => ({name: `layer ${index}`}));
   assert.equal(Object.keys(fft.reconcileLayerSectionStates({}, many)).length, 8);
@@ -183,7 +184,7 @@ test('layer disclosure storage round-trips valid state and ignores malformed rec
   const states = {bass: {range: true, level: true, appearance: false}};
   assert.equal(fft.writeLayerSectionStates(storage, states), true);
   assert.deepEqual(fft.readLayerSectionStates(storage), states);
-  assert.deepEqual(fft.layerSectionState(states, 'missing'), {range: false, level: false, appearance: true});
+  assert.deepEqual(fft.layerSectionState(states, 'missing'), {range: false, level: false, appearance: false});
   for (const raw of ['not json', '{}', '{"version":2,"layers":{}}',
     '{"version":1,"layers":{"bass":{"range":"yes"}}}', '{"version":1,"layers":{"bass":{}}}']) {
     values.set(fft.LAYER_SECTION_STORAGE_KEY, raw);
@@ -491,8 +492,8 @@ test('Send update relaunches for a changed analysis window (fft-analysis-window 
 });
 
 test('row summaries and Hz formatting', () => {
-  assert.equal(fft.layerSummary({visible: true, settings: {theme: 'ocean', min_freq: 100, max_freq: 6300}}), 'ocean · 100 Hz–6.3 kHz');
-  assert.equal(fft.layerSummary({visible: false, settings: {theme: 'warm', min_freq: 40, max_freq: 250}}), 'warm · 40 Hz–250 Hz · hidden');
+  assert.deepEqual(fft.layerSummary({visible: true, settings: {theme: 'ocean', min_freq: 100, max_freq: 6300}}), ['100 Hz–6.3 kHz', 'ocean']);
+  assert.deepEqual(fft.layerSummary({visible: false, settings: {theme: 'warm', min_freq: 40, max_freq: 250}}), ['40 Hz–250 Hz', 'warm · hidden']);
   assert.equal(fft.formatHz(44100), '44.1 kHz');
   assert.equal(fft.formatHz(1234.5), '1.23 kHz');
   assert.equal(fft.sourceLabel('usb-mic'), 'USB mic');

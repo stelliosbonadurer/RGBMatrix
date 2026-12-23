@@ -819,6 +819,7 @@ details.panel[open] > summary { margin-bottom: 12px; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.layer-summary-line { display: block; overflow: hidden; text-overflow: ellipsis; }
 
 .layer-body { padding: 0 12px 12px; border-top: 1px solid var(--line); }
 .layer-body > .fields:first-child { padding-top: 6px; }

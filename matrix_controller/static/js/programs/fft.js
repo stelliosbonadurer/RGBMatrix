@@ -40,10 +40,16 @@ export function analyzerIdsFor(structure, layerType) {
   return ids.filter(id => accepted.includes(typeOf.get(id)));
 }
 
+// pillow-bulk stays a qualification backend for tools/fft_layers.py and the Pi
+// checks; the page doesn't offer it, so a scene stored with it loads as direct.
+const PAGE_HIDDEN_BACKENDS = new Set(['pillow-bulk']);
+
 export function outputBackends(structure) {
   const listed = structure?.capabilities?.output_backends;
-  if (Array.isArray(listed) && listed.length) return listed;
-  return structure?.output_backend ? [structure.output_backend] : [];
+  const offered = Array.isArray(listed) && listed.length
+    ? listed
+    : structure?.output_backend ? [structure.output_backend] : [];
+  return offered.filter(name => !PAGE_HIDDEN_BACKENDS.has(name));
 }
 
 export function maxLayers(structure) {
@@ -296,10 +302,10 @@ export function layerSections(descriptor) {
   return sections.filter(section => section.fields.length);
 }
 
-// Which sections start open: Appearance for bars, else the first section.
+// Which sections start open: none for bars, else the first section.
 export function defaultLayerSectionState(sections = BARS_SECTIONS) {
   const ids = sections.map(section => section.id);
-  const open = ids.includes('appearance') ? 'appearance' : ids[0];
+  const open = ids.includes('appearance') ? null : ids[0];
   return Object.fromEntries(ids.map(id => [id, id === open]));
 }
 
@@ -717,15 +723,18 @@ export function locateError(path) {
   return {target: 'layer', index, field: null};
 }
 
-// One closed row's summary line (D-052): theme and range, and "hidden". `labelOf`
-// names a theme ID (quick-items D-016).
+// One closed row's summary (D-052), one line each: range, then theme, with
+// "hidden" on the last line. `labelOf` names a theme ID (quick-items D-016).
 export function layerSummary(layer, labelOf = id => id) {
   const settings = layer.settings || {};
-  const parts = [];
-  if (typeof settings.theme === 'string') parts.push(labelOf(settings.theme));
+  const lines = [];
   if (Number.isFinite(settings.min_freq) && Number.isFinite(settings.max_freq)) {
-    parts.push(`${formatHz(settings.min_freq)}–${formatHz(settings.max_freq)}`);
+    lines.push(`${formatHz(settings.min_freq)}–${formatHz(settings.max_freq)}`);
   }
-  if (!layer.visible) parts.push('hidden');
-  return parts.join(' · ');
+  if (typeof settings.theme === 'string') lines.push(labelOf(settings.theme));
+  if (!layer.visible) {
+    if (lines.length) lines[lines.length - 1] += ' · hidden';
+    else lines.push('hidden');
+  }
+  return lines;
 }

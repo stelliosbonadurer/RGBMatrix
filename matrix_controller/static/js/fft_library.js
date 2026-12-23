@@ -214,7 +214,7 @@ function cardSummary(title, line, badge = null, description = '') {
     h('span', {className: 'library-card-text'},
       h('span', {className: 'library-card-name'}, title),
       description ? h('span', {className: 'library-card-description'}, description) : null,
-      h('span', {className: 'library-card-line'}, line)));
+      ...(Array.isArray(line) ? line : [line]).map(text => h('span', {className: 'library-card-line'}, text))));
 }
 
 function facts(list) {
