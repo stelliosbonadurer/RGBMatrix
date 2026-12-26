@@ -1,8 +1,9 @@
 # Roadmap and deferred work
 
 Issues and ideas that are outside the active project. **Nothing here is approved
-work, and this is not a queue.** The active project is
-[quick-items](plans/quick-items/SCOPE.md); its milestones are the approved work.
+work, and this is not a queue.** The active projects are
+[quick-items](plans/quick-items/SCOPE.md) and
+[flight-tracker](plans/flight-tracker/SCOPE.md); their milestones are the approved work.
 
 ## Lifecycle
 
@@ -72,6 +73,9 @@ control connection (not reproduced). Next: reproduce with a local child, then se
 the stops once before raising the limit.
 
 ## Quick items
+
+### 2026-12-26 · flight tracker · medium · Wrong routes from adsbdb
+adsbdb's route data is fixed per callsign, and 2 of 8 routes in the M1 live probes were wrong (a flight landing at the probed airport listed between two others; `routes.py`). Next: after M2, see how often it shows; a plausibility check (does the position, and the climb or descent near home, fit the origin or destination?) could hide or flag it. From flight-tracker M1 (2026-12-26-1).
 
 ### 2026-12-22 · fft runtime, pi tools · medium · Telemetry follows only the bars result
 Telemetry's frame sequence and result age, and the live content FPS, come from the bars analyzer's lease (`main.py`, `core/audio.py` `last_acquired_analysis_*`). With only a `music-automata` layer the age is time since boot and unique FPS ~0, so `pi_cycle check` fails `result_age_p95`. Next: take sequence and age from the result each frame reads, or skip the gate when no bars layer draws. From music-automata Pi check.

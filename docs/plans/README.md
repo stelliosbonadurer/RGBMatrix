@@ -8,6 +8,9 @@ decisions that outlive a project are in [`../decisions/`](../decisions/README.md
 - [quick-items](quick-items/SCOPE.md): the promoted quick items, FFT session resume,
   and a noise-floor override, one per milestone, then a final check. Started
   2026-12-02; M1–M4 are done, M5–M11 are todo. State: [STATE.md](quick-items/STATE.md).
+- [flight-tracker](flight-tracker/SCOPE.md): a new program showing the flights near
+  home on the panel from adsb.lol data, with a phone page. Started 2026-12-26; M1 is done,
+  M2–M5 are todo. State: [STATE.md](flight-tracker/STATE.md).
 
 ## Finished projects
 

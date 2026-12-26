@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 from collections import deque
 from pathlib import Path
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +19,7 @@ FFT_ROOT = ROOT / "my_programs" / "fft_program"
 DSA_ROOT = ROOT / "my_programs" / "dsa_visualizations"
 CA_ROOT = ROOT / "my_programs" / "cellular_automata"
 NW_ROOT = ROOT / "my_programs" / "network_watcher"
+FT_ROOT = ROOT / "my_programs" / "flight_tracker"
 # The two cellular-automata files that drive the panel; everything else is pure.
 CA_PANEL_ENTRY_POINTS = frozenset({"main.py", "legacy_baseline.py"})
 
@@ -54,7 +56,7 @@ def _search_roots(path: Path) -> list[Path]:
         return [ROOT, FFT_ROOT]
     # The cellular-automata entry points put my_programs/ on sys.path and import
     # ``cellular_automata.*`` and ``dsa_visualizations.*`` as top-level names.
-    if CA_ROOT in path.parents or NW_ROOT in path.parents:
+    if CA_ROOT in path.parents or NW_ROOT in path.parents or FT_ROOT in path.parents:
         return [ROOT, ROOT / "my_programs"]
     return [ROOT]
 
@@ -244,6 +246,19 @@ class ImportBoundaryTests(unittest.TestCase):
                 if path.name not in ("main.py", "panel.py"):
                     banned.add("rgbmatrix")
                 for bad in sorted(external & banned):
+                    problems.append(f"{bad} via {_chain(seen, reached)}")
+        self.assertEqual(problems, [])
+
+    def test_flight_tracker_is_standard_library_apart_from_main(self) -> None:
+        # flight-tracker: no new packages on the Pi; only main.py and panel.py may drive the panel.
+        problems = []
+        for path in _python_files(FT_ROOT):
+            seen = _reachable(path)
+            for reached, (_parent, external) in seen.items():
+                allowed = set(sys.stdlib_module_names)
+                if path.name in ("main.py", "panel.py"):
+                    allowed.add("rgbmatrix")
+                for bad in sorted(external - allowed):
                     problems.append(f"{bad} via {_chain(seen, reached)}")
         self.assertEqual(problems, [])
 
