@@ -355,7 +355,9 @@ breathing border), `alert_hold_seconds` 3–300 (30), `forget_minutes` 1–1440 
 
 ## Flight Tracker details
 
-Decisions are in the [flight-tracker project](plans/flight-tracker/SCOPE.md).
+Decision numbers are the flight-tracker project's (complete 2026-12-27; its records are in
+git history at `c717233`). Lasting ones are [ADR-0009](decisions/0009-private-program-files.md)
+and [ADR-0010](decisions/0010-third-party-hosts-from-the-phone.md).
 Parameters: `radius_km` 1–450 (15), `min_altitude_ft` and `max_altitude_ft` 0–60000
 (0 and 60000 mean no limit), `show_ground`, `hide_unknown_routes`, `max_flights` 1–10
 (5), `display_seconds` 3, 5, 10 or 20 (5), `units` (D-014), and `time_zone`.

@@ -8,9 +8,6 @@ decisions that outlive a project are in [`../decisions/`](../decisions/README.md
 - [quick-items](quick-items/SCOPE.md): the promoted quick items, FFT session resume,
   and a noise-floor override, one per milestone, then a final check. Started
   2026-12-02; M1–M4 are done, M5–M11 are todo. State: [STATE.md](quick-items/STATE.md).
-- [flight-tracker](flight-tracker/SCOPE.md): a new program showing the flights near
-  home on the panel from adsb.lol data, with a phone page. Started 2026-12-26; M1–M3b are
-  done, M4 is paused after its direct run, M5 is todo. State: [STATE.md](flight-tracker/STATE.md).
 
 ## Finished projects
 
@@ -19,6 +16,12 @@ agent-doc-checks, auto-noise-floor, network-watcher) and their session records l
 the history of the retired `RGBMatrix_Agents` repository. Their lasting decisions are in
 [`../decisions/`](../decisions/README.md), their measurements in
 [`../benchmarks/`](../benchmarks/README.md), and their open items in the roadmap.
+
+- flight-tracker (2026-12-26 to 2026-12-27): Flight Tracker, the flights near home on the
+  panel from adsb.lol and adsbdb, with a phone page, list, radar, street map, and place
+  search. Complete without its offline Pi step and the optional M5 (D-024). Records in
+  git history at `c717233`; lasting decisions in ADR-0009 and ADR-0010; the program is
+  described in [`../programs.md`](../programs.md#flight-tracker-details).
 
 ## Layout
 

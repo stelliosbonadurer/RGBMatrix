@@ -1,9 +1,8 @@
 # Roadmap and deferred work
 
 Issues and ideas that are outside the active project. **Nothing here is approved
-work, and this is not a queue.** The active projects are
-[quick-items](plans/quick-items/SCOPE.md) and
-[flight-tracker](plans/flight-tracker/SCOPE.md); their milestones are the approved work.
+work, and this is not a queue.** The active project is
+[quick-items](plans/quick-items/SCOPE.md); its milestones are the approved work.
 
 ## Lifecycle
 

@@ -14,6 +14,8 @@ what replaced it.
 | [0006](0006-lan-control-access.md) | Visualization control is open on the trusted LAN until a security update | Accepted 2026-11-23; revisit in quick-items M5 |
 | [0007](0007-pi-deploys-by-commit.md) | The Pi runs exact commits deployed from the Mac; checks gate from the Mac's tools | Accepted 2026-11-20 |
 | [0008](0008-docs-in-source-repo.md) | Agent docs, plans, and workflows live in this repository; `devgit` is retired | Accepted 2026-12-22 (supersedes the 2026-11-20 companion-repo split) |
+| [0009](0009-private-program-files.md) | Personal data reaches a program only through a private program file, never argv or the status | Accepted 2026-12-27 |
+| [0010](0010-third-party-hosts-from-the-phone.md) | Third-party hosts are fetched by the phone; only that page's CSP names them | Accepted 2026-12-27 |
 
 ## Conventions
 
