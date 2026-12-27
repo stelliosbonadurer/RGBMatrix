@@ -19,6 +19,7 @@ Only the following programs are exposed through `matrix_controller.Registry`:
 | `graph_traversal` | `my_programs/dsa_visualizations/graph_traversal.py` | Seeded, connected BFS on an acyclic planar graph | HUB75 matrix, `rgbmatrix` |
 | `cellular_automata` | `my_programs/cellular_automata/main.py` | Life from a random board (30%, seed 0) at 10 generations/s, white | HUB75 matrix, `rgbmatrix`, NumPy |
 | `network_watcher` | `my_programs/network_watcher/main.py` | Scan every 30 s, 30 s info card with a 7.5 s breathing border first, forget after 10 min | HUB75 matrix, `rgbmatrix`, `ip` (iproute2), an IPv4 network |
+| `flight_tracker` | `my_programs/flight_tracker/main.py` | Flights within 15 km of the saved home, the nearest 5 taking turns for 5 s each, aviation units | HUB75 matrix, `rgbmatrix`, internet access (adsb.lol, adsbdb), a home location saved from the phone |
 
 The broader discovery results from `launch_rgbmatrix.py` are developer conveniences,
 not reviewed product entries. Do not automatically copy discovered files into the web
@@ -351,3 +352,42 @@ breathing border), `alert_hold_seconds` 3–300 (30), `forget_minutes` 1–1440 
   returning after 80 s and 140 s, so 1 minute is too short. Behind Cellular Automata,
   Brian's Brain at 15 generations/s froze 5 s per pop-up and resumed; the 5-minute
   pop-up limit is proved by tests only.
+
+## Flight Tracker details
+
+Decisions are in the [flight-tracker project](plans/flight-tracker/SCOPE.md).
+Parameters: `radius_km` 1–450 (15), `min_altitude_ft` and `max_altitude_ft` 0–60000
+(0 and 60000 mean no limit), `show_ground`, `hide_unknown_routes`, `max_flights` 1–10
+(5), `display_seconds` 3, 5, 10 or 20 (5), `units` (D-014), and `time_zone`.
+
+- **Data.** Positions from adsb.lol's `/v2/point` every 10 s; routes, airline names and
+  IATA flight numbers from adsbdb, at most 4 lookups a poll, cached in memory. Requests
+  carry home rounded to 0.1° and the radius plus 8 km, so the exact location never
+  leaves the Pi (D-006, D-007). Only `fetch.py` touches the network.
+- **Home location** (`home.py`, D-013, D-018). The program's `home` file,
+  `{"latitude", "longitude"}`, is saved on the Pi by the phone page. It is the one
+  private program file: its `GET` needs control access, as the live snapshot does.
+  With `access.require_pairing` off, as the tracked `config/matrix-controller.json`
+  ships, every request has control access, so anyone on the LAN can read both. A managed launch receives it in
+  `RGB_MATRIX_PROGRAM_CONFIG`, never in argv or `GET /api/v1/status`. The tracked
+  default, `my_programs/flight_tracker/config/home.json`, holds no location; a run
+  without a home shows SET HOME and fetches nothing. A direct run's `--lat` and `--lon`
+  win over the file.
+- **Panel.** A flight card, the quiet clock when nothing matches, offline once the data
+  is over 60 s old, connecting before the first poll, and set home.
+- **Units.** `aviation` (ft, kt, nm, ft/min), `imperial` (ft, mph, mi, ft/min), or
+  `metric` (m, km/h, km, m/s) on the card, the clock's WITHIN line, and the phone's
+  list. The filters stay in km and ft.
+- **Live control** (`live.py`). `snapshot` holds the flights passing the filters,
+  nearest first, at most 20, each as the card's text with whether it takes turns and
+  its offset as a fraction of the radius; the data's age, the last errors, the screen;
+  and, for the street map, the request circle and home's offset from its centre. No
+  aircraft or home coordinates. `stats` and commands are refused.
+- **Page** (`static/js/programs/flight_tracker.js`). The flight list, a radar plot, and
+  an opt-in street map on OpenStreetMap tiles (D-016, D-017). The street map is a fixed
+  view of the request circle, at most 9 tiles, loaded with
+  `referrerpolicy="strict-origin-when-cross-origin"` and shown with "© OpenStreetMap
+  contributors". Only this page's CSP adds `https://tile.openstreetmap.org` to
+  `img-src`. The phone remembers only that the street map is on.
+- **Not yet seen on the Pi** (M4): live data, readability, the privilege drop, and the
+  setup AP, where the panel shows OFFLINE.

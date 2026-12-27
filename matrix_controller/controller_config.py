@@ -17,6 +17,7 @@ from typing import Any, Mapping
 from .definitions import (
     CELLULAR_AUTOMATA_PARAMETERS,
     FFT_PARAMETERS,
+    FLIGHT_TRACKER_PARAMETERS,
     GRAPH_TRAVERSAL_PARAMETERS,
     MATRIX_PARAMETERS,
     NETWORK_WATCHER_PARAMETERS,
@@ -154,11 +155,12 @@ def load_controller_config(path: Path | None) -> ControllerConfig:
         "graph_traversal",
         "sorts",
         "network_watcher",
+        "flight_tracker",
     }
     if boot_visualization is not None and boot_visualization not in allowed_visualizations:
         raise ControllerConfigError(
             "boot.visualization_id must be system_info, fft, graph_traversal, "
-            "sorts, cellular_automata, network_watcher, or null"
+            "sorts, cellular_automata, network_watcher, flight_tracker, or null"
         )
 
     matrix = _require_object(root.get("matrix", {}), "matrix")
@@ -178,6 +180,9 @@ def load_controller_config(path: Path | None) -> ControllerConfig:
         ),
         "network_watcher": tuple(
             p for p in NETWORK_WATCHER_PARAMETERS if p.name not in matrix_names
+        ),
+        "flight_tracker": tuple(
+            p for p in FLIGHT_TRACKER_PARAMETERS if p.name not in matrix_names
         ),
         "sorts": tuple(p for p in SORT_PARAMETERS if p.name not in matrix_names),
     }

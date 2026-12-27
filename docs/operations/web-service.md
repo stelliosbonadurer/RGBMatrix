@@ -72,7 +72,7 @@ draft; polling refreshes only status. Wi-Fi provisioning stays separate at `/set
 Music FFT uses the generic page until M5. The service provides:
 
 - an explicit allowlist containing `system_info`, `fft`, `sorts`, `graph_traversal`,
-  `cellular_automata`, and `network_watcher`;
+  `cellular_automata`, `network_watcher`, and `flight_tracker`;
 - typed parameter metadata and validation;
 - list, status, run/switch, and stop endpoints;
 - one supervised visualization process at a time;
@@ -140,7 +140,7 @@ before launching the replacement.
 - `matrix_controller/schema.py`: immutable typed parameter and visualization contracts.
 - `matrix_controller/controller_config.py`: strict versioned launch-default loader.
 - `matrix_controller/definitions.py`: shared matrix, FFT, sorting, graph-traversal,
-  cellular-automata, and Network Watcher definitions.
+  cellular-automata, Network Watcher, and Flight Tracker definitions.
 - `matrix_controller/registry.py`: explicit product allowlist; no hardware imports.
 - `matrix_controller/boot_code.py`: boot-ID-scoped code persistence and terminal command.
 - `matrix_controller/supervisor.py`: exclusive subprocess ownership/state machine and
@@ -445,7 +445,9 @@ PUT /api/v1/matrix-settings   {expected_revision, values}   (all 18 values) -> t
 ### Program config files
 
 A program may register one config file (a `ProgramFileSpec`, defined in `schema.py`
-and registered in `registry.py`; web-control-refactor D-039). Two programs do:
+and registered in `registry.py`; web-control-refactor D-039). Four programs do: the
+two below, Cellular Automata (described with [that program](../programs.md)), and
+Flight Tracker's private home file (below the API).
 
 - Graph Traversal: `render`, its `graph_traversal_config.json` (3 sizes, 16 named
   colors, 32 component colors). The program page edits it in a "Colors & rendering"
@@ -493,6 +495,18 @@ DELETE /api/v1/programs/{id}/files/{name}   (body optional, JSON if sent; only w
   answers 503 `program_file_unavailable`, and the file is never rewritten. `DELETE`
   removes it (409 `program_file_usable` otherwise); the revision restarts at 0.
 - `launch_rgbmatrix.py` ignores the override.
+- Private (flight-tracker D-013): Flight Tracker's `home` file, `{latitude, longitude}`
+  in degrees (both `null` for no home), checked by `my_programs/flight_tracker/home.py`.
+  A `ProgramFileSpec` with `private=True` answers `GET` with 401 without control
+  access, like `PUT` and `DELETE`; every other program file's `GET` stays public.
+  With `access.require_pairing` off (the tracked config's setting, D-036) every
+  request has control access, so the file is readable from anywhere on the LAN. The
+  generic editor shows its `decimal` fields, where `nullable` makes an empty box `null`.
+- Page policy: every page gets `PAGE_CONTENT_SECURITY_POLICY` and
+  `Referrer-Policy: no-referrer`, except that `/programs/flight_tracker` adds
+  `https://tile.openstreetmap.org` to `img-src` (`PROGRAM_PAGE_IMAGE_HOSTS`, D-017) for
+  its opt-in street map. Those tile images set their own
+  `referrerpolicy="strict-origin-when-cross-origin"`, as OSM's tile policy asks.
 
 ### Bluetooth and audio sources
 

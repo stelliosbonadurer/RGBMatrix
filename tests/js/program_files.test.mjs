@@ -118,3 +118,16 @@ test('a file with no editor fields gets no section (fft-themes D-011)', () => {
   // With no fields nothing can change, so the page never saves the file.
   assert.deepEqual(fileChanges([], {themes: []}, {themes: [{name: 'my_a'}]}), []);
 });
+
+// flight-tracker D-013: a nullable decimal field is one slot, and null is "not set".
+test('decimal fields are compared as numbers or null', () => {
+  const home = [
+    {key: 'latitude', kind: 'decimal', label: 'Latitude', minimum: -90, maximum: 90, nullable: true},
+    {key: 'longitude', kind: 'decimal', label: 'Longitude', minimum: -180, maximum: 180, nullable: true},
+  ];
+  const none = {latitude: null, longitude: null};
+  assert.deepEqual(fileSlots(home, none), {latitude: null, longitude: null});
+  assert.deepEqual(fileChanges(home, none, {...none}), []);
+  assert.deepEqual(fileChanges(home, {latitude: 10.04, longitude: null}, none), ['latitude']);
+  assert.deepEqual(fileChanges(home, {latitude: 10.04, longitude: 20.07}, {latitude: 10.04, longitude: 20.07}), []);
+});

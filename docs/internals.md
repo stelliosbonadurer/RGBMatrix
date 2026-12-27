@@ -11,8 +11,8 @@ The system has three cooperating parts:
 
 ## Control plane
 
-`build_registry()` exposes exactly six reviewed definitions: `system_info`, `fft`,
-`sorts`, `graph_traversal`, `cellular_automata`, and `network_watcher`. `ParameterSpec` normalizes
+`build_registry()` exposes exactly seven reviewed definitions: `system_info`, `fft`,
+`sorts`, `graph_traversal`, `cellular_automata`, `network_watcher`, and `flight_tracker`. `ParameterSpec` normalizes
 JSON/CLI values and builds fixed argument vectors. Each spec has the program's own
 `parameters` and the 18 shared `matrix_parameters`; a launch never supplies the
 latter, and `build_argv` takes their values from the matrix settings store

@@ -9,6 +9,7 @@ from typing import Any, Mapping
 from .definitions import (
     CELLULAR_AUTOMATA_PARAMETERS,
     FFT_PARAMETERS,
+    FLIGHT_TRACKER_PARAMETERS,
     GRAPH_TRAVERSAL_PARAMETERS,
     MATRIX_PARAMETERS,
     NETWORK_WATCHER_PARAMETERS,
@@ -120,6 +121,42 @@ def _validate_cellular_automata_config(document: Any) -> None:
         validate_document(document)
     except ValueError as exc:
         raise ValidationError(str(exc)) from exc
+
+
+def _validate_flight_tracker_home(document: Any) -> None:
+    """Flight Tracker's own Home parser (flight-tracker D-018): the one flight
+    module the control plane may import."""
+
+    from my_programs.flight_tracker.home import parse_home
+
+    try:
+        parse_home(document)
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from exc
+
+
+# Read only by the page (flight-tracker D-013). Empty means not set; a test pins
+# the keys to home.FIELDS.
+FLIGHT_TRACKER_HOME_FIELDS: tuple[Mapping[str, Any], ...] = (
+    {
+        "key": "latitude",
+        "kind": "decimal",
+        "label": "Latitude",
+        "minimum": -90,
+        "maximum": 90,
+        "nullable": True,
+        "help": "Degrees north of the equator; south is negative. Leave both empty for no home.",
+    },
+    {
+        "key": "longitude",
+        "kind": "decimal",
+        "label": "Longitude",
+        "minimum": -180,
+        "maximum": 180,
+        "nullable": True,
+        "help": "Degrees east of Greenwich; west is negative.",
+    },
+)
 
 
 # Graph Traversal's render config (web-control-refactor D-039, D-045). The editor
@@ -417,6 +454,36 @@ def build_default_registry(
                 # Read-only phone view plus Test alert (network-watcher D-007).
                 supports_live_control=True,
                 matrix_parameters=MATRIX_PARAMETERS,
+            ),
+            VisualizationSpec(
+                visualization_id="flight_tracker",
+                display_name="Flight Tracker",
+                description=(
+                    "Shows the flights near home one at a time: flight, route, "
+                    "aircraft, altitude, speed, and distance."
+                ),
+                script_path=root / "my_programs" / "flight_tracker" / "main.py",
+                working_directory=root / "my_programs" / "flight_tracker",
+                parameters=_program_parameters(
+                    FLIGHT_TRACKER_PARAMETERS,
+                    defaults.get("flight_tracker", {}),
+                ),
+                # Read-only phone view: list, radar, street map (flight-tracker D-015).
+                supports_live_control=True,
+                matrix_parameters=MATRIX_PARAMETERS,
+                # The home location, never a launch parameter (D-013).
+                program_files=(
+                    ProgramFileSpec(
+                        name="home",
+                        label="Home location",
+                        default_path=(
+                            root / "my_programs" / "flight_tracker" / "config" / "home.json"
+                        ),
+                        validate=_validate_flight_tracker_home,
+                        fields=FLIGHT_TRACKER_HOME_FIELDS,
+                        private=True,
+                    ),
+                ),
             ),
         )
     )

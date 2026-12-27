@@ -197,7 +197,7 @@ export function fileSlots(fields, document) {
   const slots = {};
   for (const field of fields) {
     const value = document?.[field.key];
-    if (field.kind === 'int') {
+    if (field.kind === 'int' || field.kind === 'decimal') {
       slots[field.key] = value;
     } else if (field.kind === 'color_map') {
       for (const name of field.names) {

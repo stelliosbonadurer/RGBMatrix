@@ -682,8 +682,9 @@ NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
     NETWORK_TIME_ZONE,
 )
 
-# flight-tracker D-008: the home location is not here; main.py adds --lat and --lon
-# until M3 decides where it is stored. Not registered yet.
+# flight-tracker D-008, D-013: the home location is never a launch parameter. A
+# managed launch gets it from the private Home program file; main.py adds --lat and
+# --lon for direct runs only.
 FLIGHT_TRACKER_NO_CEILING_FT = 60000
 FLIGHT_TRACKER_PARAMETERS: tuple[ParameterSpec, ...] = (
     *MATRIX_PARAMETERS,
@@ -745,6 +746,15 @@ FLIGHT_TRACKER_PARAMETERS: tuple[ParameterSpec, ...] = (
         5,
         "Seconds each flight stays on the panel.",
         choices=(3, 5, 10, 20),
+    ),
+    ParameterSpec(
+        "units",
+        "--units",
+        "enum",
+        "aviation",
+        "Units on the panel and the phone's list: aviation (ft, kt, nm), imperial "
+        "(ft, mph, mi), or metric (m, km/h, km). The filters keep km and ft.",
+        choices=("aviation", "imperial", "metric"),
     ),
     NETWORK_TIME_ZONE,
 )

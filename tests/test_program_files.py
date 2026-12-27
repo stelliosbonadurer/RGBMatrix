@@ -201,6 +201,8 @@ class RegistrationTests(unittest.TestCase):
             "fft": [{"name": "themes", "label": "Custom themes"}],
             # cellular-automata M4: saved patterns and custom palettes.
             "cellular_automata": [{"name": "config", "label": "Patterns and colors"}],
+            # flight-tracker M3: the home location (D-013).
+            "flight_tracker": [{"name": "home", "label": "Home location"}],
         }
         for spec in build_default_registry().list():
             with self.subTest(program=spec.visualization_id):
@@ -444,6 +446,46 @@ class ProgramReadsTheOverrideTests(unittest.TestCase):
         for value, message in (("{", "invalid JSON"), (json.dumps(edited(node_size=5)), "node_size")):
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 graph_traversal.resolve_render_config({PROGRAM_CONFIG_ENVIRONMENT: value})
+
+
+class FlightTrackerHomeFileTests(unittest.TestCase):
+    """flight-tracker D-013, D-018: the private home location."""
+
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.store = ProgramFileStore(build_default_registry(), Path(self.directory.name) / "program-files")
+
+    def save(self, document, revision=0):
+        return self.store.replace("flight_tracker", "home", {"expected_revision": revision, "document": document})
+
+    def test_only_this_file_is_private(self) -> None:
+        self.assertTrue(self.store.is_private("flight_tracker", "home"))
+        self.assertFalse(self.store.is_private("graph_traversal", "render"))
+        self.assertFalse(self.store.is_private("flight_tracker", "other"))
+        self.assertFalse(self.store.is_private("nothing", "home"))
+
+    def test_the_default_has_no_location_and_a_save_is_checked_by_home_py(self) -> None:
+        snapshot = self.store.snapshot("flight_tracker", "home")
+        self.assertEqual((snapshot["revision"], snapshot["source"]), (0, "default"))
+        self.assertEqual(snapshot["document"], {"latitude": None, "longitude": None})
+        self.assertEqual([field["key"] for field in snapshot["fields"]], ["latitude", "longitude"])
+        for document, message in (
+            ({"latitude": 91, "longitude": 0}, "latitude must be between -90 and 90"),
+            ({"latitude": 10, "longitude": None}, "set both latitude and longitude, or neither"),
+            ({"latitude": 10, "longitude": 20, "name": "x"}, "latitude and longitude only"),
+        ):
+            with self.subTest(document=document), self.assertRaises(ProgramFileError) as caught:
+                self.save(document)
+            self.assertEqual(caught.exception.code, "invalid_program_file")
+            self.assertIn(message, str(caught.exception))
+        saved = self.save({"latitude": 10.04, "longitude": 20.07})
+        self.assertEqual((saved["revision"], saved["source"]), (1, "stored"))
+        path = self.store.directory / "flight_tracker.home.json"
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual(self.store.launch_files("flight_tracker"), {"home": (1, {"latitude": 10.04, "longitude": 20.07})})
+        # Clearing it is an ordinary save of the default.
+        self.assertEqual(self.save({"latitude": None, "longitude": None}, 1)["revision"], 2)
 
 
 if __name__ == "__main__":

@@ -1,75 +1,81 @@
 # Flight tracker: current state
 
-Last updated: 2026-12-27 by `2026-12-26-2-panel` · Source: the M2 commit on `main` (after `457be78`)
+Last updated: 2026-12-27 by `2026-12-27-1-phone-page` · Source: the M3 commit on `main` (after `68860df`)
 
 ## Built so far
 
 - **M1 Flight data (done).** `my_programs/flight_tracker/`, standard library only:
-  `geo.py` (distance, bearing, 0.1° request grid), `fetch.py` (the only network code),
-  `adsb.py` (`/v2/point` parsing), `routes.py` (adsbdb routes, in-memory cache),
-  `filters.py`, `poller.py` (thread loop, backoff, frozen `Snapshot`), `probe.py`.
-- **M2 Panel (done).** `render.py` (card, quiet clock, offline, connecting, as drawing
-  ops), `display.py` (screen choice and card rotation), `panel.py` (fonts before
-  matrix init, replay), `main.py` (direct CLI run). Launch flags are
-  `FLIGHT_TRACKER_PARAMETERS` in `matrix_controller/definitions.py`; `--lat`/`--lon`
-  are added by `main.py`. Not in the registry, no phone page yet.
+  `geo.py`, `fetch.py` (the only network code), `adsb.py`, `routes.py`, `filters.py`,
+  `poller.py` (thread loop, backoff, frozen `Snapshot`), `probe.py`.
+- **M2 Panel (done).** `render.py` (screens as drawing ops), `display.py` (screen choice,
+  rotation), `panel.py` (fonts before matrix init), `main.py`.
+- **M3 Phone page (done).** Registered as `flight_tracker` with live control and the
+  private `home` program file. `home.py` (parser, the saved home), `live.py` (phone
+  snapshot), `--units`, a SET HOME screen. Page module
+  `matrix_controller/static/js/programs/flight_tracker.js`: flight list, radar plot,
+  opt-in OpenStreetMap street map. Controller: `ProgramFileSpec.private`, a nullable
+  `decimal` file-editor field, a per-page CSP for the tile host. Not yet run on the Pi.
 
 ## Decisions in force
 
-- D-001 (planning): positions from adsb.lol `/v2/point`, readsb format, behind its own
-  module so a local receiver can be added later.
-- D-002, D-003 (planning): second active project; M1–M4 core, M5 extras each approved separately.
-- D-004 (M1): routes, airline names, IATA numbers from adsbdb, at most 4 lookups a poll;
-  its data may not be republished: made-up fixtures, nothing on disk.
-- D-005 (M1): route cache in memory: 12 h known, 1 h unknown, 60 s after a failure, 2,000 entries.
-- D-006, D-007 (M1): requests carry home rounded to 0.1° and radius + 8 km; lookups are
-  chosen from the rounded circle; distances and filters use the exact home.
-- D-008 (M2): flags in `definitions.py` with no registry entry (generated files
-  untouched); the location stays in `main.py` until M3 decides where it is stored.
-  `--min-altitude-ft 0` and `--max-altitude-ft 60000` mean no limit.
-- D-009 (M2): the nearest `--max-flights` (1–10, default 5) take turns, nearest first,
-  tracked by hex; one that leaves is replaced at once; a repeated hex counts once.
-- D-010 (M2): `--display-seconds` 3, 5, 10 or 20, default 5.
-- D-011 (M2): offline when data is over 60 s old (`display.STALE_SECONDS`), whatever the
-  error; `CONNECTING` before the first poll ends; route errors never change the screen.
-- D-012 (M2): the four screens' layouts ([plan](2026-12-26-2-panel/plan.md#decisions)),
-  capitals, aviation units, 12-hour clock in `--time-zone`; the offline error drops
-  `[Errno n]` and uses up to three lines.
+- D-001: positions from adsb.lol `/v2/point`, behind its own module (a local receiver later).
+- D-003: M1–M4 core; M5 extras each approved separately.
+- D-004, D-005: adsbdb routes, at most 4 lookups a poll, cached in memory (12 h known,
+  1 h unknown, 60 s after a failure, 2,000 entries); made-up fixtures only.
+- D-006, D-007: requests carry home rounded to 0.1° and radius + 8 km; lookups chosen
+  from the rounded circle; distances and filters use the exact home.
+- D-008, D-013: the home location is never a launch parameter. It is the private
+  `home` file (`{latitude, longitude}`, both `null` for none), given to a managed launch
+  in `RGB_MATRIX_PROGRAM_CONFIG`; a direct run's `--lat`/`--lon` win. No home: SET HOME,
+  no `Poller`, no requests. `GET` needs control access, which with `require_pairing`
+  off (D-036) every request has; kept so (user, M3).
+- D-009 to D-012: nearest `--max-flights` take turns by hex; `--display-seconds` 3/5/10/20;
+  offline after 60 s; the screen layouts. One row per aircraft on the phone too.
+- D-014: `--units` aviation (default) / imperial / metric changes the card, the clock's
+  WITHIN line, and the phone rows; filters keep km and ft.
+- D-015, D-016: the phone snapshot holds formatted rows (at most 20), turns marks, offsets
+  as a fraction of the radius, age, errors, screen, the request circle, and home's offset
+  from it; never aircraft or home coordinates.
+- D-017: street map is a fixed view of the request circle, ≤ 9 tiles, off by default,
+  `referrerpolicy="strict-origin-when-cross-origin"`, visible attribution; only
+  `/programs/flight_tracker` allows `https://tile.openstreetmap.org` in `img-src`.
+- D-018: the control plane imports `my_programs/flight_tracker/home.py` and no other
+  flight module; `home.py` imports no other flight module.
 
 ## Interfaces and invariants
 
-- The draw loop reads `Poller.snapshot()` (one frozen reference under a lock) and
-  `Display.frame(snapshot, monotonic_now, wall_now)`; cards and ages use the poller's
-  monotonic clock, only the clock text uses wall time.
-- `render.py` imports no `rgbmatrix`; `DrawText(y)` fills rows y − ascent … y +
-  descent − 1 (upstream DrawGlyph), and tests check every op fits 64×64 in that model.
-  Text is capitals, ASCII plus `↑ ↓ → °` (in both 4x6 and 5x8).
-- No request may carry the exact home location, and lookup choice must not depend on
-  it (D-006, D-007). Only `fetch.py` touches the network; tests block `urlopen`.
-- Standard library only, except `rgbmatrix` in `main.py` and `panel.py`
-  (`test_import_boundaries`). No module named like a standard-library module.
-- The control plane imports no flight code.
+- The draw loop and the phone both read `Poller.snapshot()` (one frozen reference under
+  the poller's lock); `display.screen` and `display.taking_turns` are the one rule for
+  both. Cards and ages use the poller's monotonic clock; only clock text uses wall time.
+- `render.py` imports no `rgbmatrix`; every op fits 64×64 in the DrawGlyph model. Text is
+  capitals, ASCII plus `↑ ↓ → °`. The phone rows use the same formatters.
+- No request, argv, status, or log may carry the exact home. Only `fetch.py` touches the
+  network; tests block `urlopen`. Standard library only, except `rgbmatrix` in `main.py`
+  and `panel.py`. No module named like a standard-library module.
+- The page module's `TILE_TEMPLATE` host must equal `PROGRAM_PAGE_IMAGE_HOSTS` in
+  `web_service.py` (`test_web_pages`). Tile images are placed through CSSOM; the page
+  CSP forbids style attributes.
 
 ## Tests
 
-`tests/test_flight_tracker.py` (66 tests, under 0.1 s): M1's suites plus render, display,
-flags, and `main()` against a fake `rgbmatrix` and poller. Because `definitions.py`
-holds the flags, T1 also runs `test_registry`, `test_controller_config`, `test_web_pages`.
+`tests/test_flight_tracker.py` (85 tests, under 0.1 s) and `tests/js/flight_tracker.test.mjs`.
+Because the controller holds the flags, registry entry, and home file, T1 also runs
+`test_registry`, `test_program_files`, `test_controller_config`, `test_web_service`,
+`test_web_pages`, and `test_import_boundaries`.
 
 ## Reusable tooling
 
 `my_programs/flight_tracker/probe.py --lat --lon --radius-km`: one live poll as a table,
-from the Mac, at a public place. M2's fake-`rgbmatrix` PNG harness was throwaway
-(scratchpad); the [M2 log](2026-12-26-2-panel/log.md) says how it was built.
+from the Mac, at a public place. M3's local page journey was one-off; the
+[M3 log](2026-12-27-1-phone-page/log.md) describes it, and a maintained one is a roadmap item.
 
 ## Known risks and limits
 
-- adsb.lol and adsbdb are free services with no uptime promise or published rate limit.
-- adsbdb routes are fixed per callsign and sometimes wrong:
-  [roadmap](../../roadmap.md#2026-12-26--flight-tracker--medium--wrong-routes-from-adsbdb).
-- Nothing yet seen on the real panel: the binding, readability, brightness, privilege
-  drop, and SIGTERM on the Pi are M4's check.
+- adsb.lol and adsbdb are free services with no uptime promise; OSM tiles may be blocked
+  without notice if usage breaks their policy.
+- adsbdb routes are fixed per callsign and sometimes wrong (roadmap).
+- With pairing off, any LAN client can read the home file and the live snapshot (roadmap).
+- Nothing yet seen on the real panel or a real run: the binding, readability, privilege
+  drop with the environment variable, live data, real tiles in Safari, and the setup AP
+  (OFFLINE) are M4's check.
 - A route can arrive mid-card, so a card's title can switch from callsign to IATA number.
-- Ctrl-C followed by SIGTERM within microseconds during cleanup can skip the clear; a
-  SIGTERM after the handlers are restored exits −15 with the panel already blank.
-- On the Pi's setup AP there is no internet, so the panel shows `OFFLINE`.

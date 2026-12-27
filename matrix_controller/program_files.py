@@ -77,6 +77,15 @@ class ProgramFileStore:
         self.directory = Path(directory)
         self._lock = threading.Lock()
 
+    def is_private(self, program_id: str, name: str) -> bool:
+        """True for a registered file whose ``GET`` needs control access; an
+        unknown one is False, so ``snapshot`` answers it with not found."""
+
+        try:
+            return self._spec(program_id, name).private
+        except ProgramFileError:
+            return False
+
     def snapshot(self, program_id: str, name: str) -> dict[str, Any]:
         """Return the document the program page renders (``GET``)."""
 

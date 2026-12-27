@@ -83,6 +83,18 @@ PAGE_CONTENT_SECURITY_POLICY = (
     "style-src 'self'; img-src 'self' data:; object-src 'none'; "
     "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 )
+# flight-tracker D-017: the one outside image host, for Flight Tracker's opt-in
+# street map and only on its page. The page module's tile template must match.
+PROGRAM_PAGE_IMAGE_HOSTS = {"flight_tracker": "https://tile.openstreetmap.org"}
+
+
+def program_page_policy(program_id: str) -> str:
+    """The page policy, with ``img-src`` widened for a program listed above."""
+
+    host = PROGRAM_PAGE_IMAGE_HOSTS.get(program_id)
+    if host is None:
+        return PAGE_CONTENT_SECURITY_POLICY
+    return PAGE_CONTENT_SECURITY_POLICY.replace("img-src 'self' data:", f"img-src 'self' data: {host}")
 _JAVASCRIPT = "text/javascript; charset=utf-8"
 # Every page asset has a literal route (web-control-refactor D-042); request paths
 # are never joined into a filesystem path.
@@ -124,6 +136,10 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     ),
     "/static/js/programs/network_watcher.js": (
         "js/programs/network_watcher.js",
+        _JAVASCRIPT,
+    ),
+    "/static/js/programs/flight_tracker.js": (
+        "js/programs/flight_tracker.js",
         _JAVASCRIPT,
     ),
     # Generated from the FFT code by tests/test_fft_catalog.py (D-049).
@@ -432,8 +448,9 @@ def build_handler(
             elif path.startswith(PROGRAM_PAGE_PREFIX):
                 # D-033: one shared page for every registered program. The ID is
                 # only compared with the registry; it never reaches a file path.
-                if path.removeprefix(PROGRAM_PAGE_PREFIX) in self._registered_ids():
-                    self._send_page("program.html")
+                program_id = path.removeprefix(PROGRAM_PAGE_PREFIX)
+                if program_id in self._registered_ids():
+                    self._send_page("program.html", program_page_policy(program_id))
                 else:
                     self._send_error_json(HTTPStatus.NOT_FOUND, "program not found")
             elif path in STATIC_ASSETS:
@@ -491,7 +508,8 @@ def build_handler(
                 # a page without control access can still show them (D-008).
                 self._handle_matrix_settings_request("get")
             elif path.startswith(PROGRAM_FILES_PREFIX):
-                # Public like the matrix settings: colors aren't secret (D-044).
+                # Public like the matrix settings: colors aren't secret (D-044). A
+                # private file (flight-tracker D-013) needs control access.
                 self._handle_program_file_request("get", path)
             elif path == "/api/v1/runtime":
                 if not self._is_control_authorized():
@@ -976,6 +994,13 @@ def build_handler(
                     },
                 )
                 return
+            if (
+                operation == "get"
+                and program_files.is_private(program_id, name)
+                and not self._is_control_authorized()
+            ):
+                self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
+                return
             try:
                 if operation == "get":
                     result = program_files.snapshot(program_id, name)
@@ -1276,11 +1301,11 @@ def build_handler(
             morsel["samesite"] = "Strict"
             return morsel.OutputString()
 
-        def _send_page(self, filename: str) -> None:
+        def _send_page(self, filename: str, policy: str = PAGE_CONTENT_SECURITY_POLICY) -> None:
             self._send_static_file(
                 filename,
                 "text/html; charset=utf-8",
-                content_security_policy=PAGE_CONTENT_SECURITY_POLICY,
+                content_security_policy=policy,
             )
 
         def _send_setup_page(self) -> None:

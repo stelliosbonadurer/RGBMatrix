@@ -74,6 +74,18 @@ the stops once before raising the limit.
 
 ## Quick items
 
+### 2026-12-27 · controller access · medium · Private files and snapshots are open while pairing is off
+With `access.require_pairing` false (the tracked `config/matrix-controller.json`, D-036), `_is_control_authorized` in `matrix_controller/web_service.py` passes every request, so any LAN client can read Flight Tracker's private home file and `GET /api/v1/runtime`, whose `circle` and `home_km` give home exactly. Next: settle it with the security update D-036 defers (pair the phone, or keep private reads paired-only even with open control). From flight-tracker M3 review (2026-12-27-1).
+
+### 2026-12-27 · flight tracker page · low · Half-filled home is refused only at Launch
+Filling one of Latitude and Longitude passes the page; the Pi's `home.py` refuses it with a 400 at Launch, which the page shows. Next: an `applyRules` check in `static/js/programs/flight_tracker.js` naming the empty field. From flight-tracker M3 review (2026-12-27-1).
+
+### 2026-12-27 · flight tracker page · low · Configurable map tile provider
+The street map's tile URL is one constant (`TILE_TEMPLATE` in `static/js/programs/flight_tracker.js`, matched by `PROGRAM_PAGE_IMAGE_HOSTS`); OSM's tile policy recommends not hard-coding it. Next: only if OSM blocks the page or another style is wanted, make host and template one controller setting. From flight-tracker M3 (2026-12-27-1).
+
+### 2026-12-27 · tools · low · Flight Tracker in the local verify map
+`.claude/skills/verify-rgbmatrix-local/features/` has no Flight Tracker entry; M3's journey (Home save through Launch with `/api/v1/run` stubbed, live data and OSM tiles answered in the browser) was one-off. Next: add a feature file and a maintained journey from the approach in the M3 log. From flight-tracker M3 (2026-12-27-1).
+
 ### 2026-12-27 · network watcher · low · Cleanup signal gaps
 `my_programs/network_watcher/main.py` installs its SIGTERM handler before `try`, so a SIGTERM in that instant exits without clearing the panel, and it sets SIGINT to ignored during cleanup without restoring it. Next: install the handler inside `try` and restore both handlers, as `my_programs/flight_tracker/main.py` does. From flight-tracker M2 (2026-12-26-2).
 

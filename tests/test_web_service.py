@@ -36,6 +36,7 @@ from matrix_controller.web_service import (
     FRAME_RATE_HISTORY_PATH,
     MAX_RUNTIME_CHANGES,
     PAGE_CONTENT_SECURITY_POLICY,
+    PROGRAM_PAGE_IMAGE_HOSTS,
     STATIC_ASSETS,
     _is_loopback_address,
     _source_commit,
@@ -2140,6 +2141,53 @@ class ProgramFilesApiTests(unittest.TestCase):
             with self.subTest(method=method):
                 self.assertEqual(self.error(self.PATH, payload=payload, method=method)[0], 401)
         self.assertFalse(self.files.directory.exists())
+
+    HOME_PATH = "/api/v1/programs/flight_tracker/files/home"
+
+    def test_the_home_location_is_read_only_with_control_access(self) -> None:
+        # flight-tracker D-013: the one private file; the others stay public.
+        self.serve(self.files, require_pairing=True)
+        status, body = self.error(self.HOME_PATH)
+        self.assertEqual((status, body["error"]), (401, "invalid or missing control session"))
+        self.assertEqual(self.request(self.PATH)[0], 200)
+        status, snapshot = self.request(self.HOME_PATH, token="secret-token")
+        self.assertEqual((status, snapshot["document"]), (200, {"latitude": None, "longitude": None}))
+        self.assertEqual(self.error("/api/v1/programs/flight_tracker/files/other")[0], 404)
+
+    def test_a_saved_home_reaches_the_launch_only_through_the_environment(self) -> None:
+        # flight-tracker M3 criterion 2: never in argv or the public status.
+        home = {"latitude": 10.04, "longitude": 20.07}
+        status, saved = self.request(self.HOME_PATH, payload={"expected_revision": 0, "document": home}, method="PUT")
+        self.assertEqual((status, saved["revision"]), (200, 1))
+        status, body = self.error(
+            self.HOME_PATH, payload={"expected_revision": 1, "document": {"latitude": 91, "longitude": 0}}, method="PUT"
+        )
+        self.assertEqual((status, body["code"]), (400, "invalid_program_file"))
+        self.request("/api/v1/run", payload={"visualization_id": "flight_tracker", "parameters": {}})
+        self.assertEqual(json.loads(self.factory.environments[-1][PROGRAM_CONFIG_ENVIRONMENT]), home)
+        argv = " ".join(self.factory.calls[-1])
+        _, status_body = self.request("/api/v1/status")
+        for exact in ("10.04", "20.07"):
+            self.assertNotIn(exact, argv)
+            self.assertNotIn(exact, json.dumps(status_body))
+        self.assertEqual(status_body["program_files"], {"home": 1})
+
+    def test_only_the_flight_tracker_page_allows_the_tile_host(self) -> None:
+        # flight-tracker D-017.
+        status, headers, _body = WebServiceTests.request_raw(self, "/programs/flight_tracker")
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            headers["Content-Security-Policy"],
+            PAGE_CONTENT_SECURITY_POLICY.replace(
+                "img-src 'self' data:", "img-src 'self' data: https://tile.openstreetmap.org"
+            ),
+        )
+        self.assertEqual(headers["Referrer-Policy"], "no-referrer")
+        for path in ("/programs/sorts", "/programs/graph_traversal", "/", "/telemetry"):
+            with self.subTest(path=path):
+                _status, headers, _body = WebServiceTests.request_raw(self, path)
+                self.assertEqual(headers["Content-Security-Policy"], PAGE_CONTENT_SECURITY_POLICY)
+        self.assertEqual(PROGRAM_PAGE_IMAGE_HOSTS, {"flight_tracker": "https://tile.openstreetmap.org"})
 
     def test_without_a_store_the_routes_are_unavailable(self) -> None:
         self.serve(None, require_pairing=False)

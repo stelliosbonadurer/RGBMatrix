@@ -1,4 +1,4 @@
-"""Flight Tracker without the network or a panel (flight-tracker M1 and M2, D-004 to D-012).
+"""Flight Tracker without the network or a panel (flight-tracker M1 to M3, D-004 to D-018).
 
 Every answer here is made up: adsbdb's route data may not be republished, and no
 real location belongs in this repository. ``urlopen`` is replaced for the whole
@@ -26,7 +26,9 @@ for path in (ROOT, ROOT / "my_programs"):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from flight_tracker import adsb, display, fetch, filters, geo, panel, poller, probe, render, routes
+import json
+
+from flight_tracker import adsb, display, fetch, filters, geo, home as ft_home, live, panel, poller, probe, render, routes
 from flight_tracker import main as ft_main
 from flight_tracker.fetch import FetchError, NotFound
 from flight_tracker.filters import Filters
@@ -748,6 +750,40 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(texts(render.connecting()), {28: "FLIGHTS", 38: "CONNECTING..."})
 
 
+class UnitsTests(unittest.TestCase):
+    # M3 plan.md criterion 4 (D-014).
+    def test_each_unit_on_the_card_and_clock(self) -> None:
+        card = {units: texts(render.card(flight(vertical_rate_fpm=-640), 1, 1, 5, 5, units=units))
+                for units in render.UNITS}
+        self.assertEqual([card[u][38] for u in render.UNITS], ["12000FT \u2193640", "12000FT \u2193640", "3658M \u21933.3"])
+        self.assertEqual([card[u][45] for u in render.UNITS], ["250KT 90\u00b0", "288MPH 90\u00b0", "464KM/H 90\u00b0"])
+        self.assertEqual([card[u][52] for u in render.UNITS], ["6.5NM E", "7.5MI E", "12KM E"])
+        self.assertEqual([texts(render.quiet(WALL, 15.0, timezone.utc, units=u))[58] for u in render.UNITS],
+                         ["WITHIN 8.1NM", "WITHIN 9.3MI", "WITHIN 15KM"])
+        self.assertEqual(render.card(flight(), 1, 1, 5, 5), render.card(flight(), 1, 1, 5, 5, units="aviation"))
+
+    def test_every_unit_fits_the_panel(self) -> None:
+        fits = RenderTests("test_every_screen_fits_the_panel").assert_fits
+        for units in render.UNITS:
+            for plane in (flight(altitude_ft=51000, vertical_rate_fpm=-12000, ground_speed_kt=1234.0, heading_deg=359.6),
+                          flight(altitude_ft=10 ** 12, vertical_rate_fpm=10 ** 6), flight(vertical_rate_fpm=249)):
+                with self.subTest(units=units, plane=plane.aircraft):
+                    fits(render.card(plane, 10, 10, 5, 5, units=units))
+            fits(render.quiet(WALL, 450.0, timezone.utc, units=units))
+        self.assertEqual(texts(render.card(flight(altitude_ft=51000, vertical_rate_fpm=-12000), 1, 1, 5, 5,
+                                           units="metric"))[38], "15545M \u219361")
+
+    def test_level_flight_has_no_rate_in_any_unit(self) -> None:
+        for units in render.UNITS:
+            self.assertEqual(render.climb_text(249, units), "")
+            self.assertEqual(render.climb_text(-249, units), "")
+
+    def test_set_home_screen(self) -> None:
+        ops = render.no_home()
+        self.assertEqual(texts(ops), {22: "FLIGHTS", 36: "SET HOME", 46: "ON THE PHONE"})
+        RenderTests("test_every_screen_fits_the_panel").assert_fits(ops)
+
+
 class DisplayTests(unittest.TestCase):
     def make(self, **kwargs) -> display.Display:
         options = dict(max_flights=2, display_seconds=5, radius_km=15.0, zone=timezone.utc)
@@ -814,6 +850,20 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual([self.title(screen.frame(snap, t, WALL)) for t in (0.0, 5.0, 10.0)],
                          [("A1", "1/2"), ("B2", "2/2"), ("A1", "1/2")])
 
+    def test_units_reach_the_card_and_clock(self) -> None:
+        metric = self.make(units="metric")
+        self.assertEqual(texts(metric.frame(Snapshot((flight(),), fetched_at=0.0), 0.0, WALL))[52], "12KM E")
+        self.assertEqual(texts(metric.frame(Snapshot((), fetched_at=0.0), 0.0, WALL))[58], "WITHIN 15KM")
+        with self.assertRaises(ValueError):
+            self.make(units="furlongs")
+
+    def test_the_screen_rule(self) -> None:
+        self.assertEqual(display.screen(Snapshot(), 0.0), "connecting")
+        self.assertEqual(display.screen(Snapshot(last_error="timed out"), 0.0), "offline")
+        self.assertEqual(display.screen(Snapshot((flight(),), fetched_at=0.0), 60.0), "card")
+        self.assertEqual(display.screen(Snapshot((flight(),), fetched_at=0.0), 60.5), "offline")
+        self.assertEqual(display.screen(Snapshot((), fetched_at=0.0), 1.0), "quiet")
+
     def test_bad_settings_are_refused(self) -> None:
         for kwargs in ({"max_flights": 0}, {"display_seconds": 0}):
             with self.assertRaises(ValueError):
@@ -833,15 +883,132 @@ class FlagTests(unittest.TestCase):
             "hide_unknown_routes": ("--hide-unknown-routes", "bool", False, None, None, ()),
             "max_flights": ("--max-flights", "int", 5, 1, 10, ()),
             "display_seconds": ("--display-seconds", "int", 5, None, None, (3, 5, 10, 20)),
+            "units": ("--units", "enum", "aviation", None, None, ("aviation", "imperial", "metric")),
             "time_zone": (NETWORK_TIME_ZONE.cli_flag, "enum", NETWORK_TIME_ZONE.default, None, None, NETWORK_TIME_ZONE.choices),
         })
         self.assertIs(specs["time_zone"], NETWORK_TIME_ZONE)
         self.assertLessEqual(specs["radius_km"].maximum, filters.MAX_RADIUS_KM)
+        self.assertEqual(specs["units"].choices, render.UNITS)
+        self.assertNotIn("lat", specs)  # D-013: never a launch parameter
 
-    def test_not_registered_yet(self) -> None:
+    def test_registered_with_the_private_home_file(self) -> None:
+        # M3 plan.md criteria 1 and 2 (D-013, D-015).
         from matrix_controller.registry import build_default_registry
 
-        self.assertNotIn("flight_tracker", [spec.visualization_id for spec in build_default_registry().list()])
+        spec = build_default_registry(ROOT).get("flight_tracker")
+        self.assertEqual(spec.display_name, "Flight Tracker")
+        self.assertTrue(spec.supports_live_control)
+        self.assertEqual(spec.script_path, ROOT / "my_programs" / "flight_tracker" / "main.py")
+        (home_file,) = spec.program_files
+        self.assertEqual((home_file.name, home_file.private), ("home", True))
+        self.assertEqual(home_file.default_path, ft_home.DEFAULT_PATH)
+        self.assertEqual(tuple(field["key"] for field in home_file.fields), ft_home.FIELDS)
+        self.assertEqual({field["kind"] for field in home_file.fields}, {"decimal"})
+        self.assertEqual([(f["minimum"], f["maximum"]) for f in home_file.fields], [(-90, 90), (-180, 180)])
+        argv = spec.build_argv("/fixed/python", spec.validate_parameters({}), {})
+        self.assertFalse([arg for arg in argv if arg in ("--lat", "--lon")])
+        self.assertIn("--units", argv)
+
+
+class HomeFileTests(unittest.TestCase):
+    def test_parse(self) -> None:
+        self.assertIsNone(ft_home.parse_home({"latitude": None, "longitude": None}))
+        self.assertEqual(ft_home.parse_home({"latitude": 10.04, "longitude": -20}), (10.04, -20.0))
+        for document, message in (
+            ({"latitude": 91, "longitude": 0}, "latitude must be between -90 and 90"),
+            ({"latitude": 0, "longitude": -180.5}, "longitude must be between -180 and 180"),
+            ({"latitude": 10, "longitude": None}, "set both latitude and longitude, or neither"),
+            ({"latitude": True, "longitude": 0}, "latitude must be a number"),
+            ({"latitude": "10", "longitude": 0}, "latitude must be a number"),
+            ({"latitude": float("nan"), "longitude": 0}, "latitude must be a number"),
+            ({"latitude": 0}, "home must hold latitude and longitude only"),
+            ({"latitude": 0, "longitude": 0, "name": "x"}, "home must hold latitude and longitude only"),
+            ([0, 0], "home must hold latitude and longitude only"),
+        ):
+            with self.subTest(document=document), self.assertRaisesRegex(ValueError, message):
+                ft_home.parse_home(document)
+
+    def test_the_tracked_default_holds_no_location(self) -> None:
+        self.assertEqual(json.loads(ft_home.DEFAULT_PATH.read_text()), {"latitude": None, "longitude": None})
+        self.assertIsNone(ft_home.read_home(None))
+
+    def test_the_launch_variable_wins_over_the_tracked_file(self) -> None:
+        self.assertEqual(ft_home.read_home('{"latitude":10.04,"longitude":20.07}'), (10.04, 20.07))
+        with self.assertRaises(ValueError):
+            ft_home.read_home("{")
+
+    def test_geo_uses_the_same_check(self) -> None:
+        with self.assertRaisesRegex(ValueError, "latitude must be between -90 and 90"):
+            Home(95, 0)
+
+
+class LiveTests(unittest.TestCase):
+    """M3 plan.md criterion 5 (D-015, D-016)."""
+
+    def view(self, snapshot, **options):
+        settings = dict(home=HOME, radius_km=15.0, max_flights=2, units="aviation")
+        settings.update(options)
+        return live.phone_view(snapshot, 10.0, **settings)
+
+    def test_rows_marks_and_offsets(self) -> None:
+        planes = (flight("a1", 3.0, 90.0), flight("b2", 7.5, 180.0, route=None, callsign=None),
+                  flight("a1", 9.0, 0.0), flight("c3", 15.0, 315.0, on_ground=True, altitude_ft=None))
+        state = self.view(Snapshot(planes, fetched_at=4.0, route_error="timed out"))
+        self.assertEqual((state["screen"], state["age"], state["count"], state["route_error"]), ("card", 6.0, 3, "timed out"))
+        self.assertEqual(state["rings"], ["4.0NM", "8.1NM"])
+        first, second, ground = state["flights"]  # the repeated hex is one row, at its nearest (D-009)
+        self.assertEqual(first, {
+            "hex": "a1", "title": "TS123", "airline": "Test Air", "route": "AAA\u2192BBB", "aircraft": "B738 N12345",
+            "altitude": "12000FT", "climb": "\u2193640", "speed": "250KT", "track": "90\u00b0", "heading": 90.0,
+            "distance": "1.6NM E", "turns": True, "x": 0.2, "y": 0.0,
+        })
+        self.assertEqual((second["title"], second["route"], second["airline"], second["turns"]), ("N12345", None, None, True))
+        self.assertEqual((second["x"], second["y"]), (0.0, -0.5))
+        self.assertEqual((ground["altitude"], ground["climb"], ground["turns"], ground["x"], ground["y"]),
+                         ("GROUND", None, False, -0.7071, 0.7071))
+        no_altitude = self.view(Snapshot((flight(altitude_ft=None, vertical_rate_fpm=1800),), fetched_at=4.0))
+        self.assertEqual((no_altitude["flights"][0]["altitude"], no_altitude["flights"][0]["climb"]), (None, None))
+
+    def test_the_request_circle_and_home_offset(self) -> None:
+        state = self.view(Snapshot((), fetched_at=10.0))
+        self.assertEqual(state["screen"], "quiet")
+        self.assertEqual(state["circle"], {"lat": 10.0, "lon": 20.1, "radius_km": 24.076})  # 13 nm
+        east, north = state["home_km"]["east"], state["home_km"]["north"]
+        self.assertAlmostEqual(north, 0.04 * KM_PER_DEGREE, delta=0.01)
+        self.assertAlmostEqual(east, -0.03 * KM_PER_DEGREE * 0.98468, delta=0.02)
+
+    def test_no_coordinates_of_home_or_aircraft(self) -> None:
+        state = self.view(Snapshot((flight(lat=10.123456, lon=20.654321),), fetched_at=10.0))
+        text = json.dumps(state)
+        for exact in (*EXACT, "10.123456", "20.654321"):
+            self.assertNotIn(exact, text)
+        self.assertEqual(set(state["flights"][0]) & {"lat", "lon"}, set())
+
+    def test_at_most_twenty_rows_and_units(self) -> None:
+        many = tuple(flight(f"h{i}", float(i)) for i in range(30))
+        state = self.view(Snapshot(many, fetched_at=10.0), units="metric")
+        self.assertEqual((len(state["flights"]), state["count"]), (live.PHONE_ROWS, 30))
+        self.assertEqual(state["flights"][5]["distance"], "5.0KM E")
+        self.assertEqual(state["rings"], ["7.5KM", "15KM"])
+
+    def test_no_home_and_offline(self) -> None:
+        state = self.view(None, home=None)
+        self.assertEqual((state["screen"], state["flights"], state["circle"], state["home_km"]),
+                         ("no_home", [], None, None))
+        offline = self.view(Snapshot((flight(),), fetched_at=-100.0, last_error="timed out"))
+        self.assertEqual((offline["screen"], offline["last_error"], offline["age"]), ("offline", "timed out", 110.0))
+
+    def test_the_run_answers_only_snapshot(self) -> None:
+        from matrix_controller.runtime_transport import RuntimeControlError
+
+        control = live.LiveControl(lambda: {"screen": "no_home"}, run_id="r1")
+        self.assertEqual(control.apply("snapshot", None), {
+            "protocol_version": 1, "run_id": "r1", "visualization_id": "flight_tracker", "revision": 0,
+            "connected": True, "state": {"screen": "no_home"},
+        })
+        for operation in ("stats", "command"):
+            with self.subTest(operation=operation), self.assertRaises(RuntimeControlError):
+                control.apply(operation, {})
 
 
 class FakeCanvas:
@@ -893,7 +1060,8 @@ def fake_rgbmatrix(events: list) -> dict[str, types.ModuleType]:
 class MainTests(unittest.TestCase):
     ARGV = ["main.py", "--lat", "10.04", "--lon", "20.07"]
 
-    def run_main(self, *extra: str, frames: int = 3):
+    def run_main(self, *extra: str, frames: int = 3, argv: list | None = None, environ: dict | None = None,
+                 runtime=None, before_exit=None):
         events: list = []
         made: dict = {}
 
@@ -911,16 +1079,27 @@ class MainTests(unittest.TestCase):
         def sleep(_seconds: float) -> None:
             events.append(("sleep",))
             if events.count(("sleep",)) == frames:
+                if before_exit is not None:
+                    before_exit()
                 handler = signal.getsignal(signal.SIGTERM)
                 self.assertIs(handler, ft_main._request_exit)
                 handler(signal.SIGTERM, None)  # what the supervisor's SIGTERM does
 
+        class FakeRuntime:
+            @staticmethod
+            def from_environment():
+                return runtime
+
         before = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT)}
         with mock.patch.dict(sys.modules, fake_rgbmatrix(events)), \
                 mock.patch.object(ft_main, "Poller", FakePoller), \
+                mock.patch.object(ft_main, "RuntimeControlClient", FakeRuntime), \
                 mock.patch.object(ft_main.time, "sleep", sleep), \
-                mock.patch.object(sys, "argv", [*self.ARGV, *extra]), \
+                mock.patch.object(sys, "argv", [*(self.ARGV if argv is None else argv), *extra]), \
+                mock.patch.dict(ft_main.os.environ, environ or {}), \
                 contextlib.redirect_stdout(io.StringIO()):
+            if environ is None:
+                ft_main.os.environ.pop(ft_main.PROGRAM_CONFIG_ENVIRONMENT, None)
             code = ft_main.main()
         self.assertEqual({s: signal.getsignal(s) for s in before}, before)  # handlers put back
         return code, events, made
@@ -951,10 +1130,49 @@ class MainTests(unittest.TestCase):
                     contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
                 ft_main.main()
             self.assertEqual(raised.exception.code, 2)
-        with mock.patch.object(sys, "argv", ["main.py", "--lon", "20.07"]), \
-                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
-            ft_main.main()  # --lat is required
-        self.assertEqual(raised.exception.code, 2)
+        for argv, environ in ((["main.py", "--lon", "20.07"], {}),  # both or neither
+                              (["main.py"], {ft_main.PROGRAM_CONFIG_ENVIRONMENT: '{"latitude": 91, "longitude": 0}'}),
+                              (["main.py"], {ft_main.PROGRAM_CONFIG_ENVIRONMENT: "{"})):
+            with self.subTest(argv=argv, environ=environ), mock.patch.object(sys, "argv", argv), \
+                    mock.patch.dict(ft_main.os.environ, environ), \
+                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+                ft_main.main()
+            self.assertEqual(raised.exception.code, 2)
+
+    def test_a_managed_launch_takes_home_from_the_saved_file(self) -> None:
+        # M3 plan.md criterion 2: the location arrives in the environment, never in argv.
+        environ = {ft_main.PROGRAM_CONFIG_ENVIRONMENT: '{"latitude":10.04,"longitude":20.07}'}
+        code, _events, made = self.run_main(argv=["main.py"], environ=environ, frames=1)
+        self.assertEqual((code, made["home"]), (0, HOME))
+        _code, _events, made = self.run_main("--lat", "1.5", "--lon", "2.5", argv=["main.py"], environ=environ, frames=1)
+        self.assertEqual(made["home"], Home(1.5, 2.5))  # a direct run's flags win
+
+    def test_without_a_home_it_asks_for_one_and_fetches_nothing(self) -> None:
+        # M3 plan.md criterion 3.
+        code, events, made = self.run_main(argv=["main.py"], frames=2)
+        self.assertEqual(code, 0)
+        self.assertEqual(made, {})  # no Poller was made, so nothing can be fetched
+        self.assertIn(("text", "SET HOME"), events)
+        self.assertEqual(events[-2:], [("clear",), ("swap",)])
+
+    def test_a_managed_run_answers_the_phone(self) -> None:
+        answers: list = []
+        answered = threading.Event()
+
+        class Runtime:
+            def serve(self, handler, *, stop_event) -> None:
+                answers.append(handler("snapshot", None))
+                answered.set()
+                stop_event.wait()
+
+        with mock.patch.dict(ft_main.os.environ, {"RGB_MATRIX_RUN_ID": "r9"}):
+            code, _events, _made = self.run_main("--units", "metric", runtime=Runtime(), frames=3,
+                                                 before_exit=lambda: self.assertTrue(answered.wait(5)))
+        self.assertEqual(code, 0)
+        (answer,) = answers
+        self.assertEqual((answer["run_id"], answer["visualization_id"]), ("r9", "flight_tracker"))
+        self.assertEqual((answer["state"]["screen"], answer["state"]["units"]), ("card", "metric"))
+        self.assertEqual(answer["state"]["flights"][0]["title"], "TS123")
 
     def test_panel_draws_rects_and_text(self) -> None:
         events: list = []
@@ -979,6 +1197,9 @@ class ConstantTests(unittest.TestCase):
         self.assertEqual((geo.GRID_DEGREES, geo.GRID_MARGIN_KM, geo.MAX_QUERY_NM), (0.1, 8.0, 250))
         # M2 plan.md criteria 2 and 5 (D-011, D-012).
         self.assertEqual((display.STALE_SECONDS, render.LEVEL_FPM), (60.0, 250))
+        # M3 plan.md criteria 4 and 5 (D-014, D-015).
+        self.assertEqual(render.UNITS, ("aviation", "imperial", "metric"))
+        self.assertEqual(live.PHONE_ROWS, 20)
 
 
 class PackageTests(unittest.TestCase):

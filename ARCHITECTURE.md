@@ -604,6 +604,7 @@ authenticated `POST /api/v1/network/retry-known` API.
 | [`my_programs/dsa_visualizations/`](my_programs/dsa_visualizations/) | Graph traversal visualization |
 | [`my_programs/cellular_automata/`](my_programs/cellular_automata/) | Six wrapping automata with live controls and a pattern editor |
 | [`my_programs/network_watcher/`](my_programs/network_watcher/) | LAN device count and arrival cards |
+| [`my_programs/flight_tracker/`](my_programs/flight_tracker/) | Nearby flights from adsb.lol, one card at a time, with a phone list and map |
 | [`config/`](config/) | Tracked controller, launch, and matrix defaults |
 | [`deploy/`](deploy/) | systemd units, Bluetooth bridge, and audio deployment helpers |
 | [`tools/`](tools/) | FFT structure tool and Pi deploy/check utilities |

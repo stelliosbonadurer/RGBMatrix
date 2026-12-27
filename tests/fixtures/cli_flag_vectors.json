@@ -1019,6 +1019,156 @@
   },
   {
    "parameter": {
+    "name": "radius_km",
+    "type": "float",
+    "default": 15.0,
+    "description": "How far from home, in km, a flight may be to be shown.",
+    "restart_required": true,
+    "cli_flag": "--radius-km",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 1.0,
+    "maximum": 450.0
+   },
+   "value": 15.0,
+   "argv": [
+    "--radius-km",
+    "15.0"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "min_altitude_ft",
+    "type": "int",
+    "default": 0,
+    "description": "Hide flights below this altitude in feet; zero has no lower limit.",
+    "restart_required": true,
+    "cli_flag": "--min-altitude-ft",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 0,
+    "maximum": 60000
+   },
+   "value": 0,
+   "argv": [
+    "--min-altitude-ft",
+    "0"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "max_altitude_ft",
+    "type": "int",
+    "default": 60000,
+    "description": "Hide flights above this altitude in feet; 60000 has no upper limit.",
+    "restart_required": true,
+    "cli_flag": "--max-altitude-ft",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 0,
+    "maximum": 60000
+   },
+   "value": 60000,
+   "argv": [
+    "--max-altitude-ft",
+    "60000"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "show_ground",
+    "type": "bool",
+    "default": false,
+    "description": "Also show aircraft on the ground.",
+    "restart_required": true,
+    "cli_flag": "--show-ground",
+    "negative_cli_flag": null,
+    "true_cli_value": null
+   },
+   "value": false,
+   "argv": []
+  },
+  {
+   "parameter": {
+    "name": "hide_unknown_routes",
+    "type": "bool",
+    "default": false,
+    "description": "Hide flights whose origin and destination aren't known.",
+    "restart_required": true,
+    "cli_flag": "--hide-unknown-routes",
+    "negative_cli_flag": null,
+    "true_cli_value": null
+   },
+   "value": false,
+   "argv": []
+  },
+  {
+   "parameter": {
+    "name": "max_flights",
+    "type": "int",
+    "default": 5,
+    "description": "How many of the nearest flights take turns on the panel.",
+    "restart_required": true,
+    "cli_flag": "--max-flights",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "minimum": 1,
+    "maximum": 10
+   },
+   "value": 5,
+   "argv": [
+    "--max-flights",
+    "5"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "display_seconds",
+    "type": "int",
+    "default": 5,
+    "description": "Seconds each flight stays on the panel.",
+    "restart_required": true,
+    "cli_flag": "--display-seconds",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "choices": [
+     3,
+     5,
+     10,
+     20
+    ]
+   },
+   "value": 5,
+   "argv": [
+    "--display-seconds",
+    "5"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "units",
+    "type": "enum",
+    "default": "aviation",
+    "description": "Units on the panel and the phone's list: aviation (ft, kt, nm), imperial (ft, mph, mi), or metric (m, km/h, km). The filters keep km and ft.",
+    "restart_required": true,
+    "cli_flag": "--units",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "choices": [
+     "aviation",
+     "imperial",
+     "metric"
+    ],
+    "maximum_length": 256
+   },
+   "value": "aviation",
+   "argv": [
+    "--units",
+    "aviation"
+   ]
+  },
+  {
+   "parameter": {
     "name": "n",
     "type": "int",
     "default": 12,

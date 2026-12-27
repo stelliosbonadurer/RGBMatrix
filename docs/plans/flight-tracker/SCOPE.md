@@ -48,7 +48,8 @@ traffic on the panel.
 - Flight Tracker is in the program list. Its page sets location, radius, altitude
   band, display time, and units, and launches it.
 - While it runs, the page lists the flights in range, the data's age, and the last
-  error.
+  error, and shows them on a radar plot or, once switched on, a street map on
+  OpenStreetMap tiles (added 2026-12-27, D-016).
 - The home location is stored only on the Pi. No tracked file, fixture, test, or doc
   holds a real location.
 - Generated files are regenerated, and other programs launch as before.
@@ -87,7 +88,8 @@ The milestones above, their tests, the phone page, and the docs they make wrong
 
 Source baseline `d19664c` on `main`; `pics/` was untracked at the baseline and is the
 user's. Protect: every existing program launches and draws as before; the control
-plane makes no internet requests and imports no flight code (`test_import_boundaries`);
+plane makes no internet requests and imports no flight code except
+`my_programs/flight_tracker/home.py`, the Home file's parser (D-018, `test_import_boundaries`);
 `matrix_network/` is untouched (`tests/test_source_rules.py`); no new Python
 dependency on the Pi (stdlib `urllib` and `json` only); the FFT hot path is not
 touched.
@@ -98,7 +100,7 @@ touched.
 | --- | --- | --- | --- |
 | 1 | Flight data: fetch, parse, filters, route cache, backoff | done | [2026-12-26-1](2026-12-26-1-flight-data/handoff.md) |
 | 2 | Panel: card, rotation, busy, quiet clock, offline | done | [2026-12-26-2](2026-12-26-2-panel/handoff.md) |
-| 3 | Phone page and launch settings | todo | |
+| 3 | Phone page and launch settings, list and map | done | [2026-12-27-1](2026-12-27-1-phone-page/handoff.md) |
 | 4 | Pi check, docs, closeout | todo | |
 | 5 | Extras: follow a flight, sleep schedule, radar view (optional) | todo | |
 
@@ -164,6 +166,14 @@ question is asked at its milestone's intake; the recommendation is a starting po
   (medium, from M1).
 - [Network Watcher cleanup signal gaps](../../roadmap.md#2026-12-27--network-watcher--low--cleanup-signal-gaps)
   (low, from M2; Network Watcher's code, found while building Flight Tracker's `main.py`).
+- [Private files and snapshots are open while pairing is off](../../roadmap.md#2026-12-27--controller-access--medium--private-files-and-snapshots-are-open-while-pairing-is-off)
+  (medium, from M3's review; follows D-036).
+- [Half-filled home is refused only at Launch](../../roadmap.md#2026-12-27--flight-tracker-page--low--half-filled-home-is-refused-only-at-launch)
+  (low, from M3's review).
+- [Configurable map tile provider](../../roadmap.md#2026-12-27--flight-tracker-page--low--configurable-map-tile-provider)
+  (low, from M3).
+- [Flight Tracker in the local verify map](../../roadmap.md#2026-12-27--tools--low--flight-tracker-in-the-local-verify-map)
+  (low, from M3).
 
 ## Scope change log
 
@@ -172,3 +182,4 @@ question is asked at its milestone's intake; the recommendation is a starting po
 | 2026-12-26 | Project created: adsb.lol as the data source (D-001), a second active project beside quick-items (D-002), M1–M4 core with the extras as optional M5 (D-003) | planning conversation, 2026-12-26 |
 | 2026-12-26 | Routes and airline names from adsbdb instead of `routeset` (D-004, amends D-001) | [2026-12-26-1](2026-12-26-1-flight-data/plan.md) |
 | 2026-12-27 | M2's real-panel CLI run and SIGTERM clear move to M4's Pi check; M2 proves them on the Mac through a fake binding | [2026-12-26-2](2026-12-26-2-panel/plan.md) |
+| 2026-12-27 | M3 adds a map to the phone page: a radar plot and an opt-in OpenStreetMap street map (D-016, D-017); the control plane may import the Home file's parser (D-018) | [2026-12-27-1](2026-12-27-1-phone-page/plan.md) |

@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 
+from .home import check_coordinate
+
 EARTH_RADIUS_KM = 6371.0088
 KM_PER_NM = 1.852
 GRID_DEGREES = 0.1
@@ -25,11 +27,8 @@ class Home:
     lon: float
 
     def __post_init__(self) -> None:
-        for name, value, limit in (("latitude", self.lat, 90.0), ("longitude", self.lon, 180.0)):
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-                raise ValueError(f"{name} must be a number")
-            if not -limit <= value <= limit:
-                raise ValueError(f"{name} must be between -{limit:g} and {limit:g}")
+        check_coordinate("latitude", self.lat)
+        check_coordinate("longitude", self.lon)
 
 
 def distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -49,6 +48,13 @@ def bearing_deg(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     x = math.sin(dl) * math.cos(p2)
     y = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
     return math.degrees(math.atan2(x, y)) % 360.0
+
+
+def offset_km(distance: float, bearing: float) -> tuple[float, float]:
+    """``(east, north)`` in km of a point ``distance`` km away on ``bearing`` (flat-earth, for plots)."""
+
+    angle = math.radians(bearing)
+    return distance * math.sin(angle), distance * math.cos(angle)
 
 
 def compass(bearing: float) -> str:

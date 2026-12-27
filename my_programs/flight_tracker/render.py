@@ -1,10 +1,11 @@
 """What the panel shows, as drawing operations (no rgbmatrix import; flight-tracker D-012).
 
-Four screens: a flight's card, the quiet clock, offline, and connecting. Each
+Five screens: a flight's card, the quiet clock, offline, connecting, and set home. Each
 returns a list of operations that ``panel.draw`` replays on the canvas, so tests
 can check them on the Mac. Text uses the upstream BDF fonts: ``small`` 4x6,
 ``medium`` 5x8, and ``big`` 10x20, in capitals, ASCII plus the arrows and degree
-sign both small fonts have. Units are aviation units (ft, kt, nm) until M3.
+sign both small fonts have. Numbers are in one of ``UNITS`` (D-014); the phone's
+flight list uses the same formatters (``live.py``).
 """
 
 from __future__ import annotations
@@ -31,6 +32,11 @@ LEFT = 1  # card text starts one pixel in from the edge
 LEVEL_FPM = 250  # slower climbs and descents show no arrow
 ERRNO = re.compile(r"\[errno -?\d+\]", re.IGNORECASE)
 ERROR_LINES = 3
+UNITS = ("aviation", "imperial", "metric")
+KM_PER_MI = 1.609344
+FT_PER_M = 3.28084
+MPH_PER_KT = 1.150779
+FPM_PER_MS = 196.850394
 
 Color = tuple[int, int, int]
 
@@ -91,9 +97,45 @@ def centered(font: str, baseline: int, color: Color, text: str, width: int = 64)
     return Text(font, max(0, (width - len(text) * CHAR_WIDTH[font]) // 2), baseline, color, text)
 
 
-def nautical(km: float) -> str:
-    nm = km / geo.KM_PER_NM
-    return f"{nm:.1f}NM" if nm < 10 else f"{nm:.0f}NM"
+def _short(value: float, unit: str) -> str:
+    """One decimal below 10, whole numbers above: ``6.5NM``, ``162NM``."""
+
+    return f"{value:.1f}{unit}" if value < 10 else f"{value:.0f}{unit}"
+
+
+def distance_text(km: float, units: str = "aviation") -> str:
+    if units == "metric":
+        return _short(km, "KM")
+    if units == "imperial":
+        return _short(km / KM_PER_MI, "MI")
+    return _short(km / geo.KM_PER_NM, "NM")
+
+
+def altitude_text(feet: int, units: str = "aviation") -> str:
+    return f"{round(feet / FT_PER_M)}M" if units == "metric" else f"{feet}FT"
+
+
+def speed_text(knots: float, units: str = "aviation") -> str:
+    if units == "metric":
+        return f"{round(knots * geo.KM_PER_NM)}KM/H"
+    if units == "imperial":
+        return f"{round(knots * MPH_PER_KT)}MPH"
+    return f"{round(knots)}KT"
+
+
+def climb_text(fpm: int, units: str = "aviation") -> str:
+    """The arrow and rate (ft/min, or m/s in metric), or ``""`` when it is about level."""
+
+    if abs(fpm) < LEVEL_FPM:
+        return ""
+    arrow = UP if fpm > 0 else DOWN
+    if units == "metric":
+        return arrow + _short(abs(fpm) / FPM_PER_MS, "")
+    return f"{arrow}{abs(fpm)}"
+
+
+def track_text(degrees: float) -> str:
+    return f"{round(degrees) % 360}{DEGREE}"
 
 
 def ago(seconds: float) -> str:
@@ -126,8 +168,20 @@ def title(flight: Flight) -> str:
     return (route.flight_number if route else None) or plane.callsign or plane.registration or plane.hex
 
 
+def route_text(flight: Flight) -> str | None:
+    route = flight.route
+    if route is None or not (route.origin or route.destination):
+        return None
+    return f"{_airport(route.origin)}{TO}{_airport(route.destination)}"
+
+
+def aircraft_text(flight: Flight) -> str | None:
+    plane = flight.aircraft
+    return " ".join(part for part in (plane.type_code, plane.registration) if part) or None
+
+
 def card(flight: Flight, index: int, count: int, remaining: float, hold: float,
-         width: int = 64) -> list[Op]:
+         width: int = 64, units: str = "aviation") -> list[Op]:
     """One flight, top to bottom: who, from where to where, airline, aircraft,
     altitude and climb, speed and track, distance and direction from home, and a bar
     for the time left on the card."""
@@ -139,24 +193,22 @@ def card(flight: Flight, index: int, count: int, remaining: float, hold: float,
         Text(MEDIUM, LEFT, 7, YELLOW, fit(panel_text(title(flight)), MEDIUM, counter_x - 2 - LEFT)),
         Text(SMALL, counter_x, 6, GREY, counter),
     ]
-    if route is not None and (route.origin or route.destination):
-        ops.append(line(MEDIUM, 16, WHITE, f"{_airport(route.origin)}{TO}{_airport(route.destination)}", width))
-    else:
-        ops.append(line(MEDIUM, 16, GREY, "---", width))
+    path = route_text(flight)
+    ops.append(line(MEDIUM, 16, WHITE, path, width) if path else line(MEDIUM, 16, GREY, "---", width))
     if route is not None and route.airline:
         ops.append(line(SMALL, 24, CYAN, route.airline, width))
-    aircraft = " ".join(part for part in (plane.type_code, plane.registration) if part)
+    aircraft = aircraft_text(flight)
     if aircraft:
         ops.append(line(SMALL, 31, PINK, aircraft, width))
-    ops += _altitude(flight, 38, width)
+    ops += _altitude(flight, 38, width, units)
     motion = []
     if plane.ground_speed_kt is not None:
-        motion.append(f"{round(plane.ground_speed_kt)}KT")
+        motion.append(speed_text(plane.ground_speed_kt, units))
     if plane.heading_deg is not None:
-        motion.append(f"{round(plane.heading_deg) % 360}{DEGREE}")
+        motion.append(track_text(plane.heading_deg))
     if motion:
         ops.append(line(SMALL, 45, WHITE, " ".join(motion), width))
-    ops.append(line(SMALL, 52, GREY, f"{nautical(flight.distance_km)} {flight.direction}", width))
+    ops.append(line(SMALL, 52, GREY, f"{distance_text(flight.distance_km, units)} {flight.direction}", width))
     span = width - 2 * LEFT
     bar = int(span * max(0.0, min(1.0, remaining / hold))) if hold > 0 else 0
     if bar > 0:
@@ -164,7 +216,7 @@ def card(flight: Flight, index: int, count: int, remaining: float, hold: float,
     return ops
 
 
-def _altitude(flight: Flight, baseline: int, width: int) -> list[Op]:
+def _altitude(flight: Flight, baseline: int, width: int, units: str) -> list[Op]:
     """``35000FT`` in white, then the climb or descent arrow and rate in its own color."""
 
     plane = flight.aircraft
@@ -172,18 +224,20 @@ def _altitude(flight: Flight, baseline: int, width: int) -> list[Op]:
         return [line(SMALL, baseline, WHITE, "GROUND", width)]
     if plane.altitude_ft is None:
         return []
-    altitude = f"{plane.altitude_ft}FT"
+    altitude = altitude_text(plane.altitude_ft, units)
     ops: list[Op] = [line(SMALL, baseline, WHITE, altitude, width)]
     rate = plane.vertical_rate_fpm
-    if rate is not None and abs(rate) >= LEVEL_FPM:
+    climb = climb_text(rate, units) if rate is not None else ""
+    if climb:
         x = LEFT + (len(altitude) + 1) * CHAR_WIDTH[SMALL]
-        text = fit(f"{UP if rate > 0 else DOWN}{abs(rate)}", SMALL, width - x)
+        text = fit(climb, SMALL, width - x)
         if text:  # a garbage altitude can leave no room
             ops.append(Text(SMALL, x, baseline, GREEN if rate > 0 else ORANGE, text))
     return ops
 
 
-def quiet(wall: float, radius_km: float, zone: tzinfo | None = None, width: int = 64) -> list[Op]:
+def quiet(wall: float, radius_km: float, zone: tzinfo | None = None, width: int = 64,
+          units: str = "aviation") -> list[Op]:
     """No flight in range: the time large with AM or PM beside it, the date, and why."""
 
     at = _clock(wall, zone)
@@ -195,7 +249,7 @@ def quiet(wall: float, radius_km: float, zone: tzinfo | None = None, width: int 
         Text(SMALL, x + len(time_text) * CHAR_WIDTH[BIG] + 1, 24, GREY, half),
         centered(MEDIUM, 38, GREY, f"{at:%a} {at:%b} {at.day}", width),
         centered(SMALL, 50, GREY, "NO FLIGHTS", width),
-        centered(SMALL, 58, DIM, f"WITHIN {nautical(radius_km)}", width),
+        centered(SMALL, 58, DIM, f"WITHIN {distance_text(radius_km, units)}", width),
     ]
 
 
@@ -222,3 +276,13 @@ def offline(age: float | None, error: str | None, wall: float, zone: tzinfo | No
 
 def connecting(width: int = 64) -> list[Op]:
     return [centered(MEDIUM, 28, CYAN, "FLIGHTS", width), centered(SMALL, 38, GREY, "CONNECTING...", width)]
+
+
+def no_home(width: int = 64) -> list[Op]:
+    """No home location saved: nothing is fetched until the phone sets one (D-013)."""
+
+    return [
+        centered(MEDIUM, 22, CYAN, "FLIGHTS", width),
+        centered(MEDIUM, 36, WHITE, "SET HOME", width),
+        centered(SMALL, 46, GREY, "ON THE PHONE", width),
+    ]

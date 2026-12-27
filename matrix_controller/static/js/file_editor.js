@@ -1,6 +1,7 @@
 // The editor for one program config file (M4b, D-039, D-045), drawn from the
 // field descriptor the server sends. It holds part of the page's single draft:
-// editing sends nothing; program.js saves it before a launch (D-044).
+// editing sends nothing; program.js saves it before a launch (D-044). A `decimal`
+// field is a number; with `nullable`, an empty box is null (flight-tracker D-013).
 
 import {colorToHex, fileSlots, hexToColor, humanize} from './model.js';
 import {createField, h} from './ui.js';
@@ -29,16 +30,20 @@ export function createFileEditor(snapshot, {text = {}, onInput, onRestore, onRem
   const body = h('div', {className: 'file-body'});
 
   for (const field of fields) {
-    if (field.kind === 'int') {
+    if (field.kind === 'int' || field.kind === 'decimal') {
       const parameter = {
         name: field.key,
         label: field.label,
-        type: 'int',
+        type: field.kind === 'int' ? 'int' : 'float',
         minimum: field.minimum,
         maximum: field.maximum,
         description: field.help || '',
       };
       const control = createField(parameter, null, {onInput});
+      if (field.nullable) {
+        const read = control.read;
+        control.read = () => (control.input.value.trim() === '' ? {value: null, error: null} : read());
+      }
       numbers.set(field.key, control);
       controls.push(control.input);
       let group = body.lastElementChild;
@@ -103,7 +108,7 @@ export function createFileEditor(snapshot, {text = {}, onInput, onRestore, onRem
       const document = {};
       const errors = {};
       for (const field of fields) {
-        if (field.kind === 'int') {
+        if (field.kind === 'int' || field.kind === 'decimal') {
           const {value, error} = numbers.get(field.key).read();
           document[field.key] = value;
           if (error) errors[field.key] = error;

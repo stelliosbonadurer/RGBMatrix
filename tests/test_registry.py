@@ -21,6 +21,7 @@ class RegistryTests(unittest.TestCase):
             [
                 "cellular_automata",
                 "fft",
+                "flight_tracker",
                 "graph_traversal",
                 "network_watcher",
                 "sorts",
@@ -33,7 +34,7 @@ class RegistryTests(unittest.TestCase):
         # If a future definition imports either application, this test environment's
         # missing rgbmatrix binding will make the regression visible.
         listing = [item.as_public_dict() for item in self.registry.list()]
-        self.assertEqual(len(listing), 6)
+        self.assertEqual(len(listing), 7)
         by_id = {item["id"]: item for item in listing}
         self.assertEqual(by_id["system_info"]["parameters"], [])
         self.assertTrue(all(by_id[item]["parameters"] for item in by_id if item != "system_info"))
@@ -54,6 +55,29 @@ class RegistryTests(unittest.TestCase):
         )
         with self.assertRaises(ValidationError):
             spec.validate_parameters({"scan_interval": 5})
+
+    def test_flight_tracker_entry(self) -> None:
+        # flight-tracker M3 criterion 1; the home location is a private file (D-013).
+        spec = self.registry.get("flight_tracker")
+        self.assertTrue(spec.supports_live_control)
+        self.assertEqual(
+            spec.validate_parameters({}),
+            {
+                "radius_km": 15.0,
+                "min_altitude_ft": 0,
+                "max_altitude_ft": 60000,
+                "show_ground": False,
+                "hide_unknown_routes": False,
+                "max_flights": 5,
+                "display_seconds": 5,
+                "units": "aviation",
+                "time_zone": "America/Denver",
+            },
+        )
+        for bad in ({"lat": 10.0}, {"units": "furlongs"}, {"radius_km": 0.5}):
+            with self.subTest(bad=bad), self.assertRaises(ValidationError):
+                spec.validate_parameters(bad)
+        self.assertEqual(spec.as_public_dict()["files"], [{"name": "home", "label": "Home location"}])
 
     def test_program_parameters_exclude_the_shared_matrix_settings(self) -> None:
         # web-control-refactor D-035: led_* belong to the matrix settings store.

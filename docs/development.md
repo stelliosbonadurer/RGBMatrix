@@ -135,7 +135,7 @@ Compile-check tracked Python code without importing hardware/audio modules:
 ```bash
 python3 -m compileall -q launch_rgbmatrix.py matrix_controller matrix_network tools tests \
   my_programs/fft_program my_programs/dsa_visualizations my_programs/cellular_automata \
-  my_programs/network_watcher my_programs/*.py
+  my_programs/network_watcher my_programs/flight_tracker my_programs/*.py
 ```
 
 Run the hardware-free contract, supervisor, and loopback HTTP tests:
@@ -434,7 +434,7 @@ local networking. Allow loopback for this tier.
 ```bash
 python3 -m compileall -q launch_rgbmatrix.py matrix_controller matrix_network tools tests \
   my_programs/fft_program my_programs/dsa_visualizations my_programs/cellular_automata \
-  my_programs/network_watcher my_programs/*.py
+  my_programs/network_watcher my_programs/flight_tracker my_programs/*.py
 python3 -m unittest discover -s tests -v
 ```
 

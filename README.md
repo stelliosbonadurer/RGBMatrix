@@ -78,7 +78,8 @@ above has been tested.
   sorting animations.
 - [`my_programs/cellular_automata/`](my_programs/cellular_automata/) runs six
   wrapping automata with live controls and a pattern editor;
-  [`my_programs/network_watcher/`](my_programs/network_watcher/) shows LAN arrivals.
+  [`my_programs/network_watcher/`](my_programs/network_watcher/) shows LAN arrivals;
+  [`my_programs/flight_tracker/`](my_programs/flight_tracker/) shows the flights near home.
 
 The [architecture guide](ARCHITECTURE.md) goes deeper into the process
 and privilege boundaries, runtime update protocol, FFT equations, and every FFT
@@ -271,7 +272,7 @@ FFT.
 | `matrix_network/` | Root network helper and recovery-button watcher |
 | `my_programs/fft_program/` | The music visualizer and its docs (`docs/`) |
 | `my_programs/dsa_visualizations/` | Graph traversal |
-| `my_programs/cellular_automata/`, `my_programs/network_watcher/` | Cellular automata and the LAN device watcher |
+| `my_programs/cellular_automata/`, `my_programs/network_watcher/`, `my_programs/flight_tracker/` | Cellular automata, the LAN device watcher, and the flight tracker |
 | `my_programs/` (other files) | Sorting and older standalone experiments |
 | `config/` | Launch defaults and matrix settings |
 | `deploy/` | systemd units, the Bluetooth audio bridge, onboard-audio settings |

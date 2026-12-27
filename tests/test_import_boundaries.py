@@ -262,6 +262,17 @@ class ImportBoundaryTests(unittest.TestCase):
                     problems.append(f"{bad} via {_chain(seen, reached)}")
         self.assertEqual(problems, [])
 
+    def test_the_control_plane_reaches_only_the_flight_trackers_home_parser(self) -> None:
+        # flight-tracker D-018: the Home file's parser is the one flight module the
+        # controller may import (to check a save), and it imports no other flight module.
+        expected = ["my_programs/flight_tracker/__init__.py", "my_programs/flight_tracker/home.py"]
+        reached = set()
+        for start in _python_files(ROOT / "matrix_controller"):
+            reached |= {path for path in _reachable(start) if FT_ROOT in path.parents}
+        self.assertEqual(sorted(_rel(path) for path in reached), expected)
+        own = {path for path in _reachable(FT_ROOT / "home.py") if FT_ROOT in path.parents}
+        self.assertEqual(sorted(_rel(path) for path in own), ["my_programs/flight_tracker/home.py"])
+
     def test_weighting_helpers_import_no_numpy_or_core(self) -> None:
         start = FFT_ROOT / "config" / "weighting.py"
         seen = _reachable(start)

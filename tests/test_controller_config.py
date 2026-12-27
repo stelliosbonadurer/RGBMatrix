@@ -85,11 +85,16 @@ class ControllerConfigTests(unittest.TestCase):
                     "visualizations": {
                         "graph_traversal": {"n": 20, "traverse": "dfs"},
                         "sorts": {"sort": "bubble"},
+                        "flight_tracker": {"units": "metric", "radius_km": 30},
                     },
+                    "boot": {"visualization_id": "flight_tracker"},
                 }
             )
         )
         registry = registry_for_config(config)
+        self.assertEqual(config.boot_visualization_id, "flight_tracker")
+        tracker = registry.get("flight_tracker").validate_parameters({})
+        self.assertEqual((tracker["units"], tracker["radius_km"]), ("metric", 30.0))
         graph = registry.get("graph_traversal").validate_parameters({})
         self.assertEqual((graph["n"], graph["traverse"]), (20, "dfs"))
         self.assertEqual(registry.get("sorts").validate_parameters({})["sort"], "bubble")
@@ -124,6 +129,8 @@ class ControllerConfigTests(unittest.TestCase):
             # D-050: retired FFT launch options are unknown names now.
             {"version": 1, "visualizations": {"fft": {"theme": "ocean"}}},
             {"version": 1, "visualizations": {"unknown": {}}},
+            # flight-tracker D-013: the location is never a launch default.
+            {"version": 1, "visualizations": {"flight_tracker": {"lat": 10.0}}},
         )
         for payload in cases:
             with self.subTest(payload=payload), self.assertRaises(ControllerConfigError):

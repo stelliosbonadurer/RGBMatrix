@@ -206,7 +206,8 @@ class ProgramFileSpec:
     ``default_path`` is the tracked file, never written. ``validate`` raises
     ``ValidationError`` for a document the program can't use; it is the store's
     only check (D-047). ``fields`` describes the editor and is read only by the
-    page.
+    page. A ``private`` file's ``GET`` needs control access, as saving always does
+    (flight-tracker D-013: the home location).
     """
 
     name: str
@@ -214,6 +215,7 @@ class ProgramFileSpec:
     default_path: Path
     validate: Callable[[Any], None]
     fields: tuple[Mapping[str, Any], ...]
+    private: bool = False
 
     def as_public_dict(self) -> dict[str, Any]:
         return {"name": self.name, "label": self.label}

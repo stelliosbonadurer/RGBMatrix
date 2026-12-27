@@ -387,6 +387,34 @@ h1 {
 .nw-device .button { margin-bottom: 12px; }
 .nw-subtitle { font-size: 14px; margin: 16px 0 0; color: var(--muted); }
 .nw-events li { font-size: 13px; padding: 2px 0; }
+
+/* Flight Tracker (flight-tracker D-015 to D-017). */
+.ft-modes .button[aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); }
+.ft-notice { color: var(--orange); }
+.ft-map { position: relative; width: 100%; max-width: 30rem; aspect-ratio: 1; margin: 12px 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--surface-raised); }
+.ft-layer, .ft-tiles, .ft-plot { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ft-tiles img { position: absolute; max-width: none; user-select: none; }
+.ft-overlay { background: transparent; }
+.ft-ring { fill: none; stroke: var(--line-strong); }
+.ft-overlay .ft-ring { stroke: var(--pink); }
+.ft-axis { stroke: var(--line); }
+.ft-ring-label, .ft-north { fill: var(--faint); }
+.ft-home { fill: var(--pink); }
+.ft-dot { cursor: pointer; fill: var(--muted); stroke: var(--muted); }
+.ft-dot text { stroke: none; fill: var(--text); }
+.ft-overlay .ft-dot text { fill: #111522; font-weight: 650; stroke: rgba(255, 255, 255, 0.85); stroke-width: 2px; paint-order: stroke; }
+.ft-dot circle { stroke: none; }
+.ft-turns { fill: var(--cyan); stroke: var(--cyan); }
+.ft-dot.ft-selected { fill: var(--orange); stroke: var(--orange); }
+.ft-attribution { position: absolute; right: 0; bottom: 0; padding: 1px 6px; font-size: 11px; color: #222; background: rgba(255, 255, 255, 0.8); border-top-left-radius: 6px; }
+.ft-flights { list-style: none; margin: 0; padding: 0; }
+.ft-flight { border-top: 1px solid var(--line); padding: 10px 0; cursor: pointer; }
+.ft-flight.ft-selected { background: var(--surface-raised); }
+.ft-title { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.ft-route { color: var(--muted); }
+.ft-tag { margin-left: 0; color: var(--cyan); }
+.ft-details, .ft-numbers { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.ft-numbers { font-family: var(--mono); }
 .changed-marker { color: var(--pink); font-size: 12px; }
 .field.changed .field-label { color: var(--pink); }
 
