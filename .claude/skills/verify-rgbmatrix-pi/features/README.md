@@ -46,4 +46,4 @@ with an exact command and its observable result.
 | --- | --- |
 | [Deploy and service health](./deploy-and-health.md): put a commit on the Pi and prove the controller comes back healthy | Not yet driven by this skill. `status` awaits the user's approval to run |
 | [FFT panel check](./fft-panel-check.md): gated telemetry runs of Music FFT on real audio | Not yet driven by this skill (the harness has run in past sessions) |
-| [Foreground runs](./foreground-runs.md): bounded runs for what `check` doesn't cover | Not yet driven by this skill |
+| [Foreground runs](./foreground-runs.md): bounded runs for what `check` doesn't cover | Driven in flight-tracker M4 (2026-12-27): a direct run and a managed launch |

@@ -91,7 +91,24 @@ the position back (an outside host).
 - Then the button is small: `navigator.geolocation.getCurrentPosition` filling the two
   boxes, as the place search does. It would be its own project, with an ADR.
 
+## Flight Tracker extras
+
+Ideas from flight-tracker's optional M5, not started when the project closed
+(flight-tracker D-003, D-024, 2026-12-27). Each would be approved on its own.
+
+- **Follow a flight** by callsign or registration (adsb.lol `/v2/callsign`, `/v2/reg`),
+  shown wherever it is in the world, not only near home.
+- **Sleep schedule:** dim or blank the panel between two times.
+- **Radar view on the panel:** a square map of the aircraft around home as an
+  alternative screen (the phone page already has one, `static/js/programs/flight_tracker.js`).
+
 ## Quick items
+
+### 2026-12-27 · flight tracker · low · Offline screen not yet seen on the Pi
+The offline screen (data over 60 s old) is tested on the Mac only: M4 skipped its Pi step by the user's decision, and the setup-AP case (LAN lost) was never planned. Next: the temporary nftables rule from flight-tracker D-019 (reject non-loopback output from uid 1, a `systemd-run` safety timer), about 90 s. From flight-tracker M4 (2026-12-27-4).
+
+### 2026-12-27 · programs · low · Font lookup needs HOME to survive sudo
+The font lookups in `my_programs/flight_tracker/panel.py`, `my_programs/network_watcher/panel.py`, and `my_programs/system_info.py` look for `~/rpi-rgb-led-matrix/fonts` with `Path.home()`; plain `sudo` resets HOME to `/root`, so a direct run without `-E` fails to load fonts. Managed launches and the launcher use `sudo -E`. Next: resolve the fonts from the binding's path or the checkout instead of HOME. From flight-tracker M4 (2026-12-27-2).
 
 ### 2026-12-27 · controller pages · low · Decimal comma is refused in number boxes
 In comma locales the iPhone's decimal keypad types `51,5`, which `parseValue` in `static/js/model.js` refuses (`Number`), on every float box. Next: accept a single comma as the decimal separator in `parseValue`, with a test. From flight-tracker M3b (2026-12-27-3).

@@ -24,5 +24,5 @@ dependency under sudo.
 
 ## Next step
 
-Resume M4 from step 3 on the M3b commit; the next-agent prompt is in
-[the M3b handoff](../2026-12-27-3-find-home/handoff.md#next-agent-prompt).
+Resumed from step 3 on `50c2f0b` and closed in
+[2026-12-27-4](../2026-12-27-4-pi-check-resume/handoff.md).

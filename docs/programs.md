@@ -401,5 +401,8 @@ Parameters: `radius_km` 1â€“450 (15), `min_altitude_ft` and `max_altitude_ft` 0â
   because the iPhone's decimal keypad has no minus key; every number box with a negative
   minimum does (`numberInputMode` in `static/js/model.js`), the FFT page's Base floor too. Using the phone's own location
   needs HTTPS ([roadmap](roadmap.md#phone-location-over-https)).
-- **Not yet seen on the Pi** (M4): live data, readability, the privilege drop, and the
-  setup AP, where the panel shows OFFLINE.
+- **Seen on the Pi** (`50c2f0b`, 2026-12-27). A direct run with `--lat`/`--lon` drew
+  readable cards and cleared on SIGTERM; a phone launch found home by name, ran as
+  `daemon` with no coordinates in argv, and drew live cards, the clock with Min altitude
+  60000, and the phone's list, radar plot, and street map. The offline screen has not
+  been seen on the panel, after an internet cut or on the setup AP ([roadmap](roadmap.md#2026-12-27--flight-tracker--low--offline-screen-not-yet-seen-on-the-pi)).

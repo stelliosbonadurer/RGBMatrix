@@ -1,6 +1,6 @@
 # Flight tracker: current state
 
-Last updated: 2026-12-27 by `2026-12-27-3-find-home` · Source: the M3b commit on `main` (after `86d6a8e`)
+Last updated: 2026-12-27 by `2026-12-27-4-pi-check-resume` · Source: `50c2f0b` on `main` · Project complete (D-024); deployed on the Pi
 
 ## Built so far
 
@@ -14,9 +14,10 @@ Last updated: 2026-12-27 by `2026-12-27-3-find-home` · Source: the M3b commit o
 - **M3b Find home (done).** The page's own home editor (`fileEditors.home`, wrapping
   `createFileEditor`) adds a place search through OSM Nominatim from the phone;
   `numberInputMode` in `static/js/model.js` gives signed number boxes the full keyboard.
-- **M4 Pi check (paused after step 2).** `86d6a8e` deployed; a direct run at a public
-  airport drew readable cards and cleared on SIGTERM. Steps 3–6 remain
-  ([M4 plan](2026-12-27-2-pi-check/plan.md#hardware-and-operations)).
+- **M4 Pi check (done, offline step waived).** A direct run at a public airport
+  (`86d6a8e`), then on `50c2f0b` a phone launch with home found by name: live cards, the
+  clock, the page's list, radar, and street map, `daemon` with no coordinates in argv.
+  The offline screen was not seen (D-024, roadmap). M5 not started (roadmap).
 
 ## Decisions in force
 
@@ -38,6 +39,8 @@ Last updated: 2026-12-27 by `2026-12-27-3-find-home` · Source: the M3b commit o
   Enter, one at a time, ≥ 1 s apart (per page, monotonic clock), cached per query, ≤ 5
   places, 5 decimals, origin-only Referer, no credentials, notice and ODbL attribution.
 - D-023: a number box whose minimum is below zero gets `inputMode = 'text'`.
+- D-024: closed without the offline step and M5; D-008/D-013/D-018 become ADR-0009,
+  D-016/D-017/D-022 ADR-0010.
 
 ## Interfaces and invariants
 
@@ -62,8 +65,8 @@ Run the JS suites with `node --test tests/js/*.test.mjs` (a directory argument f
 
 `my_programs/flight_tracker/probe.py --lat --lon --radius-km`: one live poll from the Mac,
 at a public place. The page journeys (M3, M3b) were one-off; the
-[M3b log](2026-12-27-3-find-home/log.md) describes the last. A direct Pi run needs the
-venv Python and `sudo -n -E` (the [M4 log](2026-12-27-2-pi-check/log.md) has the argv).
+[M3b log](2026-12-27-3-find-home/log.md) describes the last. Direct and managed Pi runs:
+the Pi skill's `.claude/skills/verify-rgbmatrix-pi/features/foreground-runs.md`.
 
 ## Known risks and limits
 
@@ -72,7 +75,6 @@ venv Python and `sudo -n -E` (the [M4 log](2026-12-27-2-pi-check/log.md) has the
 - adsbdb routes are fixed per callsign and sometimes wrong (roadmap).
 - With pairing off, any LAN client can read the home file and the snapshot (roadmap).
 - What is typed into the search goes to openstreetmap.org; the page says so.
-- Not yet seen on the Pi: the managed launch with the saved home (privilege drop with the
-  variable), the clock, the offline screen, real tiles and real Nominatim answers in
-  Safari, and the iPhone keyboard. That is M4 steps 3–6.
+- Not seen on the Pi: the offline screen (internet cut or setup AP); the data's age on
+  the page while live.
 - A route can arrive mid-card, so a card's title can switch from callsign to IATA number.

@@ -1,6 +1,6 @@
 # Flight tracker
 
-Status: active
+Status: complete (2026-12-27)
 Started: 2026-12-26
 
 A new managed program that shows the aircraft flying near home on the 64×64 panel,
@@ -108,8 +108,8 @@ touched.
 | 2 | Panel: card, rotation, busy, quiet clock, offline | done | [2026-12-26-2](2026-12-26-2-panel/handoff.md) |
 | 3 | Phone page and launch settings, list and map | done | [2026-12-27-1](2026-12-27-1-phone-page/handoff.md) |
 | 3b | Find home: city search, a minus sign on iPhone | done | [2026-12-27-3](2026-12-27-3-find-home/handoff.md) |
-| 4 | Pi check, docs, closeout | in progress (paused after step 2) | [2026-12-27-2](2026-12-27-2-pi-check/handoff.md) |
-| 5 | Extras: follow a flight, sleep schedule, radar view (optional) | todo | |
+| 4 | Pi check, docs, closeout | done (offline screen waived, D-024) | [2026-12-27-2](2026-12-27-2-pi-check/handoff.md), [2026-12-27-4](2026-12-27-4-pi-check-resume/handoff.md) |
+| 5 | Extras: follow a flight, sleep schedule, radar view (optional) | not started; [roadmap](../../roadmap.md#flight-tracker-extras) (D-024) | |
 
 M1 to M4 go in order; M3b was added mid-M4 and comes before M4's remaining steps. M5 starts only after M4 and with its own approval per extra.
 M4 needs the Pi, the user's approval, and internet on the Pi.
@@ -186,6 +186,11 @@ question is asked at its milestone's intake; the recommendation is a starting po
   (low, from M3b).
 - [Floor-point Offset boxes have no minus key on iPhone](../../roadmap.md#2026-12-27--fft-page--low--floor-point-offset-boxes-have-no-minus-key-on-iphone)
   (low, from M3b's review).
+- [Offline screen not yet seen on the Pi](../../roadmap.md#2026-12-27--flight-tracker--low--offline-screen-not-yet-seen-on-the-pi)
+  (low, from M4, D-024).
+- [Font lookup needs HOME to survive sudo](../../roadmap.md#2026-12-27--programs--low--font-lookup-needs-home-to-survive-sudo)
+  (low, from M4).
+- [Flight Tracker extras](../../roadmap.md#flight-tracker-extras) (M5, not started, D-024).
 
 ## Scope change log
 
@@ -196,3 +201,4 @@ question is asked at its milestone's intake; the recommendation is a starting po
 | 2026-12-27 | M2's real-panel CLI run and SIGTERM clear move to M4's Pi check; M2 proves them on the Mac through a fake binding | [2026-12-26-2](2026-12-26-2-panel/plan.md) |
 | 2026-12-27 | M3 adds a map to the phone page: a radar plot and an opt-in OpenStreetMap street map (D-016, D-017); the control plane may import the Home file's parser (D-018) | [2026-12-27-1](2026-12-27-1-phone-page/plan.md) |
 | 2026-12-27 | M4 offline screen by a temporary nftables rule (D-019) and a direct run at a public airport (D-020); M4 paused after its direct run for a new M3b, city search through Nominatim from the phone and a minus sign on iPhone (D-021 to D-023); phone geolocation over HTTPS becomes a pending roadmap plan | [2026-12-27-2](2026-12-27-2-pi-check/plan.md), [2026-12-27-3](2026-12-27-3-find-home/plan.md) |
+| 2026-12-27 | Project closed: M4's offline-screen criterion waived and M5 not started, both to the roadmap; lasting decisions to ADR-0009 and ADR-0010 (D-024) | [2026-12-27-4](2026-12-27-4-pi-check-resume/plan.md) |
