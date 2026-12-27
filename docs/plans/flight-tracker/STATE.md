@@ -1,70 +1,75 @@
 # Flight tracker: current state
 
-Last updated: 2026-12-26 by `2026-12-26-1-flight-data` · Source: the M1 commit on `main` (after `d19664c`)
+Last updated: 2026-12-27 by `2026-12-26-2-panel` · Source: the M2 commit on `main` (after `457be78`)
 
 ## Built so far
 
-- **M1 Flight data (done).** `my_programs/flight_tracker/`, standard library only, no
-  panel and no registry entry yet:
-  - `geo.py`: distance and bearing, compass point, the 0.1° request grid, request radius.
-  - `fetch.py`: the only network code, `get_json` (generic User-Agent, 8 s per socket
-    operation, 1 MiB cap); every failure is a `FetchError`, `NotFound` for 404.
-  - `adsb.py`: `/v2/point` URL and parsing into frozen `Aircraft` records.
-  - `routes.py`: adsbdb `Route`/`Airport` parsing, `RouteCache`, `look_up`.
-  - `filters.py`: `Filters`, `candidates` (exact radius), `lookup_order` (rounded
-    circle), `flights`.
-  - `poller.py`: `Poller` (thread loop, backoff) and its frozen `Snapshot`.
-  - `probe.py`: one poll printed as a table, for live checks from the Mac.
+- **M1 Flight data (done).** `my_programs/flight_tracker/`, standard library only:
+  `geo.py` (distance, bearing, 0.1° request grid), `fetch.py` (the only network code),
+  `adsb.py` (`/v2/point` parsing), `routes.py` (adsbdb routes, in-memory cache),
+  `filters.py`, `poller.py` (thread loop, backoff, frozen `Snapshot`), `probe.py`.
+- **M2 Panel (done).** `render.py` (card, quiet clock, offline, connecting, as drawing
+  ops), `display.py` (screen choice and card rotation), `panel.py` (fonts before
+  matrix init, replay), `main.py` (direct CLI run). Launch flags are
+  `FLIGHT_TRACKER_PARAMETERS` in `matrix_controller/definitions.py`; `--lat`/`--lon`
+  are added by `main.py`. Not in the registry, no phone page yet.
 
 ## Decisions in force
 
-- D-001 (planning): positions from adsb.lol `/v2/point`, behind its own module in the
-  `readsb` format so a local receiver can be added later. Its route part is replaced
-  by D-004.
-- D-002 (planning): a second active project beside quick-items.
-- D-003 (planning): M1–M4 core; follow a flight, sleep schedule, radar view are
-  optional M5 extras, each approved separately.
-- D-004 (2026-12-26-1): routes, airline names, and IATA flight numbers from adsbdb
-  `/v0/callsign/{callsign}`, at most 4 lookups a poll. Its data may not be republished:
-  fixtures are made up, nothing is stored on disk.
-- D-005 (2026-12-26-1): route cache in memory only: 12 h known, 1 h unknown, 60 s after
-  a failure, 2,000 entries.
-- D-006 (2026-12-26-1): requests carry home rounded to 0.1° and the radius + 8 km
-  (cap 250 nm, so `MAX_RADIUS_KM` is 450); distance and filters use the exact home.
-- D-007 (2026-12-26-1): route lookups are chosen from the rounded circle, nearest the
-  rounded point first, never from the exact radius.
+- D-001 (planning): positions from adsb.lol `/v2/point`, readsb format, behind its own
+  module so a local receiver can be added later.
+- D-002, D-003 (planning): second active project; M1–M4 core, M5 extras each approved separately.
+- D-004 (M1): routes, airline names, IATA numbers from adsbdb, at most 4 lookups a poll;
+  its data may not be republished: made-up fixtures, nothing on disk.
+- D-005 (M1): route cache in memory: 12 h known, 1 h unknown, 60 s after a failure, 2,000 entries.
+- D-006, D-007 (M1): requests carry home rounded to 0.1° and radius + 8 km; lookups are
+  chosen from the rounded circle; distances and filters use the exact home.
+- D-008 (M2): flags in `definitions.py` with no registry entry (generated files
+  untouched); the location stays in `main.py` until M3 decides where it is stored.
+  `--min-altitude-ft 0` and `--max-altitude-ft 60000` mean no limit.
+- D-009 (M2): the nearest `--max-flights` (1–10, default 5) take turns, nearest first,
+  tracked by hex; one that leaves is replaced at once; a repeated hex counts once.
+- D-010 (M2): `--display-seconds` 3, 5, 10 or 20, default 5.
+- D-011 (M2): offline when data is over 60 s old (`display.STALE_SECONDS`), whatever the
+  error; `CONNECTING` before the first poll ends; route errors never change the screen.
+- D-012 (M2): the four screens' layouts ([plan](2026-12-26-2-panel/plan.md#decisions)),
+  capitals, aviation units, 12-hour clock in `--time-zone`; the offline error drops
+  `[Errno n]` and uses up to three lines.
 
 ## Interfaces and invariants
 
-- Readers call `Poller.snapshot()`: an immutable `Snapshot` (`flights` tuple of frozen
-  `Flight`, `fetched_at` on the poller's clock, `age(now)`, `last_error`,
-  `route_error`). M2's draw loop needs no other lock.
+- The draw loop reads `Poller.snapshot()` (one frozen reference under a lock) and
+  `Display.frame(snapshot, monotonic_now, wall_now)`; cards and ages use the poller's
+  monotonic clock, only the clock text uses wall time.
+- `render.py` imports no `rgbmatrix`; `DrawText(y)` fills rows y − ascent … y +
+  descent − 1 (upstream DrawGlyph), and tests check every op fits 64×64 in that model.
+  Text is capitals, ASCII plus `↑ ↓ → °` (in both 4x6 and 5x8).
 - No request may carry the exact home location, and lookup choice must not depend on
-  it (D-006, D-007); tests check both.
-- Only `fetch.py` touches the network; tests block `urlopen`. The package is standard
-  library only, except that a future `main.py` and `panel.py` may import `rgbmatrix`
-  (`test_import_boundaries`). No module may be named like a standard-library module:
-  `probe.py` runs as a script with its folder first on `sys.path`.
-- The control plane imports none of it.
+  it (D-006, D-007). Only `fetch.py` touches the network; tests block `urlopen`.
+- Standard library only, except `rgbmatrix` in `main.py` and `panel.py`
+  (`test_import_boundaries`). No module named like a standard-library module.
+- The control plane imports no flight code.
 
 ## Tests
 
-`tests/test_flight_tracker.py` (45 tests, under 0.1 s; values from the plan are pinned
-in `ConstantTests`), plus the flight-tracker rule in `tests/test_import_boundaries.py`.
+`tests/test_flight_tracker.py` (66 tests, under 0.1 s): M1's suites plus render, display,
+flags, and `main()` against a fake `rgbmatrix` and poller. Because `definitions.py`
+holds the flags, T1 also runs `test_registry`, `test_controller_config`, `test_web_pages`.
 
 ## Reusable tooling
 
-`my_programs/flight_tracker/probe.py --lat --lon --radius-km`: one live poll printed as
-a table. Run it at a public place, not home, when its output is shared. Not on the Pi.
+`my_programs/flight_tracker/probe.py --lat --lon --radius-km`: one live poll as a table,
+from the Mac, at a public place. M2's fake-`rgbmatrix` PNG harness was throwaway
+(scratchpad); the [M2 log](2026-12-26-2-panel/log.md) says how it was built.
 
 ## Known risks and limits
 
 - adsb.lol and adsbdb are free services with no uptime promise or published rate limit.
-- adsbdb's route data is fixed per callsign and sometimes wrong (2 of 8 in the M1
-  probes): [roadmap](../../roadmap.md#2026-12-26--flight-tracker--medium--wrong-routes-from-adsbdb).
-- For M2: the 8 s timeout bounds each socket operation, not the whole request, so a
-  trickling server can hold a poll much longer; only the snapshot's age shows it.
-  Decide whether the offline screen's age threshold covers this.
-- With D-007, routes for flights nearest home can arrive a poll or two later than
-  those nearer the rounded point.
-- On the Pi's setup AP there is no internet, so no flights.
+- adsbdb routes are fixed per callsign and sometimes wrong:
+  [roadmap](../../roadmap.md#2026-12-26--flight-tracker--medium--wrong-routes-from-adsbdb).
+- Nothing yet seen on the real panel: the binding, readability, brightness, privilege
+  drop, and SIGTERM on the Pi are M4's check.
+- A route can arrive mid-card, so a card's title can switch from callsign to IATA number.
+- Ctrl-C followed by SIGTERM within microseconds during cleanup can skip the clear; a
+  SIGTERM after the handlers are restored exits −15 with the panel already blank.
+- On the Pi's setup AP there is no internet, so the panel shows `OFFLINE`.

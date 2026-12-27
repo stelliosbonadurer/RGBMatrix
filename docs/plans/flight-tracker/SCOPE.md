@@ -97,7 +97,7 @@ touched.
 | # | Milestone | Status | Sessions |
 | --- | --- | --- | --- |
 | 1 | Flight data: fetch, parse, filters, route cache, backoff | done | [2026-12-26-1](2026-12-26-1-flight-data/handoff.md) |
-| 2 | Panel: card, rotation, busy, quiet clock, offline | todo | |
+| 2 | Panel: card, rotation, busy, quiet clock, offline | done | [2026-12-26-2](2026-12-26-2-panel/handoff.md) |
 | 3 | Phone page and launch settings | todo | |
 | 4 | Pi check, docs, closeout | todo | |
 | 5 | Extras: follow a flight, sleep schedule, radar view (optional) | todo | |
@@ -162,6 +162,8 @@ question is asked at its milestone's intake; the recommendation is a starting po
 
 - [Wrong routes from adsbdb](../../roadmap.md#2026-12-26--flight-tracker--medium--wrong-routes-from-adsbdb)
   (medium, from M1).
+- [Network Watcher cleanup signal gaps](../../roadmap.md#2026-12-27--network-watcher--low--cleanup-signal-gaps)
+  (low, from M2; Network Watcher's code, found while building Flight Tracker's `main.py`).
 
 ## Scope change log
 
@@ -169,3 +171,4 @@ question is asked at its milestone's intake; the recommendation is a starting po
 | --- | --- | --- |
 | 2026-12-26 | Project created: adsb.lol as the data source (D-001), a second active project beside quick-items (D-002), M1–M4 core with the extras as optional M5 (D-003) | planning conversation, 2026-12-26 |
 | 2026-12-26 | Routes and airline names from adsbdb instead of `routeset` (D-004, amends D-001) | [2026-12-26-1](2026-12-26-1-flight-data/plan.md) |
+| 2026-12-27 | M2's real-panel CLI run and SIGTERM clear move to M4's Pi check; M2 proves them on the Mac through a fake binding | [2026-12-26-2](2026-12-26-2-panel/plan.md) |

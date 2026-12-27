@@ -74,6 +74,9 @@ the stops once before raising the limit.
 
 ## Quick items
 
+### 2026-12-27 · network watcher · low · Cleanup signal gaps
+`my_programs/network_watcher/main.py` installs its SIGTERM handler before `try`, so a SIGTERM in that instant exits without clearing the panel, and it sets SIGINT to ignored during cleanup without restoring it. Next: install the handler inside `try` and restore both handlers, as `my_programs/flight_tracker/main.py` does. From flight-tracker M2 (2026-12-26-2).
+
 ### 2026-12-26 · flight tracker · medium · Wrong routes from adsbdb
 adsbdb's route data is fixed per callsign, and 2 of 8 routes in the M1 live probes were wrong (a flight landing at the probed airport listed between two others; `routes.py`). Next: after M2, see how often it shows; a plausibility check (does the position, and the climb or descent near home, fit the origin or destination?) could hide or flag it. From flight-tracker M1 (2026-12-26-1).
 

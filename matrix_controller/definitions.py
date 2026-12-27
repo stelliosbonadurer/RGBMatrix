@@ -682,6 +682,73 @@ NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
     NETWORK_TIME_ZONE,
 )
 
+# flight-tracker D-008: the home location is not here; main.py adds --lat and --lon
+# until M3 decides where it is stored. Not registered yet.
+FLIGHT_TRACKER_NO_CEILING_FT = 60000
+FLIGHT_TRACKER_PARAMETERS: tuple[ParameterSpec, ...] = (
+    *MATRIX_PARAMETERS,
+    ParameterSpec(
+        "radius_km",
+        "--radius-km",
+        "float",
+        15.0,
+        "How far from home, in km, a flight may be to be shown.",
+        1.0,
+        450.0,
+    ),
+    ParameterSpec(
+        "min_altitude_ft",
+        "--min-altitude-ft",
+        "int",
+        0,
+        "Hide flights below this altitude in feet; zero has no lower limit.",
+        0,
+        FLIGHT_TRACKER_NO_CEILING_FT,
+    ),
+    ParameterSpec(
+        "max_altitude_ft",
+        "--max-altitude-ft",
+        "int",
+        FLIGHT_TRACKER_NO_CEILING_FT,
+        f"Hide flights above this altitude in feet; {FLIGHT_TRACKER_NO_CEILING_FT} "
+        "has no upper limit.",
+        0,
+        FLIGHT_TRACKER_NO_CEILING_FT,
+    ),
+    ParameterSpec(
+        "show_ground",
+        "--show-ground",
+        "bool",
+        False,
+        "Also show aircraft on the ground.",
+    ),
+    ParameterSpec(
+        "hide_unknown_routes",
+        "--hide-unknown-routes",
+        "bool",
+        False,
+        "Hide flights whose origin and destination aren't known.",
+    ),
+    ParameterSpec(
+        "max_flights",
+        "--max-flights",
+        "int",
+        5,
+        "How many of the nearest flights take turns on the panel.",
+        1,
+        10,
+    ),
+    ParameterSpec(
+        "display_seconds",
+        "--display-seconds",
+        "int",
+        5,
+        "Seconds each flight stays on the panel.",
+        choices=(3, 5, 10, 20),
+    ),
+    NETWORK_TIME_ZONE,
+)
+
 
 def application_parameters(visualization_id: str) -> tuple[ParameterSpec, ...]:
     """Return only parameters owned by an application's parser extension.
@@ -694,6 +761,7 @@ def application_parameters(visualization_id: str) -> tuple[ParameterSpec, ...]:
     all_parameters = {
         "cellular_automata": CELLULAR_AUTOMATA_PARAMETERS,
         "fft": FFT_PARAMETERS,
+        "flight_tracker": FLIGHT_TRACKER_PARAMETERS,
         "graph_traversal": GRAPH_TRAVERSAL_PARAMETERS,
         "network_watcher": NETWORK_WATCHER_PARAMETERS,
         "sorts": SORT_PARAMETERS,

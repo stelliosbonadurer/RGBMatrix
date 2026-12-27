@@ -1,4 +1,4 @@
-"""Flight Tracker's data layer without the network (flight-tracker M1, D-004 to D-006).
+"""Flight Tracker without the network or a panel (flight-tracker M1 and M2, D-004 to D-012).
 
 Every answer here is made up: adsbdb's route data may not be republished, and no
 real location belongs in this repository. ``urlopen`` is replaced for the whole
@@ -9,24 +9,30 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+from datetime import datetime, timezone
 import io
+import signal
 from pathlib import Path
 import sys
 import threading
+import types
 import unittest
 from unittest import mock
 import urllib.error
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 for path in (ROOT, ROOT / "my_programs"):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from flight_tracker import adsb, fetch, filters, geo, poller, probe, routes
+from flight_tracker import adsb, display, fetch, filters, geo, panel, poller, probe, render, routes
+from flight_tracker import main as ft_main
 from flight_tracker.fetch import FetchError, NotFound
 from flight_tracker.filters import Filters
 from flight_tracker.geo import Home
-from flight_tracker.poller import Poller
+from flight_tracker.poller import Poller, Snapshot
+from matrix_controller.definitions import NETWORK_TIME_ZONE, application_parameters
 
 HOME = Home(10.04, 20.07)  # made up; rounds to 10.0, 20.1
 EXACT = ("10.04", "20.07")
@@ -601,6 +607,365 @@ class ProbeTests(unittest.TestCase):
         self.assertIn("positions error: timed out", out.getvalue())
 
 
+def flight(hex_code: str = "a1", distance_km: float = 12.0, bearing: float = 90.0, *,
+           route: routes.Route | None | object = REMOVE, **fields) -> filters.Flight:
+    """A flight as the poller publishes it; ``route=None`` means no known route."""
+
+    base = dict(hex=hex_code, callsign="TST123", registration="N12345", type_code="B738",
+                altitude_ft=12000, on_ground=False, ground_speed_kt=250.4, heading_deg=90.0,
+                vertical_rate_fpm=-640, lat=0.0, lon=0.0, category="A3")
+    base.update(fields)
+    if route is REMOVE:
+        route = routes.parse_callsign(route_doc())
+    return filters.Flight(adsb.Aircraft(**base), route, distance_km, bearing)
+
+
+def texts(ops: list[render.Op]) -> dict[int, str]:
+    """Baseline -> the text on it, pieces joined by a space."""
+
+    lines: dict[int, list[str]] = {}
+    for op in sorted((o for o in ops if isinstance(o, render.Text)), key=lambda o: (o.baseline, o.x)):
+        lines.setdefault(op.baseline, []).append(op.text)
+    return {baseline: " ".join(parts) for baseline, parts in lines.items()}
+
+
+def at(text: str, ops: list[render.Op]) -> render.Text:
+    return next(o for o in ops if isinstance(o, render.Text) and o.text == text)
+
+
+# 2026-12-26 15:42 UTC, a Saturday.
+WALL = datetime(2026, 12, 26, 15, 42, tzinfo=timezone.utc).timestamp()
+
+
+class RenderTests(unittest.TestCase):
+    def assert_fits(self, ops: list[render.Op], width: int = 64, height: int = 64) -> None:
+        for op in ops:
+            if isinstance(op, render.Rect):
+                self.assertTrue(0 <= op.x0 <= op.x1 < width and 0 <= op.y0 <= op.y1 < height, op)
+                continue
+            self.assertGreaterEqual(op.x, 0, op)
+            self.assertLessEqual(op.x + len(op.text) * render.CHAR_WIDTH[op.font], width, op)
+            # rgbmatrix's DrawGlyph puts rows baseline - ascent .. baseline + descent - 1.
+            self.assertGreaterEqual(op.baseline - render.ASCENT[op.font], 0, op)
+            self.assertLessEqual(op.baseline + render.DESCENT[op.font] - 1, height - 1, op)
+            for char in op.text:
+                self.assertTrue(char in render.SYMBOLS or (char.isascii() and char.isprintable()), op)
+                self.assertFalse(char.islower(), op)
+
+    def test_card_reads_top_to_bottom(self) -> None:
+        ops = render.card(flight(), 2, 5, 5.0, 5.0)
+        self.assertEqual(texts(ops), {
+            7: "TS123", 6: "2/5", 16: "AAA\u2192BBB", 24: "TEST AIR", 31: "B738 N12345",
+            38: "12000FT \u2193640", 45: "250KT 90\u00b0", 52: "6.5NM E",
+        })
+        self.assertEqual(at("TS123", ops).font, render.MEDIUM)
+        self.assertEqual(at("TS123", ops).color, render.YELLOW)
+        self.assertEqual(at("2/5", ops).x + 3 * render.CHAR_WIDTH[render.SMALL], 64)  # right edge
+        self.assertEqual(at("\u2193640", ops).color, render.ORANGE)
+        self.assertEqual(at("B738 N12345", ops).color, render.PINK)
+        self.assert_fits(ops)
+
+    def test_card_fallbacks(self) -> None:
+        no_route = texts(render.card(flight(route=None), 1, 1, 1, 5))
+        self.assertEqual((no_route[7], no_route[16]), ("TST123", "---"))
+        self.assertNotIn(24, no_route)  # no airline line
+        self.assertEqual(texts(render.card(flight(route=None, callsign=None), 1, 1, 1, 5))[7], "N12345")
+        self.assertEqual(texts(render.card(flight(route=None, callsign=None, registration=None), 1, 1, 1, 5))[7], "a1".upper())
+        half = routes.Route("TS9", None, None, routes.Airport("BBB", None, None, None))
+        self.assertEqual(texts(render.card(flight(route=half), 1, 1, 1, 5))[16], "?\u2192BBB")
+        self.assertEqual(texts(render.card(flight(route=routes.Route("TS9", "X", None, None)), 1, 1, 1, 5))[16], "---")
+        ground = texts(render.card(flight(on_ground=True, altitude_ft=None, vertical_rate_fpm=None), 1, 1, 1, 5))
+        self.assertEqual(ground[38], "GROUND")
+        self.assertNotIn(38, texts(render.card(flight(altitude_ft=None), 1, 1, 1, 5)))
+        self.assertEqual(texts(render.card(flight(vertical_rate_fpm=249), 1, 1, 1, 5))[38], "12000FT")
+        climb = render.card(flight(vertical_rate_fpm=1800), 1, 1, 1, 5)
+        self.assertEqual(at("\u21911800", climb).color, render.GREEN)
+        self.assertEqual(texts(render.card(flight(ground_speed_kt=None), 1, 1, 1, 5))[45], "90\u00b0")
+        self.assertNotIn(45, texts(render.card(flight(ground_speed_kt=None, heading_deg=None), 1, 1, 1, 5)))
+        self.assertNotIn(31, texts(render.card(flight(type_code=None, registration=None), 1, 1, 1, 5)))
+        bare = render.card(flight(route=None, callsign=None, registration=None, type_code=None, altitude_ft=None,
+                                  ground_speed_kt=None, heading_deg=None, vertical_rate_fpm=None), 1, 1, 1, 5)
+        self.assertFalse([o for o in bare if isinstance(o, render.Text) and "NONE" in o.text])
+
+    def test_every_screen_fits_the_panel(self) -> None:
+        long_route = routes.Route("LONGNUMBER", "Compagnie Aérienne Très Longue Internationale",
+                                  routes.Airport(None, "KLONG", None, None), routes.Airport(None, "EGLLX", None, None))
+        long = flight("ffffff", 449.0, 337.0, route=long_route, callsign="ABCDEFGH", registration="N123456789",
+                      type_code="A388XXXXXX", altitude_ft=51000, vertical_rate_fpm=-12000, ground_speed_kt=1234.0)
+        screens = [
+            render.card(flight(), 1, 1, 5, 5), render.card(long, 10, 10, 5, 5), render.card(long, 9, 10, 0, 5),
+            render.quiet(WALL, 450.0, timezone.utc), render.quiet(WALL - 6 * 3600, 1.0, timezone.utc),
+            render.offline(None, None, WALL, timezone.utc), render.connecting(),
+            render.offline(10 ** 7, "positions answer has no aircraft list and much more after it", WALL, timezone.utc),
+            render.card(flight(altitude_ft=10 ** 12, vertical_rate_fpm=3000), 1, 1, 5, 5),  # garbage in
+        ]
+        for ops in screens:
+            self.assert_fits(ops)
+        self.assertEqual(texts(render.card(long, 10, 10, 5, 5))[24], "COMPAGNIE AERIE")  # cut, accent dropped
+
+    def test_the_symbols_are_in_both_small_fonts(self) -> None:
+        fonts = ROOT / "rpi-rgb-led-matrix" / "fonts"
+        if not (fonts / "4x6.bdf").is_file():
+            self.skipTest("the upstream checkout with its fonts is not here")
+        for name in ("4x6.bdf", "5x8.bdf"):
+            encodings = {line.split()[1] for line in (fonts / name).read_text(errors="replace").splitlines()
+                         if line.startswith("ENCODING ")}
+            self.assertEqual({str(ord(s)) for s in render.SYMBOLS} - encodings, set(), name)
+
+    def test_panel_text(self) -> None:
+        self.assertEqual(render.panel_text("Aérolíneas \u2191 x\u00b0"), "AEROLINEAS \u2191 X\u00b0")
+        self.assertEqual(render.panel_text("A\u2708B\tC"), "ABC")
+
+    def test_time_bar_shrinks(self) -> None:
+        def bar(remaining: float) -> list[render.Rect]:
+            return [o for o in render.card(flight(), 1, 1, remaining, 10.0) if isinstance(o, render.Rect)]
+
+        self.assertEqual([(r.x0, r.x1, r.y0) for r in bar(10.0)], [(1, 62, 61)])
+        self.assertEqual([(r.x0, r.x1) for r in bar(5.0)], [(1, 31)])
+        self.assertEqual(bar(0.0), [])
+        self.assertEqual(bar(-1.0), [])
+
+    def test_quiet_clock(self) -> None:
+        ops = render.quiet(WALL, 15.0, timezone.utc)
+        self.assertEqual(texts(ops), {24: "3:42 PM", 38: "SAT DEC 26", 50: "NO FLIGHTS", 58: "WITHIN 8.1NM"})
+        self.assertEqual(at("3:42", ops).font, render.BIG)
+        denver = texts(render.quiet(WALL, 15.0, ZoneInfo("America/Denver")))
+        self.assertEqual(denver[24], "8:42 AM")
+        self.assertEqual(texts(render.quiet(WALL, 300.0, timezone.utc))[58], "WITHIN 162NM")
+
+    def test_offline_and_connecting(self) -> None:
+        ops = render.offline(185.0, "timed out", WALL, timezone.utc)
+        self.assertEqual(texts(ops), {12: "OFFLINE", 22: "DATA 3M OLD", 33: "TIMED OUT", 56: "3:42 PM"})
+        self.assertEqual(at("OFFLINE", ops).color, render.RED)
+        self.assertEqual(texts(render.offline(None, None, WALL, timezone.utc)),
+                         {12: "OFFLINE", 22: "NO DATA YET", 56: "3:42 PM"})
+        wrapped = texts(render.offline(5.0, "one two three four five six seven eight nine ten", WALL, timezone.utc))
+        self.assertEqual((wrapped[33], wrapped[40], wrapped[47]), ("ONE TWO THREE", "FOUR FIVE SIX", "SEVEN EIGHT NINE"))
+        self.assertEqual(len([o for o in render.offline(5.0, "one two three four five six seven eight nine ten",
+                                                         WALL, timezone.utc) if isinstance(o, render.Text)]), 6)
+        refused = texts(render.offline(None, "unreachable ([Errno 61] Connection refused)", WALL, timezone.utc))
+        self.assertEqual((refused[33], refused[40], refused[47]), ("UNREACHABLE", "CONNECTION", "REFUSED"))
+        self.assertEqual(texts(render.connecting()), {28: "FLIGHTS", 38: "CONNECTING..."})
+
+
+class DisplayTests(unittest.TestCase):
+    def make(self, **kwargs) -> display.Display:
+        options = dict(max_flights=2, display_seconds=5, radius_km=15.0, zone=timezone.utc)
+        options.update(kwargs)
+        return display.Display(**options)
+
+    @staticmethod
+    def title(ops: list[render.Op]) -> tuple[str, str]:
+        lines = texts(ops)
+        return lines[7], lines[6]
+
+    def test_screen_choice(self) -> None:
+        screen = self.make()
+        self.assertEqual(texts(screen.frame(Snapshot(), 0.0, WALL))[38], "CONNECTING...")
+        self.assertEqual(texts(screen.frame(Snapshot(last_error="timed out"), 0.0, WALL))[22], "NO DATA YET")
+        fresh = Snapshot((flight(),), fetched_at=100.0)
+        self.assertEqual(self.title(screen.frame(fresh, 160.0, WALL))[0], "TS123")  # 60 s old: still live
+        stuck = texts(screen.frame(fresh, 160.5, WALL))  # no error, just old: a stuck read
+        self.assertEqual((stuck[12], stuck[22]), ("OFFLINE", "DATA 1M OLD"))
+        failing = texts(screen.frame(dataclasses.replace(fresh, last_error="HTTP 503"), 400.0, WALL))
+        self.assertEqual((failing[22], failing[33]), ("DATA 5M OLD", "HTTP 503"))
+        route_trouble = Snapshot((flight(),), fetched_at=100.0, route_error="HTTP 502")
+        self.assertEqual(self.title(screen.frame(route_trouble, 101.0, WALL))[0], "TS123")
+        self.assertEqual(texts(screen.frame(Snapshot((), fetched_at=100.0), 101.0, WALL))[50], "NO FLIGHTS")
+
+    def test_cards_take_turns_nearest_first(self) -> None:
+        screen = self.make()
+        snap = Snapshot((flight("a", 1, route=None, callsign="A1"), flight("b", 2, route=None, callsign="B2"),
+                         flight("c", 3, route=None, callsign="C3")), fetched_at=0.0)
+        seen = [self.title(screen.frame(snap, t, WALL)) for t in (0.0, 4.9, 5.0, 9.9, 10.0, 15.0)]
+        self.assertEqual(seen, [("A1", "1/2"), ("A1", "1/2"), ("B2", "2/2"), ("B2", "2/2"), ("A1", "1/2"), ("B2", "2/2")])
+        bar = [o for o in screen.frame(snap, 17.5, WALL) if isinstance(o, render.Rect)]
+        self.assertEqual(bar[0].x1, 31)  # half the card's time left
+
+    def test_a_card_follows_the_latest_snapshot(self) -> None:
+        screen = self.make()
+        screen.frame(Snapshot((flight("a", 1), flight("b", 2)), fetched_at=0.0), 0.0, WALL)
+        moved = Snapshot((flight("a", 1, altitude_ft=13000), flight("b", 2)), fetched_at=2.0)
+        self.assertEqual(texts(screen.frame(moved, 2.0, WALL))[38], "13000FT \u2193640")
+
+    def test_a_flight_that_leaves_is_skipped_at_once(self) -> None:
+        screen = self.make(max_flights=3)
+        a, b, c = (flight(h, n, route=None, callsign=h.upper() + "1") for n, h in enumerate("abc", 1))
+        screen.frame(Snapshot((a, b, c), fetched_at=0.0), 0.0, WALL)
+        self.assertEqual(self.title(screen.frame(Snapshot((a, b, c), fetched_at=0.0), 5.0, WALL)), ("B1", "2/3"))
+        # b leaves at 6 s: c moved into its place and gets a whole card's time.
+        self.assertEqual(self.title(screen.frame(Snapshot((a, c), fetched_at=6.0), 6.0, WALL)), ("C1", "2/2"))
+        self.assertEqual(self.title(screen.frame(Snapshot((a, c), fetched_at=6.0), 10.9, WALL)), ("C1", "2/2"))
+        # The last one leaves: back to the nearest.
+        self.assertEqual(self.title(screen.frame(Snapshot((a,), fetched_at=11.0), 11.0, WALL)), ("A1", "1/1"))
+
+    def test_a_new_rotation_starts_with_the_nearest(self) -> None:
+        screen = self.make()
+        snap = Snapshot((flight("a", 1, route=None, callsign="A1"), flight("b", 2, route=None, callsign="B2")), fetched_at=0.0)
+        screen.frame(snap, 0.0, WALL)
+        self.assertEqual(self.title(screen.frame(snap, 5.0, WALL))[0], "B2")
+        screen.frame(Snapshot((), fetched_at=6.0), 6.0, WALL)  # quiet in between
+        self.assertEqual(self.title(screen.frame(dataclasses.replace(snap, fetched_at=7.0), 7.0, WALL))[0], "A1")
+
+    def test_a_repeated_hex_counts_once(self) -> None:
+        screen = self.make(max_flights=5)
+        a, b = flight("a", 1, route=None, callsign="A1"), flight("b", 2, route=None, callsign="B2")
+        snap = Snapshot((a, dataclasses.replace(a, distance_km=1.1), b), fetched_at=0.0)
+        self.assertEqual([self.title(screen.frame(snap, t, WALL)) for t in (0.0, 5.0, 10.0)],
+                         [("A1", "1/2"), ("B2", "2/2"), ("A1", "1/2")])
+
+    def test_bad_settings_are_refused(self) -> None:
+        for kwargs in ({"max_flights": 0}, {"display_seconds": 0}):
+            with self.assertRaises(ValueError):
+                self.make(**kwargs)
+
+
+class FlagTests(unittest.TestCase):
+    def test_the_launch_flags(self) -> None:
+        # plan.md criterion 1 (D-008, D-010).
+        specs = {p.name: p for p in application_parameters("flight_tracker")}
+        summary = {name: (p.cli_flag, p.kind, p.default, p.minimum, p.maximum, p.choices) for name, p in specs.items()}
+        self.assertEqual(summary, {
+            "radius_km": ("--radius-km", "float", 15.0, 1.0, 450.0, ()),
+            "min_altitude_ft": ("--min-altitude-ft", "int", 0, 0, 60000, ()),
+            "max_altitude_ft": ("--max-altitude-ft", "int", 60000, 0, 60000, ()),
+            "show_ground": ("--show-ground", "bool", False, None, None, ()),
+            "hide_unknown_routes": ("--hide-unknown-routes", "bool", False, None, None, ()),
+            "max_flights": ("--max-flights", "int", 5, 1, 10, ()),
+            "display_seconds": ("--display-seconds", "int", 5, None, None, (3, 5, 10, 20)),
+            "time_zone": (NETWORK_TIME_ZONE.cli_flag, "enum", NETWORK_TIME_ZONE.default, None, None, NETWORK_TIME_ZONE.choices),
+        })
+        self.assertIs(specs["time_zone"], NETWORK_TIME_ZONE)
+        self.assertLessEqual(specs["radius_km"].maximum, filters.MAX_RADIUS_KM)
+
+    def test_not_registered_yet(self) -> None:
+        from matrix_controller.registry import build_default_registry
+
+        self.assertNotIn("flight_tracker", [spec.visualization_id for spec in build_default_registry().list()])
+
+
+class FakeCanvas:
+    def __init__(self, events: list) -> None:
+        self.events = events
+        self.handlers: list = []  # SIGTERM's handler at each Clear
+
+    def Clear(self) -> None:
+        self.events.append(("clear",))
+        self.handlers.append(signal.getsignal(signal.SIGTERM))
+
+    def SetPixel(self, x, y, r, g, b) -> None:
+        self.events.append(("pixel", x, y))
+
+
+def fake_rgbmatrix(events: list) -> dict[str, types.ModuleType]:
+    """Enough of the binding for main.py, recording what it is asked to do."""
+
+    graphics = types.ModuleType("rgbmatrix.graphics")
+
+    class Font:
+        def LoadFont(self, path: str) -> None:
+            events.append(("font", Path(path).name))
+
+    graphics.Font = Font
+    graphics.Color = lambda r, g, b: (r, g, b)
+    graphics.DrawText = lambda canvas, font, x, y, color, text: events.append(("text", text))
+
+    class RGBMatrix:
+        width = height = 64
+
+        def __init__(self, options) -> None:
+            events.append(("matrix",))
+
+        def CreateFrameCanvas(self) -> FakeCanvas:
+            canvas = FakeCanvas(events)
+            events.append(("canvas", canvas))
+            return canvas
+
+        def SwapOnVSync(self, canvas) -> FakeCanvas:
+            events.append(("swap",))
+            return canvas
+
+    module = types.ModuleType("rgbmatrix")
+    module.RGBMatrix, module.RGBMatrixOptions, module.graphics = RGBMatrix, types.SimpleNamespace, graphics
+    return {"rgbmatrix": module, "rgbmatrix.graphics": graphics}
+
+
+class MainTests(unittest.TestCase):
+    ARGV = ["main.py", "--lat", "10.04", "--lon", "20.07"]
+
+    def run_main(self, *extra: str, frames: int = 3):
+        events: list = []
+        made: dict = {}
+
+        class FakePoller:
+            def __init__(self, home, chosen) -> None:
+                made.update(home=home, filters=chosen, stop=None)
+
+            def snapshot(self) -> Snapshot:
+                return Snapshot((flight(),), fetched_at=ft_main.time.monotonic())
+
+            def run(self, stop: threading.Event) -> None:
+                made["stop"] = stop
+                stop.wait()
+
+        def sleep(_seconds: float) -> None:
+            events.append(("sleep",))
+            if events.count(("sleep",)) == frames:
+                handler = signal.getsignal(signal.SIGTERM)
+                self.assertIs(handler, ft_main._request_exit)
+                handler(signal.SIGTERM, None)  # what the supervisor's SIGTERM does
+
+        before = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT)}
+        with mock.patch.dict(sys.modules, fake_rgbmatrix(events)), \
+                mock.patch.object(ft_main, "Poller", FakePoller), \
+                mock.patch.object(ft_main.time, "sleep", sleep), \
+                mock.patch.object(sys, "argv", [*self.ARGV, *extra]), \
+                contextlib.redirect_stdout(io.StringIO()):
+            code = ft_main.main()
+        self.assertEqual({s: signal.getsignal(s) for s in before}, before)  # handlers put back
+        return code, events, made
+
+    def test_draws_cards_then_sigterm_clears_the_panel(self) -> None:
+        code, events, made = self.run_main()
+        self.assertEqual(code, 0)
+        self.assertEqual(events.index(("font", "10x20.bdf")) < events.index(("matrix",)), True)  # before root goes
+        self.assertIn(("text", "TS123"), events)
+        self.assertEqual(events.count(("sleep",)), 3)
+        self.assertEqual(events[-2:], [("clear",), ("swap",)])  # the panel is left blank
+        canvas = next(e[1] for e in events if e[0] == "canvas")
+        self.assertIs(canvas.handlers[0], ft_main._request_exit)  # while drawing
+        self.assertEqual(canvas.handlers[-1], signal.SIG_IGN)  # a second SIGTERM can't cut the clear short
+        self.assertTrue(made["stop"].is_set())
+        self.assertEqual(made["filters"], Filters(15.0, None, None, True, False))
+        self.assertEqual(made["home"], HOME)
+
+    def test_flags_reach_the_filters(self) -> None:
+        _code, _events, made = self.run_main("--min-altitude-ft", "1000", "--max-altitude-ft", "20000",
+                                             "--show-ground", "--hide-unknown-routes", "--radius-km", "30", frames=1)
+        self.assertEqual(made["filters"], Filters(30.0, 1000, 20000, False, True))
+
+    def test_bad_flags_exit_2_before_the_panel(self) -> None:
+        for extra in (["--lat", "95"], ["--min-altitude-ft", "5000", "--max-altitude-ft", "1000"],
+                      ["--display-seconds", "7"], ["--max-flights", "11"], ["--radius-km", "0.5"]):
+            with self.subTest(extra=extra), mock.patch.object(sys, "argv", [*self.ARGV, *extra]), \
+                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+                ft_main.main()
+            self.assertEqual(raised.exception.code, 2)
+        with mock.patch.object(sys, "argv", ["main.py", "--lon", "20.07"]), \
+                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+            ft_main.main()  # --lat is required
+        self.assertEqual(raised.exception.code, 2)
+
+    def test_panel_draws_rects_and_text(self) -> None:
+        events: list = []
+        graphics = fake_rgbmatrix(events)["rgbmatrix.graphics"]
+        fonts = panel.load_fonts(graphics)
+        self.assertEqual(set(fonts), {render.SMALL, render.MEDIUM, render.BIG})
+        panel.draw(FakeCanvas(events), [render.Rect(1, 2, 3, 2, render.DIM), render.Text(render.SMALL, 0, 6, render.WHITE, "HI")],
+                   fonts, graphics)
+        self.assertEqual(events[3:], [("clear",), ("pixel", 1, 2), ("pixel", 2, 2), ("pixel", 3, 2), ("text", "HI")])
+
+
 class ConstantTests(unittest.TestCase):
     def test_the_planned_values(self) -> None:
         # plan.md criteria 1, 5, 6, and 9; a change here is a plan change.
@@ -612,6 +977,8 @@ class ConstantTests(unittest.TestCase):
         self.assertEqual((fetch.TIMEOUT_SECONDS, fetch.MAX_BYTES), (8.0, 1024 * 1024))
         self.assertEqual(fetch.USER_AGENT, "rgb-matrix-flight-tracker")
         self.assertEqual((geo.GRID_DEGREES, geo.GRID_MARGIN_KM, geo.MAX_QUERY_NM), (0.1, 8.0, 250))
+        # M2 plan.md criteria 2 and 5 (D-011, D-012).
+        self.assertEqual((display.STALE_SECONDS, render.LEVEL_FPM), (60.0, 250))
 
 
 class PackageTests(unittest.TestCase):
