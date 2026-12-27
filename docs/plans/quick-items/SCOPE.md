@@ -119,7 +119,7 @@ owner at a time don't change.
 | 2 | Update a saved layer in place | done | [2026-12-02-2](2026-12-02-2-update-saved-layer/handoff.md) |
 | 3 | Rename a custom theme | done | [2026-12-02-3](2026-12-02-3-rename-custom-theme/handoff.md) |
 | 4 | Setup Wi-Fi password | done (`b91e258`; Pi check passed 2026-12-06) | [2026-12-02-4](2026-12-02-4-setup-wifi-password/handoff.md) |
-| 5 | Web control access | todo | |
+| 5 | Web control access | built; Pi check pending (folds into M11 unless run sooner) | [2026-12-27-1](2026-12-27-1-web-control-access/handoff.md) |
 | 6 | Drop the root group in matrix children | todo | |
 | 7 | Program colors in config files | todo | |
 | 8 | One file for FFT layer defaults | todo | |
@@ -270,6 +270,7 @@ milestone's intake; the recommendation is only a starting position.
 - [64 custom themes, and the running FFT's message size](../../roadmap.md#64-custom-themes-and-the-snapshot-size),
   from M3 (low; message size medium).
 - [Quick item](../../roadmap.md#quick-items): "Separate IDs for layers inside scenes", from M3 (low).
+- [Quick item](../../roadmap.md#quick-items): "Retire `000000`, then pair for private reads", from M5 (low).
 
 ## Scope change log
 

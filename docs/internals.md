@@ -20,7 +20,9 @@ latter, and `build_argv` takes their values from the matrix settings store
 operations under one lock and owns at most one child process group. The HTTP layer
 parses requests, checks an HttpOnly browser session or bearer token for control
 operations (or, with `access.require_pairing: false`, lets every request through,
-D-036), refuses cross-site mutations, and delegates to the supervisor.
+D-036), refuses cross-site mutations, and delegates to the supervisor. Before any
+route, `parse_request` refuses a `Host` that `host_allowlist.py` doesn't accept
+(quick-items D-026).
 
 ```text
 launch HTTP -> typed allowlist -> exclusive subprocess supervisor -> child process

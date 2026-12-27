@@ -129,13 +129,13 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
   control; network administration still needs the admin token.
 - Visualization control is open to anyone on the LAN while
   `access.require_pairing` is `false` (the shipped config, web-control-refactor
-  D-036), until a later security update. Only cross-site requests are refused
-  (`Origin` must match `Host`).
-- The cross-site check compares `Origin` with the request's own `Host`, which isn't
-  checked against a list, so a DNS-rebinding page (both headers the attacker's
-  name) passes it. That isn't new: rebinding plus the `000000` exchange already gave
-  control. A `Host` allowlist (IP literals, the configured name, `.local`) belongs
-  to the later security update.
+  D-036). So are the private reads, Flight Tracker's home file and
+  `GET /api/v1/runtime`, which give the home location exactly (quick-items D-026).
+  Cross-site mutations are refused (`Origin` must match `Host`), and every request's
+  `Host` must name the controller ([ADR-0006](decisions/0006-lan-control-access.md)).
+- A name other than an IP, `localhost`, the hostname, or `<hostname>.local` gets 421
+  until it is added to `access.allowed_hosts`, for example a router's
+  `raspberrypi.lan`. The hostname is read at startup, so a rename needs a restart.
 - GET list/status/matrix-settings/program-file endpoints are unauthenticated by design.
 - Matrix and process parameters are launch-time only. Changing one means another
   `run`, which fully stops the current child first. A matrix-settings save applies

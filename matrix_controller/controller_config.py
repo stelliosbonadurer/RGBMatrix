@@ -23,6 +23,7 @@ from .definitions import (
     NETWORK_WATCHER_PARAMETERS,
     SORT_PARAMETERS,
 )
+from .host_allowlist import MAX_ALLOWED_HOSTS, normalize_host_name
 from .schema import ParameterSpec, ValidationError
 
 
@@ -43,6 +44,9 @@ class ControllerConfig:
     # web-control-refactor D-036: False opens visualization control to every
     # request until a later security update. The code default stays locked.
     require_pairing: bool = True
+    # quick-items D-027: names answered besides IP literals, localhost, and the
+    # system hostname with its .local name, such as a router's raspberrypi.lan.
+    allowed_hosts: tuple[str, ...] = ()
 
     def defaults_for(self, visualization_id: str) -> dict[str, Any]:
         """Return one program's own configured defaults.
@@ -83,6 +87,24 @@ def _normalize_parameter_defaults(
     return normalized
 
 
+def _allowed_hosts(value: Any) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        raise ControllerConfigError("access.allowed_hosts must be a list of host names")
+    if len(value) > MAX_ALLOWED_HOSTS:
+        raise ControllerConfigError(
+            f"access.allowed_hosts holds at most {MAX_ALLOWED_HOSTS} names"
+        )
+    names: list[str] = []
+    for name in value:
+        try:
+            normalized = normalize_host_name(name)
+        except ValueError as exc:
+            raise ControllerConfigError(f"access.allowed_hosts: {exc}") from exc
+        if normalized not in names:
+            names.append(normalized)
+    return tuple(names)
+
+
 def load_controller_config(path: Path | None) -> ControllerConfig:
     """Load a version-one JSON file or return backward-compatible defaults.
 
@@ -113,10 +135,11 @@ def load_controller_config(path: Path | None) -> ControllerConfig:
         raise ControllerConfigError("controller config version must be 1")
 
     access = _require_object(root.get("access", {}), "access")
-    _reject_unknown(access, {"require_pairing"}, "access")
+    _reject_unknown(access, {"require_pairing", "allowed_hosts"}, "access")
     require_pairing = access.get("require_pairing", True)
     if type(require_pairing) is not bool:
         raise ControllerConfigError("access.require_pairing must be a boolean")
+    allowed_hosts = _allowed_hosts(access.get("allowed_hosts", []))
 
     runtime = _require_object(root.get("runtime", {}), "runtime")
     _reject_unknown(
@@ -203,4 +226,5 @@ def load_controller_config(path: Path | None) -> ControllerConfig:
         matrix_defaults=matrix_defaults,
         visualization_defaults=visualization_defaults,
         require_pairing=require_pairing,
+        allowed_hosts=allowed_hosts,
     )

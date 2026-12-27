@@ -103,6 +103,9 @@ Ideas from flight-tracker's optional M5, not started when the project closed
 
 ## Quick items
 
+### 2026-12-27 · controller access · low · Retire `000000`, then pair for private reads
+`TEMPORARY_FALLBACK_PAIRING_CODE` in `matrix_controller/web_service.py` lets anyone on the LAN pair, so pairing guards nothing and Flight Tracker's home file and `GET /api/v1/runtime` stay open to LAN members ([ADR-0006](decisions/0006-lan-control-access.md)). Next, only once the user drops `000000`: a pairing screen on the pages (`static/js/api.js` refuses today) and private reads paired-only even with open control. From quick-items M5 (2026-12-27-1, D-025, D-026).
+
 ### 2026-12-27 · flight tracker · low · Offline screen not yet seen on the Pi
 The offline screen (data over 60 s old) is tested on the Mac only: M4 skipped its Pi step by the user's decision, and the setup-AP case (LAN lost) was never planned. Next: the temporary nftables rule from flight-tracker D-019 (reject non-loopback output from uid 1, a `systemd-run` safety timer), about 90 s. From flight-tracker M4 (2026-12-27-4).
 
@@ -114,9 +117,6 @@ In comma locales the iPhone's decimal keypad types `51,5`, which `parseValue` in
 
 ### 2026-12-27 · fft page · low · Floor-point Offset boxes have no minus key on iPhone
 The floor-point Offset (dB) boxes (`entry()` in `static/js/fft_editor.js`, `offset_db` minimum −100) hardcode `inputMode: 'decimal'`, so an iPhone can't type a value below 0. Next: use `numberInputMode` from `static/js/model.js` there. From flight-tracker M3b review (2026-12-27-3).
-
-### 2026-12-27 · controller access · medium · Private files and snapshots are open while pairing is off
-With `access.require_pairing` false (the tracked `config/matrix-controller.json`, D-036), `_is_control_authorized` in `matrix_controller/web_service.py` passes every request, so any LAN client can read Flight Tracker's private home file and `GET /api/v1/runtime`, whose `circle` and `home_km` give home exactly. Next: settle it with the security update D-036 defers (pair the phone, or keep private reads paired-only even with open control). From flight-tracker M3 review (2026-12-27-1).
 
 ### 2026-12-27 · flight tracker page · low · Half-filled home is refused only at Launch
 Filling one of Latitude and Longitude passes the page; the Pi's `home.py` refuses it with a 400 at Launch, which the page shows. Next: an `applyRules` check in `static/js/programs/flight_tracker.js` naming the empty field. From flight-tracker M3 review (2026-12-27-1).

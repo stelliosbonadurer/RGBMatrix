@@ -10,6 +10,7 @@ import json
 import math
 import os
 import signal
+import socket
 import subprocess
 import threading
 from http.cookies import CookieError, SimpleCookie
@@ -38,6 +39,7 @@ from .frame_rate import (
     FrameRateHistoryError,
     FrameRateSampler,
 )
+from .host_allowlist import allowed_host_names, host_is_allowed
 from .matrix_settings import (
     DEFAULT_MATRIX_SETTINGS_FILE,
     MatrixSettingsError,
@@ -78,6 +80,11 @@ FFT_LIBRARY_THEMES = ("fft", "themes")
 # The FFT Library page (fft-authoring-workflow D-012, M7 part b); its data needs
 # the paired session, the page itself is public like the other pages.
 FFT_LIBRARY_PAGE = "/fft-library"
+# Phones probe these to detect a captive portal. They answer whatever the Host, as
+# the probe names the OS vendor's host, and redirect to an absolute setup URL.
+CAPTIVE_PROBE_PATHS = frozenset(
+    {"/generate_204", "/hotspot-detect.html", "/connecttest.txt", "/ncsi.txt"}
+)
 PAGE_CONTENT_SECURITY_POLICY = (
     "default-src 'self'; connect-src 'self'; script-src 'self'; "
     "style-src 'self'; img-src 'self' data:; object-src 'none'; "
@@ -415,6 +422,7 @@ def build_handler(
     frame_rate: FrameRateSampler | None = None,
     frame_rate_history: FrameRateHistory | None = None,
     require_pairing: bool = True,
+    allowed_hosts: frozenset[str] = frozenset(),
 ) -> type[BaseHTTPRequestHandler]:
     """Bind one supervisor and token policy to an HTTP handler class.
 
@@ -427,6 +435,8 @@ def build_handler(
     without it that route answers 503.
     ``require_pairing=False`` opens visualization control to every request
     (web-control-refactor D-036); network administration still needs the token.
+    Every request's ``Host`` must be an IP literal, ``localhost``, or one of
+    ``allowed_hosts`` (quick-items D-026, D-027), except the captive-portal probes.
     """
 
     pairing = pairing_manager
@@ -444,6 +454,32 @@ def build_handler(
 
     class ControlRequestHandler(BaseHTTPRequestHandler):
         server_version = "RGBMatrixControl/1"
+
+        def parse_request(self) -> bool:
+            """Refuse a request not addressed to this controller before any route.
+
+            A DNS-rebinding page sends its own name as ``Host``, so this check, not
+            the ``Origin`` one, keeps it from reading or changing anything (D-026).
+            """
+
+            if not super().parse_request():
+                return False
+            if self.command == "GET" and urlsplit(self.path).path in CAPTIVE_PROBE_PATHS:
+                return True
+            hosts = self.headers.get_all("Host") or []
+            if len(hosts) != 1 or not hosts[0]:
+                self.close_connection = True
+                self._send_error_json(HTTPStatus.BAD_REQUEST, "exactly one Host header is required")
+                return False
+            if not host_is_allowed(hosts[0], allowed_hosts):
+                self.close_connection = True
+                self._send_error_json(
+                    HTTPStatus.MISDIRECTED_REQUEST,
+                    "this controller doesn't answer to that host name;"
+                    " add it to access.allowed_hosts in the controller config",
+                )
+                return False
+            return True
 
         def do_GET(self) -> None:  # noqa: N802 - HTTP handler API name
             request_target = urlsplit(self.path)
@@ -466,11 +502,11 @@ def build_handler(
                 self._send_static_file(*STATIC_ASSETS[path])
             elif path == "/setup":
                 self._send_setup_page()
-            elif path in {"/generate_204", "/hotspot-detect.html", "/connecttest.txt", "/ncsi.txt"}:
+            elif path in CAPTIVE_PROBE_PATHS:
                 # These routes help only when a device has already resolved/reached
                 # the Pi. Full captive-DNS interception remains deliberately out of
                 # scope; the fixed manual URL is always authoritative.
-                self._redirect("/setup")
+                self._redirect(self._local_setup_url())
             elif path == "/api/v1/network/status":
                 self._handle_network_request("status")
             elif path == "/api/v1/network/scan":
@@ -1351,6 +1387,21 @@ def build_handler(
             self.end_headers()
             self.wfile.write(encoded)
 
+        def _local_setup_url(self) -> str:
+            """``/setup`` at the address this client connected to, never its Host.
+
+            A probe's Host is the OS vendor's name, which the allowlist refuses, so
+            a relative redirect would send the phone nowhere.
+            """
+
+            address_text, port = self.connection.getsockname()[:2]
+            address = ipaddress.ip_address(address_text.split("%", 1)[0])
+            mapped = getattr(address, "ipv4_mapped", None)
+            if mapped is not None:
+                address = mapped
+            host = f"[{address}]" if address.version == 6 else str(address)
+            return f"http://{host}:{port}/setup"
+
         def _redirect(self, location: str) -> None:
             self.send_response(HTTPStatus.FOUND.value)
             self.send_header("Location", location)
@@ -1505,6 +1556,22 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def allowed_hosts_for_config(
+    controller_config: ControllerConfig,
+    hostname: str | None = None,
+) -> frozenset[str]:
+    """Names the service answers besides IP literals and ``localhost`` (D-027).
+
+    The system hostname, read once here at startup, adds itself and its ``.local``
+    name; the config adds ``access.allowed_hosts``.
+    """
+
+    return allowed_host_names(
+        socket.gethostname() if hostname is None else hostname,
+        controller_config.allowed_hosts,
+    )
+
+
 def main() -> int:
     args = build_parser().parse_args()
     if not (1 <= args.port <= 65535):
@@ -1600,6 +1667,7 @@ def main() -> int:
             frame_rate=frame_rate,
             frame_rate_history=FrameRateHistory(args.frame_rate_log_file),
             require_pairing=controller_config.require_pairing,
+            allowed_hosts=allowed_hosts_for_config(controller_config),
         ),
     )
 

@@ -108,6 +108,27 @@ administration still needs the admin token. In both modes, any POST, PUT, or
 DELETE whose `Origin` header doesn't match its `Host` gets 403 ("cross-site requests
 are refused"); requests without `Origin` (curl, scripts) are allowed.
 
+Host allowlist (quick-items D-026, D-027, D-029): before any route runs, a request's
+`Host` must be an IP literal (IPv4, or bracketed IPv6), `localhost`, the system
+hostname, `<hostname>.local`, or a name in `access.allowed_hosts`. The port is
+ignored, and case and a trailing dot don't matter. Anything else gets 421 Misdirected
+Request, and a request with no `Host`, an empty one, or more than one gets 400. This
+is what refuses a DNS-rebinding page, which sends its own name as both `Host` and
+`Origin`. The captive-portal probes (`/generate_204`, `/hotspot-detect.html`, `/connecttest.txt`,
+`/ncsi.txt`) answer any `Host` with a redirect to `/setup` at the address the client
+connected to, such as `http://192.168.50.1:8080/setup` on the setup AP. Add a name your
+router hands out (for example `raspberrypi.lan`), or the one mDNS falls back to after a
+name clash on the LAN (`raspberrypi-2.local`), to the controller config:
+
+```json
+"access": {"require_pairing": false, "allowed_hosts": ["raspberrypi.lan"]}
+```
+
+At most 16 names, each letters, digits, `-` and `.` only (no port or wildcard). The
+hostname is read once at startup with `socket.gethostname()`, so restart the service
+after renaming the Pi. Transport stays plain HTTP (D-028,
+[ADR-0006](../decisions/0006-lan-control-access.md)).
+
 Fixed fallback code: the web service passes `000000`
 (`TEMPORARY_FALLBACK_PAIRING_CODE`) as an additional accepted pairing code. The
 boot-generated code also remains valid, and all normal attempt throttles and session
@@ -174,7 +195,8 @@ before launching the replacement.
 - `deploy/systemd/rgb-matrix-web@.service`: boot service template.
 - `deploy/systemd/rgb-matrix-network@.service`: root network-helper template.
 - `tests/`: registry, supervisor, and loopback HTTP tests using fake processes.
-- `config/matrix-controller.json`: runtime, boot, matrix, and visualization defaults.
+- `config/matrix-controller.json`: access (pairing switch, extra host names), runtime,
+  boot, matrix, and visualization defaults.
 
 The web service never calls `launch_rgbmatrix.py`, accepts a script path, or uses a
 shell. The interactive launcher remains useful for a developer, while the public API
@@ -500,7 +522,8 @@ DELETE /api/v1/programs/{id}/files/{name}   (body optional, JSON if sent; only w
   A `ProgramFileSpec` with `private=True` answers `GET` with 401 without control
   access, like `PUT` and `DELETE`; every other program file's `GET` stays public.
   With `access.require_pairing` off (the tracked config's setting, D-036) every
-  request has control access, so the file is readable from anywhere on the LAN. The
+  request has control access, so the file is readable from anywhere on the LAN, but not
+  from a rebinding page (quick-items D-026). The
   generic editor shows its `decimal` fields, where `nullable` makes an empty box `null`.
 - Page policy: every page gets `PAGE_CONTENT_SECURITY_POLICY` and
   `Referrer-Policy: no-referrer`, except that `/programs/flight_tracker` adds

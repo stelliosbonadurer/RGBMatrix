@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import http.client
 import io
 import json
 import tempfile
@@ -10,6 +11,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,7 +22,9 @@ from matrix_controller.bluetooth import (
     FakeBluetoothBackend,
 )
 from matrix_controller.matrix_settings import MatrixSettingsStore, config_matrix_values
+from matrix_controller.controller_config import ControllerConfig
 from matrix_controller.frame_rate import FrameRateHistoryError
+from matrix_controller.host_allowlist import allowed_host_names
 from matrix_controller.presets import MAX_PRESETS, PresetStore
 from matrix_controller.program_files import ProgramFileStore
 from matrix_controller.registry import build_default_registry
@@ -41,6 +45,7 @@ from matrix_controller.web_service import (
     STATIC_ASSETS,
     _is_loopback_address,
     _source_commit,
+    allowed_hosts_for_config,
     build_parser,
     build_handler,
     validate_launch_structure,
@@ -2198,6 +2203,167 @@ class ProgramFilesApiTests(unittest.TestCase):
         self.serve(None, require_pairing=False)
         status, body = self.error(self.PATH)
         self.assertEqual((status, body["code"]), (503, "program_file_unavailable"))
+
+
+class HostAllowlistTests(unittest.TestCase):
+    """quick-items M5 criteria 1 to 5 and 7 over real sockets (D-026, D-027, D-029)."""
+
+    HOME_PATH = ProgramFilesApiTests.HOME_PATH
+    REFUSED = (
+        ("GET", "/", None),
+        ("GET", "/static/app.css", None),
+        ("GET", "/setup", None),
+        ("GET", "/healthz", None),
+        ("GET", "/api/v1/status", None),
+        ("GET", "/api/v1/runtime", None),
+        ("GET", HOME_PATH, None),
+        ("POST", "/api/v1/run", {"visualization_id": "sorts", "parameters": {}}),
+        ("POST", "/api/v1/stop", {}),
+        ("PUT", HOME_PATH, {"expected_revision": 0, "document": {"latitude": 1.5, "longitude": 2.5}}),
+        ("PATCH", "/api/v1/presets/abc", {}),
+        ("DELETE", HOME_PATH, None),
+    )
+
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        registry = build_default_registry()
+        self.files = ProgramFileStore(registry, Path(self.directory.name) / "program-files")
+        self.factory = _ProcessFactory()
+        self.supervisor = VisualizationSupervisor(
+            registry,
+            python_executable="/fixed/python",
+            process_factory=self.factory,
+            group_signaler=self.factory.signal,
+            process_group_lookup=lambda pid: pid,
+            program_files=self.files.launch_files,
+        )
+        self.addCleanup(self.supervisor.stop)
+        server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            build_handler(
+                self.supervisor,
+                api_token="secret-token",
+                network_client=FakeNetworkClient(),
+                pairing_manager=PairingManager("012345"),
+                program_files=self.files,
+                require_pairing=False,
+                allowed_hosts=allowed_host_names("raspberrypi", ("raspberrypi.lan",)),
+            ),
+        )
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def stop() -> None:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+        self.addCleanup(stop)
+        self.port = server.server_address[1]
+
+    def send(self, method, path, *, hosts=("127.0.0.1",), payload=None, headers=None):
+        """One request with exactly the given Host headers (none, one, or several)."""
+
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=2)
+        try:
+            connection.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
+            for host in hosts:
+                connection.putheader("Host", host)
+            for name, value in (headers or {}).items():
+                connection.putheader(name, value)
+            body = None if payload is None else json.dumps(payload).encode("utf-8")
+            if body is not None or method != "GET":
+                connection.putheader("Content-Type", "application/json")
+                connection.putheader("Content-Length", str(len(body or b"")))
+            connection.endheaders(body)
+            response = connection.getresponse()
+            return response.status, dict(response.getheaders()), response.read()
+        finally:
+            connection.close()
+
+    def test_a_foreign_host_reaches_no_route_and_changes_nothing(self) -> None:
+        # Criterion 1: a rebinding page sends its own name, with a matching Origin.
+        for host in ("evil.example", "evil.example:%d" % self.port, "raspberrypi.evil.example"):
+            for method, path, payload in self.REFUSED:
+                with self.subTest(host=host, method=method, path=path):
+                    status, _headers, body = self.send(
+                        method,
+                        path,
+                        hosts=(host,),
+                        payload=payload,
+                        headers={"Origin": f"http://{host}"},
+                    )
+                    self.assertEqual(status, 421)
+                    self.assertIn("access.allowed_hosts", json.loads(body)["error"])
+        self.assertEqual(self.factory.calls, [])
+        self.assertFalse(self.files.directory.exists())
+
+    def test_a_missing_or_repeated_host_is_a_bad_request(self) -> None:
+        # Criterion 2.
+        for hosts in ((), ("",), ("127.0.0.1", "127.0.0.1"), ("127.0.0.1", "evil.example")):
+            with self.subTest(hosts=hosts):
+                status, _headers, body = self.send("GET", "/api/v1/status", hosts=hosts)
+                self.assertEqual(status, 400)
+                self.assertEqual(json.loads(body), {"error": "exactly one Host header is required"})
+
+    def test_addresses_and_own_names_still_work(self) -> None:
+        # Criteria 3 and 4.
+        for host in (
+            f"127.0.0.1:{self.port}",
+            "192.168.50.1:8080",
+            "[::1]:8080",
+            "localhost",
+            "raspberrypi",
+            "RaspberryPi.Local.:8080",
+            "raspberrypi.lan",
+        ):
+            with self.subTest(host=host):
+                self.assertEqual(self.send("GET", "/api/v1/status", hosts=(host,))[0], 200)
+        status, _headers, body = self.send("GET", "/healthz")
+        self.assertEqual((status, json.loads(body)), (200, {"status": "ok"}))
+        status, _headers, _body = self.send(
+            "PUT",
+            self.HOME_PATH,
+            hosts=("raspberrypi.local",),
+            payload={"expected_revision": 0, "document": {"latitude": 1.5, "longitude": 2.5}},
+            headers={"Origin": "http://raspberrypi.local"},
+        )
+        self.assertEqual(status, 200)
+
+    def test_captive_probes_redirect_to_the_connected_address_whatever_the_host(self) -> None:
+        # Criterion 5: the probe names the OS vendor's host, never an allowed one.
+        for path in ("/generate_204", "/hotspot-detect.html", "/connecttest.txt", "/ncsi.txt"):
+            for host in ("connectivitycheck.gstatic.com", "captive.apple.com", "127.0.0.1"):
+                with self.subTest(path=path, host=host):
+                    status, headers, _body = self.send("GET", path, hosts=(host,))
+                    self.assertEqual(status, 302)
+                    self.assertEqual(headers["Location"], f"http://127.0.0.1:{self.port}/setup")
+        # Only GET is exempt.
+        self.assertEqual(self.send("POST", "/generate_204", hosts=("evil.example",), payload={})[0], 421)
+
+    def test_the_service_answers_its_hostname_local_name_and_configured_names(self) -> None:
+        # Criterion 3: the one place main() builds the list (review finding 1).
+        config = ControllerConfig(allowed_hosts=("raspberrypi.lan",))
+        self.assertEqual(
+            allowed_hosts_for_config(config, "raspberrypi"),
+            {"raspberrypi", "raspberrypi.local", "raspberrypi.lan"},
+        )
+        with mock.patch("matrix_controller.web_service.socket.gethostname", return_value="matrix"):
+            self.assertEqual(
+                allowed_hosts_for_config(ControllerConfig()), {"matrix", "matrix.local"}
+            )
+
+    def test_the_origin_check_still_refuses_another_site_on_an_allowed_host(self) -> None:
+        # Criterion 7: the allowlist adds to the Origin check and replaces nothing.
+        status, _headers, body = self.send(
+            "POST",
+            "/api/v1/stop",
+            hosts=("raspberrypi.local",),
+            payload={},
+            headers={"Origin": "http://evil.example"},
+        )
+        self.assertEqual((status, json.loads(body)), (403, {"error": "cross-site requests are refused"}))
 
 
 if __name__ == "__main__":

@@ -119,6 +119,40 @@ class ControllerConfigTests(unittest.TestCase):
             with self.subTest(access=access), self.assertRaises(ControllerConfigError):
                 load_controller_config(self.write_config({"version": 1, "access": access}))
 
+    def test_allowed_hosts_are_optional_normalized_and_strict(self) -> None:
+        # quick-items M5 criterion 6 (D-027).
+        self.assertEqual(load_controller_config(self.write_config({"version": 1})).allowed_hosts, ())
+        self.assertEqual(load_controller_config(Path("config/matrix-controller.json")).allowed_hosts, ())
+        config = load_controller_config(
+            self.write_config(
+                {"version": 1, "access": {"allowed_hosts": ["RaspberryPi.LAN.", "raspberrypi.lan", "matrix.home"]}}
+            )
+        )
+        self.assertEqual(config.allowed_hosts, ("raspberrypi.lan", "matrix.home"))
+        self.assertEqual(
+            len(
+                load_controller_config(
+                    self.write_config({"version": 1, "access": {"allowed_hosts": [f"h{i}.lan" for i in range(16)]}})
+                ).allowed_hosts
+            ),
+            16,
+        )
+        for allowed in (
+            "raspberrypi.lan",
+            {"name": "raspberrypi.lan"},
+            [""],
+            ["raspberrypi.lan:8080"],
+            ["*.lan"],
+            ["raspberry pi"],
+            ["a" * 254],
+            [8080],
+            [None],
+            [f"h{i}.lan" for i in range(17)],
+        ):
+            with self.subTest(allowed=allowed), self.assertRaises(ControllerConfigError) as raised:
+                load_controller_config(self.write_config({"version": 1, "access": {"allowed_hosts": allowed}}))
+            self.assertIn("access.allowed_hosts", str(raised.exception))
+
     def test_unknown_and_invalid_values_are_rejected(self) -> None:
         cases = (
             {"version": 2},

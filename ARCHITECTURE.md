@@ -69,6 +69,9 @@ frames.
 The HTTP control interface is designed for a trusted LAN. Visualization control is
 open when `access.require_pairing` is `false` (the tracked configuration's current
 setting), traffic is plain HTTP, and port 8080 must not be exposed to the internet.
+Every request's `Host` must name the controller (an IP literal, `localhost`, the
+hostname or its `.local` name, or `access.allowed_hosts`), which refuses DNS-rebinding
+pages ([ADR-0006](docs/decisions/0006-lan-control-access.md)).
 Network administration still requires the administrator token.
 
 ## Control flow

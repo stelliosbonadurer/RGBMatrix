@@ -370,7 +370,8 @@ Parameters: `radius_km` 1â€“450 (15), `min_altitude_ft` and `max_altitude_ft` 0â
   `{"latitude", "longitude"}`, is saved on the Pi by the phone page. It is the one
   private program file: its `GET` needs control access, as the live snapshot does.
   With `access.require_pairing` off, as the tracked `config/matrix-controller.json`
-  ships, every request has control access, so anyone on the LAN can read both. A managed launch receives it in
+  ships, every request has control access, so anyone on the LAN can read both; a
+  rebinding page can't, because of the `Host` allowlist (quick-items D-026). A managed launch receives it in
   `RGB_MATRIX_PROGRAM_CONFIG`, never in argv or `GET /api/v1/status`. The tracked
   default, `my_programs/flight_tracker/config/home.json`, holds no location; a run
   without a home shows SET HOME and fetches nothing. A direct run's `--lat` and `--lon`

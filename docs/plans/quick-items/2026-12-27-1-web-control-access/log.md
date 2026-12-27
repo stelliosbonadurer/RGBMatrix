@@ -1,0 +1,20 @@
+# Log: Web control access
+
+## Parking lot
+
+- The latest session handoff (2026-12-22-1) says "continue at M3" and STATE.md doesn't mention the Master Theorem removal; both are stale records, fixed when STATE.md is rewritten at close.
+
+## Entries
+
+- 2026-12-27: bootstrap. Read SCOPE, STATE, 2026-12-22-1 handoff, ADR-0006, known-issues access section, roadmap 2026-12-27 controller-access item, `web_service.py` access helpers, `pairing.py`, `controller_config.py`.
+- 2026-12-27: intake. D-025 to D-029 recorded. User asked what the plan is for; answered (it blocks DNS rebinding from websites in a LAN phone's browser, nothing else changes for users); user kept the plan as triaged.
+- 2026-12-27: build.
+  - `matrix_controller/host_allowlist.py` (new): `normalize_host_name`, `allowed_host_names` (hostname plus first label `.local`, plus configured names), `host_is_allowed` (any IPv4, bracketed IPv6, `localhost`, listed names; port ignored; case and one trailing dot ignored; non-ASCII refused).
+  - `controller_config.py`: optional `access.allowed_hosts` (list, at most 16, normalized, deduplicated), `ControllerConfig.allowed_hosts`.
+  - `web_service.py`: `parse_request` override refuses a foreign `Host` with 421 and zero or several `Host` headers with 400 before any `do_*`; `CAPTIVE_PROBE_PATHS` (GET only) skip it and redirect to `_local_setup_url()`, built from `self.connection.getsockname()`; `build_handler(allowed_hosts=...)`; `main()` passes `allowed_host_names(socket.gethostname(), config.allowed_hosts)`. `main()`'s wiring has no unit test (no harness runs `main()`).
+  - Tests: `tests/test_host_allowlist.py` (new, 4), `HostAllowlistTests` in `test_web_service` (5, raw `http.client` with exact Host headers), one config test.
+  - Docs: ADR-0006 revised (allowlist, private reads, transport), known-issues rebinding bullet replaced, `web-service.md` allowlist section and config example, ARCHITECTURE, internals, programs, repository map. Roadmap item "2026-12-27 · controller access · Private files and snapshots are open while pairing is off" deleted as resolved by decision (D-026).
+  - `tools/browser_demo/` unchanged: it calls `do_*` directly, so it skips the check by construction.
+- 2026-12-27: T1. `py_compile` of `matrix_controller/*.py` and the new test; `git diff --check` clean (new files checked for trailing spaces separately). `.venv/bin/python -m unittest tests.test_host_allowlist tests.test_web_service tests.test_controller_config tests.test_pairing tests.test_web_pages tests.test_import_boundaries tests.test_source_rules tests.test_fft_catalog tests.test_fft_settings_reference tests.test_doc_paths -q`: 129 tests OK, 41 s.
+- 2026-12-27: fresh-context review (Opus, read-only). No blockers. Verified: (1) should-fix, `main()`'s `allowed_host_names(socket.gethostname(), ...)` (web_service.py:1654) has no test, so dropping it would pass every test and refuse `raspberrypi.local` on the Pi; (2) nit, an empty `Host:` value gets 421, not 400 (`host_is_allowed("")` is False); (3) nit, docs don't mention avahi's conflict rename (`raspberrypi-2.local`); (4) nit, `_local_setup_url`'s IPv6 branches are unreachable (`ThreadingHTTPServer.address_family` is AF_INET). Reviewer checked and found fine: Host parsing edge cases, absolute-form targets, HTTP/1.0, keep-alive, probe exemption, loopback tools, tests fail without the change, boundaries, config, docs.
+- 2026-12-27: review fixes (user approved 1 to 3; 4 left, the branches are harmless). (1) `allowed_hosts_for_config(config, hostname=None)` in `web_service.py`, called by `main()`, tested with an explicit hostname and with `socket.gethostname` patched; `main()`'s single call is still untested. (2) An empty `Host` value now gets 400 like a missing one; the test covers `("",)`. (3) `web-service.md` names mDNS's clash rename (`raspberrypi-2.local`) as a reason for `access.allowed_hosts`; the 400 wording in it and ADR-0006 now says missing, empty, or repeated. T1 rerun, same command: 130 tests OK, 42 s; `py_compile` and `git diff --check` clean.
