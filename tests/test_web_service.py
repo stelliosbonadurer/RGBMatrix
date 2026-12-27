@@ -36,6 +36,7 @@ from matrix_controller.web_service import (
     FRAME_RATE_HISTORY_PATH,
     MAX_RUNTIME_CHANGES,
     PAGE_CONTENT_SECURITY_POLICY,
+    PROGRAM_PAGE_CONNECT_HOSTS,
     PROGRAM_PAGE_IMAGE_HOSTS,
     STATIC_ASSETS,
     _is_loopback_address,
@@ -2172,22 +2173,26 @@ class ProgramFilesApiTests(unittest.TestCase):
             self.assertNotIn(exact, json.dumps(status_body))
         self.assertEqual(status_body["program_files"], {"home": 1})
 
-    def test_only_the_flight_tracker_page_allows_the_tile_host(self) -> None:
-        # flight-tracker D-017.
+    def test_only_the_flight_tracker_page_allows_the_tile_and_search_hosts(self) -> None:
+        # flight-tracker D-017 (tiles) and D-022 (place search).
         status, headers, _body = WebServiceTests.request_raw(self, "/programs/flight_tracker")
         self.assertEqual(status, 200)
         self.assertEqual(
             headers["Content-Security-Policy"],
             PAGE_CONTENT_SECURITY_POLICY.replace(
                 "img-src 'self' data:", "img-src 'self' data: https://tile.openstreetmap.org"
-            ),
+            ).replace("connect-src 'self'", "connect-src 'self' https://nominatim.openstreetmap.org"),
         )
+        # The literal text, so a reworded base policy can't make both replaces no-ops.
+        self.assertIn("connect-src 'self' https://nominatim.openstreetmap.org;", headers["Content-Security-Policy"])
+        self.assertIn("img-src 'self' data: https://tile.openstreetmap.org;", headers["Content-Security-Policy"])
         self.assertEqual(headers["Referrer-Policy"], "no-referrer")
         for path in ("/programs/sorts", "/programs/graph_traversal", "/", "/telemetry"):
             with self.subTest(path=path):
                 _status, headers, _body = WebServiceTests.request_raw(self, path)
                 self.assertEqual(headers["Content-Security-Policy"], PAGE_CONTENT_SECURITY_POLICY)
         self.assertEqual(PROGRAM_PAGE_IMAGE_HOSTS, {"flight_tracker": "https://tile.openstreetmap.org"})
+        self.assertEqual(PROGRAM_PAGE_CONNECT_HOSTS, {"flight_tracker": "https://nominatim.openstreetmap.org"})
 
     def test_without_a_store_the_routes_are_unavailable(self) -> None:
         self.serve(None, require_pairing=False)

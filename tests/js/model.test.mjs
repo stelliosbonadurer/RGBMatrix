@@ -22,6 +22,7 @@ import {
   rowBadge,
   runKey,
   runningValues,
+  numberInputMode,
 } from '../../matrix_controller/static/js/model.js';
 
 const fixture = JSON.parse(readFileSync(new URL('../fixtures/cli_flag_vectors.json', import.meta.url)));
@@ -261,4 +262,14 @@ test('frame-rate line hides when stale, stopped, another program, or another run
     assert.equal(frameRateLine(status, 'fft'), null, JSON.stringify(status));
   }
   assert.equal(frameRateLine(runningFft(liveRate), 'sorts'), null);
+});
+
+// flight-tracker D-023: the iPhone's numeric and decimal keypads have no minus key.
+test('a number box that takes negative values asks for the full keyboard', () => {
+  assert.equal(numberInputMode({type: 'float', minimum: -90, maximum: 90}), 'text');
+  assert.equal(numberInputMode({type: 'int', minimum: -5}), 'text');
+  assert.equal(numberInputMode({type: 'float', minimum: 0, maximum: 1}), 'decimal');
+  assert.equal(numberInputMode({type: 'float'}), 'decimal');
+  assert.equal(numberInputMode({type: 'int', minimum: 1}), 'numeric');
+  assert.equal(numberInputMode({type: 'int', minimum: null}), 'numeric');
 });

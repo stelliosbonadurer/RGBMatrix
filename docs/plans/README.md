@@ -9,8 +9,8 @@ decisions that outlive a project are in [`../decisions/`](../decisions/README.md
   and a noise-floor override, one per milestone, then a final check. Started
   2026-12-02; M1–M4 are done, M5–M11 are todo. State: [STATE.md](quick-items/STATE.md).
 - [flight-tracker](flight-tracker/SCOPE.md): a new program showing the flights near
-  home on the panel from adsb.lol data, with a phone page. Started 2026-12-26; M1 is done,
-  M2–M5 are todo. State: [STATE.md](flight-tracker/STATE.md).
+  home on the panel from adsb.lol data, with a phone page. Started 2026-12-26; M1–M3b are
+  done, M4 is paused after its direct run, M5 is todo. State: [STATE.md](flight-tracker/STATE.md).
 
 ## Finished projects
 

@@ -1,7 +1,7 @@
 // DOM helpers shared by the home and program pages: an element builder, the
 // labelled field with its help text, messages, and status polling.
 
-import {displayTokens, fieldLabel, humanize, parseValue, rangeText} from './model.js';
+import {displayTokens, fieldLabel, humanize, numberInputMode, parseValue, rangeText} from './model.js';
 
 export function h(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -56,8 +56,7 @@ export function createField(parameter, value, {onInput, readOnly = false} = {}) 
     for (const choice of parameter.choices || []) input.append(h('option', {value: choice}, choice));
   } else {
     input = h('input', {type: 'text', id, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off'});
-    if (parameter.type === 'int') input.inputMode = 'numeric';
-    if (parameter.type === 'float') input.inputMode = 'decimal';
+    if (parameter.type === 'int' || parameter.type === 'float') input.inputMode = numberInputMode(parameter);
     if (parameter.type === 'string' && parameter.maximum_length !== undefined) {
       input.maxLength = parameter.maximum_length;
     }

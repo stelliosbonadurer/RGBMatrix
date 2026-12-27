@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import {
   ATTRIBUTION, MAX_VIEW_PIXELS, MAX_ZOOM, STREET_MAP_KEY, TILE_SIZE, TILE_TEMPLATE, ageText, fileText, liveView,
   radarModel, readStreetMap, rowText, streetModel, tileView, viewSpan, writeStreetMap, zoomFor,
+  SEARCH_ATTRIBUTION, SEARCH_ENDPOINT, SEARCH_GAP_MS, SEARCH_LIMIT, SEARCH_NOTICE, createPlaceSearch, fileEditors,
+  parsePlaces, searchKey, searchMessage, searchUrl,
 } from '../../matrix_controller/static/js/programs/flight_tracker.js';
 
 const status = {visualization_id: 'flight_tracker', state: 'running', run_id: 'r1'};
@@ -119,4 +121,120 @@ test('the phone remembers only that the street map is on', () => {
 
 test('the home file restores to no home', () => {
   assert.deepEqual(fileText, {home: {restore: 'Clear home'}});
+});
+
+// D-022: the place search. Made-up places only; no request leaves the test.
+const place = (name, lat, lon) => ({display_name: name, lat, lon});
+
+test('the search asks Nominatim for at most five places as jsonv2', () => {
+  assert.equal(SEARCH_ENDPOINT, 'https://nominatim.openstreetmap.org/search');
+  assert.equal(SEARCH_LIMIT, 5);
+  assert.equal(searchUrl('  Test   Town, Nowhere '),
+    'https://nominatim.openstreetmap.org/search?q=Test+Town%2C+Nowhere&format=jsonv2&limit=5');
+  assert.equal(searchUrl('a&b=c'), 'https://nominatim.openstreetmap.org/search?q=a%26b%3Dc&format=jsonv2&limit=5');
+  assert.equal(searchKey('  Test   TOWN '), 'test town');
+  assert.equal(SEARCH_NOTICE, 'Your phone sends what you type to openstreetmap.org.');
+  assert.equal(SEARCH_ATTRIBUTION, 'Data \u00a9 OpenStreetMap contributors, ODbL');
+  assert.equal(typeof fileEditors.home, 'function');
+});
+
+test('answers become named places rounded to 5 decimals; unusable entries are skipped', () => {
+  assert.deepEqual(parsePlaces([
+    place('Test Town', '10.1234567', '-20.7654321'),
+    place('Number Town', 1.5, -2.25),
+    place('', '1', '2'),
+    place('No Lat', '', '2'),
+    place('Far North', '91', '2'),
+    place('Far East', '1', '-180.5'),
+    place('Bad', 'x', '2'),
+    {lat: '1', lon: '2'},
+    null,
+    place('Tiny West', '0', '-0.000001'),
+  ]), [
+    {name: 'Test Town', latitude: 10.12346, longitude: -20.76543},
+    {name: 'Number Town', latitude: 1.5, longitude: -2.25},
+    {name: 'Tiny West', latitude: 0, longitude: 0},
+  ]);
+  assert.ok(Object.is(parsePlaces([place('Tiny West', '0', '-0.000001')])[0].longitude, 0));
+  const many = Array.from({length: 8}, (_unused, index) => place(`Town ${index}`, String(index), '1'));
+  assert.equal(parsePlaces(many).length, 5);
+  assert.deepEqual(parsePlaces([]), []);
+  for (const answer of [null, {}, 'text', 3]) assert.equal(parsePlaces(answer), null);
+});
+
+function fakeSearch(answers) {
+  const calls = [];
+  const waits = [];
+  let clock = 50000;
+  let release = null;
+  const search = createPlaceSearch({
+    fetchJson: url => {
+      calls.push({url, at: clock});
+      const answer = answers.shift();
+      if (answer === 'hold') return new Promise(done => { release = done; });
+      if (answer instanceof Error) return Promise.reject(answer);
+      return Promise.resolve(answer);
+    },
+    now: () => clock,
+    wait: ms => { waits.push(ms); clock += ms; return Promise.resolve(); },
+  });
+  return {search, calls, waits, tick: ms => { clock += ms; }, release: value => release(value)};
+}
+
+test('nothing is sent for an empty box, and a repeat is answered from memory', async () => {
+  const fake = fakeSearch([[place('Test Town', '10', '20')]]);
+  assert.deepEqual(await fake.search.search('   '), {kind: 'empty'});
+  assert.equal(fake.calls.length, 0);
+  const first = await fake.search.search('Test Town');
+  assert.deepEqual(first, {kind: 'places', places: [{name: 'Test Town', latitude: 10, longitude: 20}]});
+  const again = await fake.search.search('  test   town ');
+  assert.equal(again.cached, true);
+  assert.deepEqual(again.places, first.places);
+  assert.equal(fake.calls.length, 1);
+  assert.equal(fake.calls[0].url, searchUrl('Test Town'));
+});
+
+test('one search at a time, at least a second apart', async () => {
+  const fake = fakeSearch(['hold', [], []]);
+  const pending = fake.search.search('First');
+  assert.equal(fake.search.busy, true);
+  assert.deepEqual(await fake.search.search('Second'), {kind: 'busy'});
+  assert.equal(fake.calls.length, 1);
+  fake.tick(300);
+  fake.release([]);
+  assert.deepEqual(await pending, {kind: 'places', places: []});
+  assert.equal(fake.search.busy, false);
+  await fake.search.search('Second');
+  assert.deepEqual(fake.waits, [SEARCH_GAP_MS - 300]);
+  assert.equal(fake.calls[1].at - fake.calls[0].at, SEARCH_GAP_MS);
+  fake.tick(5000);
+  await fake.search.search('Third');
+  assert.deepEqual(fake.waits, [SEARCH_GAP_MS - 300]);
+  assert.equal(fake.calls.length, 3);
+});
+
+test('a clock that jumps back waits at most one gap', async () => {
+  const fake = fakeSearch([[], []]);
+  await fake.search.search('First');
+  fake.tick(-3600000);
+  await fake.search.search('Second');
+  assert.deepEqual(fake.waits, [SEARCH_GAP_MS]);
+});
+
+test('a failure is reported, not remembered', async () => {
+  const fake = fakeSearch([new Error('HTTP 503'), {error: 'odd'}, [place('Test Town', '10', '20')]]);
+  assert.deepEqual(await fake.search.search('Test Town'), {kind: 'failed', error: 'HTTP 503'});
+  assert.deepEqual(await fake.search.search('Test Town'),
+    {kind: 'failed', error: 'the answer was not a list of places'});
+  assert.equal((await fake.search.search('Test Town')).places.length, 1);
+  assert.equal(fake.calls.length, 3);
+});
+
+test('each outcome has a plain line', () => {
+  assert.equal(searchMessage({kind: 'empty'}), 'Type a place name first.');
+  assert.equal(searchMessage({kind: 'busy'}), 'Still searching\u2026');
+  assert.equal(searchMessage({kind: 'failed', error: 'HTTP 503'}),
+    'The search failed (HTTP 503). Try again, or type the coordinates.');
+  assert.equal(searchMessage({kind: 'places', places: []}), 'No places found. Try another name, or add the country.');
+  assert.equal(searchMessage({kind: 'places', places: [{}]}), 'Choose a place to fill in Latitude and Longitude.');
 });

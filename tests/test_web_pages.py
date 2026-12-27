@@ -23,7 +23,7 @@ from pathlib import Path
 from posixpath import dirname, join, normpath
 
 from matrix_controller.registry import build_default_registry
-from matrix_controller.web_service import PROGRAM_PAGE_IMAGE_HOSTS, STATIC_ASSETS
+from matrix_controller.web_service import PROGRAM_PAGE_CONNECT_HOSTS, PROGRAM_PAGE_IMAGE_HOSTS, STATIC_ASSETS
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,6 +164,19 @@ class PageAssetTests(unittest.TestCase):
             path.relative_to(STATIC).as_posix()
             for path in STATIC.rglob("*.js")
             if "tile.openstreetmap.org" in path.read_text(encoding="utf-8")
+        }
+        self.assertEqual(outside, {"js/programs/flight_tracker.js"})
+
+    def test_the_place_search_is_on_the_one_allowed_connect_host(self) -> None:
+        # flight-tracker D-022: the phone's place search goes to exactly the host its
+        # page's connect-src names, and only Flight Tracker's page names one.
+        text = (STATIC / "js" / "programs" / "flight_tracker.js").read_text(encoding="utf-8")
+        (endpoint,) = re.findall(r"export const SEARCH_ENDPOINT = '([^']+)';", text)
+        self.assertEqual(PROGRAM_PAGE_CONNECT_HOSTS, {"flight_tracker": endpoint.removesuffix("/search")})
+        outside = {
+            path.relative_to(STATIC).as_posix()
+            for path in STATIC.rglob("*.js")
+            if "nominatim.openstreetmap.org" in path.read_text(encoding="utf-8")
         }
         self.assertEqual(outside, {"js/programs/flight_tracker.js"})
 

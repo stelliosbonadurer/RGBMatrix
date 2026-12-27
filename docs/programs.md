@@ -389,5 +389,17 @@ Parameters: `radius_km` 1–450 (15), `min_altitude_ft` and `max_altitude_ft` 0�
   `referrerpolicy="strict-origin-when-cross-origin"` and shown with "© OpenStreetMap
   contributors". Only this page's CSP adds `https://tile.openstreetmap.org` to
   `img-src`. The phone remembers only that the street map is on.
+- **Finding home** (D-022, D-023). The Home location section has a "Find by name"
+  search: on Search or Enter the phone asks OpenStreetMap's Nominatim
+  (`/search?format=jsonv2&limit=5`) and lists up to 5 places with the ODbL
+  attribution; choosing one fills Latitude and Longitude rounded to 5 decimals, which
+  Launch or Send update saves like typed values. Under Nominatim's usage policy it
+  never searches while typing, sends one request at a time at least 1 s apart, and
+  answers a repeated query from the page's memory; the gap and the memory are per page,
+  so a reload or a second phone starts afresh. What is typed goes to
+  openstreetmap.org, and the page says so. The two boxes ask for the full keyboard,
+  because the iPhone's decimal keypad has no minus key; every number box with a negative
+  minimum does (`numberInputMode` in `static/js/model.js`), the FFT page's Base floor too. Using the phone's own location
+  needs HTTPS ([roadmap](roadmap.md#phone-location-over-https)).
 - **Not yet seen on the Pi** (M4): live data, readability, the privilege drop, and the
   setup AP, where the panel shows OFFLINE.

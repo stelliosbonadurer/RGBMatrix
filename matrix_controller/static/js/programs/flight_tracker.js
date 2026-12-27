@@ -4,6 +4,13 @@
 // chosen units, each flight's offset as a fraction of the radius, and, for the
 // street map, the request circle (the rounded point adsb.lol is already sent) and
 // home's offset from its centre. The view functions are pure, for node --test.
+//
+// The Home location section adds a place search (D-022): the phone asks
+// OpenStreetMap's Nominatim, under its usage policy, and a chosen place fills in
+// Latitude and Longitude like typing would.
+
+import {createFileEditor} from '../file_editor.js';
+import {h as element} from '../ui.js';
 
 export const id = 'flight_tracker';
 
@@ -21,6 +28,195 @@ const KM_PER_DEGREE = 111.195;
 
 // The home file's Restore button clears it (D-013).
 export const fileText = {home: {restore: 'Clear home'}};
+
+// D-022: web_service.py allows this host in this page's connect-src
+// (PROGRAM_PAGE_CONNECT_HOSTS), and a test keeps them equal.
+export const SEARCH_ENDPOINT = 'https://nominatim.openstreetmap.org/search';
+export const SEARCH_LIMIT = 5;
+// Nominatim's policy: at most one request a second, from the whole application.
+export const SEARCH_GAP_MS = 1000;
+export const SEARCH_TIMEOUT_MS = 10000;
+export const SEARCH_NOTICE = 'Your phone sends what you type to openstreetmap.org.';
+export const SEARCH_ATTRIBUTION = 'Data \u00a9 OpenStreetMap contributors, ODbL';
+const SEARCH_DECIMALS = 5; // about 1 m
+
+const tidyQuery = text => String(text ?? '').trim().replace(/\s+/g, ' ');
+
+// The cache key: the same words in any case are the same query.
+export function searchKey(text) {
+  return tidyQuery(text).toLowerCase();
+}
+
+export function searchUrl(text) {
+  const query = new URLSearchParams({q: tidyQuery(text), format: 'jsonv2', limit: String(SEARCH_LIMIT)});
+  return `${SEARCH_ENDPOINT}?${query}`;
+}
+
+function coordinate(value, limit) {
+  const number = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  if (typeof number !== 'number' || !Number.isFinite(number) || Math.abs(number) > limit) return null;
+  const scale = 10 ** SEARCH_DECIMALS;
+  return Math.round(number * scale) / scale || 0; // never -0
+}
+
+// Nominatim's jsonv2 answer as [{name, latitude, longitude}], or null when it isn't
+// a list. Entries without a name or usable coordinates are skipped.
+export function parsePlaces(answer) {
+  if (!Array.isArray(answer)) return null;
+  const places = [];
+  for (const item of answer) {
+    const name = typeof item?.display_name === 'string' ? item.display_name.trim() : '';
+    const latitude = coordinate(item?.lat, 90);
+    const longitude = coordinate(item?.lon, 180);
+    if (!name || latitude === null || longitude === null) continue;
+    places.push({name, latitude, longitude});
+    if (places.length === SEARCH_LIMIT) break;
+  }
+  return places;
+}
+
+// The usage policy as code (D-022): a request only when asked, one at a time, at
+// least SEARCH_GAP_MS apart, and each query's places kept for the page's life so a
+// repeat sends nothing. `fetchJson(url)` resolves to the parsed answer or throws.
+// The gap holds within one page; a reload or a second phone starts its own.
+// `now` is a monotonic clock, so a wall-clock step can't stall a search.
+export function createPlaceSearch({fetchJson, now = () => performance.now(), wait = ms => new Promise(done => setTimeout(done, ms))}) {
+  const answers = new Map();
+  let busy = false;
+  let last = -Infinity;
+  return {
+    get busy() {
+      return busy;
+    },
+    async search(text) {
+      const key = searchKey(text);
+      if (!key) return {kind: 'empty'};
+      if (answers.has(key)) return {kind: 'places', places: answers.get(key), cached: true};
+      if (busy) return {kind: 'busy'};
+      busy = true;
+      try {
+        const gap = Math.min(SEARCH_GAP_MS, last + SEARCH_GAP_MS - now());
+        if (gap > 0) await wait(gap);
+        last = now();
+        let answer;
+        try {
+          answer = await fetchJson(searchUrl(text));
+        } catch (error) {
+          return {kind: 'failed', error: error?.message || 'no answer'};
+        }
+        const places = parsePlaces(answer);
+        if (places === null) return {kind: 'failed', error: 'the answer was not a list of places'};
+        answers.set(key, places);
+        return {kind: 'places', places};
+      } finally {
+        busy = false;
+      }
+    },
+  };
+}
+
+export function searchMessage(result) {
+  if (result.kind === 'empty') return 'Type a place name first.';
+  if (result.kind === 'busy') return 'Still searching\u2026';
+  if (result.kind === 'failed') return `The search failed (${result.error}). Try again, or type the coordinates.`;
+  return result.places.length
+    ? 'Choose a place to fill in Latitude and Longitude.'
+    : 'No places found. Try another name, or add the country.';
+}
+
+// The phone's request: the controller's origin as the Referer, which identifies
+// the application as the policy asks (the page itself sends none), and no cookies.
+async function fetchPlaces(url) {
+  const options = {referrerPolicy: 'strict-origin-when-cross-origin', credentials: 'omit', headers: {Accept: 'application/json'}};
+  if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) options.signal = AbortSignal.timeout(SEARCH_TIMEOUT_MS);
+  let response;
+  try {
+    response = await fetch(url, options);
+  } catch (error) {
+    throw new Error(error?.name === 'TimeoutError' ? 'no answer in time' : 'openstreetmap.org could not be reached');
+  }
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  try {
+    return await response.json();
+  } catch (_error) {
+    throw new Error('the answer was not JSON');
+  }
+}
+
+// The generic home editor with the place search above its fields (D-022). A chosen
+// place is written into the draft like typing; Launch or Send update saves it.
+export function createHomeEditor(snapshot, options, {search = createPlaceSearch({fetchJson: fetchPlaces})} = {}) {
+  const editor = createFileEditor(snapshot, options);
+  let locked = false;
+  const input = element('input', {
+    type: 'text', id: 'ft-place-search', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off',
+    enterkeyhint: 'search', placeholder: 'City, town, or address',
+  });
+  const button = element('button', {type: 'button', className: 'button small secondary'}, 'Search');
+  // Always present, so a screen reader announces each new line.
+  const message = element('p', {className: 'meta', 'aria-live': 'polite'});
+  const places = element('ul', {className: 'ft-places', hidden: true});
+  const credit = element('a', {
+    className: 'meta ft-places-credit', href: 'https://www.openstreetmap.org/copyright',
+    target: '_blank', rel: 'noopener', hidden: true,
+  }, SEARCH_ATTRIBUTION);
+
+  function show(text) {
+    message.textContent = text;
+  }
+
+  function choose(place) {
+    editor.write({latitude: place.latitude, longitude: place.longitude});
+    options.onInput?.();
+    show(`Filled in ${place.name}. Launch or Send update saves it on the Pi.`);
+  }
+
+  function list(found) {
+    places.replaceChildren(...found.map(place => element('li', {},
+      element('button', {type: 'button', className: 'ft-place', disabled: locked, onClick: () => choose(place)},
+        place.name))));
+    places.hidden = found.length === 0;
+    credit.hidden = found.length === 0;
+  }
+
+  async function run() {
+    if (locked || search.busy) return;
+    button.disabled = true;
+    show('Searching\u2026');
+    const result = await search.search(input.value);
+    button.disabled = locked;
+    list(result.kind === 'places' ? result.places : []);
+    show(searchMessage(result));
+  }
+
+  button.addEventListener('click', run);
+  input.addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    run();
+  });
+  const block = element('div', {className: 'field ft-search'},
+    element('label', {className: 'field-label', for: 'ft-place-search'}, 'Find by name'),
+    element('div', {className: 'ft-search-row'}, input, button),
+    element('p', {className: 'field-help'}, SEARCH_NOTICE),
+    message,
+    places,
+    credit);
+  editor.element.querySelector('.file-body').prepend(block);
+
+  return {
+    ...editor,
+    setDisabled(state) {
+      editor.setDisabled(state);
+      locked = Boolean(state.editing || state.busy);
+      input.disabled = locked;
+      button.disabled = locked || search.busy;
+      for (const choice of places.querySelectorAll('button')) choice.disabled = locked;
+    },
+  };
+}
+
+export const fileEditors = {home: createHomeEditor};
 
 function runningHere(status) {
   return status?.visualization_id === id && status?.state === 'running';

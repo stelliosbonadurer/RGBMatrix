@@ -54,6 +54,11 @@ traffic on the panel.
   holds a real location.
 - Generated files are regenerated, and other programs launch as before.
 
+**M3b Find home** (added 2026-12-27, D-021)
+- The Home location section finds places by name through OpenStreetMap's Nominatim,
+  from the phone, under its usage policy; choosing one fills the coordinates (D-022).
+- The coordinate boxes take a minus sign on an iPhone (D-023).
+
 **M4 Pi check**
 - On the Pi, a bounded run on home Wi-Fi shows live cards for real overhead traffic,
   the clock when none match, and the offline screen when the internet is cut, and the
@@ -81,7 +86,8 @@ The milestones above, their tests, the phone page, and the docs they make wrong
   open (D-001); adding it is a later project.
 - Phone geolocation: browsers allow it only on secure origins and the controller is
   plain HTTP on the LAN ([ADR-0006](../../decisions/0006-lan-control-access.md)), so
-  the location is entered by hand.
+  the location is found by name or entered by hand. Serving the controller over HTTPS
+  is a [pending plan](../../roadmap.md#phone-location-over-https) (D-021).
 - Any change to the FFT runtime, the network plane, or the shared matrix settings.
 
 ## Protected behavior and baseline
@@ -101,10 +107,11 @@ touched.
 | 1 | Flight data: fetch, parse, filters, route cache, backoff | done | [2026-12-26-1](2026-12-26-1-flight-data/handoff.md) |
 | 2 | Panel: card, rotation, busy, quiet clock, offline | done | [2026-12-26-2](2026-12-26-2-panel/handoff.md) |
 | 3 | Phone page and launch settings, list and map | done | [2026-12-27-1](2026-12-27-1-phone-page/handoff.md) |
-| 4 | Pi check, docs, closeout | todo | |
+| 3b | Find home: city search, a minus sign on iPhone | done | [2026-12-27-3](2026-12-27-3-find-home/handoff.md) |
+| 4 | Pi check, docs, closeout | in progress (paused after step 2) | [2026-12-27-2](2026-12-27-2-pi-check/handoff.md) |
 | 5 | Extras: follow a flight, sleep schedule, radar view (optional) | todo | |
 
-M1 to M4 go in order. M5 starts only after M4 and with its own approval per extra.
+M1 to M4 go in order; M3b was added mid-M4 and comes before M4's remaining steps. M5 starts only after M4 and with its own approval per extra.
 M4 needs the Pi, the user's approval, and internet on the Pi.
 
 ## Starting points and open questions
@@ -174,6 +181,11 @@ question is asked at its milestone's intake; the recommendation is a starting po
   (low, from M3).
 - [Flight Tracker in the local verify map](../../roadmap.md#2026-12-27--tools--low--flight-tracker-in-the-local-verify-map)
   (low, from M3).
+- [Phone location over HTTPS](../../roadmap.md#phone-location-over-https) (pending plan, D-021).
+- [Decimal comma is refused in number boxes](../../roadmap.md#2026-12-27--controller-pages--low--decimal-comma-is-refused-in-number-boxes)
+  (low, from M3b).
+- [Floor-point Offset boxes have no minus key on iPhone](../../roadmap.md#2026-12-27--fft-page--low--floor-point-offset-boxes-have-no-minus-key-on-iphone)
+  (low, from M3b's review).
 
 ## Scope change log
 
@@ -183,3 +195,4 @@ question is asked at its milestone's intake; the recommendation is a starting po
 | 2026-12-26 | Routes and airline names from adsbdb instead of `routeset` (D-004, amends D-001) | [2026-12-26-1](2026-12-26-1-flight-data/plan.md) |
 | 2026-12-27 | M2's real-panel CLI run and SIGTERM clear move to M4's Pi check; M2 proves them on the Mac through a fake binding | [2026-12-26-2](2026-12-26-2-panel/plan.md) |
 | 2026-12-27 | M3 adds a map to the phone page: a radar plot and an opt-in OpenStreetMap street map (D-016, D-017); the control plane may import the Home file's parser (D-018) | [2026-12-27-1](2026-12-27-1-phone-page/plan.md) |
+| 2026-12-27 | M4 offline screen by a temporary nftables rule (D-019) and a direct run at a public airport (D-020); M4 paused after its direct run for a new M3b, city search through Nominatim from the phone and a minus sign on iPhone (D-021 to D-023); phone geolocation over HTTPS becomes a pending roadmap plan | [2026-12-27-2](2026-12-27-2-pi-check/plan.md), [2026-12-27-3](2026-12-27-3-find-home/plan.md) |

@@ -505,8 +505,11 @@ DELETE /api/v1/programs/{id}/files/{name}   (body optional, JSON if sent; only w
 - Page policy: every page gets `PAGE_CONTENT_SECURITY_POLICY` and
   `Referrer-Policy: no-referrer`, except that `/programs/flight_tracker` adds
   `https://tile.openstreetmap.org` to `img-src` (`PROGRAM_PAGE_IMAGE_HOSTS`, D-017) for
-  its opt-in street map. Those tile images set their own
-  `referrerpolicy="strict-origin-when-cross-origin"`, as OSM's tile policy asks.
+  its opt-in street map and `https://nominatim.openstreetmap.org` to `connect-src`
+  (`PROGRAM_PAGE_CONNECT_HOSTS`, D-022) for its place search. Those tile images and the
+  search request set their own `strict-origin-when-cross-origin` referrer policy, as
+  OSM's policies ask, so the controller's origin is the only Referer they carry. The
+  phone makes these requests; the controller makes none.
 
 ### Bluetooth and audio sources
 

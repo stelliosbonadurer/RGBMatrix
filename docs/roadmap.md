@@ -72,7 +72,32 @@ reading the code, the send then fails outside its error handling and closes the
 control connection (not reproduced). Next: reproduce with a local child, then send
 the stops once before raising the limit.
 
+## Phone location over HTTPS
+
+Pending plan, chosen by the user (flight-tracker D-021, 2026-12-27). Flight Tracker's
+Home location would gain "Use my location", but browsers expose geolocation only on a
+secure origin and the controller is plain HTTP on the LAN
+([ADR-0006](decisions/0006-lan-control-access.md)). The user chose serving the
+controller over HTTPS, over an iPhone Shortcut that saves the position through the home
+file's API (no code, the agent's recommendation) and an HTTPS helper page that hands
+the position back (an outside host).
+
+- Needs a certificate the phone trusts: a self-signed or local CA installed as a
+  profile on the phone, or a real domain with a DNS challenge. Decide which, and how it
+  renews, before anything else.
+- Touches every page and the service's listener, the cross-site check and pairing
+  design (ADR-0006), the systemd unit, the `/setup` page used on the setup AP, `pi_cycle`'s
+  `/healthz`, and the local verify skill. Plain HTTP may need to stay for the setup AP.
+- Then the button is small: `navigator.geolocation.getCurrentPosition` filling the two
+  boxes, as the place search does. It would be its own project, with an ADR.
+
 ## Quick items
+
+### 2026-12-27 · controller pages · low · Decimal comma is refused in number boxes
+In comma locales the iPhone's decimal keypad types `51,5`, which `parseValue` in `static/js/model.js` refuses (`Number`), on every float box. Next: accept a single comma as the decimal separator in `parseValue`, with a test. From flight-tracker M3b (2026-12-27-3).
+
+### 2026-12-27 · fft page · low · Floor-point Offset boxes have no minus key on iPhone
+The floor-point Offset (dB) boxes (`entry()` in `static/js/fft_editor.js`, `offset_db` minimum −100) hardcode `inputMode: 'decimal'`, so an iPhone can't type a value below 0. Next: use `numberInputMode` from `static/js/model.js` there. From flight-tracker M3b review (2026-12-27-3).
 
 ### 2026-12-27 · controller access · medium · Private files and snapshots are open while pairing is off
 With `access.require_pairing` false (the tracked `config/matrix-controller.json`, D-036), `_is_control_authorized` in `matrix_controller/web_service.py` passes every request, so any LAN client can read Flight Tracker's private home file and `GET /api/v1/runtime`, whose `circle` and `home_km` give home exactly. Next: settle it with the security update D-036 defers (pair the phone, or keep private reads paired-only even with open control). From flight-tracker M3 review (2026-12-27-1).

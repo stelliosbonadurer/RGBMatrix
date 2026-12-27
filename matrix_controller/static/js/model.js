@@ -102,6 +102,14 @@ export function formatArgv(argv) {
   return displayTokens(argv).join(' ');
 }
 
+// The keyboard a number box asks for. The iPhone's numeric and decimal keypads have
+// no minus key, so a box that takes negative values gets the full keyboard
+// (flight-tracker D-023).
+export function numberInputMode(parameter) {
+  if (typeof parameter.minimum === 'number' && parameter.minimum < 0) return 'text';
+  return parameter.type === 'int' ? 'numeric' : 'decimal';
+}
+
 // Turns a field's raw input into a typed value plus an error (or null). Mirrors
 // ParameterSpec.normalize so the page can refuse a submit the server would reject.
 export function parseValue(parameter, raw) {

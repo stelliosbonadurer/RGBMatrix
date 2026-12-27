@@ -86,15 +86,24 @@ PAGE_CONTENT_SECURITY_POLICY = (
 # flight-tracker D-017: the one outside image host, for Flight Tracker's opt-in
 # street map and only on its page. The page module's tile template must match.
 PROGRAM_PAGE_IMAGE_HOSTS = {"flight_tracker": "https://tile.openstreetmap.org"}
+# flight-tracker D-022: the one outside host a page may fetch from, for Flight
+# Tracker's place search, which the phone sends itself. The page module's search
+# endpoint must be on it.
+PROGRAM_PAGE_CONNECT_HOSTS = {"flight_tracker": "https://nominatim.openstreetmap.org"}
 
 
 def program_page_policy(program_id: str) -> str:
-    """The page policy, with ``img-src`` widened for a program listed above."""
+    """The page policy, with ``img-src`` and ``connect-src`` widened for a program
+    listed above."""
 
-    host = PROGRAM_PAGE_IMAGE_HOSTS.get(program_id)
-    if host is None:
-        return PAGE_CONTENT_SECURITY_POLICY
-    return PAGE_CONTENT_SECURITY_POLICY.replace("img-src 'self' data:", f"img-src 'self' data: {host}")
+    policy = PAGE_CONTENT_SECURITY_POLICY
+    image_host = PROGRAM_PAGE_IMAGE_HOSTS.get(program_id)
+    if image_host is not None:
+        policy = policy.replace("img-src 'self' data:", f"img-src 'self' data: {image_host}")
+    connect_host = PROGRAM_PAGE_CONNECT_HOSTS.get(program_id)
+    if connect_host is not None:
+        policy = policy.replace("connect-src 'self'", f"connect-src 'self' {connect_host}")
+    return policy
 _JAVASCRIPT = "text/javascript; charset=utf-8"
 # Every page asset has a literal route (web-control-refactor D-042); request paths
 # are never joined into a filesystem path.

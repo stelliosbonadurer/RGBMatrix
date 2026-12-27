@@ -415,6 +415,14 @@ h1 {
 .ft-tag { margin-left: 0; color: var(--cyan); }
 .ft-details, .ft-numbers { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .ft-numbers { font-family: var(--mono); }
+/* flight-tracker D-022: the place search in the Home location section. */
+.ft-search { border-top: none; margin-bottom: 4px; }
+.ft-search-row { display: flex; gap: 8px; }
+.ft-search-row input { flex: 1; min-width: 0; }
+.ft-places { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ft-place { width: 100%; text-align: left; padding: 8px 10px; font: inherit; color: var(--text); background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-small); cursor: pointer; }
+.ft-place:disabled { cursor: default; opacity: 0.6; }
+.ft-places-credit { font-size: 11px; }
 .changed-marker { color: var(--pink); font-size: 12px; }
 .field.changed .field-label { color: var(--pink); }
 
