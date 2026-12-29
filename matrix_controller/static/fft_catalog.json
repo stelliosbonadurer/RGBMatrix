@@ -2435,6 +2435,210 @@
        }
       ]
      }
+    },
+    {
+     "layer_type": "clock",
+     "analyzer_types": [
+      "standard-fft-magnitudes"
+     ],
+     "output_backends": [
+      "direct"
+     ],
+     "settings": {
+      "groups": [
+       {
+        "id": "time",
+        "label": "Time"
+       },
+       {
+        "id": "clock_look",
+        "label": "Look"
+       },
+       {
+        "id": "placement",
+        "label": "Placement"
+       }
+      ],
+      "fields": [
+       {
+        "name": "time_format",
+        "label": "Format",
+        "group": "time",
+        "type": "choice",
+        "choices": [
+         "12-hour",
+         "24-hour"
+        ],
+        "default": "12-hour",
+        "help": "12-hour shows 9:41, 24-hour shows 21:41."
+       },
+       {
+        "name": "show_am_pm",
+        "label": "AM/PM",
+        "group": "time",
+        "type": "boolean",
+        "default": true,
+        "shown_when": {
+         "field": "time_format",
+         "values": [
+          "12-hour"
+         ]
+        },
+        "help": "Small AM or PM after the time."
+       },
+       {
+        "name": "show_seconds",
+        "label": "Seconds",
+        "group": "time",
+        "type": "boolean",
+        "default": false,
+        "help": "Adds the seconds. The large size doesn't fit with them, so it draws as medium."
+       },
+       {
+        "name": "blink_colon",
+        "label": "Blinking colon",
+        "group": "time",
+        "type": "boolean",
+        "default": false,
+        "help": "The colon is off every other second."
+       },
+       {
+        "name": "show_date",
+        "label": "Date",
+        "group": "time",
+        "type": "boolean",
+        "default": false,
+        "help": "A small line under the time, such as TUE DEC 29."
+       },
+       {
+        "name": "time_zone",
+        "label": "Time zone",
+        "group": "time",
+        "type": "choice",
+        "choices": [
+         "system",
+         "America/New_York",
+         "America/Chicago",
+         "America/Denver",
+         "America/Phoenix",
+         "America/Los_Angeles",
+         "America/Anchorage",
+         "Pacific/Honolulu",
+         "Europe/London",
+         "UTC"
+        ],
+        "default": "America/Denver",
+        "help": "\"system\" uses the Pi's own time zone."
+       },
+       {
+        "name": "size",
+        "label": "Size",
+        "group": "clock_look",
+        "type": "choice",
+        "choices": [
+         "small",
+         "medium",
+         "large"
+        ],
+        "default": "medium",
+        "help": "Digits 5, 10, or 15 pixels high."
+       },
+       {
+        "name": "color",
+        "label": "Color",
+        "group": "clock_look",
+        "type": "choice",
+        "choices": [
+         "orange",
+         "green",
+         "blue",
+         "red",
+         "yellow",
+         "lime",
+         "cyan",
+         "purple",
+         "pink",
+         "white"
+        ],
+        "default": "white",
+        "help": "Color of the time and the date."
+       },
+       {
+        "name": "brightness",
+        "label": "Layer brightness",
+        "group": "clock_look",
+        "type": "number",
+        "min": 0.1,
+        "max": 1.0,
+        "default": 1.0,
+        "display": {
+         "scale": 100,
+         "unit": "%",
+         "step": 5
+        },
+        "help": "Scales the clock's color. The panel's LED brightness still applies on top."
+       },
+       {
+        "name": "backdrop",
+        "label": "Backdrop",
+        "group": "clock_look",
+        "type": "choice",
+        "choices": [
+         "outline",
+         "box",
+         "none"
+        ],
+        "default": "outline",
+        "help": "What keeps the clock readable over the layers below it: a black outline, a black box, or nothing."
+       },
+       {
+        "name": "horizontal",
+        "label": "Across",
+        "group": "placement",
+        "type": "choice",
+        "choices": [
+         "left",
+         "center",
+         "right"
+        ],
+        "default": "center",
+        "help": "Where the clock sits from left to right."
+       },
+       {
+        "name": "vertical",
+        "label": "Up and down",
+        "group": "placement",
+        "type": "choice",
+        "choices": [
+         "top",
+         "middle",
+         "bottom"
+        ],
+        "default": "top",
+        "help": "Where the clock sits from top to bottom."
+       },
+       {
+        "name": "offset_x",
+        "label": "Nudge right (pixels)",
+        "group": "placement",
+        "type": "integer",
+        "min": -63,
+        "max": 63,
+        "default": 0,
+        "help": "Moves the clock from that place. Negative moves it left. Pixels past the edge are cut off."
+       },
+       {
+        "name": "offset_y",
+        "label": "Nudge down (pixels)",
+        "group": "placement",
+        "type": "integer",
+        "min": -63,
+        "max": 63,
+        "default": 0,
+        "help": "Moves the clock from that place. Negative moves it up. Pixels past the edge are cut off."
+       }
+      ]
+     }
     }
    ],
    "output_backends": [

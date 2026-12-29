@@ -1,7 +1,7 @@
 # FFT layer editor
 
 The Layers panel on the Music FFT page edits the draft layer stack (1 to 8
-`current-bars` layers): add, open and change settings, rename, hide, reorder,
+layers, each `current-bars`, `music-automata`, or `clock`): add, open and change settings, rename, hide, reorder,
 remove, and discard. A layer can be saved by name and added to any page later. Every
 change is a local draft counted as unsent changes until the user launches.
 
@@ -36,6 +36,8 @@ Preconditions:
   button becomes `Close layer`, and the fields show (`Layer brightness (%)`, `Gradient`,
   `Overflow`, `Bars`, `Peaks`, `Rise (s)`, `Fall (s)`, the `Theme <name> <category>`
   picker, …). Change one and press Tab. The bottom bar's unsent-change count rises.
+- **Clock layer.** `journeys/fft-clock-layer.mjs` adds one (named `clock 2`), changes its
+  settings, moves it under the bars, and reads the saved scene back.
 - **Hide.** `layers.getByRole("checkbox", { name: "Show current-bars" }).uncheck()`. The
   switch is off.
 - **Reorder.** With two layers, `getByRole("button", { name: "Move <name> down" })`. The

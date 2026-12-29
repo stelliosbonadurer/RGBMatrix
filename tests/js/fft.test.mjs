@@ -38,7 +38,7 @@ test('the catalog has the shape the page reads', () => {
   const facts = fft.analyzerFacts(structure, catalog.assumed_until_launch);
   assert.deepEqual([facts.sampleRate, facts.fftSize, facts.blockSize], [44100, 8192, 512]);
   assert.ok(facts.assumed.has('sample_rate'));
-  assert.deepEqual(fft.layerTypes(structure).map(item => item.layer_type), ['current-bars', 'music-automata']);
+  assert.deepEqual(fft.layerTypes(structure).map(item => item.layer_type), ['current-bars', 'music-automata', 'clock']);
   const descriptor = fft.descriptorFor(structure, 'current-bars');
   const groups = fft.settingGroups(descriptor);
   assert.deepEqual(groups.map(group => group.label), ['Range & weighting', 'Level', 'Look', 'Peaks', 'Motion', 'Dynamic theme']);
@@ -151,6 +151,9 @@ test('another layer type shows its own groups as sections, never an empty one (D
   assert.deepEqual(automata.map(section => section.label), ['Bass', 'Mid', 'Treble']);
   assert.deepEqual(automata.map(section => section.fields.length), [7, 7, 7]);
   assert.deepEqual(fft.defaultLayerSectionState(automata), {bass: true, mid: false, treble: false});
+  // The clock's Look group must not reuse a bars group id, or it would get bars sections.
+  assert.deepEqual(fft.layerSections(fft.descriptorFor(catalog.structure, 'clock')).map(section => section.label),
+    ['Time', 'Look', 'Placement']);
   // Memory keeps these ids; a name that was a bars layer falls back to the default.
   const states = {swarm: {bass: false, mid: true, treble: false}, bars: {range: true, level: false, appearance: true}};
   assert.deepEqual(fft.layerSectionState(states, 'swarm', automata), {bass: false, mid: true, treble: false});
@@ -608,6 +611,7 @@ test('a layer gets the first listed analyzer its type accepts (music-automata D-
   const structure = catalog.structure;
   assert.deepEqual(structure.available_analyzer_ids, ['main-audio', 'music-signals']);
   assert.deepEqual(fft.analyzerIdsFor(structure, 'current-bars'), ['main-audio']);
+  assert.deepEqual(fft.analyzerIdsFor(structure, 'clock'), ['main-audio']);
   // A type that reads signals, listed after main-audio, still gets music-signals.
   const withSignals = {
     ...structure,

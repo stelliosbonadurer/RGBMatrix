@@ -27,7 +27,9 @@ async function init(bundleUrl, sampleRate) {
   say('Loading Python (Pyodide)…');
   py = await loadPyodide({indexURL: PYODIDE_URL});
   say('Loading NumPy…');
-  await py.loadPackage('numpy');
+  await py.loadPackage(['numpy', 'pytz']);
+  // The browser has no system time zone files; the clock layer reads pytz's copy.
+  py.runPython('import os, pytz, zoneinfo; zoneinfo.reset_tzpath([os.path.join(os.path.dirname(pytz.__file__), "zoneinfo")])');
   say('Loading the controller and FFT runtime…');
   const bundle = await (await fetch(bundleUrl, {cache: 'no-cache'})).arrayBuffer();
   py.unpackArchive(new Uint8Array(bundle), 'zip', {extractDir: RGB_ROOT});

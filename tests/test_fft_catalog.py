@@ -126,7 +126,7 @@ class CatalogTests(unittest.TestCase):
             structure["analyzers"][0]["settings"],
             {"sample_rate": 44_100, "fft_size": 8192, "block_size": 512},
         )
-        layer_type, automata = capabilities["layer_types"]
+        layer_type, automata, clock = capabilities["layer_types"]
         self.assertEqual(layer_type["layer_type"], "current-bars")
         self.assertEqual(automata["layer_type"], "music-automata")
         self.assertEqual(automata["analyzer_types"], ["music-signals"])
@@ -136,6 +136,9 @@ class CatalogTests(unittest.TestCase):
             ["bass", "mid", "treble"],
         )
         self.assertEqual(len(automata["settings"]["fields"]), 21)
+        self.assertEqual(clock["layer_type"], "clock")
+        self.assertEqual(clock["analyzer_types"], ["standard-fft-magnitudes"])
+        self.assertEqual(clock["output_backends"], ["direct"])
         descriptor = layer_type["settings"]
         self.assertIn("groups", descriptor)
         self.assertIn("pillow-bulk", descriptor["backend_constraints"])

@@ -117,7 +117,7 @@ repository root to `sys.path`.
 | Level meter | `core/level_meter.py` | `LevelMeter`: one projection's pre-floor peak and running sum since the last `levels` read, armed for 2 s by each read; `level_bars()` converts to dBFS (fft-frequency-projection D-016). |
 | Analyzer ownership | `core/analyzer_registry.py` | `AnalyzerRegistry`: one capture/transform owner, deduplicated per-layer projection views, and the `PreparedProjectionPlan` commit/rollback transaction. Not consulted per frame. |
 | Layer execution | `core/layer_plan.py` | `current-bars` layer type, settings descriptor and normalization, `compile_current_bars_layer_plan()`, `OrderedLayerPlan` (frame execution), `ActiveLayerPlan` (frame-boundary swap). |
-| Layer types | `core/layer_types.py`, `core/music_automata.py` | `PRODUCTION_LAYER_TYPES` and `production_runtime_capabilities()` (the snapshot's catalog); `music-automata`: three colonies (bass, mid, treble) reading the `music-signals` vector, direct backend only (music-automata M3). |
+| Layer types | `core/layer_types.py`, `core/music_automata.py`, `core/clock_layer.py` | `PRODUCTION_LAYER_TYPES` and `production_runtime_capabilities()` (the snapshot's catalog); `music-automata`: three colonies (bass, mid, treble) reading the `music-signals` vector, direct backend only (music-automata M3); `clock`: the time of day, laid out only when its text changes and replayed as `SetPixel` calls, direct backend only. |
 | Output backends | `core/output.py` + `visualizers/` | `direct` (native `SetPixel` through `BarsUnifiedVisualizer` and `draw_peaks`) or `pillow-bulk` (one reusable Pillow image, one `SetImage` per frame). Chosen by `RGBMATRIX_FFT_OUTPUT_PATH` at startup or by a structure document's `output_backend`. |
 | Scaling | `core/scaling.py` | `ScalingProcessor`: auto level, gain, rise/fall smoothing, peaks, all in seconds. One per layer. |
 | Run protocol | `runtime_control.py` | `FftRuntimeController`: run identity, revision, the snapshot, and `stats()`. Rejects every patch and every action other than `structure.set`. No live per-control state. |
@@ -265,9 +265,10 @@ not yet checked against the Pi's microphone.
 ## Layers, projections, and structure changes
 
 A layer is a `LayerDefinition(layer_id, layer_type, analyzer_id, visible, settings)`.
-Two layer types are registered (`core/layer_types.py`): `current-bars`, described
-here, and `music-automata` (three Brian's Brain colonies reading the `music-signals`
-analyzer's vector, `direct` only). `current-bars` settings (see
+Three layer types are registered (`core/layer_types.py`): `current-bars`, described
+here; `music-automata` (three Brian's Brain colonies reading the `music-signals`
+analyzer's vector, `direct` only); and `clock` (the time of day, `direct` only; it
+leases `main-audio` because a layer must name an analyzer, and ignores the result). `current-bars` settings (see
 `current_bars_settings_descriptor()`) cover presentation (theme, gradient, overflow,
 shadows, peaks, smoothing, dynamic-theme speed/freeze) and the projection: `min_freq`,
 `max_freq`, `frequency_scale`, `noise_floor_dbfs`, `floor_points`, `aggregation`,

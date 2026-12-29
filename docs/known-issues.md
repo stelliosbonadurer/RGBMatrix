@@ -14,7 +14,8 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
 - One capture and one transform per process. Never open a second `InputStream` for
   the same device. Another window, size, or cadence needs a shared capture owner
   first ([pending](roadmap.md#several-fft-transforms)).
-- Two layer types: `current-bars` and `music-automata` (`direct` only). Ranges are
+- Three layer types: `current-bars`, `music-automata`, and `clock` (the last two
+  `direct` only). Ranges are
   per-layer projection settings, not separate analyzers
   ([ADR-0003](decisions/0003-one-capture-one-transform.md)).
 - Every FFT change goes through a whole `structure.set` document. Layers that keep

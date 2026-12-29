@@ -34,6 +34,20 @@ or renderer.
 default layer starts with gradient off and overflow from the settings file
 (`overflow.enabled`, on by default).
 
+## Clock layer
+
+Add a layer of type `clock` on the FFT page to show the time over the music. Layers
+draw in list order, so drag it above or below the others. Its settings:
+
+- **Time:** 12- or 24-hour, AM/PM, seconds, a blinking colon, a date line, and the
+  time zone (`America/Denver` by default, because the Pi's own zone is London).
+- **Look:** size (digits 5, 10, or 15 pixels high), color, brightness, and a backdrop
+  (outline, box, or none) that keeps it readable over bright layers. A size that
+  doesn't fit the panel's width draws one step smaller.
+- **Placement:** left, center, or right; top, middle, or bottom; then a nudge in pixels.
+
+It works with `direct` output only.
+
 ## Adding a new kind of drawing
 
 There is no `--visualizer` flag or visualizer registry to extend from the command

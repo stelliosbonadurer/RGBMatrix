@@ -6,11 +6,11 @@ building blocks from there. Tests compile with their own tables.
 
 from __future__ import annotations
 
+from core.clock_layer import CLOCK
 from core.layer_plan import CURRENT_BARS, LayerType, runtime_capabilities
 from core.music_automata import MUSIC_AUTOMATA
 
-PRODUCTION_LAYER_TYPES: tuple[LayerType, ...] = (CURRENT_BARS, MUSIC_AUTOMATA)
-
+PRODUCTION_LAYER_TYPES: tuple[LayerType, ...] = (CURRENT_BARS, MUSIC_AUTOMATA, CLOCK)
 
 
 def production_runtime_capabilities():

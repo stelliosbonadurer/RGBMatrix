@@ -59,9 +59,10 @@ my_programs/fft_program/
 │   ├── audio_source.py     public usb-mic/bluetooth IDs to private device selectors
 │   ├── analyzer_registry.py one capture/transform owner and deduplicated projections
 │   ├── layer_plan.py       LayerType, current-bars, OrderedLayerPlan, ActiveLayerPlan
-│   ├── layer_types.py      PRODUCTION_LAYER_TYPES (current-bars, music-automata), production capabilities
+│   ├── layer_types.py      PRODUCTION_LAYER_TYPES (current-bars, music-automata, clock), production capabilities
 │   ├── music_signals.py    music-signals analyzer: detector, signal catalog, SIGNAL_LAYOUT
 │   ├── music_automata.py   music-automata layer type: three Brian's Brain colonies driven by signals
+│   ├── clock_layer.py      clock layer type: time of day with format, zone, size, and placement
 │   ├── output.py           backend names, RGBMATRIX_FFT_OUTPUT_PATH, pillow-bulk output
 │   ├── scaling.py          normalization, smoothing, peaks (one per layer)
 │   ├── telemetry.py        opt-in bounded frame telemetry (--telemetry-*)
