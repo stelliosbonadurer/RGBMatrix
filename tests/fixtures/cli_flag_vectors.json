@@ -875,7 +875,7 @@
     "name": "scan_network",
     "type": "bool",
     "default": false,
-    "description": "Watch the network in the background, with the device count in yellow in the corner. Every 5 minutes, or at once when a device arrives, the automaton freezes while the results show, then carries on.",
+    "description": "Show the background network watch, with the device count in yellow in the corner. Every 5 minutes, or at once when a device arrives, the automaton freezes while the results show, then carries on.",
     "restart_required": true,
     "cli_flag": "--scan-network",
     "negative_cli_flag": null,
@@ -883,25 +883,6 @@
    },
    "value": false,
    "argv": []
-  },
-  {
-   "parameter": {
-    "name": "scan_interval",
-    "type": "int",
-    "default": 60,
-    "description": "Seconds between the starts of network scans; a new device shows up within about this long.",
-    "restart_required": true,
-    "cli_flag": "--scan-interval",
-    "negative_cli_flag": null,
-    "true_cli_value": null,
-    "minimum": 30,
-    "maximum": 3600
-   },
-   "value": 60,
-   "argv": [
-    "--scan-interval",
-    "60"
-   ]
   },
   {
    "parameter": {
@@ -920,25 +901,6 @@
    "argv": [
     "--popup-seconds",
     "5"
-   ]
-  },
-  {
-   "parameter": {
-    "name": "forget_minutes",
-    "type": "int",
-    "default": 10,
-    "description": "Minutes a device must go unseen to count as gone. When it comes back after that, the panel shows it. Raise it if a sleeping phone sets it off.",
-    "restart_required": true,
-    "cli_flag": "--forget-minutes",
-    "negative_cli_flag": null,
-    "true_cli_value": null,
-    "minimum": 1,
-    "maximum": 1440
-   },
-   "value": 10,
-   "argv": [
-    "--forget-minutes",
-    "10"
    ]
   },
   {
@@ -1587,25 +1549,6 @@
   },
   {
    "parameter": {
-    "name": "scan_interval",
-    "type": "int",
-    "default": 30,
-    "description": "Seconds between the starts of network scans; a new device shows up within about this long.",
-    "restart_required": true,
-    "cli_flag": "--scan-interval",
-    "negative_cli_flag": null,
-    "true_cli_value": null,
-    "minimum": 15,
-    "maximum": 600
-   },
-   "value": 30,
-   "argv": [
-    "--scan-interval",
-    "30"
-   ]
-  },
-  {
-   "parameter": {
     "name": "pulse_seconds",
     "type": "float",
     "default": 7.5,
@@ -1647,7 +1590,7 @@
     "name": "alert_for",
     "type": "enum",
     "default": "all",
-    "description": "Which arrivals the panel shows: all devices, or only iPhones. Every arrival is still listed on this page.",
+    "description": "Which arrivals the panel shows: all devices, or only iPhones. Every arrival is still listed on the Network page.",
     "restart_required": true,
     "cli_flag": "--alert-for",
     "negative_cli_flag": null,

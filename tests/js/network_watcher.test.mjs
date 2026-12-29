@@ -1,10 +1,9 @@
-// Network Watcher's Live panel view (network-watcher D-007).
+// The Network page's device and event wording (network-watcher D-007).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import {ago, deviceRow, eventLine, iphoneLines, liveView} from '../../matrix_controller/static/js/programs/network_watcher.js';
+import {ago, deviceRow, eventLine, iphoneLines} from '../../matrix_controller/static/js/programs/network_watcher.js';
 
-const status = {visualization_id: 'network_watcher', state: 'running', run_id: 'r1'};
 const device = (extra = {}) => ({
   ip: '192.168.40.197', mac: 'e0:85:4d:08:c9:0e', name: 'LGwebOSTV', kind: 'device',
   private: false, present: true, first_seen: 900, last_seen: 990, type: 'TV', type_reason: 'its model',
@@ -28,37 +27,6 @@ test('ago', () => {
   assert.equal(ago(125), '2 min ago');
   assert.equal(ago(7300), '2 h ago');
   assert.equal(ago(-3), '0s ago');
-});
-
-test('hidden unless this program runs', () => {
-  assert.deepEqual(liveView({visualization_id: 'fft', state: 'running'}, snapshot()), {visible: false});
-  assert.deepEqual(liveView({...status, state: 'idle'}, snapshot()), {visible: false});
-});
-
-test('connecting until the snapshot belongs to this run', () => {
-  const view = liveView(status, {...snapshot(), run_id: 'old'});
-  assert.equal(view.line, 'Connecting to the run…');
-  assert.equal(view.canTest, false);
-});
-
-test('lists the devices and changes', () => {
-  const view = liveView(status, snapshot());
-  assert.equal(view.line, '2 devices on 192.168.40.0/24, scanned 5s ago');
-  assert.deepEqual(view.devices.map(row => row.name), ['LGwebOSTV', 'Router']);
-  assert.deepEqual(view.devices.map(row => row.tags), [['TV'], ['router']]);
-  assert.match(view.events[0], /: LGwebOSTV arrived, first visit$/);
-  assert.deepEqual(view.iphones, ['No iPhone seen yet']);
-  assert.equal(view.canTest, true);
-  assert.equal(view.note, '');
-  assert.equal(liveView(status, snapshot({error: 'only 223 of 253 addresses probed'})).note,
-    'Scan problem: only 223 of 253 addresses probed.');
-  assert.equal(liveView(status, snapshot({count: 60})).note, 'Showing 2 of 60 devices.');
-});
-
-test('first scan, learning, and no network', () => {
-  assert.equal(liveView(status, snapshot({scans: 0, devices: []})).line, 'Scanning the network for the first time…');
-  assert.match(liveView(status, snapshot({warming_up: true})).line, /no alerts yet$/);
-  assert.equal(liveView(status, snapshot({error: 'no network', devices: []})).line, 'No network: no network');
 });
 
 const phone = extra => device({

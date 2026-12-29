@@ -60,6 +60,10 @@ small set of validated operations over a group-restricted Unix socket; it cannot
 `nmcli` or write Wi-Fi credentials itself. A GPIO recovery-button watcher has a
 root-peer-only operation that is intentionally absent from the HTTP API.
 
+The web service also watches the local network from one background thread, whatever is
+on the panel. Network Watcher and Cellular Automata read its published snapshot and never
+scan themselves.
+
 The FFT child gets a private, per-run Unix socket and a random capability in its
 environment. This channel is used for runtime snapshots and complete layer-structure
 updates. Run IDs and revisions reject commands from stale browser tabs. Structure

@@ -24,6 +24,11 @@ D-036), refuses cross-site mutations, and delegates to the supervisor. Before an
 route, `parse_request` refuses a `Host` that `host_allowlist.py` doesn't accept
 (quick-items D-026).
 
+`NetworkWatchService` (`network_watch.py`) is the service's one long-lived background
+job: a thread that scans the network every 60 s whatever program runs. Panel programs read
+the snapshot file it publishes; the FFT has no part in it. See
+[programs.md](programs.md#network-watcher-details).
+
 ```text
 launch HTTP -> typed allowlist -> exclusive subprocess supervisor -> child process
 live HTTP ---------------------> private per-run Unix socket ------> FFT listener thread

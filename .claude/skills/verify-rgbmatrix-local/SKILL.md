@@ -43,7 +43,7 @@ bin/rgbm-local launch --port 8790
 It creates `~/.cache/rgbm-verify/runs/<run-id>/` (state, `run.json`, `server.log`),
 starts the service in its own process group with the checkout's
 `config/matrix-controller.json` (as the Pi's systemd unit does), `--no-sudo
---no-boot-display`, and every state file pointed into that directory, and waits until `/healthz`,
+--no-boot-display --no-network-watcher`, and every state file pointed into that directory, and waits until `/healthz`,
 `/api/v1/visualizations`, and `/programs/fft` all answer 200. **Ready** is the line
 `READY http://127.0.0.1:<port>  run=<run-id>`, after the run's JSON. If the service
 dies or isn't usable within 30 s, `launch` prints the log tail, cleans up, and exits 1.
@@ -113,7 +113,8 @@ bin/rgbm-browser shot /programs/fft --name fft-page [--run <run-id>]
 
 Pages: `/` (home: what's playing, program list, matrix settings),
 `/programs/<id>` for each registered program (`system_info`, `fft`, `sorts`,
-`graph_traversal`, `cellular_automata`, `network_watcher`), `/fft-library`, and `/setup` (Wi-Fi; its network calls fail on the
+`graph_traversal`, `cellular_automata`, `network_watcher`), `/network-watcher` (scanning is
+off in local runs), `/programs/network_watcher/display`, `/fft-library`, and `/setup` (Wi-Fi; its network calls fail on the
 Mac because there is no network helper). Locate controls by role and accessible name
 from the `.aria.yml` snapshot (for example `button "+ Add layer"`,
 `button "Save as new…"`, `combobox "Output"`), never by coordinates or CSS position.

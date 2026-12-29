@@ -78,7 +78,8 @@ above has been tested.
   sorting animations.
 - [`my_programs/cellular_automata/`](my_programs/cellular_automata/) runs six
   wrapping automata with live controls and a pattern editor;
-  [`my_programs/network_watcher/`](my_programs/network_watcher/) shows LAN arrivals;
+  [`my_programs/network_watcher/`](my_programs/network_watcher/) shows LAN arrivals that
+  the web service watches for in the background;
   [`my_programs/flight_tracker/`](my_programs/flight_tracker/) shows the flights near home.
 
 The [architecture guide](ARCHITECTURE.md) goes deeper into the process

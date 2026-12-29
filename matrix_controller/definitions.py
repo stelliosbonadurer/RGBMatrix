@@ -407,17 +407,7 @@ CELLULAR_AUTOMATA_ELEMENTARY_RULES = (0, 255)
 CELLULAR_AUTOMATA_STARTERS: tuple[str, ...] = ("clock", "diode", "or-gate")
 CELLULAR_AUTOMATA_NEIGHBORHOODS: tuple[str, ...] = ("von-neumann", "moore")
 CELLULAR_AUTOMATA_SEED_MAXIMUM = 2**32 - 1
-# Shared by Network Watcher and the programs that can scan behind themselves.
-NETWORK_FORGET_MINUTES = ParameterSpec(
-    "forget_minutes",
-    "--forget-minutes",
-    "int",
-    10,
-    "Minutes a device must go unseen to count as gone. When it comes back after "
-    "that, the panel shows it. Raise it if a sleeping phone sets it off.",
-    1,
-    1440,
-)
+# Shared by Network Watcher and the programs that can show its results.
 NETWORK_TIME_ZONE = ParameterSpec(
     "time_zone",
     "--time-zone",
@@ -607,19 +597,9 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         "--scan-network",
         "bool",
         False,
-        "Watch the network in the background, with the device count in yellow in the "
+        "Show the background network watch, with the device count in yellow in the "
         "corner. Every 5 minutes, or at once when a device arrives, the automaton "
         "freezes while the results show, then carries on.",
-    ),
-    ParameterSpec(
-        "scan_interval",
-        "--scan-interval",
-        "int",
-        60,
-        "Seconds between the starts of network scans; a new device shows up within "
-        "about this long.",
-        30,
-        3600,
     ),
     ParameterSpec(
         "popup_seconds",
@@ -631,25 +611,14 @@ CELLULAR_AUTOMATA_PARAMETERS: tuple[ParameterSpec, ...] = (
         2,
         15,
     ),
-    NETWORK_FORGET_MINUTES,
     NETWORK_TIME_ZONE,
 )
 
 
-# Network Watcher (network-watcher D-002 to D-006). A scan takes about 7 s, so the
-# interval between scan starts is at least 15 s.
+# Network Watcher's panel display (network-watcher D-002 to D-006). The controller
+# scans (matrix_controller/network_watch.py); its config file sets the cadence.
 NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
     *MATRIX_PARAMETERS,
-    ParameterSpec(
-        "scan_interval",
-        "--scan-interval",
-        "int",
-        30,
-        "Seconds between the starts of network scans; a new device shows up within "
-        "about this long.",
-        15,
-        600,
-    ),
     ParameterSpec(
         "pulse_seconds",
         "--pulse-seconds",
@@ -669,14 +638,13 @@ NETWORK_WATCHER_PARAMETERS: tuple[ParameterSpec, ...] = (
         3,
         300,
     ),
-    NETWORK_FORGET_MINUTES,
     ParameterSpec(
         "alert_for",
         "--alert-for",
         "enum",
         "all",
         "Which arrivals the panel shows: all devices, or only iPhones. Every arrival "
-        "is still listed on this page.",
+        "is still listed on the Network page.",
         choices=("all", "iphones"),
     ),
     NETWORK_TIME_ZONE,

@@ -9,11 +9,11 @@ with the unicast-response bit set, so responders reply straight to us (RFC 6762
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor, wait
 import ipaddress
 import select
 import socket
 import struct
+import threading
 import time
 from typing import Callable, Iterable
 
@@ -24,6 +24,10 @@ TYPE_PTR = 12
 CLASS_IN = 1
 UNICAST_RESPONSE = 0x8000
 MAX_NAME_LENGTH = 63
+# libc name resolution has no cancellable timeout. Across every scan, permit at
+# most this many outstanding calls; daemon threads cannot hold process shutdown.
+DNS_WORKERS = 16
+_DNS_SLOTS = threading.BoundedSemaphore(DNS_WORKERS)
 
 
 def reverse_name(ip: str) -> str:
@@ -160,18 +164,44 @@ def dns_names(
     wait_seconds: float = DNS_WAIT_SECONDS,
     lookup: Callable[[str], str | None] = _reverse_dns,
 ) -> dict[str, str]:
-    """Reverse DNS in parallel, abandoning lookups that outlast ``wait_seconds``."""
+    """Bounded reverse DNS, even when the OS resolver never returns."""
 
     ips = list(ips)
     if not ips:
         return {}
-    pool = ThreadPoolExecutor(max_workers=min(16, len(ips)), thread_name_prefix="nw-dns")
-    futures = {pool.submit(lookup, ip): ip for ip in ips}
-    done, _ = wait(futures, timeout=wait_seconds)
-    pool.shutdown(wait=False, cancel_futures=True)
+    deadline = time.monotonic() + max(0.0, wait_seconds)
+    pending = iter(ips)
+    condition = threading.Condition()
     names: dict[str, str] = {}
-    for future in done:
-        name = future.result() if not future.exception() else None
-        if name and name != futures[future]:
-            names[futures[future]] = name
-    return names
+    active = 0
+
+    def worker() -> None:
+        nonlocal active
+        try:
+            while time.monotonic() < deadline:
+                with condition:
+                    ip = next(pending, None)
+                if ip is None:
+                    break
+                try:
+                    name = lookup(ip)
+                except Exception:
+                    name = None
+                with condition:
+                    if name and name != ip and time.monotonic() < deadline:
+                        names[ip] = name
+        finally:
+            _DNS_SLOTS.release()
+            with condition:
+                active -= 1
+                condition.notify_all()
+
+    with condition:
+        for _ in range(min(DNS_WORKERS, len(ips))):
+            if not _DNS_SLOTS.acquire(blocking=False):
+                break
+            active += 1
+            threading.Thread(target=worker, name="nw-dns", daemon=True).start()
+        while active and (remaining := deadline - time.monotonic()) > 0:
+            condition.wait(remaining)
+        return dict(names)

@@ -18,7 +18,7 @@ Only the following programs are exposed through `matrix_controller.Registry`:
 | `sorts` | `my_programs/visualize_sorts.py` | Continuous seeded random sorts | HUB75 matrix, `rgbmatrix`, upstream `samplebase.py` |
 | `graph_traversal` | `my_programs/dsa_visualizations/graph_traversal.py` | Seeded, connected BFS on an acyclic planar graph | HUB75 matrix, `rgbmatrix` |
 | `cellular_automata` | `my_programs/cellular_automata/main.py` | Life from a random board (30%, seed 0) at 10 generations/s, white | HUB75 matrix, `rgbmatrix`, NumPy |
-| `network_watcher` | `my_programs/network_watcher/main.py` | Scan every 30 s, 30 s info card with a 7.5 s breathing border first, forget after 10 min | HUB75 matrix, `rgbmatrix`, `ip` (iproute2), an IPv4 network |
+| `network_watcher` | `my_programs/network_watcher/main.py` | Shows the controller's background scans; 30 s info card with a 7.5 s breathing border first | HUB75 matrix, `rgbmatrix`; the controller's scans need `ip` (iproute2) and an IPv4 network |
 | `flight_tracker` | `my_programs/flight_tracker/main.py` | Flights within 15 km of the saved home, the nearest 5 taking turns for 5 s each, aviation units | HUB75 matrix, `rgbmatrix`, internet access (adsb.lol, adsbdb), a home location saved from the phone |
 
 The broader discovery results from `launch_rgbmatrix.py` are developer conveniences,
@@ -307,12 +307,30 @@ changing them.
 
 ## Network Watcher details
 
-Decisions are in the network-watcher project records (`RGBMatrix_Agents` history).
-Parameters: `scan_interval` 15–600 s (30), `pulse_seconds` 0–30 (7.5; 0 skips the
-breathing border), `alert_hold_seconds` 3–300 (30), `forget_minutes` 1–1440 (10),
+The controller watches the network all the time, whatever is on the panel
+([always-on-network-watcher](plans/always-on-network-watcher/SCOPE.md)); this program and
+Cellular Automata only display what it finds. Other decision numbers are the older
+network-watcher project's (`RGBMatrix_Agents` history).
+Controller config (`network_watcher` in `config/matrix-controller.json`): `enabled`,
+`scan_interval` 30–3600 s (60), `forget_minutes` 1–1440 (10).
+Program parameters: `pulse_seconds` 0–30 (7.5; 0 skips the
+breathing border), `alert_hold_seconds` 3–300 (30),
 `alert_for` `all` (default) or `iphones`, `time_zone` `America/Denver` (default), another listed zone, or `system`, the Pi's own (London).
 
-- **Scan.** Runs as `daemon`, without root or extra packages: one empty UDP datagram
+- **Observer** (`matrix_controller/network_watch.py`). One thread in the web service,
+  from start to stop, starting a scan every 60 s and never two at once. It alone writes
+  the history. It publishes a snapshot file in the runtime directory, whose path reaches
+  programs in `RGB_MATRIX_NETWORK_WATCH_SNAPSHOT`. A failed scan is reported and the next
+  one retries; after 3 minutes (or 3 intervals) without a good scan the data is stale.
+- **Panel side** (`snapshot.py`). A thread reads that file once a second; frames only
+  use the cached copy. The first read is the baseline, so opening the display never
+  replays old arrivals. Missing, stale, or bad data shows NETWORK SERVICE UNAVAILABLE. A
+  direct run without the variable shows the same and never scans.
+- **Page.** `/network-watcher`, also at `/programs/network_watcher`, reads the observer,
+  so it works with any program or none, and opening it launches nothing. "Show on panel"
+  launches with the default options; `/programs/network_watcher/display` has the options.
+
+- **Scan.** Runs as the web service's user, without root or extra packages: one empty UDP datagram
   per address, sent twice, makes the kernel ARP it, and 7 s later `ip -j -s neigh` says who
   answered. The default route's subnet, or the Pi's /24 when it is wider.
   Probes go out 32 to a socket: datagrams waiting for ARP fill a send buffer at about
@@ -331,22 +349,25 @@ breathing border), `alert_hold_seconds` 3–300 (30), `forget_minutes` 1–1440 
   the corner moves, while a scan runs (D-015).
 - **Alerts.** Deliberately discreet (D-012): an info card on black whose blue border
   breathes slowly, then rests. No flashing. Shown for a device never seen before, or back after `forget_minutes` unseen. The
-  first two scans of a run are the baseline and never alert. With `alert_for=iphones`, a
+  first two scans after the service starts are the baseline and never alert. With `alert_for=iphones`, a
   device recognized within 5 minutes of arriving still alerts.
 - **Behind another program** (`background.py`, D-016, D-017, D-019). Cellular Automata's
-  `scan_network` (off by default) runs the same watcher on a thread: `scan_interval`
-  30–3600 s (60), `popup_seconds` 2–15 (5), `forget_minutes`, and `time_zone`. The
+  `scan_network` (off by default) shows the controller's results: `popup_seconds` 2–15 (5)
+  and `time_zone`. The
   automaton freezes during a pop-up, and the count stays in yellow in the corner. Results
   pop up at most every 5 minutes (`QUIET_SECONDS`), but an arrival does at once.
-  `BackgroundWatch` must open before matrix init, for the history and the fonts.
+  The fonts must load before matrix init.
 - **History** (`history.py`). `/var/lib/rgb-matrix-controller/network-watcher/devices.json`,
-  owned by `daemon` and written through a directory handle opened before the privilege
-  drop. Saved on every change, every 5 minutes, and on stop. Only this program and
-  background scans record it, so time spent on another program counts as unobserved.
-- **Live control.** `snapshot` carries up to 45 devices and 15 away ones (iPhones
-  first), the last 20 events, and scan state. Actions: `test_alert` and `mark_iphone`
-  (`mac`, `iphone`). `stats` is refused.
-- **Seen on the Pi (2026-12-19/20, `3f8865d`).** Scanning and saving as `daemon`, six
+  owned by the web service's user. Saved on every change, every 5 minutes, and on stop. A
+  history it can't read is never overwritten; the page says devices aren't being saved.
+  Earlier versions left it owned by `daemon`: the systemd unit's `ExecStartPre` runs
+  `tools/prepare_network_watch_history.py`, which changes only the owner and mode.
+- **API and live control.** `GET /api/v1/network-watcher` carries up to 45 devices and 15
+  away ones (iPhones first), the last 20 events, and scan state; marking an iPhone goes to
+  the observer too. The running display takes only `test_alert`; it refuses
+  `mark_iphone` and `stats`.
+- **Seen on the Pi (2026-12-19/20, `3f8865d`, when the program itself scanned; the
+  observer has not run there yet).** Scanning and saving as `daemon`, six
   devices identified, history kept across a restart, Test alert, marking an iPhone, and
   a real arrival all worked. With `forget_minutes` 1, iPhones were logged leaving and
   returning after 80 s and 140 s, so 1 minute is too short. Behind Cellular Automata,

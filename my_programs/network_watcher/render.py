@@ -157,7 +157,7 @@ def home(view: dict, now: float, width: int = 64, height: int = 64,
     if view.get("scanning"):
         ops += spinner(now, width - 7, height - 7)
     scanned = bool(devices) or view.get("scans", 0) > 0
-    count = len(devices)
+    count = view.get("count", len(devices))
     ops.append(centered(str(count) if scanned else "..", BIG, 21, YELLOW if scanned else GREY, width))
     label = "SCANNING" if not scanned else "DEVICE" if count == 1 else "DEVICES"
     ops.append(centered(label, SMALL, 28, WHITE, width))

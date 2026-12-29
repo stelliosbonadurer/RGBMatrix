@@ -123,6 +123,20 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(second.run_id, first.run_id + 1)
         self.assertEqual(self.supervisor.status()["visualization_id"], "sorts")
 
+    def test_stop_run_leaves_a_replacement_running(self) -> None:
+        watcher = self.supervisor.start("network_watcher")
+        with self.assertRaises(RuntimeRunMismatch):
+            self.supervisor.stop_run("network_watcher", watcher.run_id + 1)
+        fft = self.supervisor.start("fft")
+        for run_id in (watcher.run_id, fft.run_id):
+            with self.assertRaises(RuntimeRunMismatch):
+                self.supervisor.stop_run("network_watcher", run_id)
+        self.assertEqual(self.supervisor.status()["pid"], fft.pid)
+        again = self.supervisor.start("network_watcher")
+        self.assertEqual(self.supervisor.stop_run("network_watcher", str(again.run_id))["state"], "idle")
+        with self.assertRaises(RuntimeRunMismatch):
+            self.supervisor.stop_run("network_watcher", again.run_id)
+
     def test_invalid_switch_keeps_current_child_running(self) -> None:
         running = self.supervisor.start("fft")
         with self.assertRaises(ValidationError):

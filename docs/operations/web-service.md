@@ -169,6 +169,7 @@ before launching the replacement.
 - `matrix_controller/runtime_transport.py`: per-run Unix-socket protocol, endpoint,
   child client, and `FrameBoundaryRuntimeBridge`.
 - `matrix_controller/web_service.py`: standard-library HTTP and authentication layer.
+- `matrix_controller/network_watch.py`: the background network observer.
 - `matrix_controller/presets.py`: the FFT preset file (`PresetStore`).
 - `matrix_controller/matrix_settings.py`: the shared matrix settings file
   (`MatrixSettingsStore`, D-035).
@@ -214,6 +215,7 @@ GET /api/v1/matrix-settings
 GET /api/v1/programs/{visualization_id}/files/{name}
 GET /  and  GET /programs/{visualization_id}   (pages; unknown IDs are 404)
 GET /fft-library                               (the FFT Library page; its data needs pairing)
+GET /network-watcher                           (devices on the network; its data needs pairing)
 ```
 
 `/api/v1/visualizations` lists each program's own options, without the `led_*`
@@ -418,6 +420,11 @@ GET    /api/v1/fft-library           {presets: {presets: [full records], limits}
   exactly `uncategorized`, so a store of default records keeps the pre-M6 layout. A
   stored default (`"kind": "preset"`, `"category": "uncategorized"`) or a
   non-canonical category makes the store unavailable.
+- `GET /api/v1/network-watcher` needs a paired session and returns the background network
+  observer's state, whatever program runs. `POST /api/v1/network-watcher/actions` takes
+  `{action: "mark_iphone", args: {mac, iphone}}` (404 for an unknown device).
+  `POST /api/v1/network-watcher/panel/stop` takes `{run_id}` and stops the panel display
+  only if that Network Watcher run is still the active program, else 409.
 - `GET /api/v1/fft-library` (D-031) needs a paired session and returns every full
   record plus the `fft`/`themes` program-file snapshot (revision, `source`,
   `document`, `error`) in one response, one locked read per store. A store that is
@@ -686,6 +693,14 @@ journalctl -u "rgb-matrix-web@$USER.service" -f
 The unit uses `network.target`, not `network-online.target`: control and visualization
 startup must not wait indefinitely for internet connectivity. `KillMode=control-group`
 is a second line of defense if the service exits before normal child teardown.
+
+`ExecStartPre` runs `tools/prepare_network_watch_history.py` as root to give the saved
+network-device history to the service user; it was owned by `daemon` before the
+controller did the scanning. Its failure doesn't stop the service. A Pi with an older
+installed unit needs the unit reinstalled as above, because a deploy updates only the
+checkout. Until then scanning works but the Network page says devices aren't being saved.
+To turn scanning off, set `network_watcher.enabled` to `false` in the controller config
+and restart the service.
 
 ## Operational cautions
 

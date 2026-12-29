@@ -27,6 +27,9 @@ Environment=RGBMATRIX_RUNTIME_DIR=/run/rgb-matrix-controller
 # allowlisted visualization argv and requires passwordless non-interactive sudo.
 # Interpreter, privilege mode, boot visualization, and matrix/visualization defaults
 # live in the versioned controller config rather than being duplicated in this unit.
+# Runs as root (+) to hand the saved device history to the service user. A failure
+# (-) must not keep the controller down; the Network page reports unsaved history.
+ExecStartPre=-+/usr/bin/python3 /home/%i/rgb_Matrix/tools/prepare_network_watch_history.py %i
 ExecStart=/usr/bin/python3 -m matrix_controller.web_service \
     --config /home/%i/rgb_Matrix/config/matrix-controller.json \
     --host 0.0.0.0 \

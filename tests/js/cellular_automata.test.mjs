@@ -54,7 +54,7 @@ test('the custom rule shows only for custom', () => {
 });
 
 test('the network settings show only while scanning is on', () => {
-  for (const [on, name] of [false, true].flatMap(on => ['scan_interval', 'popup_seconds', 'forget_minutes', 'time_zone'].map(name => [on, name]))) {
+  for (const [on, name] of [false, true].flatMap(on => ['popup_seconds', 'time_zone'].map(name => [on, name]))) {
     assert.equal(applyRules({...defaults, scan_network: on}).hidden.has(name), !on, name);
   }
   assert.ok(!applyRules({...defaults, scan_network: false}).hidden.has('scan_network'));

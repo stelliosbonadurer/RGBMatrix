@@ -621,14 +621,12 @@ def main() -> int:
     # Opened before the matrix drops root, so the descriptor stays writable.
     timing_stream = open(args.timing_out, "w", encoding="utf-8") if args.timing_out else None
 
-    # Also before the drop: the device history and the fonts (network-watcher D-016).
+    # Opt-in display of the controller's shared observations; no local scanning.
     watch = fonts = None
     if args.scan_network:
         fonts = load_fonts()
         watch = BackgroundWatch(
-            interval=args.scan_interval,
             popup_seconds=args.popup_seconds,
-            forget_minutes=args.forget_minutes,
             time_zone=args.time_zone,
         )
 

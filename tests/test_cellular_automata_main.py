@@ -364,7 +364,7 @@ class ControllerArgvTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
-    def test_the_network_is_watched_only_when_asked(self) -> None:
+    def test_network_overlay_is_shown_only_when_asked(self) -> None:
         for extra, expected in (([], 0), (["--scan-network", "--time-zone", "America/Denver"], 1)):
             with patch.object(sys, "argv", ["main.py", "--seed", "1", *extra]), patch.object(
                 ca_main.NativeMatrixApp, "initialize_matrix", return_value=False
@@ -374,7 +374,7 @@ class MainTests(unittest.TestCase):
                 self.assertEqual(ca_main.main(), 1)
             self.assertEqual(watch.call_count, expected)
         self.assertEqual(watch.call_args.kwargs, {
-            "interval": 60, "popup_seconds": 5, "forget_minutes": 10, "time_zone": "America/Denver"})
+            "popup_seconds": 5, "time_zone": "America/Denver"})
 
     def test_list_patterns_prints_every_id_without_the_matrix(self) -> None:
         out = io.StringIO()

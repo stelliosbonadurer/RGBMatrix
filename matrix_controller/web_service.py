@@ -21,6 +21,7 @@ from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from matrix_network import NetworkClient, NetworkClientError
+from .network_watch import NetworkWatchService
 
 from .bluetooth import (
     BluetoothController,
@@ -50,7 +51,7 @@ from .pairing import PairingError, PairingManager
 from .program_files import DEFAULT_PROGRAM_FILES_DIRECTORY, ProgramFileError, ProgramFileStore
 from .presets import DEFAULT_PRESET_FILE, PresetError, PresetStore
 from .registry import Registry, build_default_registry
-from .runtime_transport import MAX_LAUNCH_STRUCTURE_BYTES
+from .runtime_transport import MAX_LAUNCH_STRUCTURE_BYTES, RuntimeRunMismatch
 from .schema import ValidationError
 from .supervisor import VisualizationSupervisor
 
@@ -115,6 +116,8 @@ _JAVASCRIPT = "text/javascript; charset=utf-8"
 # Every page asset has a literal route (web-control-refactor D-042); request paths
 # are never joined into a filesystem path.
 STATIC_ASSETS: dict[str, tuple[str, str]] = {
+    "/static/js/network_watch.js": ("js/network_watch.js", _JAVASCRIPT),
+    "/static/js/network_watch_model.js": ("js/network_watch_model.js", _JAVASCRIPT),
     "/static/app.css": ("app.css", "text/css; charset=utf-8"),
     "/static/js/api.js": ("js/api.js", _JAVASCRIPT),
     "/static/js/model.js": ("js/model.js", _JAVASCRIPT),
@@ -423,6 +426,7 @@ def build_handler(
     frame_rate_history: FrameRateHistory | None = None,
     require_pairing: bool = True,
     allowed_hosts: frozenset[str] = frozenset(),
+    network_watcher: NetworkWatchService | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """Bind one supervisor and token policy to an HTTP handler class.
 
@@ -490,6 +494,10 @@ def build_handler(
                 self._send_page("telemetry.html")
             elif path == FFT_LIBRARY_PAGE:
                 self._send_page("fft_library.html")
+            elif path in {"/network-watcher", "/programs/network_watcher"}:
+                self._send_page("network_watch.html")
+            elif path == "/programs/network_watcher/display":
+                self._send_page("program.html")  # the panel display's own options
             elif path.startswith(PROGRAM_PAGE_PREFIX):
                 # D-033: one shared page for every registered program. The ID is
                 # only compared with the registry; it never reaches a file path.
@@ -524,6 +532,13 @@ def build_handler(
                 self._send_json(HTTPStatus.OK, {"visualizations": supervisor.list_visualizations()})
             elif path == "/api/v1/status":
                 self._send_json(HTTPStatus.OK, with_frame_rate(supervisor.status()))
+            elif path == "/api/v1/network-watcher":
+                if not self._is_control_authorized():
+                    self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
+                elif network_watcher is None:
+                    self._send_error_json(HTTPStatus.SERVICE_UNAVAILABLE, "network watcher is unavailable")
+                else:
+                    self._send_json(HTTPStatus.OK, network_watcher.snapshot())
             elif path == FRAME_RATE_HISTORY_PATH:
                 if frame_rate_history is None:
                     self._send_error_json(
@@ -618,6 +633,9 @@ def build_handler(
                             f"GET {FFT_LIBRARY_PAGE}",
                             "GET /api/v1/visualizations",
                             "GET /api/v1/status",
+                            "GET /api/v1/network-watcher",
+                            "POST /api/v1/network-watcher/actions",
+                            "POST /api/v1/network-watcher/panel/stop",
                             f"GET {FRAME_RATE_HISTORY_PATH}",
                             "GET /api/v1/matrix-settings",
                             "GET /api/v1/programs/{visualization_id}/files/{name}",
@@ -747,6 +765,37 @@ def build_handler(
                 if path == "/api/v1/runtime/actions":
                     command = _parse_runtime_action(self._read_json_object())
                     self._handle_runtime_command(command)
+                    return
+
+                if path == "/api/v1/network-watcher/actions":
+                    payload = self._read_json_object()
+                    if set(payload) != {"action", "args"} or payload["action"] != "mark_iphone":
+                        raise ValidationError("expected mark_iphone action and args")
+                    args = payload["args"]
+                    if (not isinstance(args, dict) or set(args) != {"mac", "iphone"}
+                            or type(args["mac"]) is not str or not 1 <= len(args["mac"]) <= 32
+                            or type(args["iphone"]) is not bool):
+                        raise ValidationError("args must contain mac text and iphone boolean")
+                    if network_watcher is None:
+                        self._send_error_json(HTTPStatus.SERVICE_UNAVAILABLE, "network watcher is unavailable")
+                    elif not network_watcher.mark_iphone(args["mac"], args["iphone"]):
+                        self._send_error_json(HTTPStatus.NOT_FOUND, "that device is not known")
+                    else:
+                        self._send_json(HTTPStatus.OK, network_watcher.snapshot())
+                    return
+
+                if path == "/api/v1/network-watcher/panel/stop":
+                    payload = self._read_json_object()
+                    if set(payload) != {"run_id"} or type(payload["run_id"]) not in (int, str):
+                        raise ValidationError("expected run_id")
+                    try:
+                        stopped = supervisor.stop_run("network_watcher", payload["run_id"])
+                    except RuntimeRunMismatch:
+                        self._send_error_json(
+                            HTTPStatus.CONFLICT, "The panel program changed. Refresh and try again."
+                        )
+                    else:
+                        self._send_json(HTTPStatus.OK, with_frame_rate(stopped))
                     return
 
                 if path == "/api/v1/presets":
@@ -1549,6 +1598,20 @@ def build_parser() -> argparse.ArgumentParser:
     parser.set_defaults(use_sudo=None)
     parser.add_argument("--stop-timeout", type=float, default=None)
     parser.add_argument(
+        "--no-network-watcher", action="store_true",
+        help="Disable background device discovery for isolated diagnostics",
+    )
+    parser.add_argument(
+        "--network-watcher-state-dir", type=Path,
+        default=Path(os.environ.get("RGBMATRIX_STATE_DIR", "/var/lib/rgb-matrix-controller")),
+        help="Controller state directory containing remembered network devices",
+    )
+    parser.add_argument(
+        "--network-watcher-runtime-dir", type=Path,
+        default=Path(os.environ.get("RGBMATRIX_RUNTIME_DIR", "/run/rgb-matrix-controller")),
+        help="Runtime directory for the shared network observation snapshot",
+    )
+    parser.add_argument(
         "--no-boot-display",
         action="store_true",
         help="Do not start the SSID, address, and pairing-code matrix display",
@@ -1647,6 +1710,13 @@ def main() -> int:
     # Nothing touches D-Bus until the first Bluetooth request; a missing binding or
     # bus only makes those routes report unavailable (M3 criterion 8).
     bluetooth = BluetoothController(DbusBluetoothBackend())
+    network_watcher = NetworkWatchService(
+        state_dir=args.network_watcher_state_dir,
+        runtime_dir=args.network_watcher_runtime_dir,
+        interval=controller_config.network_watcher_interval,
+        forget_minutes=controller_config.network_watcher_forget_minutes,
+        enabled=controller_config.network_watcher_enabled and not args.no_network_watcher,
+    )
     server = ThreadingHTTPServer(
         (args.host, args.port),
         build_handler(
@@ -1668,6 +1738,7 @@ def main() -> int:
             frame_rate_history=FrameRateHistory(args.frame_rate_log_file),
             require_pairing=controller_config.require_pairing,
             allowed_hosts=allowed_hosts_for_config(controller_config),
+            network_watcher=network_watcher,
         ),
     )
 
@@ -1683,6 +1754,8 @@ def main() -> int:
     signal.signal(signal.SIGINT, request_shutdown)
 
     try:
+        network_watcher.start()
+        os.environ["RGB_MATRIX_NETWORK_WATCH_SNAPSHOT"] = str(network_watcher.snapshot_path)
         boot_visualization_id = (
             None if args.no_boot_display else controller_config.boot_visualization_id
         )
@@ -1700,6 +1773,8 @@ def main() -> int:
         frame_rate.stop()
         server.server_close()
         supervisor.stop()
+        network_watcher.stop()
+        os.environ.pop("RGB_MATRIX_NETWORK_WATCH_SNAPSHOT", None)
         try:
             bluetooth.shutdown()  # closes a pairing window left open
         except Exception:

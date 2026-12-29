@@ -47,6 +47,9 @@ class ControllerConfig:
     # quick-items D-027: names answered besides IP literals, localhost, and the
     # system hostname with its .local name, such as a router's raspberrypi.lan.
     allowed_hosts: tuple[str, ...] = ()
+    network_watcher_enabled: bool = True
+    network_watcher_interval: int = 60
+    network_watcher_forget_minutes: int = 10
 
     def defaults_for(self, visualization_id: str) -> dict[str, Any]:
         """Return one program's own configured defaults.
@@ -128,7 +131,7 @@ def load_controller_config(path: Path | None) -> ControllerConfig:
     root = _require_object(raw, "controller config")
     _reject_unknown(
         root,
-        {"version", "access", "runtime", "boot", "matrix", "visualizations"},
+        {"version", "access", "runtime", "boot", "matrix", "visualizations", "network_watcher"},
         "top-level",
     )
     if root.get("version") != 1:
@@ -140,6 +143,22 @@ def load_controller_config(path: Path | None) -> ControllerConfig:
     if type(require_pairing) is not bool:
         raise ControllerConfigError("access.require_pairing must be a boolean")
     allowed_hosts = _allowed_hosts(access.get("allowed_hosts", []))
+
+    watch = _require_object(root.get("network_watcher", {}), "network_watcher")
+    _reject_unknown(watch, {"enabled", "scan_interval", "forget_minutes"}, "network_watcher")
+    watch_enabled = watch.get("enabled", True)
+    if type(watch_enabled) is not bool:
+        raise ControllerConfigError("network_watcher.enabled must be a boolean")
+    watch_interval = watch.get("scan_interval", 60)
+    watch_forget = watch.get("forget_minutes", 10)
+    for name, value, minimum, maximum in (
+        ("scan_interval", watch_interval, 30, 3600),
+        ("forget_minutes", watch_forget, 1, 1440),
+    ):
+        if type(value) is not int or not minimum <= value <= maximum:
+            raise ControllerConfigError(
+                f"network_watcher.{name} must be an integer between {minimum} and {maximum}"
+            )
 
     runtime = _require_object(root.get("runtime", {}), "runtime")
     _reject_unknown(
@@ -227,4 +246,7 @@ def load_controller_config(path: Path | None) -> ControllerConfig:
         visualization_defaults=visualization_defaults,
         require_pairing=require_pairing,
         allowed_hosts=allowed_hosts,
+        network_watcher_enabled=watch_enabled,
+        network_watcher_interval=watch_interval,
+        network_watcher_forget_minutes=watch_forget,
     )

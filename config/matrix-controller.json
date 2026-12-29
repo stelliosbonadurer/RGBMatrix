@@ -11,6 +11,11 @@
   "boot": {
     "visualization_id": "system_info"
   },
+  "network_watcher": {
+    "enabled": true,
+    "scan_interval": 60,
+    "forget_minutes": 10
+  },
   "matrix": {
     "led_rows": 64,
     "led_cols": 64,
@@ -60,10 +65,8 @@
       "max_runs": 0
     },
     "network_watcher": {
-      "scan_interval": 30,
       "pulse_seconds": 7.5,
       "alert_hold_seconds": 30,
-      "forget_minutes": 10,
       "alert_for": "all",
       "time_zone": "America/Denver"
     },

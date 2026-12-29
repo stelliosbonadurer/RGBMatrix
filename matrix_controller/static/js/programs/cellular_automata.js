@@ -161,7 +161,7 @@ export function applyRules(values, _previousMst, shared = hub) {
   }
   if (!hasAgeMode(automaton)) hidden.add('age_mode');
   if (next.scan_network === false) {
-    for (const name of ['scan_interval', 'popup_seconds', 'forget_minutes', 'time_zone']) hidden.add(name);
+    for (const name of ['popup_seconds', 'time_zone']) hidden.add(name);
   }
   const help = {};
   if (life && next.rule === 'pattern') {

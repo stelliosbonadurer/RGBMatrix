@@ -105,6 +105,7 @@ h1, h2, p { margin: 0; }
 }
 
 .topbar-nav { display: flex; align-items: center; gap: 14px; }
+.home-topbar { flex-wrap: wrap; }
 
 .back-link { color: var(--text); }
 .topbar-link:hover, .back-link:hover { color: var(--cyan); }

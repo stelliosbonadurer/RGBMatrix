@@ -37,7 +37,6 @@ import * as fftEditor from './fft_editor.js';
 import * as cellularAutomata from './programs/cellular_automata.js';
 import * as flightTracker from './programs/flight_tracker.js';
 import * as graphTraversal from './programs/graph_traversal.js';
-import * as networkWatcher from './programs/network_watcher.js';
 import {relaunchText} from './programs/fft.js';
 import {
   createField,
@@ -57,7 +56,6 @@ const EXTENSIONS = {
   [cellularAutomata.id]: cellularAutomata,
   [flightTracker.id]: flightTracker,
   [graphTraversal.id]: graphTraversal,
-  [networkWatcher.id]: networkWatcher,
   [fftEditor.id]: fftEditor,
 };
 
@@ -88,7 +86,7 @@ const el = {
   bottom: $('bottom-action'),
 };
 
-const programId = decodeURIComponent(location.pathname.slice('/programs/'.length));
+const programId = decodeURIComponent(location.pathname.split('/')[2]);
 const extension = EXTENSIONS[programId] || null;
 
 let programs = [];

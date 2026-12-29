@@ -59,6 +59,7 @@ user-visible behavior. It then uses exactly four H2 sections in this order.
 
 | Feature | Journey | Status |
 | --- | --- | --- |
+| [Background Network Watcher](./network-watcher.md): ongoing device observation and explicit panel display | `journeys/network-watcher.mjs` | Driven end to end with fixture API replies (run `20261228-232901`, source `40bf860` plus uncommitted changes) |
 | [FFT scenes](./fft-scenes.md): save the page as a scene, load it, see it in the Library | `journeys/fft-scenes.mjs` | Driven end to end (run `20261216-045857`, source `b91e258`, clean tree) |
 | [FFT layer editor](./fft-layer-editor.md): add, edit, reorder, hide, remove, discard; save and add saved layers | none yet | Controls confirmed in a snapshot; not yet driven |
 | [FFT custom themes](./fft-custom-themes.md): new blank or copied theme, save, discard | none yet | Controls confirmed in a snapshot; not yet driven |

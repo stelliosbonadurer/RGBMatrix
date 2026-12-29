@@ -307,6 +307,21 @@ class VisualizationSupervisor:
             self._stop_locked()
             return self._status_locked()
 
+    def stop_run(self, visualization_id: str, run_id: int | str) -> dict[str, Any]:
+        """Stop only the named run, checked under the same lock as the stop, so a
+        stale page can't stop the program that replaced it."""
+
+        with self._lock:
+            self._reconcile_locked()
+            if (
+                self._process is None
+                or self._visualization_id != visualization_id
+                or str(run_id) != str(self._run_id)
+            ):
+                raise RuntimeRunMismatch(f"{visualization_id} run {run_id!r} is not active")
+            self._stop_locked()
+            return self._status_locked()
+
     def status(self) -> dict[str, Any]:
         with self._lock:
             self._reconcile_locked()
