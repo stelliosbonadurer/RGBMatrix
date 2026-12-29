@@ -1550,6 +1550,20 @@ class StructuralCoordinatorTests(unittest.TestCase):
         )
         self.assertNotIn("launch_error", snapshot["structure"])
 
+    def test_a_run_relaunches_with_the_layers_the_join_alert_reads(self) -> None:
+        from matrix_controller.arrival_alert import ArrivalAlert
+
+        class Supervisor:
+            def runtime_snapshot(_self, run_id=None):
+                return self.controller.snapshot()
+
+        self.assertTrue(self._coordinator().apply_launch_structure(json.dumps(self._two_ranges())))
+        layers = self.controller.snapshot()["structure"]["layers"]
+        saved = ArrivalAlert(Supervisor(), None)._fft_structure(1)
+        self._reset_runtime(8)
+        self.assertTrue(self._coordinator().apply_launch_structure(json.dumps(saved)))
+        self.assertEqual(self.controller.snapshot()["structure"]["layers"], layers)
+
     def test_invalid_launch_structure_keeps_default_and_reports_error(self) -> None:
         cases = (
             ("{not json", "invalid_structure", "structure"),

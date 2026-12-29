@@ -9,7 +9,7 @@ from matrix_controller.registry import build_default_registry
 from matrix_controller.supervisor import VisualizationSupervisor
 from tests.test_supervisor import FakeProcessFactory
 
-STRUCTURE = {"schema_version": 1, "output_backend": "direct", "analyzers": [], "layers": [{"layer_id": "mine"}]}
+STRUCTURE = {"output_backend": "direct", "layers": [{"layer_id": "mine"}]}
 
 
 class ArrivalAlertTests(unittest.TestCase):
@@ -45,7 +45,7 @@ class ArrivalAlertTests(unittest.TestCase):
 
     def snapshot(self, run_id=None):
         if self.supervisor.status()["visualization_id"] == "fft":
-            return {"ok": True, "snapshot": {"structure": {**STRUCTURE, "capabilities": {}}}}
+            return {"ok": True, "snapshot": {"structure": {**STRUCTURE, "schema_version": 1, "analyzers": [], "capabilities": {}}}}
         self.polls += 1
         if self.polls == 2:
             self.during()

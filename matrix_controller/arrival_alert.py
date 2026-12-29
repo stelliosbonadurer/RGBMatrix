@@ -22,7 +22,7 @@ START_SECONDS = 20.0  # for the display to start and show the card
 MAX_SECONDS = 120.0  # however many devices arrive
 SETTLE_SECONDS = 3.0  # for the display to read an arrival published meanwhile
 POLL_SECONDS = 0.5
-STRUCTURE_KEYS = ("schema_version", "output_backend", "analyzers", "layers")
+STRUCTURE_KEYS = ("output_backend", "layers")  # exactly what an FFT launch accepts
 
 
 class ArrivalAlert:
