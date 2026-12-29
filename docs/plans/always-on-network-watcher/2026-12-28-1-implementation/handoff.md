@@ -15,21 +15,27 @@ Decisions D-001 to D-009 are in [plan.md](plan.md).
 - Journey `fft-scenes` fails at step 2 (layer brightness) on this tree and on a clean
   `40bf860` alike, so its selector is out of date. Not fixed here.
 
+## Checked on the Pi (2026-12-28)
+
+`8c6e196` deployed, its systemd unit installed, service restarted. The ownership step
+exited 0; all 10 saved devices kept their first-seen times. Two scans finished about 60 s
+apart with no errors while Music FFT ran, at 118 to 121 swaps/s and about 15 ms slowest
+frame both during and between scans. That is an observation, not a measurement.
+
 ## Not checked
 
-Real scans from the web service, the systemd unit and history ownership change, panel
-output, the snapshot read after the privilege drop, and any effect of scans on FFT frame
-timing or audio. All need the Pi.
+The panel display and its snapshot read after the privilege drop, Cellular Automata's
+overlay, audio during scans, and scans' effect on FFT timing by an approved measurement.
 
 ## Repository and Pi
 
-Not committed or pushed; Pi untouched. The modified `docs/plans/README.md`,
-`audio-analysis-expansion/`, and `pics/` are the user's own work and must stay out of this
-project's commit. The plans index has no entry for this project yet for that reason.
+Not pushed. Previous Pi commit: `50c2f0b`. The old unit, device history, and FFT layers are
+on the Pi in `~/rgb-matrix-evidence/20261228-8c6e196-network-watch/`; delete them once the
+watcher has run well for a while. After a rollback, reinstall `unit.before` and give
+`network-watcher/` back to `daemon`, or the old version can't save devices.
+`docs/plans/README.md` has no entry for this project, because it holds the user's own
+uncommitted edit.
 
 ## Next step
 
-Commit if the user approves, then an approved Pi check: deploy, reinstall the web unit
-([web-service.md](../../../operations/web-service.md#enable-at-boot)), confirm the saved
-devices survived, watch a few scans with Music FFT running, then show and stop the panel
-display. A performance claim needs a separate approved measurement plan.
+Show Network Watcher on the panel from the phone, look at it, and stop it.
