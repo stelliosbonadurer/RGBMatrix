@@ -10,3 +10,5 @@ What was checked and what is left: [handoff](2026-12-28-1-implementation/handoff
 
 Next: show and stop the panel display on the Pi. The effect of scans on FFT
 frame timing and audio is unmeasured and needs its own approved measurement plan.
+
+Join alert (D-010): built and tested locally; its takeover has not been seen on the panel yet.

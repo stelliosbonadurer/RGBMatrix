@@ -373,6 +373,7 @@ h1 {
 /* A program module's live panel (cellular-automata D-017). */
 .live-buttons { display: flex; gap: 8px; margin-top: 12px; }
 .live-buttons .button { flex: 1; }
+#alert-on-join { white-space: normal; }
 
 /* ---- Network Watcher devices --------------------------------------------- */
 

@@ -21,6 +21,10 @@ export default async function (ctx) {
     ? {status: 503, json: {error: 'Temporarily unavailable'}} : {json: watcher}));
   await page.route('**/api/v1/network-watcher/actions', route => {
     const body = route.request().postDataJSON();
+    if (body.action === 'alert_on_join') {
+      watcher.alert_on_join = body.args.enabled;
+      return route.fulfill({json: watcher});
+    }
     marks.push(body);
     device.marked_iphone = body.args.iphone;
     device.iphone = body.args.iphone;
@@ -95,6 +99,15 @@ export default async function (ctx) {
     noLaunch();
     await page.goBack({waitUntil: 'networkidle'});
     await line.filter({hasText: '1 device on'}).waitFor();
+  });
+  await step('join alert turns on, survives a reload, and turns off', async () => {
+    await panel.getByRole('button', {name: 'joins network: Off'}).click();
+    await panel.getByRole('button', {name: 'joins network: On'}).waitFor();
+    await page.reload({waitUntil: 'networkidle'});
+    await panel.getByRole('button', {name: 'joins network: On'}).click();
+    await panel.getByRole('button', {name: 'joins network: Off'}).waitFor();
+    check(watcher.alert_on_join === false, 'alert setting not sent');
+    noLaunch();
   });
   await step('only an explicit click shows watcher on the panel', async () => {
     await panel.getByRole('button', {name: 'Show on panel'}).click();

@@ -21,6 +21,7 @@ from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from matrix_network import NetworkClient, NetworkClientError
+from .arrival_alert import ArrivalAlert
 from .network_watch import NetworkWatchService
 
 from .bluetooth import (
@@ -769,9 +770,23 @@ def build_handler(
 
                 if path == "/api/v1/network-watcher/actions":
                     payload = self._read_json_object()
-                    if set(payload) != {"action", "args"} or payload["action"] != "mark_iphone":
-                        raise ValidationError("expected mark_iphone action and args")
+                    if (set(payload) != {"action", "args"}
+                            or payload["action"] not in ("mark_iphone", "alert_on_join")):
+                        raise ValidationError("expected a mark_iphone or alert_on_join action and args")
                     args = payload["args"]
+                    if payload["action"] == "alert_on_join":
+                        if not isinstance(args, dict) or set(args) != {"enabled"} or type(args["enabled"]) is not bool:
+                            raise ValidationError("args must contain enabled boolean")
+                        if network_watcher is None:
+                            self._send_error_json(HTTPStatus.SERVICE_UNAVAILABLE, "network watcher is unavailable")
+                            return
+                        try:
+                            network_watcher.set_alert_on_join(args["enabled"])
+                        except OSError:
+                            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "the setting could not be saved")
+                            return
+                        self._send_json(HTTPStatus.OK, network_watcher.snapshot())
+                        return
                     if (not isinstance(args, dict) or set(args) != {"mac", "iphone"}
                             or type(args["mac"]) is not str or not 1 <= len(args["mac"]) <= 32
                             or type(args["iphone"]) is not bool):
@@ -1753,7 +1768,10 @@ def main() -> int:
     signal.signal(signal.SIGTERM, request_shutdown)
     signal.signal(signal.SIGINT, request_shutdown)
 
+    arrival_alert = ArrivalAlert(supervisor, network_watcher)
+    network_watcher.on_arrival = arrival_alert.arrived
     try:
+        arrival_alert.start()
         network_watcher.start()
         os.environ["RGB_MATRIX_NETWORK_WATCH_SNAPSHOT"] = str(network_watcher.snapshot_path)
         boot_visualization_id = (
@@ -1772,6 +1790,7 @@ def main() -> int:
     finally:
         frame_rate.stop()
         server.server_close()
+        arrival_alert.stop()
         supervisor.stop()
         network_watcher.stop()
         os.environ.pop("RGB_MATRIX_NETWORK_WATCH_SNAPSHOT", None)

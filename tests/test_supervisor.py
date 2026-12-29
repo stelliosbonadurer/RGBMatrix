@@ -137,6 +137,14 @@ class SupervisorTests(unittest.TestCase):
         with self.assertRaises(RuntimeRunMismatch):
             self.supervisor.stop_run("network_watcher", again.run_id)
 
+    def test_only_if_refuses_a_launch_without_touching_the_running_one(self) -> None:
+        running = self.supervisor.start("fft")
+        seen = []
+        with self.assertRaises(RuntimeRunMismatch):
+            self.supervisor.start("sorts", only_if=lambda status: seen.append(status["run_id"]))
+        self.assertEqual((seen, self.signals), ([running.run_id], []))
+        self.assertEqual(self.supervisor.start("sorts", only_if=lambda status: True).run_id, running.run_id + 1)
+
     def test_invalid_switch_keeps_current_child_running(self) -> None:
         running = self.supervisor.start("fft")
         with self.assertRaises(ValidationError):

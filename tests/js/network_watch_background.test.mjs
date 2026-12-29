@@ -16,6 +16,12 @@ test('observation can be read with no visualization running', () => {
   assert.equal(panelView({state: 'idle'}).canShow, true);
 });
 
+test('the join alert shows as on only when the Pi says so', () => {
+  assert.equal(watcherView(state()).alertOnJoin, false);
+  assert.equal(watcherView(state({alert_on_join: true})).alertOnJoin, true);
+  assert.equal(watcherView(null).alertOnJoin, false);
+});
+
 test('panel controls require the actual watcher program, independently of observation', () => {
   assert.equal(watcherOnPanel({state: 'running', visualization_id: 'fft'}), false);
   assert.equal(watcherOnPanel({state: 'idle', visualization_id: 'network_watcher'}), false);

@@ -422,7 +422,8 @@ GET    /api/v1/fft-library           {presets: {presets: [full records], limits}
   non-canonical category makes the store unavailable.
 - `GET /api/v1/network-watcher` needs a paired session and returns the background network
   observer's state, whatever program runs. `POST /api/v1/network-watcher/actions` takes
-  `{action: "mark_iphone", args: {mac, iphone}}` (404 for an unknown device).
+  `{action: "mark_iphone", args: {mac, iphone}}` (404 for an unknown device)
+  or `{action: "alert_on_join", args: {enabled}}`.
   `POST /api/v1/network-watcher/panel/stop` takes `{run_id}` and stops the panel display
   only if that Network Watcher run is still the active program, else 409.
 - `GET /api/v1/fft-library` (D-031) needs a paired session and returns every full

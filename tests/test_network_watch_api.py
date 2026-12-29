@@ -37,6 +37,9 @@ class FakeWatch:
         self.marks = []
         self.reads = 0
 
+    def set_alert_on_join(self, enabled):
+        self.state["alert_on_join"] = enabled
+
     def snapshot(self):
         self.reads += 1
         return copy.deepcopy(self.state)
@@ -136,6 +139,16 @@ class NetworkWatchApiTests(unittest.TestCase):
         self.assertEqual(watcher.marks, [])
         payload = {"action": "mark_iphone", "args": {"mac": "02:00:00:00:00:99", "iphone": True}}
         self.assertEqual(self.request(ACTION_PATH, payload=payload)[0], 404)
+
+    def test_join_alert_setting(self):
+        watcher = FakeWatch()
+        self.server(watcher)
+        payload = {"action": "alert_on_join", "args": {"enabled": True}}
+        self.assertEqual(self.request(ACTION_PATH, payload=payload)[0], 401)
+        for args in ({}, None, {"enabled": 1}, {"enabled": True, "mac": MAC}):
+            self.assertEqual(self.request(ACTION_PATH, payload={**payload, "args": args}, token="test-token")[0], 400)
+        self.assertNotIn("alert_on_join", watcher.state)
+        self.assertTrue(self.request(ACTION_PATH, payload=payload, token="test-token")[1]["alert_on_join"])
 
     def test_foreign_origin_cannot_mutate_in_open_mode(self):
         watcher = FakeWatch()

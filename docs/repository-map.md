@@ -104,6 +104,7 @@ matrix_controller/
 ├── state_files.py        atomic 0600 replacement shared by the state files
 ├── bluetooth.py          pairing window, agent policy, device actions, source catalog, D-Bus backend
 ├── connection_info.py    text/layout helpers for system_info
+├── arrival_alert.py      shows a joining device over the running program, then puts it back
 ├── network_watch.py      background network observer: one scan thread, history, published snapshot
 ├── web_service.py        authenticated standard-library HTTP API and network proxy
 └── static/
@@ -209,7 +210,7 @@ prefixes map to areas:
 | `test_doc_paths` | Every backticked source path in `AGENTS.md`, `ARCHITECTURE.md`, `README.md`, `docs/`, and the FFT user docs names a file in the repository |
 | `test_cellular_automata_*` | Cellular automata, ten modules: Life rules, wrapping, history, still boards, a cross-check against the legacy `update_grid` (`_engine`); RLE parser, classics, library index with the 34-file count pinned, the page's pattern menus (`_patterns`); arguments, rule choice, argv round trip, hold, pacing, timing, launcher listing (`_main`); live controls, auto-pause, a real-socket run at speeds 1 and 30 (`_live`); frame codec, edits, saved patterns (`_editing`); palettes, Custom colors, age mode (`_palettes`); Brian's Brain and cyclic (`_automata`), Wireworld (`_wireworld`), Langton's Ant (`_ant`), the 1-D rules (`_elementary`). Page tests: `tests/js/cellular_automata*.test.mjs` |
 | `test_network_watcher` | Network Watcher: neighbor parsing, presence, joins and departures, mDNS packets, layouts, alerts, live snapshot, background pop-ups |
-| `test_network_watcher_snapshot`, `test_network_watch_service`, `test_network_watch_api`, `test_network_watch_migration` | The background observer: cadence, recovery, shutdown, history and its ownership change, the published snapshot and its panel reader, HTTP routes, startup order |
+| `test_network_watcher_snapshot`, `test_network_watch_service`, `test_network_watch_api`, `test_network_watch_migration`, `test_arrival_alert` | The background observer: cadence, recovery, shutdown, history and its ownership change, the published snapshot and its panel reader, HTTP routes, startup order |
 | `test_flight_tracker` | Flight Tracker: request rounding, distances, adsb.lol parsing, adsbdb routes and cache, filters, poller backoff and snapshot, the probe, the panel screens, units and their fit, card rotation and the offline rule, the launch flags and registry entry, the Home file, the phone snapshot, and `main.py` against a fake `rgbmatrix` and runtime; `urlopen` is blocked, so no test reaches the network. The private Home file over HTTP and the page's CSP are in `test_web_service`; the page module in `tests/js/flight_tracker.test.mjs` |
 | `test_graph_traversal`, `test_sort_modes`, `test_launcher`, `test_bluetooth_audio_deploy` | Other programs and deploy assets |
 

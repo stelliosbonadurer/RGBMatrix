@@ -17,7 +17,7 @@ export function panelView(status) {
 
 export function watcherView(state, unavailable = '') {
   if (!state) return {line: 'Watcher unavailable. Retrying…', timing: '', warning: unavailable,
-    iphones: [], devices: [], away: [], events: [], canMark: false};
+    iphones: [], devices: [], away: [], events: [], canMark: false, alertOnJoin: false};
   const devices = state.devices || [];
   const now = state.now;
   const warnings = [unavailable ? `Connection lost: ${unavailable} Showing the last received data.` : '',
@@ -41,6 +41,7 @@ export function watcherView(state, unavailable = '') {
     devices: devices.map(device => deviceRow(device, now)),
     away: (state.away || []).map(device => deviceRow(device, now, {away: true})),
     events: [...(state.events || [])].reverse().slice(0, 10).map(event => eventLine(event, now)),
+    alertOnJoin: state.alert_on_join === true,
     canMark: !unavailable && state.enabled !== false && state.running !== false,
   };
 }

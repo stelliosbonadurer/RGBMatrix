@@ -43,6 +43,10 @@ and is hands off; development-mode approval gates were not invoked.
   stopping the controller; the page then reports that devices aren't being saved.
 - **D-009 Stopping the display.** The page's stop names its run and is checked under the
   supervisor's lock, so it can't stop a program that replaced the watcher.
+- **D-010 Join alert.** An opt-in setting, off by default, amends D-003: an arrival swaps
+  in a short Network Watcher run and then relaunches the previous program. A swap keeps
+  one panel owner and leaves the FFT path alone; the cost is a restart gap. If the FFT's
+  live layers can't be read, the alert is skipped rather than lose them.
 
 ## Work allocation
 

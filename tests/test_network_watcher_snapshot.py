@@ -56,6 +56,18 @@ class SnapshotTests(unittest.TestCase):
         self.publish()
         self.assertFalse(self.watch.alerting())
 
+    def test_a_display_opened_for_an_arrival_shows_it_but_not_older_ones(self) -> None:
+        self.arrival(at=900)
+        self.state["events"].append({"kind": "joined", "mac": "66:77:88:99:aa:bb", "at": 990,
+                                     "ip": "192.0.2.9", "name": "New visitor"})
+        self.state["arrivals_since"] = 990
+        self.publish()
+        self.assertIn("New visitor", self.texts())
+        self.assertEqual(self.watch.alerts.waiting, 0)
+        self.now += 6
+        self.publish()
+        self.assertFalse(self.watch.alerting())
+
     def test_stale_missing_disabled_and_recovered_views(self) -> None:
         self.publish()
         self.assertTrue(self.watch.view()["available"])

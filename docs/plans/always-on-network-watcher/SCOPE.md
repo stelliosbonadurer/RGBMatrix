@@ -64,4 +64,5 @@ plan. No hardware performance conclusion is part of local completion.
 
 | Date | Change | Approved in |
 | --- | --- | --- |
+| 2026-12-28 | Opt-in join alert that takes over the panel, then puts the program back | User's request in this conversation |
 | 2026-12-28 | Initial scope; autonomous planning and delegated implementation | User's request in this conversation |

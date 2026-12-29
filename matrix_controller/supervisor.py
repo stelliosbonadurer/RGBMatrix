@@ -143,6 +143,7 @@ class VisualizationSupervisor:
         parameters: Mapping[str, Any] | None = None,
         *,
         structure: Mapping[str, Any] | None = None,
+        only_if: Callable[[dict[str, Any]], bool] | None = None,
     ) -> LaunchResult:
         """Stop the current child, validate the new request, and launch it.
 
@@ -154,6 +155,9 @@ class VisualizationSupervisor:
         with live control (web-control-refactor D-016). Only its size and JSON
         shape are checked here; the child validates its contents and reports a
         rejection in its runtime snapshot.
+
+        ``only_if`` sees the status under the launch's lock; when it returns false
+        nothing changes and RuntimeRunMismatch is raised.
         """
 
         spec = self.registry.get(visualization_id)
@@ -194,6 +198,8 @@ class VisualizationSupervisor:
 
         with self._lock:
             self._reconcile_locked()
+            if only_if is not None and not only_if(self._status_locked()):
+                raise RuntimeRunMismatch("the panel program changed")
             self._stop_locked()
             self._state = "starting"
             self._last_error = None

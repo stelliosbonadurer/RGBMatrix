@@ -59,6 +59,8 @@ function draw() {
       replacement?.focus({preventScroll: true});
     }
   }
+  $('alert-on-join').textContent = `Alert on Pi when a device joins network: ${view.alertOnJoin ? 'On' : 'Off'}`;
+  $('alert-on-join').disabled = busy || !view.canMark;
   const panel = panelView(status);
   $('panel-status').textContent = panel.line;
   $('panel-show').hidden = panel.active;
@@ -107,6 +109,14 @@ async function act(task, message) {
     await refresh();
   }
 }
+
+$('alert-on-join').addEventListener('click', () => {
+  const enabled = !state.alert_on_join;
+  act(async () => {
+    state = await api.networkWatcherAction('alert_on_join', {enabled});
+    unavailable = '';
+  }, enabled ? 'The Pi will show each device that joins.' : 'Join alerts are off.');
+});
 
 $('panel-show').addEventListener('click', () => act(async () => {
   status = await api.run('network_watcher', {});

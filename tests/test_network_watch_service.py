@@ -6,7 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from matrix_controller.network_watch import NetworkWatchService
 from my_programs.network_watcher.discovery import Interface, ScanResult, Sighting
@@ -145,6 +145,28 @@ class NetworkWatchServiceTests(unittest.TestCase):
         self.assertFalse(service._thread.is_alive())
         self.assertFalse(service._history.available)
         self.assertFalse(service.snapshot_path.exists())
+
+    def test_join_alerts_are_off_until_enabled_and_the_setting_survives(self):
+        joiner = Sighting("192.0.2.3", "02:00:00:00:00:03")
+        def scans(service):
+            found = result()
+            results = [found, found, ScanResult(INTERFACE, found.network, 253, [*found.devices, joiner], 7)]
+            service._watcher.scanner = Mock(scan=Mock(side_effect=results))
+            waits = []
+            service._stop = Mock(is_set=lambda: len(waits) >= 3, wait=lambda seconds: waits.append(seconds))
+            service.on_arrival = Mock()
+            service._run()
+            return service.on_arrival.mock_calls
+        self.assertFalse(self.service(scanner=Scanner()).snapshot()["alert_on_join"])
+        self.assertEqual(scans(self.service(scanner=Scanner(), history=History(None))), [])
+        self.service(scanner=Scanner()).set_alert_on_join(True)
+        service = self.service(scanner=Scanner(), history=History(None))
+        self.assertTrue(service.snapshot()["alert_on_join"])
+        self.assertEqual(len(scans(service)), 1)
+        with patch("matrix_controller.network_watch.write_bytes_atomically", side_effect=OSError("full")):
+            with self.assertRaises(OSError):
+                service.set_alert_on_join(False)
+        self.assertTrue(service.snapshot()["alert_on_join"])
 
     def test_cancel_settle_wait(self):
         service = self.service(scanner=Scanner())

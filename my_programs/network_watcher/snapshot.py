@@ -77,6 +77,8 @@ def read_snapshot(path: Path, now: float) -> dict:
                 raise ValueError("invalid device text")
         if device.get("away") is not None and not _number(device["away"]):
             raise ValueError("invalid absence")
+    if view.get("arrivals_since") is not None and not _number(view["arrivals_since"]):
+        raise ValueError("invalid arrival time")
     change = view.get("last_change")
     if change is not None:
         if (not isinstance(change, dict) or not _number(change.get("at"))
@@ -145,6 +147,10 @@ class SnapshotWatch:
         with self._lock:
             events = state["events"]
             keys = {(e["kind"], e["mac"], e["at"]) for e in events}
+            since = state.get("arrivals_since")
+            if self._seen is None and since is not None:
+                # The controller opened this display for these arrivals.
+                self._seen = {key for key in keys if key[2] < since}
             if self._seen is not None:
                 for event in events:
                     key = (event["kind"], event["mac"], event["at"])
