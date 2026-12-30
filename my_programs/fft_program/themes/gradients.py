@@ -16,6 +16,7 @@ class WarmTheme(BaseTheme):
     
     name = "warm"
     description = "Red (low) -> Orange -> Yellow -> White (high)"
+    gradient_axis = "height"
     badge_stops = (
         (0.0, (255, 0, 0)),
         (0.5, (255, 165, 0)),
@@ -63,6 +64,7 @@ class OceanTheme(BaseTheme):
     
     name = "ocean"
     description = "Deep blue (low) -> Cyan (mid) -> White (high)"
+    gradient_axis = "height"
     badge_stops = (
         (0.0, (0, 0, 127)),
         (0.5, (63, 127, 191)),
@@ -98,6 +100,7 @@ class ForestTheme(BaseTheme):
     
     name = "forest"
     description = "Dark green (low) -> Bright green (mid) -> Yellow (high)"
+    gradient_axis = "height"
     badge_stops = (
         (0.0, (0, 76, 0)),
         (0.5, (90, 165, 0)),
@@ -134,6 +137,7 @@ class RainbowTheme(BaseTheme):
     
     name = "rainbow"
     description = "Full rainbow spectrum based on column position"
+    gradient_axis = "column"
     badge_stops = (
         (0.0, (255, 0, 0)),
         (0.2, (255, 255, 0)),
@@ -197,6 +201,7 @@ class AutumnTheme(BaseTheme):
 
     name = "autumn"
     description = "Deep brown (low) -> Burnt orange -> Golden yellow (high) - autumn foliage"
+    gradient_axis = "height"
     badge_stops = (
         (0.0, (100, 40, 10)),
         (0.33, (155, 60, 15)),
@@ -344,6 +349,7 @@ class DynamicTheme(DynamicLateralGradientTheme):
 
     name = "dynamic"
     description = "Animated full-spectrum cycling with horizontally consistent color"
+    gradient_axis = "height"
 
     def __init__(
         self,

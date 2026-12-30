@@ -9,6 +9,8 @@ import time
 import argparse
 from typing import Optional
 
+from visualizers.lines import use_native_lines
+
 # Add path to find rgbmatrix (adjust path as needed for your installation)
 # This will be set up properly when running on the Pi
 
@@ -193,7 +195,7 @@ class MatrixApp:
             self.process_args()
         
         try:
-            from rgbmatrix import RGBMatrix, RGBMatrixOptions
+            from rgbmatrix import FrameCanvas, RGBMatrix, RGBMatrixOptions, graphics
         except ImportError:
             print("Error: rgbmatrix module not found.")
             print("Make sure you're running on a Raspberry Pi with the library installed.")
@@ -231,6 +233,7 @@ class MatrixApp:
         
         self.matrix = RGBMatrix(options=options)
         self.canvas = self.matrix.CreateFrameCanvas()
+        use_native_lines(FrameCanvas, graphics)
         
         return True
     

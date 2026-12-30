@@ -9,6 +9,7 @@ from typing import Optional
 import numpy as np  # type: ignore
 
 from .base import BaseVisualizer
+from .lines import LineDrawer, line_drawer
 
 
 class BarsUnifiedVisualizer(BaseVisualizer):
@@ -33,6 +34,17 @@ class BarsUnifiedVisualizer(BaseVisualizer):
         self.overflow_mode = settings.overflow.enabled
         self.bars_enabled = True  # Can be toggled to show only peaks
         self.full_mode = False    # Full mode: entire screen lit, gradient scaled by FFT
+
+        # For a height gradient's rows (see _draw_row_lines), all columns by rows.
+        self._rows = np.arange(height)[:, None]
+        self._totals = np.zeros(width)
+        self._heights = np.zeros(width, np.int64)
+        self._tops = np.zeros(width, np.int64)
+        self._boundaries = np.zeros(width, np.int64)
+        self._inside = np.zeros((height, width), np.bool_)
+        self._edges = np.zeros((height, width + 1), np.bool_)
+        # The layer each pixel shows, plus one; 0 is unlit, as is a margin each side.
+        self._keys = np.zeros((height, width + 2), np.int64)
     
     def toggle_gradient(self) -> bool:
         """Toggle gradient mode. Returns new state."""
@@ -108,6 +120,17 @@ class BarsUnifiedVisualizer(BaseVisualizer):
         if not self.bars_enabled:
             return
         
+        # Shadows remember each pixel, so they keep the pixel loops.
+        line = None if shadow_enabled else line_drawer(canvas)
+        if line is not None:
+            axis = self.theme.gradient_axis if self.gradient_mode else "column"
+            if axis == "column":
+                self._draw_column_lines(canvas, line, smoothed_bars)
+                return
+            if axis == "height":
+                self._draw_row_lines(canvas, line, smoothed_bars)
+                return
+
         num_bins = len(smoothed_bars)
         for i, raw_ratio in enumerate(smoothed_bars):
             if np.isnan(raw_ratio):
@@ -120,6 +143,82 @@ class BarsUnifiedVisualizer(BaseVisualizer):
             else:
                 self._draw_bar_standard(canvas, i, raw_ratio, column_ratio, height, shadow_enabled)
     
+    def _draw_column_lines(self, canvas, line: LineDrawer, smoothed_bars: np.ndarray) -> None:
+        """Bars whose color doesn't change with height: one line each, or two where a
+        column gradient overflows."""
+        theme, height, overflow = self.theme, self.height, self.overflow_mode
+        num_bins = len(smoothed_bars)
+        for col, ratio in enumerate(smoothed_bars.tolist()):
+            # Also false for NaN.
+            total = int(ratio * height) if ratio > 0.0 else 0
+            if total <= 0:
+                continue
+            column_ratio = col / num_bins
+            visible = min(total, height)
+            if not overflow:
+                # The array's own float32, as the pixel loop passes it: the same rounding.
+                color = theme.get_color(min(1.0, smoothed_bars[col]), column_ratio)
+                line(canvas, col, height - visible, col, height - 1, color)
+                continue
+            layer = (total - 1) // height
+            boundary = (total - 1) % height + 1  # rows below it show the top layer
+            color = theme.get_overflow_color(
+                layer, (boundary - 1) / height, column_ratio, self.frame_count, ratio
+            )
+            if not self.gradient_mode:
+                boundary = visible
+            line(canvas, col, height - boundary, col, height - 1, color)
+            if boundary < visible:
+                color = theme.get_overflow_color(
+                    layer - 1, 0.0, column_ratio, self.frame_count, ratio
+                )
+                line(canvas, col, height - visible, col, height - 1 - boundary, color)
+
+    def _draw_row_lines(self, canvas, line: LineDrawer, smoothed_bars: np.ndarray) -> None:
+        """A height gradient: each row is one color per layer, so one line spans every
+        neighboring bar that shows it.
+
+        Allocates the runs' positions and layers, a few hundred numbers at most.
+        """
+        theme, height = self.theme, self.height
+        totals, tops, boundaries, inside = (
+            self._totals, self._tops, self._boundaries, self._inside
+        )
+        np.fmax(smoothed_bars, 0.0, out=totals)  # NaN becomes 0
+        if not self.overflow_mode:
+            np.minimum(totals, 1.0, out=totals)
+        np.multiply(totals, height, out=totals)
+        np.copyto(self._heights, totals, casting="unsafe")
+        # Rows below ``boundary`` show the bar's top layer, those above it the one below.
+        np.subtract(self._heights, 1, out=boundaries)
+        np.floor_divide(boundaries, height, out=tops)
+        np.remainder(boundaries, height, out=boundaries)
+        np.add(boundaries, 1, out=boundaries)
+        keys = self._keys[:, 1:-1]
+        np.less(self._rows, boundaries, out=inside)
+        np.add(tops, inside, out=keys)
+        np.less(self._rows, self._heights, out=inside)
+        np.multiply(keys, inside, out=keys)
+
+        np.not_equal(self._keys[:, 1:], self._keys[:, :-1], out=self._edges)
+        rows, starts = np.nonzero(self._edges)
+        layers = self._keys[rows, starts + 1].tolist()
+        rows, starts = rows.tolist(), starts.tolist()
+        colors: dict = {}
+        for index, key in enumerate(layers):
+            if key == 0:
+                continue  # where a run ended
+            row = rows[index]
+            color = colors.get((key, row))
+            if color is None:
+                color = colors[key, row] = (
+                    theme.get_overflow_color(key - 1, row / height, 0.0, self.frame_count)
+                    if self.overflow_mode else theme.get_color(row / height)
+                )
+            y = height - 1 - row
+            # Every run ends at the next edge: the right margin is unlit.
+            line(canvas, starts[index], y, starts[index + 1] - 1, y, color)
+
     def _draw_full(self, canvas, smoothed_bars: np.ndarray, num_bins: int, height: int) -> None:
         """
         Draw full mode: entire screen lit with crossfade at bar height.

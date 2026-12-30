@@ -5,7 +5,7 @@ Uses direct color calculation (not LUT) for best performance
 on small displays like 64x64 LED matrices.
 """
 from abc import ABC, abstractmethod
-from typing import Tuple
+from typing import Optional, Tuple
 
 
 class BaseTheme(ABC):
@@ -15,6 +15,10 @@ class BaseTheme(ABC):
     description: str = "Base theme"
     category: str = "default"
     badge_stops = ((0.0, (0, 0, 0)), (1.0, (255, 255, 255)))
+    # What the color inside one overflow layer changes with: "height", "column", or
+    # None for both. The bars draw a one-way gradient as lines, so a wrong value here
+    # draws wrong colors.
+    gradient_axis: Optional[str] = None
     
     def __init__(self, brightness_boost: float = 1.0):
         """

@@ -79,6 +79,7 @@ my_programs/fft_program/
 ├── visualizers/
 │   ├── base.py             shared theme/shadow state
 │   ├── bars_unified.py     the only renderer in use ("bars")
+│   ├── lines.py            native one-color lines for the panel's canvas
 │   ├── peaks.py            peak overlay
 │   ├── bars_dual.py        registered but broken (known issues)
 │   └── registry.py         visualizer registry

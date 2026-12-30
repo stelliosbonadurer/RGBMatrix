@@ -150,6 +150,7 @@ def color_stop_theme(
         "description": description,
         "category": category,
         "axis": axis,
+        "gradient_axis": axis,
         "stops": checked,
         "overflow_stops": checked_overflow,
         "__module__": __name__,
