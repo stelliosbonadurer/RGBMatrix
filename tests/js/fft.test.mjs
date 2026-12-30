@@ -345,7 +345,7 @@ test('the window reads in samples and time at the page rate (fft-analysis-window
   assert.equal(fft.windowLine(512, 44100),
     '512 samples at 44.1 kHz: 11.6 ms per analysis, 86.1 analyses per second, frequency detail ≈ 86.1 Hz.');
   assert.equal(fft.windowLine(8192, 48000, {rateAssumed: true}),
-    '8192 samples at 48 kHz: 171 ms per analysis, 5.86 analyses per second, frequency detail ≈ 5.86 Hz (rate assumed until launch).');
+    '8192 samples at 48 kHz: 171 ms per analysis, 93.8 analyses per second, frequency detail ≈ 5.86 Hz (rate assumed until launch).');
   assert.equal(fft.windowLine(1024, null), '1024 samples per analysis.');
   assert.equal(fft.windowFact(2048, 44100), '2048 samples · 46.4 ms');
   assert.equal(fft.windowFact(2048, 44100, {untilLaunch: true}), '2048 samples · 46.4 ms (until launch)');

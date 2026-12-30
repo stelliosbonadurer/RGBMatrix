@@ -321,14 +321,15 @@ if you choose.
 - the full duration completed (`valid` and `duration_complete`);
 - `sample_count` > 0 and the `analysis_sequence` delta > 0;
 - `analyzed_published_fraction` ≥ 0.95;
-- `latency.result_age.p95_ms` < 2 × `block_size` / `sample_rate` (23.22 ms at
-  512/44.1 kHz, 371.5 ms at 8192), so it follows the run's window;
+- `latency.result_age.p95_ms` < 2 × `hop_size` / `sample_rate`: 23.22 ms at
+  44.1 kHz for every window. A commit from before overlapping windows reports no
+  `hop_size`; its window is used, so 371.5 ms at 8192;
 - `callback_rate` (fft-analysis-window D-018): callbacks per second,
   `audio_counter_deltas.sample_generation / measured_duration_seconds`, within 2% of
-  `sample_rate / block_size`. It needs no telemetry change, so it works on every v3
+  `sample_rate / hop_size` (the window on older commits), so it works on every v3
   summary; a missing field fails it with a note. The counter and duration windows
-  can differ by about one callback, so runs need about 50 expected callbacks (10 s at
-  8192 samples) for that to stay well inside 2%; the default 30 s is enough;
+  can differ by about one callback, so runs need about 50 expected callbacks (under 1 s
+  at 512 samples, 10 s at an older commit's 8192) for that to stay well inside 2%; the default 30 s is enough;
 - callback-status and worker-failure deltas are 0;
 - `capacity_exhausted` is false;
 - no current throttle bits, and no sticky bits set during the check. `results.md`

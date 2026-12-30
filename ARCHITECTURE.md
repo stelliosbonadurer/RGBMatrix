@@ -160,7 +160,8 @@ The notation below matches the implementation:
 
 ### 1. Capture, window, and transform
 
-Each callback supplies one non-overlapping block of $N$ samples. USB input is
+Each callback supplies $H=512$ new samples, and each analysis covers the newest $N$, so
+a window longer than $H$ overlaps the one before it. USB input is
 captured as `float32`. The Bluetooth loopback is captured as `int32` and scaled into
 the same `float32` range.
 
@@ -180,17 +181,17 @@ X[k] = \sum_{n=0}^{N-1} y[n]e^{-j2\pi kn/M},
 $$
 
 Zero-padding makes the sampled spectrum grid $f_s/M$ Hz apart, but it does not add
-new information. The real time/frequency tradeoff is set by $N$: block duration is
-$N/f_s$, analysis cadence is approximately $f_s/N$, and information resolution is
+new information. The real time/frequency tradeoff is set by $N$: window duration is
+$N/f_s$, analysis cadence is $f_s/H$ at every window, and information resolution is
 approximately $f_s/N$.
 
-| Window $N$ | Block at 44.1 kHz | Analyses/s | Information resolution | Block at 48 kHz |
+| Window $N$ | Window at 44.1 kHz | Analyses/s | Information resolution | Window at 48 kHz |
 | ---: | ---: | ---: | ---: | ---: |
 | 512 | 11.61 ms | 86.13 | 86.13 Hz | 10.67 ms |
-| 1024 | 23.22 ms | 43.07 | 43.07 Hz | 21.33 ms |
-| 2048 | 46.44 ms | 21.53 | 21.53 Hz | 42.67 ms |
-| 4096 | 92.88 ms | 10.77 | 10.77 Hz | 85.33 ms |
-| 8192 | 185.76 ms | 5.38 | 5.38 Hz | 170.67 ms |
+| 1024 | 23.22 ms | 86.13 | 43.07 Hz | 21.33 ms |
+| 2048 | 46.44 ms | 86.13 | 21.53 Hz | 42.67 ms |
+| 4096 | 92.88 ms | 86.13 | 10.77 Hz | 85.33 ms |
+| 8192 | 185.76 ms | 86.13 | 5.38 Hz | 170.67 ms |
 
 ### 2. Bar edges and FFT-bin membership
 
@@ -367,10 +368,10 @@ FFT-specific launch parameters are:
 | Parameter | Values | Default | Effect |
 | --- | --- | --- | --- |
 | `audio_source` | `usb-mic`, `bluetooth` | `usb-mic` | Selects the capture endpoint. Bluetooth uses the deployed ALSA loopback bridge. An unavailable source fails before panel initialization; there is no silent fallback. |
-| `analysis_window` | `512`, `1024`, `2048`, `4096`, `8192` | `512` | Real samples per Hann window and PortAudio callback. Larger values improve real frequency detail but increase latency and reduce analysis cadence. |
+| `analysis_window` | `512`, `1024`, `2048`, `4096`, `8192` | `512` | Real samples per Hann window. Larger values improve real frequency detail but increase latency. Windows longer than one 512-sample callback overlap, so the analysis cadence stays the same. |
 
-The transform size is currently 8192, the window type is Hann, the hop is exactly one
-non-overlapping callback block, the sample rate comes from the selected device, and
+The transform size is currently 8192, the window type is Hann, the hop is one callback
+block of 512 samples, the sample rate comes from the selected device, and
 the number of bars is the matrix width. These are implementation properties, not
 live layer parameters.
 

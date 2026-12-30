@@ -28,7 +28,7 @@ demo page (demo.js): audio sources, LED panel drawing ◄──┘
 | `ThreadingHTTPServer` | `BrowserDemoHost.http`: one handler instance per request, over in-memory buffers | same |
 | `main.py`'s render loop, analysis worker, control listener | `BrowserFftRuntime`: same construction as `main.py`; one call per block and per frame; `InlineRuntimeBridge` | `my_programs/fft_program/browser_runtime.py` |
 | Native matrix canvas | `ArrayCanvas`, drawn by the page; `led_brightness` is applied when drawing | same, and `tools/browser_demo/demo.js` |
-| PortAudio callback | AudioWorklet, 512-sample chunks, gathered into the launch's `analysis_window` | `tools/browser_demo/capture.worklet.js` |
+| PortAudio callback | AudioWorklet, 512-sample chunks; a longer `analysis_window` overlaps them in the audio processor | `tools/browser_demo/capture.worklet.js` |
 | USB microphone | Generated demo track, the visitor's microphone, or an audio file | `tools/browser_demo/synth.js`, `demo.js` |
 | Frame-rate sampler thread | The worker calls `sample_once()` every `SAMPLE_INTERVAL_SECONDS` | `runtime.worker.js` |
 | State files | IndexedDB-backed `/home/pyodide/state`, so scenes survive a reload; Reset demo clears it | `runtime.worker.js` |

@@ -181,7 +181,13 @@ class AnalysisWindowReachesTheAnalyzerTests(unittest.TestCase):
         audio = SimpleNamespace(
             sample_rate=44_100, audio_settings=AudioSettings(block_size=4096)
         )
-        self.assertEqual(_audio_format(audio), {"sample_rate": 44_100, "block_size": 4096})
+        self.assertEqual(_audio_format(audio), {
+            "sample_rate": 44_100, "block_size": 4096, "hop_size": 512,
+        })
+
+    def test_the_page_states_the_analyzers_hop(self) -> None:
+        script = (ROOT / "matrix_controller/static/js/programs/fft.js").read_text(encoding="utf-8")
+        self.assertIn(f"HOP_SAMPLES = {AudioSettings().max_hop_size};", script)
 
 
 if __name__ == "__main__":

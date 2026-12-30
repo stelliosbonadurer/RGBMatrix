@@ -45,7 +45,7 @@ OUTPUT_MODES = ("direct", "pillow-bulk")
 AUDIO_SOURCES = ("usb-mic", "bluetooth")
 MIN_ANALYZED_PUBLISHED_FRACTION = 0.95
 RESULT_AGE_LIMIT_BLOCKS = 2
-# Callbacks per second within this fraction of sample_rate / block_size
+# Callbacks per second within this fraction of sample_rate / hop_size
 # (fft-analysis-window D-008, D-018).
 CALLBACK_RATE_TOLERANCE = 0.02
 # Window comparison: each run's swap and unique FPS at least this share of the
@@ -952,20 +952,22 @@ def evaluate_run(run: dict[str, Any], summary: Optional[dict[str, Any]],
     )
     sample_rate = number("audio.sample_rate")
     block_size = number("audio.block_size")
+    # Commits before overlapping windows report no hop: there a callback was a window.
+    hop_size = number("audio.hop_size") or block_size
     limit_ms = (
-        RESULT_AGE_LIMIT_BLOCKS * block_size / sample_rate * 1000.0
-        if sample_rate and block_size else None
+        RESULT_AGE_LIMIT_BLOCKS * hop_size / sample_rate * 1000.0
+        if sample_rate and hop_size else None
     )
     p95 = number("latency.result_age.p95_ms")
     gates["result_age_p95"] = limit_ms is not None and p95 is not None and p95 < limit_ms
-    # D-018: PortAudio delivers N-sample blocks at fs/N, from fields every v3
-    # summary has. The counter and duration windows can differ by about one
-    # callback, which stays under 2% once a run expects 50 or more callbacks:
-    # about 10 s at 8192 samples and 44.1 kHz (the default 30 s is enough).
+    # D-018: PortAudio delivers hop-sized blocks at fs/hop. The counter and duration
+    # windows can differ by about one callback, which stays under 2% once a run
+    # expects 50 or more callbacks: under 1 s at a 512-sample hop, and about 10 s on
+    # an older commit's 8192-sample blocks (the default 30 s is enough).
     generations = number("audio_counter_deltas.sample_generation")
     measured = number("measured_duration_seconds")
     callback_hz = generations / measured if generations is not None and measured else None
-    expected_hz = sample_rate / block_size if sample_rate and block_size else None
+    expected_hz = sample_rate / hop_size if sample_rate and hop_size else None
     gates["callback_rate"] = (
         callback_hz is not None and expected_hz is not None
         and abs(callback_hz - expected_hz) <= CALLBACK_RATE_TOLERANCE * expected_hz

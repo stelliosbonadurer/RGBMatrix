@@ -96,6 +96,7 @@ WINDOW = next(p for p in application_parameters("fft") if p.name == "analysis_wi
 WINDOWS = (512, 1024, 2048, 4096, 8192)
 FFT_SIZE = 8192
 RATE = 44_100
+HOP = 512
 
 _golden_spec = importlib.util.spec_from_file_location(
     "fft_window_golden", Path(__file__).resolve().parent / "fft_window_golden.py"
@@ -142,9 +143,10 @@ def _processor(
 
 
 def _bars(processor: AudioProcessor, samples: np.ndarray) -> np.ndarray:
-    processor._audio_callback(
-        samples.reshape(-1, 1).astype(np.float32), len(samples), None, None
-    )
+    hop = processor.audio_settings.hop_size
+    for start in range(0, len(samples), hop):  # a longer window fills hop by hop
+        block = samples[start:start + hop].reshape(-1, 1).astype(np.float32)
+        processor._audio_callback(block, hop, None, None)
     assert processor._process_latest_samples_once()
     bars = processor.get_fft_magnitudes().copy()
     processor.release_fft_magnitudes()
@@ -541,6 +543,7 @@ def _simulate(block_size: int, *, auto_level: bool) -> dict:
 
     settings = _presentation_settings(auto_level=auto_level)
     settings.audio.block_size = block_size
+    settings.audio.max_hop_size = block_size  # separate windows: the slow cadences
     processor = _setup(AudioProcessor(
         settings.audio, settings.frequency, settings.sensitivity, 64
     ))
@@ -591,6 +594,65 @@ def _simulate(block_size: int, *, auto_level: bool) -> dict:
 
 def _first_tick(rows: list, after: int, predicate) -> int:
     return next(i for i in range(after, len(rows)) if predicate(rows[i]))
+
+
+class OverlappingWindowTests(unittest.TestCase):
+    """A window longer than one 512-sample callback overlaps the one before it."""
+
+    def _push(self, processor: AudioProcessor, block: np.ndarray) -> None:
+        processor._audio_callback(block.reshape(-1, 1).astype(np.float32), HOP, None, None)
+
+    def test_each_callback_gives_a_result_over_the_newest_window(self) -> None:
+        rng = np.random.default_rng(3)
+        for window in WINDOWS:
+            blocks = window // HOP
+            audio = (rng.standard_normal(window + 4 * HOP) * 0.1).astype(np.float32)
+            processor = _processor(window)
+            for index in range(len(audio) // HOP):
+                self._push(processor, audio[index * HOP:(index + 1) * HOP])
+                self.assertTrue(processor._process_latest_samples_once())
+                if index + 1 < blocks:
+                    continue
+                end = (index + 1) * HOP
+                expected = np.zeros(64, dtype=np.float32)
+                processor._analyze_into(
+                    audio[end - window:end], processor.active_plan, expected
+                )
+                with self.subTest(window=window, end=end):
+                    np.testing.assert_array_equal(
+                        processor.get_fft_magnitudes(), expected
+                    )
+                processor.release_fft_magnitudes()
+
+    def test_a_block_the_worker_skipped_is_still_in_the_window(self) -> None:
+        audio = _sine(1000.0, 2048).astype(np.float32)
+        late, prompt = _processor(2048), _processor(2048)
+        for start in range(0, 2048, HOP):
+            self._push(late, audio[start:start + HOP])
+            self._push(prompt, audio[start:start + HOP])
+            prompt._process_latest_samples_once()
+        self.assertTrue(late._process_latest_samples_once())
+        self.assertEqual(late.skipped_generation_count, 3)
+        np.testing.assert_array_equal(late.get_fft_magnitudes(), prompt.get_fft_magnitudes())
+
+    def test_the_window_reuses_one_buffer_and_512_needs_none(self) -> None:
+        self.assertIsNone(_processor(HOP)._window_buffer)
+        processor = _processor(4096)
+        buffer = processor._window_buffer
+        for _ in range(20):
+            self._push(processor, np.ones(HOP))
+            processor._process_latest_samples_once()
+        self.assertIs(processor._window_buffer, buffer)
+        self.assertEqual(len(processor._window_blocks), 8)
+        processor._clear_window()
+        self.assertFalse(any(block.any() for block in processor._window_blocks))
+
+    def test_a_hop_that_does_not_divide_the_window_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "multiple of the hop"):
+            AudioProcessor(
+                AudioSettings(block_size=1024, max_hop_size=500),
+                Settings().frequency, Settings().sensitivity, 64,
+            )
 
 
 class CadenceTimingTests(unittest.TestCase):

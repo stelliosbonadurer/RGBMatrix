@@ -1,7 +1,8 @@
 """Resolve the FFT analysis window for a launch (fft-analysis-window D-001, D-009).
 
-The window is ``AudioSettings.block_size``: real samples per Hann window and per
-PortAudio callback. A managed launch always passes ``--analysis-window``. A direct
+The window is ``AudioSettings.block_size``: real samples per Hann window. PortAudio
+delivers ``AudioSettings.hop_size`` samples per callback, so a window longer than
+that overlaps the one before it. A managed launch always passes ``--analysis-window``. A direct
 run may leave it out, and then a ``--settings`` file's ``audio.block_size`` (or the
 settings default, 512) is used. Both paths are checked against the one managed
 parameter contract, so a direct run can't open a window the controller wouldn't.

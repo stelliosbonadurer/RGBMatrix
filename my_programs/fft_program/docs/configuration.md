@@ -32,7 +32,8 @@ All settings are defined in `config/settings.py` as dataclasses. You can modify 
 
 ```python
 device: str = 'iMM-6C'      # Audio device name
-block_size: int = 512       # Real samples per analysis and per callback (~11.6 ms at 44.1 kHz)
+block_size: int = 512       # Real samples per analysis (~11.6 ms at 44.1 kHz)
+max_hop_size: int = 512     # New samples per callback; longer windows overlap
 fft_size: int = 8192        # Zero-pad size (higher = better freq resolution)
 channel: int = 0            # Audio channel to use
 sleep_delay: float = 0.004  # Frame delay in seconds
@@ -49,8 +50,7 @@ sleep_delay: float = 0.004  # Frame delay in seconds
 ### Analysis window
 
 The analysis window is how many real audio samples each FFT analysis looks at:
-`AudioSettings.block_size`. The same number is the PortAudio callback block and the
-Hann window length. The FFT page sets it in the Analyzer section (Analysis window),
+`AudioSettings.block_size`. The same number is the Hann window length. The FFT page sets it in the Analyzer section (Analysis window),
 and the controller always launches with `--analysis-window <n>`. The choices are
 512 (default), 1024, 2048, 4096, and 8192. A direct run uses `--analysis-window` when
 given, otherwise the `--settings` file's `audio.block_size`, otherwise 512. Either
@@ -61,19 +61,24 @@ The window is a launch setting. Changing it on a running FFT relaunches the prog
 the program reports that it stopped and nothing pretends the new window is running.
 Saved scenes and layers don't store it or the audio source: loading a scene keeps both.
 
-Each window is a separate, non-overlapping block of audio, so a longer one also
-updates less often and arrives later. There is no separate hop size.
+PortAudio delivers 512 samples at a time (`max_hop_size`), and each delivery is
+analyzed together with the older samples that fill the window. So windows longer than
+512 overlap, and every choice gives 86.1 new results a second at 44.1 kHz (93.75 at
+48 kHz). A longer window still reacts later: a sudden 1 kHz tone reaches half its
+height in about half the window's length. The first results after a launch treat the
+time before it as silence. Before 2026-12-30 each window was a separate block, so 8192
+samples updated 5.4 times a second.
 
-| Window | At 44.1 kHz: ms per analysis | Analyses/s | Detail ≈ fs/N | At 48 kHz: ms | Analyses/s |
-|---:|---:|---:|---:|---:|---:|
-| 512 | 11.61 | 86.13 | 86.1 Hz | 10.67 | 93.75 |
-| 1024 | 23.22 | 43.07 | 43.1 Hz | 21.33 | 46.88 |
-| 2048 | 46.44 | 21.53 | 21.5 Hz | 42.67 | 23.44 |
-| 4096 | 92.88 | 10.77 | 10.8 Hz | 85.33 | 11.72 |
-| 8192 | 185.76 | 5.38 | 5.4 Hz | 170.67 | 5.86 |
+| Window | ms of sound at 44.1 kHz | Detail ≈ fs/N | ms at 48 kHz |
+|---:|---:|---:|---:|
+| 512 | 11.61 | 86.1 Hz | 10.67 |
+| 1024 | 23.22 | 43.1 Hz | 21.33 |
+| 2048 | 46.44 | 21.5 Hz | 42.67 |
+| 4096 | 92.88 | 10.8 Hz | 85.33 |
+| 8192 | 185.76 | 5.4 Hz | 170.67 |
 
-The Pi check's result-age gate allows two blocks (23.2 ms at 512 and 44.1 kHz, 371.5
-ms at 8192), so the limit grows with the window.
+The Pi check's result-age gate allows two callback blocks: 23.2 ms at 44.1 kHz at every
+window. It counts from when a result is ready, so it doesn't include the window's lag.
 
 What stays the same at every window: the transform is always 8192 points, so the
 FFT bins, each layer's bars and frequency range, the weighting and floor curves'

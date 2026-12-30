@@ -67,7 +67,8 @@ Managed application parameters:
 - `analysis_window` (`--analysis-window`, fft-analysis-window D-001, D-002): an
   integer in samples, one of 512 (default), 1024, 2048, 4096, 8192 (`ParameterSpec`
   integer `choices`). The child sets `AudioSettings.block_size` from it, so it is the
-  PortAudio block, the Hann window length, and the analysis hop. A managed launch
+  Hann window length. PortAudio blocks stay at 512 samples (`hop_size`), so a longer
+  window overlaps the one before it. A managed launch
   always passes it. A direct run without the flag uses a `--settings` file's
   `audio.block_size`, else 512 (D-009); `core/analysis_window.py` checks either
   against the same choices before matrix init.

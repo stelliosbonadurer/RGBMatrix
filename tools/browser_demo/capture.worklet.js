@@ -1,5 +1,5 @@
-// Audio thread: cut the input's first channel into fixed analysis blocks, the way
-// PortAudio hands main.py one `analysis_window` block per callback, and post each
+// Audio thread: cut the input's first channel into fixed 512-sample blocks, the way
+// PortAudio hands main.py one hop per callback, and post each
 // block to the runtime worker over the port it sends us.
 
 class CaptureProcessor extends AudioWorkletProcessor {

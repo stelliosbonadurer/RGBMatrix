@@ -388,6 +388,18 @@ class AudioProcessor:
         # The last seconds of capture, kept only while something asked for them
         # (keep_recent), and the album-art layers' finder (core/song_finder.py).
         self._recent: Optional[deque[np.ndarray]] = None
+
+        # A window longer than one callback block overlaps the one before it: the
+        # callback keeps references to the newest blocks that fill the window, and
+        # the worker joins them in one fixed buffer. None when a block is a window.
+        self._window_blocks: Optional[deque[np.ndarray]] = None
+        self._window_buffer: Optional[np.ndarray] = None
+        self._worker_blocks: list[np.ndarray] = []
+        if audio_settings.hop_size < audio_settings.block_size:
+            if audio_settings.block_size % audio_settings.hop_size:
+                raise ValueError("block_size must be a multiple of the hop size")
+            self._window_buffer = np.zeros(audio_settings.block_size, dtype=np.float32)
+            self._clear_window()
         self.song_finder: Any = None
 
         # Stream (initialized in start())
@@ -466,15 +478,24 @@ class AudioProcessor:
             raise RuntimeError("Call setup() before activating music signals")
         return MusicSignalsDetector(
             sample_rate=self.sample_rate,
-            block_size=self.audio_settings.block_size,
+            block_size=self.audio_settings.hop_size,
             fft_size=plan.fft_size,
             window=plan.window,
             initial_values=None if previous is None else previous.values.copy(),
         )
 
+    def _clear_window(self) -> None:
+        """Fill an overlapping window with silence, for the first blocks of a stream."""
+        if self._window_buffer is None:
+            return
+        hop = self.audio_settings.hop_size
+        silence = np.zeros(hop, dtype=np.float32)
+        count = self.audio_settings.block_size // hop
+        self._window_blocks = deque([silence] * count, maxlen=count)
+
     def keep_recent(self, seconds: float) -> None:
         """Keep references to the newest ``seconds`` of blocks; 0 stops and frees them."""
-        blocks = math.ceil(seconds * self.sample_rate / self.audio_settings.block_size)
+        blocks = math.ceil(seconds * self.sample_rate / self.audio_settings.hop_size)
         self._recent = deque(maxlen=blocks) if blocks > 0 else None
 
     def recent(self, seconds: float) -> np.ndarray:
@@ -482,7 +503,7 @@ class AudioProcessor:
         kept = self._recent
         # list() copies the references in one step, so the callback can't be midway.
         blocks = list(kept) if kept is not None else []
-        count = math.ceil(seconds * self.sample_rate / self.audio_settings.block_size)
+        count = math.ceil(seconds * self.sample_rate / self.audio_settings.hop_size)
         blocks = blocks[-count:] if count > 0 else []
         return np.concatenate(blocks) if blocks else np.zeros(0, dtype=np.float32)
 
@@ -536,7 +557,7 @@ class AudioProcessor:
         print(f"{mode}: {freq_min} Hz - {freq_max} Hz")
         
         # Initialize FFT parameters
-        self.latest_samples = np.zeros(self.audio_settings.block_size, dtype=np.float32)
+        self.latest_samples = np.zeros(self.audio_settings.hop_size, dtype=np.float32)
         plan = self.compile_analysis_candidate(candidate)
         primary = self._projection_record(self._primary_projection_token)
         primary.candidate = candidate
@@ -683,6 +704,9 @@ class AudioProcessor:
         with self._sample_lock:
             samples = self.latest_samples
             generation = self.sample_generation
+            if self._window_blocks is not None:
+                # At most 16 references, so the callback waits for no sample copy.
+                self._worker_blocks[:] = self._window_blocks
 
         state = self._worker_state
         if samples is None or state is None or generation <= self._last_seen_generation:
@@ -693,6 +717,10 @@ class AudioProcessor:
             generation - self._last_seen_generation - 1,
         )
         self._last_seen_generation = generation
+        if self._window_buffer is not None:
+            # One copy of the window, into the worker's own buffer. It holds every
+            # block, those the worker was too late to analyze on their own included.
+            samples = np.concatenate(self._worker_blocks, out=self._window_buffer)
 
         claimed: list[tuple[_WorkerProjectionState, np.ndarray]] = []
         for projection in state.projections:
@@ -818,6 +846,8 @@ class AudioProcessor:
             recent.append(samples)  # a reference; nothing writes to a published block
         with self._sample_lock:
             self.latest_samples = samples
+            if self._window_blocks is not None:
+                self._window_blocks.append(samples)
             self.sample_generation += 1
             if status:
                 self.callback_status_count += 1
@@ -826,6 +856,7 @@ class AudioProcessor:
     
     def start(self) -> None:
         """Start the audio input stream."""
+        self._clear_window()  # nothing from before a stop
         # The stream opens with the settings' dtype; scale by the same one.
         self._capture_scale = _capture_scale(self.audio_settings.capture_dtype)
         self._start_analysis_worker()
@@ -834,7 +865,7 @@ class AudioProcessor:
                 device=self.audio_settings.device,
                 channels=self.audio_settings.capture_channels,
                 samplerate=self.sample_rate,
-                blocksize=self.audio_settings.block_size,
+                blocksize=self.audio_settings.hop_size,
                 dtype=self.audio_settings.capture_dtype,
                 callback=self._audio_callback
             )

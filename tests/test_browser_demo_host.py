@@ -69,6 +69,7 @@ _SESSION = textwrap.dedent(
     }})[0]
     request("POST", "/api/v1/run", {{"visualization_id": "fft", "parameters": {{"analysis_window": 2048}}}})
     out["relaunch"] = json.loads(host.frame_source())
+    out["window"] = host._running().audio.audio_settings.block_size
     out["block_size"] = host._running().block_size
 
     def save_themes(themes):
@@ -134,7 +135,8 @@ class BrowserDemoHostTest(unittest.TestCase):
     def test_relaunch_uses_saved_matrix_settings_and_the_new_window(self) -> None:
         self.assertEqual(self.out["matrix_put"], 200)
         self.assertEqual(self.out["relaunch"]["led_brightness"], 30)
-        self.assertEqual(self.out["block_size"], 2048)
+        self.assertEqual(self.out["window"], 2048)
+        self.assertEqual(self.out["block_size"], 512)
 
     def test_each_launch_starts_with_only_the_built_in_themes(self) -> None:
         # Saved custom themes reach the next launch; removed ones are gone from

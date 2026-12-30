@@ -120,8 +120,9 @@ Common issues and their solutions.
 
 **Solutions:**
 
-1. **Use a shorter analysis window:** 512 samples (the default and shortest) analyzes
-   every 11.6 ms at 44.1 kHz; each doubling halves how often bars get new data. See
+1. **Use a shorter analysis window:** 512 samples (the default and shortest) holds
+   11.6 ms of sound at 44.1 kHz. A longer one updates as often but still holds older
+   sound, so bars rise and fall later. See
    [Analysis window](configuration.md#analysis-window)
 2. **Lower the layer's Attack and Release:** for example `1` s, so auto level
    adapts sooner

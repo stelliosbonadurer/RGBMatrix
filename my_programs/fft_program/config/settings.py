@@ -21,7 +21,10 @@ class AudioSettings:
     """Audio input configuration."""
     #device: int = 0  # USB PnP Sound Device (sounddevice index 0)
     device: str = 'iMM-6C'  # Use device name instead of index
-    block_size: int = 512   # Real audio samples per callback and Hann window (~11.6 ms at 44.1 kHz)
+    block_size: int = 512   # Real audio samples in each Hann window (the analysis window)
+    # New samples per callback and analysis (~11.6 ms at 44.1 kHz). A longer window
+    # overlaps the one before it; a shorter window is its own hop (``hop_size``).
+    max_hop_size: int = 512
     fft_size: int = 8192    # Zero-pad to this size for better freq resolution
     channel: int = 0
     sleep_delay: float = 0.005  # Pause between frames with fixed pacing (core/pacing.py)
@@ -32,6 +35,11 @@ class AudioSettings:
     resolved_sample_rate: int | None = None
     capture_channels: int = 1
     capture_dtype: str = 'float32'
+
+    @property
+    def hop_size(self) -> int:
+        """Samples per capture callback: how far the analysis window moves each time."""
+        return min(self.block_size, self.max_hop_size)
 
 
 @dataclass

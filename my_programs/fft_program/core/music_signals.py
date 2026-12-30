@@ -124,6 +124,7 @@ class MusicSignalsDetector:
         window: np.ndarray,
         initial_values: np.ndarray | None = None,
     ) -> None:
+        # ``block_size`` is the new samples per call; ``window`` may be longer.
         self.block_seconds = block_size / float(sample_rate)
         # Raw magnitude -> full-scale amplitude (a full-scale sine reads 1.0).
         self._scale = 2.0 / float(np.sum(window))

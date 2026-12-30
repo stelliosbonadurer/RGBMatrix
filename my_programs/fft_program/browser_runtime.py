@@ -174,7 +174,7 @@ class BrowserFftRuntime:
         self.settings = settings
         self.width = width
         self.height = height
-        self.block_size = analysis_window
+        self.block_size = settings.audio.hop_size  # samples per push_block
         self.canvas = ArrayCanvas(width, height)
 
         # From here to the coordinator, the same construction as main.py.

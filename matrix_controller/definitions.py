@@ -116,7 +116,8 @@ MATRIX_PARAMETERS: tuple[ParameterSpec, ...] = (
 # (web-control-refactor D-050) and the analysis window (fft-analysis-window D-001,
 # D-002). Each layer's look lives in its settings in the layer structure.
 # The analysis window is the child's AudioSettings.block_size: real samples per
-# Hann window and per PortAudio callback. Every choice fits the fixed 8192-point FFT.
+# Hann window. Callbacks stay at 512 samples, so longer windows overlap. Every
+# choice fits the fixed 8192-point FFT.
 FFT_ANALYSIS_WINDOW_CHOICES: tuple[int, ...] = (512, 1024, 2048, 4096, 8192)
 FFT_PARAMETERS: tuple[ParameterSpec, ...] = (
     *MATRIX_PARAMETERS,

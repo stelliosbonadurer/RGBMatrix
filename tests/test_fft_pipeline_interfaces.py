@@ -787,7 +787,10 @@ def _flat_processor(weight: float, floor_dbfs: float, block_size: int = 512):
 
 
 def _bars(processor: AudioProcessor, samples: np.ndarray) -> np.ndarray:
-    processor._audio_callback(samples.reshape(-1, 1).astype(np.float32), len(samples), None, None)
+    hop = processor.audio_settings.hop_size
+    for start in range(0, len(samples), hop):  # a longer window fills hop by hop
+        block = samples[start:start + hop].reshape(-1, 1).astype(np.float32)
+        processor._audio_callback(block, hop, None, None)
     assert processor._process_latest_samples_once()
     bars = processor.get_fft_magnitudes().copy()
     processor.release_fft_magnitudes()

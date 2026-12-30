@@ -192,17 +192,19 @@ def _audio_counters(audio: Any) -> dict[str, int]:
 
 
 def _audio_format(audio: Any) -> dict[str, Optional[int]]:
-    """Sample rate and callback block size, so result age can be judged in blocks.
+    """Sample rate, window (``block_size``), and callback block (``hop_size``).
 
-    Either is ``None`` when unknown, for example when the stream never started.
+    Result age and the callback rate are judged in callback blocks. Any is ``None`` when unknown, for example when the stream never started.
     """
 
     sample_rate = int(getattr(audio, "sample_rate", 0) or 0)
     settings = getattr(audio, "audio_settings", None)
     block_size = int(getattr(settings, "block_size", 0) or 0)
+    hop_size = int(getattr(settings, "hop_size", 0) or 0)
     return {
         "sample_rate": sample_rate if sample_rate > 0 else None,
         "block_size": block_size if block_size > 0 else None,
+        "hop_size": hop_size if hop_size > 0 else None,
     }
 
 

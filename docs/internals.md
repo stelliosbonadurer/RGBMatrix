@@ -213,7 +213,10 @@ Properties that the tests and lessons depend on:
 - `prepare_frame()` returns `None` (skip draw, sleep 1 ms) only until every analyzer
   group has its first result.
 
-The audio block is 512 samples, zero-padded to an 8192-point FFT. Zero-padding refines
+PortAudio delivers 512-sample blocks. The callback also keeps references to the last few
+when the analysis window is longer, and the worker joins them in one fixed buffer, so
+windows overlap and each block gets a result. The window (512 samples by default) is
+zero-padded to an 8192-point FFT. Zero-padding refines
 the frequency grid but adds no information. Bar edges divide the active range by the
 layer's `frequency_scale`: `log` (`logspace`, the default) or `linear` (`linspace`);
 the user picks it and nothing switches it (fft-frequency-projection D-001, D-019).
@@ -310,7 +313,8 @@ finishes and its answer is dropped.
 
 Identities are deliberately separate (fft-modular-runtime M7 D-001/D-002):
 
-- **capture**: device, rate, channels, dtype, and block size. Exactly one per process;
+- **capture**: device, rate, channels, dtype, and block size (the window; callbacks deliver
+  `hop_size`, at most 512 samples). Exactly one per process;
   never open a second `InputStream` for the same device.
 - **transform**: Hann, `block_size`, `fft_size`. Exactly one is supported now;
   `AnalyzerRegistry` rejects a second.

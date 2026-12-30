@@ -22,6 +22,12 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
 - One capture and one transform per process. Never open a second `InputStream` for
   the same device. Another window, size, or cadence needs a shared capture owner
   first ([pending](roadmap.md#several-fft-transforms)).
+- Music automata's hit detection was tuned at a 512-sample window. Overlapping windows
+  change less from one to the next, so long windows hide short hits. On the synthetic
+  track (Mac), treble hits found of 149: 127 at 512, 110 at 1024, 104 at 2048, 9 at
+  4096, 0 at 8192; separate windows found 34 and 8 at the last two. Bass stays at 57–58
+  of 58. Not fixed: that layer is an exploratory step, and new analyzers should
+  choose their own window.
 - Four layer types: `current-bars`, `music-automata`, `clock`, and `album-art` (the
   last three `direct` only). Ranges are
   per-layer projection settings, not separate analyzers

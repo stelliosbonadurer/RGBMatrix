@@ -101,12 +101,16 @@ export function analyzerValues(draft, windowSpec) {
 
 const precise = number => Number(number.toPrecision(3));
 
-// One window of `samples` real samples at `rate` Hz: its length, how many
-// non-overlapping windows a second holds, and the frequency detail ≈ fs/N.
+// New samples per analysis: AudioSettings.max_hop_size. A longer window overlaps the
+// one before it, so every window updates equally often.
+export const HOP_SAMPLES = 512;
+
+// One window of `samples` real samples at `rate` Hz: its length, how many analyses
+// a second holds, and the frequency detail ≈ fs/N.
 // Null without a usable rate.
 export function windowTiming(samples, rate) {
   if (!(Number.isFinite(samples) && samples > 0 && Number.isFinite(rate) && rate > 0)) return null;
-  return {ms: (1000 * samples) / rate, perSecond: rate / samples, detailHz: rate / samples};
+  return {ms: (1000 * samples) / rate, perSecond: rate / Math.min(samples, HOP_SAMPLES), detailHz: rate / samples};
 }
 
 const formatMs = ms => `${precise(ms)} ms`;
@@ -138,8 +142,8 @@ export function windowFact(samples, rate, {untilLaunch = false} = {}) {
 // The help under the choices (D-007's approved wording; D-015's program name).
 export function windowHelp(programName) {
   return 'How many real audio samples each analysis looks at. A longer window tells nearby ' +
-    'frequencies apart better, but each window is a separate block of audio, so a longer one ' +
-    'also updates less often and reacts later. The transform is always 8192 points; filling a ' +
+    'frequencies apart better but reacts later, because it still holds older sound. The picture ' +
+    'updates equally often at every length: each window overlaps the one before it. The transform is always 8192 points; filling a ' +
     'shorter window with zeros smooths the picture but adds no detail. Bars, frequency ranges, ' +
     'and weighting stay where they are. Readings do differ between windows: with mean or max, ' +
     'background noise reads about 3 dB lower each time the window doubles, so a floor curve ' +

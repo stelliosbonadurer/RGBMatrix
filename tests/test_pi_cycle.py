@@ -1235,6 +1235,15 @@ class CallbackRateGateTests(unittest.TestCase):
                     })
                     self.assertTrue(self.evaluate(short)["gates"]["callback_rate"])
 
+    def test_an_overlapping_window_is_judged_at_its_hop(self):
+        hop = {"audio.hop_size": 512, "latency.result_age.p95_ms": 20.0,
+               "audio_counter_deltas.sample_generation": round(44100 / 512 * 30)}
+        evaluation = self.evaluate(window_summary(8192, **hop))
+        self.assertEqual(evaluation["failed_gates"], [])
+        self.assertAlmostEqual(evaluation["expected_callback_hz"], 44100 / 512)
+        late = self.evaluate(window_summary(8192, **{**hop, "latency.result_age.p95_ms": 24.0}))
+        self.assertEqual(late["failed_gates"], ["result_age_p95"])
+
     def test_missing_fields_fail_the_gate_with_a_note(self):
         summary = passing_summary()
         del summary["measured_duration_seconds"]

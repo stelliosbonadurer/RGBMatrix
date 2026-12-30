@@ -22,7 +22,9 @@ Capture, transform, and projection have separate identities:
   points): a per-layer setting. Equivalent projections deduplicate into one
   `AudioProjection`; the primary projection is never removed.
 
-The analysis window (block size) is a launch parameter, not a layer setting.
+The analysis window (block size) is a launch parameter, not a layer setting. Since
+2026-12-30 callbacks deliver 512 samples and longer windows overlap; it is still one
+capture and one transform.
 
 ## Consequences
 
