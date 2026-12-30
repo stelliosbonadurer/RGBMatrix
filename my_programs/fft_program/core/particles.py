@@ -166,6 +166,7 @@ class ParticleField:
         self.vy = np.zeros(count)
         self.idle = np.zeros(count)  # seconds on its feet since its bar last stirred
         self.hidden = np.full(count, fade_seconds > 0.0)
+        self.awake = fade_seconds <= 0.0  # False while all are hidden: nothing to move
         self.light = np.where(self.hidden, 0.0, 1.0)  # share of its color it shows
         # Each particle's own leaning, so an even heap falls to both sides.
         self._lean_right = self._rng.uniform(0.5, 1.5, count)
@@ -218,10 +219,11 @@ class ParticleField:
         if dt > 0.0:
             if self.fade_seconds > 0.0:
                 self._wake(dt)
-            self._move(dt)
+            if self.awake:
+                self._move(dt)
         if pool is not None:
             pool.moved(self, dt)  # settles every member once all have moved
-        elif dt > 0.0:
+        elif dt > 0.0 and self.awake:
             self._stand()
             self._react()
             self._settle(dt)
@@ -244,6 +246,9 @@ class ParticleField:
         np.less_equal(self._rise, 0.0, out=self._still)
         np.copyto(climb, 0.0, where=self._still)
         np.greater_equal(climb, STIR_CLIMB * self.height, out=stir)
+        if not stir.any():
+            self._rise.fill(0.0)
+            return
         # Flicker throws nothing either, or the ones on it would never settle.
         np.logical_not(stir, out=self._still)
         np.copyto(self._rise, 0.0, where=self._still)
@@ -254,6 +259,7 @@ class ParticleField:
         np.copyto(self.y, self._a, where=flag)
         np.logical_not(flag, out=flag)
         np.logical_and(self.hidden, flag, out=self.hidden)
+        self.awake = not self.hidden.all()
 
     def _fade(self, dt: float) -> None:
         """Dim the ones that have settled, and send the ones gone dark home."""
@@ -272,6 +278,7 @@ class ParticleField:
         np.copyto(self.column, self._home_column, where=hidden)
         np.copyto(self.vx, 0.0, where=hidden)
         np.copyto(self.vy, 0.0, where=hidden)
+        self.awake = not hidden.all()
 
     def _read_bars(self, bars: np.ndarray, gap: float | None) -> None:
         tops, rise = self._tops, self._rise
@@ -361,15 +368,18 @@ class ParticleField:
         np.multiply(b, self.bounce, out=b)
         np.subtract(a, b, out=a)
         np.maximum(a, vy, out=a)
-        # Scatter only what the bar really throws, not what it already carries.
-        np.subtract(a, vy, out=b)
-        np.minimum(b, lift, out=b)
-        np.copyto(vy, a, where=touch)
-        self._rng.random(out=a)
-        np.subtract(a, 0.5, out=a)
-        np.multiply(a, b, out=a)
-        np.multiply(a, 2.0 * self.scatter, out=a)
-        np.add(vx, a, out=vx, where=touch)
+        if self.scatter > 0.0:
+            # Scatter only what the bar really throws, not what it already carries.
+            np.subtract(a, vy, out=b)
+            np.minimum(b, lift, out=b)
+            np.copyto(vy, a, where=touch)
+            self._rng.random(out=a)
+            np.subtract(a, 0.5, out=a)
+            np.multiply(a, b, out=a)
+            np.multiply(a, 2.0 * self.scatter, out=a)
+            np.add(vx, a, out=vx, where=touch)
+        else:
+            np.copyto(vy, a, where=touch)
 
         np.greater(y, ceiling, out=self._flag)
         np.minimum(y, ceiling, out=y)
@@ -378,30 +388,34 @@ class ParticleField:
 
     def _slide(self, dt: float) -> None:
         """Push the resting ones downhill, and slow everyone's sideways speed."""
-        heap, right, left = self._heap, self._drop_right, self._drop_left
-        np.add(heap, self._ground, out=heap)
-        # The edges have no lower neighbor. A one-pixel step holds.
-        np.subtract(heap[:-1], heap[1:], out=right[:-1])
-        np.negative(right[:-1], out=left[1:])
-        for drop in (right, left):
-            np.subtract(drop, 1.0, out=drop)
-            np.maximum(drop, 0.0, out=drop)
-            np.minimum(drop, SLOPE_LIMIT, out=drop)
-        right[-1] = left[0] = 0.0
-        a, b, vx, touch = self._a, self._b, self.vx, self._touch
-        np.take(right, self.column, out=a, mode="clip")
-        np.multiply(a, self._lean_right, out=a)
-        np.take(left, self.column, out=b, mode="clip")
-        np.multiply(b, self._lean_left, out=b)
-        np.subtract(a, b, out=a)
-        np.multiply(a, self.slide * dt, out=a)
-        np.add(vx, a, out=vx, where=touch)
+        vx, touch = self.vx, self._touch
+        if self.slide > 0.0:
+            heap, right, left = self._heap, self._drop_right, self._drop_left
+            np.add(heap, self._ground, out=heap)
+            # The edges have no lower neighbor. A one-pixel step holds.
+            np.subtract(heap[:-1], heap[1:], out=right[:-1])
+            np.negative(right[:-1], out=left[1:])
+            for drop in (right, left):
+                np.subtract(drop, 1.0, out=drop)
+                np.maximum(drop, 0.0, out=drop)
+                np.minimum(drop, SLOPE_LIMIT, out=drop)
+            right[-1] = left[0] = 0.0
+            a, b = self._a, self._b
+            np.take(right, self.column, out=a, mode="clip")
+            np.multiply(a, self._lean_right, out=a)
+            np.take(left, self.column, out=b, mode="clip")
+            np.multiply(b, self._lean_left, out=b)
+            np.subtract(a, b, out=a)
+            np.multiply(a, self.slide * dt, out=a)
+            np.add(vx, a, out=vx, where=touch)
         self._drag.fill(math.exp(-AIR_DRAG * dt))
         np.copyto(self._drag, math.exp(-GROUND_DRAG * dt), where=touch)
         np.multiply(vx, self._drag, out=vx)
 
     def draw(self, canvas: Any, theme: Any, color_mode: str) -> None:
         """Color by ``theme`` at each particle's height; "theme" reads it as "bar" does."""
+        if not self.awake:
+            return
         mode = "bar" if color_mode == "theme" else color_mode
         width, height = self.width, self.height
         set_pixel = canvas.SetPixel
@@ -430,6 +444,7 @@ class ParticleField:
             np.copyto(self.y, self._a, where=self.hidden)
             self.light.fill(1.0)
             self.hidden.fill(False)
+        self.awake = not self.hidden.all()
         np.copyto(self._last_tops, previous._last_tops)
         np.copyto(self._low, previous._low)
         self.last_time = previous.last_time
@@ -481,14 +496,24 @@ class ParticlePool:
         if self._moved != (1 << len(self.members)) - 1:
             return
         self._moved = 0
+        if not any(member.awake for member in self.members):
+            return
         self._stand()
         for member in self.members:
-            member._react()
+            if member.awake:
+                member._react()
         if dt > 0.0:
-            self._meet(dt, vertical=True)
-            self._meet(dt, vertical=False)
+            # It takes two in view to meet, and two in the air to meet up and down.
+            np.logical_not(self._hidden, out=self._flag)
+            if np.count_nonzero(self._flag) > 1:
+                np.logical_not(self._held, out=self._link)
+                np.logical_and(self._link, self._flag, out=self._link)
+                if np.count_nonzero(self._link) > 1:
+                    self._meet(dt, vertical=True)
+                self._meet(dt, vertical=False)
         for member in self.members:
-            member._settle(dt)
+            if member.awake:
+                member._settle(dt)
 
     def _stand(self) -> None:
         order, key, run = self._order, self._key, self._run
@@ -496,6 +521,10 @@ class ParticlePool:
         flag, link, held = self._flag, self._link, self._held
         ceiling = self.members[0].height - 1.0
         for member, part in zip(self.members, self._parts):
+            if not member.awake:  # out of everyone's way; the rest can stay as it was
+                self._hidden[part] = True
+                np.copyto(self._column[part], self._parked_place[part])
+                continue
             np.take(member._ground, member.column, out=member._floor, mode="clip")
             np.take(member._rise, member.column, out=member._lift, mode="clip")
             np.copyto(self._column[part], member.column)
@@ -551,6 +580,8 @@ class ParticlePool:
         np.greater_equal(c, 0.0, out=held)
         np.maximum(c, 0.0, out=c)
         for member, part in zip(self.members, self._parts):
+            if not member.awake:
+                continue
             np.copyto(member.y, y[part])
             np.copyto(member._lift, c[part])
             np.copyto(member._touch, held[part])
@@ -559,6 +590,8 @@ class ParticlePool:
         np.copyto(key, a, casting="unsafe")
         np.take(held, order, out=link, mode="clip")
         for member in self.members:
+            if not member.awake or member.slide <= 0.0:  # only a slide reads them
+                continue
             np.take(member._ground, key, out=a, mode="clip")
             np.greater_equal(b, a, out=flag)
             np.logical_and(flag, link, out=flag)
@@ -579,6 +612,8 @@ class ParticlePool:
         order, key, speed, held = self._order, self._key, self._speed, self._held
         a, b, c, d, flag, link = self._a, self._b, self._c, self._d, self._flag, self._link
         for member, part in zip(self.members, self._parts):
+            if not member.awake:
+                continue
             np.copyto(self._y[part], member.y)
             np.copyto(self._x[part], member.x)
             np.copyto(speed[part], member.vy if vertical else member.vx)
@@ -619,7 +654,8 @@ class ParticlePool:
         np.subtract(b[:-1], closing, out=b[:-1])
         speed[order] = b
         for member, part in zip(self.members, self._parts):
-            np.copyto(member.vy if vertical else member.vx, speed[part])
+            if member.awake:
+                np.copyto(member.vy if vertical else member.vx, speed[part])
 
 
 def particle_field(

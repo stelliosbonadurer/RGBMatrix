@@ -253,6 +253,7 @@ class PhysicsTests(unittest.TestCase):
                 if pooled:
                     crowd(particles)
                 particles.hidden[0], particles.light[0], particles.idle[0] = False, 1.0, 0.0
+                particles.awake = True
                 particles.x[:], particles.home[:], particles._home_column[:] = 20.5, 20.5, 20
                 particles.y[:] = 0.0
                 particles.y[0] = 5.0
@@ -443,6 +444,50 @@ class InteractionTests(unittest.TestCase):
                           peak(lambda: pool._meet(0.01, vertical=False))])
         for few, most in zip(*costs):
             self.assertLess(most - few, 1024, costs)  # one array would add 3584
+
+
+class UnusedPhysicsTests(unittest.TestCase):
+    """Physics nobody would see is not run."""
+
+    def calls(self, fields, bars, pool=None) -> list[str]:
+        """The stages one more step of ``fields`` runs."""
+        ran = []
+        for owner, names in [*((item, ("_move", "_stand", "_react", "_settle")) for item in fields),
+                             *([(pool, ("_stand", "_meet"))] if pool else [])]:
+            for name in names:
+                def spy(*args, _real=getattr(owner, name), _name=name, _pool=owner is pool, **kw):
+                    ran.append(("pool" if _pool else "") + _name)
+                    return _real(*args, **kw)
+                setattr(owner, name, spy)
+        run_all(fields, [bars] * len(fields), 1 / FPS)
+        for owner in (*fields, *([pool] if pool else [])):
+            for name in ("_move", "_stand", "_react", "_settle", "_meet"):
+                vars(owner).pop(name, None)
+        return ran
+
+    def test_a_layer_with_all_its_particles_hidden_moves_nothing_until_a_bar_rises(self) -> None:
+        for pooled in (False, True):
+            with self.subTest(pooled=pooled):
+                fields = tuple(field(count=8, fade_seconds=1.0, seed=n) for n in range(2))
+                pool = crowd(*fields)[0].pool if pooled else None
+                run_all(fields, [flat(0.2)] * 2, 1.0)
+                self.assertEqual(self.calls(fields, flat(0.2), pool), [])
+                self.assertIn("_move", self.calls(fields, flat(0.6), pool))
+                self.assertEqual([len(drawn(item)) for item in fields], [8, 8])
+
+    def test_a_hidden_layer_costs_the_ones_it_interacts_with_nothing(self) -> None:
+        fields = tuple(field(count=8, fade_seconds=fade, seed=1) for fade in (1.0, 0.0))
+        pool = crowd(*fields)[0].pool
+        alone = field(count=8, seed=1)
+        run_all(fields, [flat(0.0)] * 2, 0.5)
+        run(alone, flat(0.0), 0.5)
+        np.testing.assert_allclose(fields[1].y, alone.y)
+        self.assertEqual(self.calls(fields, flat(0.0), pool).count("_react"), 1)
+
+    def test_a_lone_particle_never_looks_for_one_to_meet(self) -> None:
+        only = crowd(field())
+        run_all(only, [flat(0.0)], 0.1)
+        self.assertNotIn("pool_meet", self.calls(only, flat(0.0), only[0].pool))
 
 
 class LayerTests(unittest.TestCase):
