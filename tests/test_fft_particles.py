@@ -60,6 +60,18 @@ def flat(level: float) -> np.ndarray:
     return np.full(SIZE, level, dtype=np.float32)
 
 
+def rise(particles: ParticleField, low: float, high: float) -> None:
+    """A bar that waits at ``low``, then rises to ``high`` over 0.1 s."""
+    run(particles, flat(low), 0.1)
+    run(particles, lambda t: flat(low + (high - low) * min(t / 0.1, 1.0)), 0.125)
+
+
+def drawn(particles: ParticleField) -> dict:
+    canvas = RecordingCanvas()
+    particles.draw(canvas, get_theme("ocean"), "white")
+    return canvas.pixels
+
+
 class SettingsTests(unittest.TestCase):
     def setUp(self) -> None:
         self.settings = _Runtime().bars["settings"]
@@ -76,7 +88,7 @@ class SettingsTests(unittest.TestCase):
             ("particle_count", 4.0), ("particle_count", True), ("particle_color", "mauve"),
             ("particle_color", ["bar"]), ("particle_theme", "nope"), ("particle_theme", ["warm"]), ("particle_gravity", 0.0),
             ("particle_gravity", float("nan")), ("particle_bounce", 1.0),
-            ("particle_kick", "1"), ("particle_interact", 0), ("particle_return", -1),
+            ("particle_kick", "1"), ("particle_interact", 0), ("particle_fade_seconds", -1),
         ):
             with self.subTest(name=name, value=value):
                 with self.assertRaises(LayerSettingsError) as caught:
@@ -183,7 +195,7 @@ class PhysicsTests(unittest.TestCase):
     def test_everything_stays_on_the_panel_above_the_bars(self) -> None:
         rng = np.random.default_rng(3)
         particles = field(count=PARTICLE_COUNT_MAX, kick=4.0, bounce=0.95, slide=4.0,
-                          scatter=2.0, return_strength=2.0)
+                          scatter=2.0, fade_seconds=0.2)
         now = 0.0
         for frame in range(1500):
             now += rng.choice([0.0, 0.005, 0.0125, 0.05, 0.4])
@@ -204,44 +216,82 @@ class PhysicsTests(unittest.TestCase):
         particles.step(flat(0.5), particles.last_time + 5.0)  # hidden, then shown
         self.assertEqual((particles.y[0], particles.vy[0]), (32.0, 0.0))
 
-    def test_settled_particles_go_home_over_a_bar_in_the_way(self) -> None:
-        for top, gravity, strength in (
-            (0.0, 4.0, 1.0), (0.5, 4.0, 1.0), (1.0, 0.5, 1.0), (1.0, 20.0, 0.1), (0.9, 3.0, 4.0),
-        ):
-            with self.subTest(top=top, gravity=gravity, strength=strength):
-                bars = flat(0.0)
-                bars[30:34] = top
-                particles = field(count=8, gravity=gravity, return_strength=strength)
-                np.testing.assert_allclose(particles.home, np.arange(8) * 8 + 4.5)
-                particles.x[:] = 60.5
-                run(particles, bars, 90.0 if strength < 1 else 25.0)
-                self.assertLess(np.abs(particles.x - particles.home).max(), 0.6)
+    def test_settled_particles_fade_out_and_the_next_rise_throws_them_from_home(self) -> None:
+        particles = field(count=8, gravity=8.0, fade_seconds=1.0)
+        self.assertEqual(drawn(particles), {})  # nothing falls in at the start
+        rise(particles, 0.0, 0.5)
+        self.assertEqual(len(drawn(particles)), 8)
+        self.assertGreater(particles.y.min(), 32.0)
+        particles.x[:] = 60.5
+        shades = []
+        for _ in range(round(3 * FPS)):
+            run(particles, flat(0.5), 1 / FPS)
+            shades.append(max((max(color) for color in drawn(particles).values()), default=0))
+        self.assertEqual(shades[-1], 0)
+        self.assertTrue(any(0 < shade < 255 for shade in shades))  # dims, not just gone
+        self.assertEqual(shades, sorted(shades, reverse=True))
+        np.testing.assert_allclose(particles.x, np.arange(8) * 8 + 4.5)
+        rise(particles, 0.5, 0.75)
+        self.assertEqual({x for x, _ in drawn(particles)}, {n * 8 + 4 for n in range(8)})
+        self.assertEqual({max(color) for color in drawn(particles).values()}, {255})
 
-    def test_with_return_off_they_stay_where_they_settle(self) -> None:
+    def test_flicker_and_falling_bars_leave_them_hidden(self) -> None:
+        particles = field(count=8, fade_seconds=1.0)
+        run(particles, lambda t: flat(0.5 + (round(t * FPS) % 2) * 2 / SIZE), 3.0)
+        self.assertEqual(drawn(particles), {})
+        rise(particles, 0.5, 0.75)  # and the ones in view still settle on it
+        self.assertEqual(len(drawn(particles)), 8)
+        run(particles, lambda t: flat(0.75 + (round(t * FPS) % 2) * 2 / SIZE), 4.0)
+        self.assertEqual(drawn(particles), {})
+        run(particles, lambda t: flat(max(0.75 - t, 0.0)), 1.0)
+        self.assertEqual(drawn(particles), {})
+
+    def test_hidden_particles_hold_nothing_up(self) -> None:
+        for pooled in (False, True):
+            with self.subTest(pooled=pooled):
+                particles = field(count=8, fade_seconds=1.0)
+                if pooled:
+                    crowd(particles)
+                particles.hidden[0], particles.light[0], particles.idle[0] = False, 1.0, 0.0
+                particles.x[:], particles.home[:], particles._home_column[:] = 20.5, 20.5, 20
+                particles.y[:] = 0.0
+                particles.y[0] = 5.0
+                run(particles, flat(0.0), 0.8)
+                self.assertEqual(particles.y[0], 0.0)
+
+    def test_with_fading_off_they_stay_where_they_settle(self) -> None:
         particles = field(count=8)
         particles.x[:] = np.arange(8) + 40.5
         run(particles, flat(0.0), 5.0)
         np.testing.assert_array_equal(particles.x, np.arange(8) + 40.5)
+        self.assertEqual(len(drawn(particles)), 8)
 
-    def test_bars_that_stop_moving_leave_the_particles_still(self) -> None:
+    def test_turning_fading_off_brings_the_hidden_ones_back(self) -> None:
+        particles, always = field(count=8, fade_seconds=1.0), field(count=8)
+        run(particles, flat(0.0), 1.0)
+        always.adopt(particles)
+        run(always, flat(0.0), 1.0)
+        self.assertEqual(len(drawn(always)), 8)
+
+    def test_bars_that_stop_moving_are_soon_clear_of_particles(self) -> None:
         # Audio that stops arriving freezes the bars at their last heights.
-        for count, seed, gravity in (
-            (48, 4, 3.0), (48, 5, 3.0), (128, 5, 3.0), (128, 7, 3.0), (128, 9, 20.0),
-        ):
-            with self.subTest(count=count, seed=seed, gravity=gravity):
-                rng = np.random.default_rng(seed)
-                particles = field(count=count, kick=0.6, bounce=0.1, slide=1.0, scatter=0.4,
-                                  gravity=gravity, return_strength=1.0)
-                run(particles, lambda t: rng.random(SIZE).astype(np.float32), 3.0)
-                frozen = rng.random(SIZE).astype(np.float32)
-                run(particles, frozen, 30.0)
-                drawn = set()
-                for _ in range(160):
-                    run(particles, frozen, 1 / FPS)
-                    drawn.add(tuple(sorted(zip(
-                        particles.column.tolist(), particles.y.astype(int).tolist()))))
-                self.assertEqual(len(drawn), 1)
-                np.testing.assert_array_equal(particles.column, particles.home.astype(int))
+        for count, layers, fps in ((48, 1, 80.0), (128, 1, 25.0), (64, 3, 80.0), (128, 3, 25.0)):
+            with self.subTest(count=count, layers=layers, fps=fps):
+                rng = np.random.default_rng(count)
+                fields = [field(count=count, kick=0.6, bounce=0.1, slide=1.0, scatter=0.4,
+                                gravity=3.0, fade_seconds=1.0, seed=n) for n in range(layers)]
+                if layers > 1:
+                    crowd(*fields)
+                now, shown = 0.0, 0
+                for frame in range(round(13 * fps)):
+                    now += 1 / fps
+                    if frame < 3 * fps:
+                        bars = [rng.random(SIZE).astype(np.float32) for _ in fields]
+                    for item, level in zip(fields, bars):
+                        item.step(level, now)
+                    shown = max(shown, sum(len(drawn(item)) for item in fields))
+                self.assertGreater(shown, count / 2)
+                self.assertEqual([drawn(item) for item in fields], [{}] * layers)
 
     def test_a_step_allocates_no_arrays(self) -> None:
         # NumPy's own fixed call overhead shows up in any trace, so compare 16
@@ -261,7 +311,7 @@ class PhysicsTests(unittest.TestCase):
         bars = np.random.default_rng(1).random(SIZE).astype(np.float32)
         costs = []
         for count in (16, PARTICLE_COUNT_MAX):
-            particles = field(count=count, slide=1.0, scatter=1.0, return_strength=2.0)
+            particles = field(count=count, slide=1.0, scatter=1.0, fade_seconds=0.2)
             run(particles, bars, 0.5)
             costs.append([
                 peak(lambda: particles._read_bars(bars, 0.01)),
@@ -269,8 +319,8 @@ class PhysicsTests(unittest.TestCase):
                 peak(particles._stand),
                 peak(particles._react),
                 peak(lambda: particles._slide(0.01)),
-                peak(lambda: particles._look_home(0.01)),
-                peak(lambda: particles._go_home(0.01)),
+                peak(lambda: particles._wake(0.01)),
+                peak(lambda: particles._fade(0.01)),
             ])
         for few, most in zip(*costs):
             self.assertLess(most - few, 512, costs)
@@ -302,27 +352,6 @@ class InteractionTests(unittest.TestCase):
             heights = sorted(np.concatenate([item.y for item in fields]).tolist())
             expected = range(10) if interacting else sorted([*range(5), *range(5)])
             np.testing.assert_allclose(heights, [16.0 + rank for rank in expected], atol=0.01)
-
-    def test_a_crowd_on_bars_that_stop_moving_settles(self) -> None:
-        # Two past failures: ones going home knocked the settled ones away, and a few
-        # tumbled between two low bars for ever.
-        for count, layers, seed in ((64, 3, 2), (128, 2, 0)):
-            with self.subTest(count=count, layers=layers):
-                rng = np.random.default_rng(seed)
-                fields = crowd(*(
-                    field(count=count, kick=0.6, bounce=0.1, slide=1.0, scatter=0.4,
-                          gravity=3.0, return_strength=1.0)
-                    for _ in range(layers)))
-                for _ in range(round(3 * FPS)):
-                    run_all(fields, [rng.random(SIZE).astype(np.float32) for _ in fields], 1 / FPS)
-                frozen = [(rng.random(SIZE) * 0.5).astype(np.float32) for _ in fields]
-                run_all(fields, frozen, 30.0)
-                before = [(item.column.copy(), item.y.astype(int)) for item in fields]
-                run_all(fields, frozen, 2.0)
-                for item, (column, y) in zip(fields, before):
-                    np.testing.assert_array_equal(item.column, item.home.astype(int))
-                    np.testing.assert_array_equal(item.column, column)
-                    np.testing.assert_array_equal(item.y.astype(int), y)
 
     def test_another_layers_bars_never_hold_or_throw(self) -> None:
         low, high = crowd(field(count=4), field(count=4, seed=2))
@@ -374,7 +403,7 @@ class InteractionTests(unittest.TestCase):
     def test_a_full_crowd_stays_sound(self) -> None:
         rng = np.random.default_rng(5)
         fields = crowd(*(field(count=PARTICLE_COUNT_MAX, kick=3.0, bounce=0.9, slide=2.0,
-                               scatter=2.0, return_strength=2.0, seed=n) for n in range(8)))
+                               scatter=2.0, fade_seconds=0.2, seed=n) for n in range(8)))
         now = 0.0
         for frame in range(400):
             now += rng.choice([0.0, 0.0125, 0.05, 0.4])
@@ -424,7 +453,8 @@ class LayerTests(unittest.TestCase):
         self.tone = 0.5 * np.sin(2 * np.pi * 440 * time)
 
     def layer(self, layer_id: str = "particles", **changes) -> dict:
-        settings = {**self.runtime.bars["settings"], "particles_enabled": True, **changes}
+        settings = {**self.runtime.bars["settings"], "particles_enabled": True,
+                    "particle_fade_seconds": 0.0, **changes}
         return {**self.runtime.bars, "layer_id": layer_id, "settings": settings}
 
     def play(self, plan, frames: int = 40) -> None:
@@ -446,6 +476,7 @@ class LayerTests(unittest.TestCase):
         second.draw(canvas)
         particles = second.presentation_state.particles
         cells = {(x, SIZE - 1 - int(y)) for x, y in zip(particles.column.tolist(), particles.y)}
+        self.assertFalse(particles.hidden.any())
         self.assertEqual({canvas.pixels[cell] for cell in cells}, {(255, 255, 255)})
         self.assertEqual(
             {cell: color for cell, color in canvas.pixels.items() if cell not in cells},

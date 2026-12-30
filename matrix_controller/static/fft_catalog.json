@@ -98,7 +98,7 @@
      "particle_bounce": 0.1,
      "particle_slide": 1.0,
      "particle_scatter": 0.4,
-     "particle_return": 1.0,
+     "particle_fade_seconds": 1.0,
      "particle_interact": false
     }
    }
@@ -2327,8 +2327,8 @@
         "group": "particles"
        },
        {
-        "name": "particle_return",
-        "label": "Return",
+        "name": "particle_fade_seconds",
+        "label": "Fade after (s)",
         "shown_when": {
          "field": "particles_enabled",
          "values": [
@@ -2337,9 +2337,9 @@
         },
         "type": "number",
         "min": 0.0,
-        "max": 4.0,
+        "max": 30.0,
         "default": 1.0,
-        "help": "How fast particles that settle go back to their own places, spread evenly across the panel, hopping over bars in the way. 0 turns it off, so they gather where the music is quiet.",
+        "help": "Particles that have settled this long fade out, and come back when a rising bar throws them. 0 keeps them where they settle.",
         "group": "particles"
        },
        {

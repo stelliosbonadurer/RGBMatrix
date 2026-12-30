@@ -45,13 +45,12 @@ off toward shorter bars.
 - **Gravity, Kick, Bounce:** how fast they fall, how hard a rising bar throws them, and
   how much speed they keep when they land.
 - **Slide, Scatter:** how strongly they run downhill, and how far they spray sideways.
-- **Return:** each particle has its own place, spread evenly across the panel. One that has
-  settled elsewhere for a second rolls back, hopping over bars in its way; this sets how
-  fast. At 0 they gather where the music is quiet.
+- **Fade after (s):** a particle that has settled this long fades out, so only the bars
+  are left between songs. It comes back when the bar at its own place, spread evenly
+  across the panel, rises by a few pixels and throws it. At 0 they stay where they settle.
 - **Interact with other particles:** they bounce off and stack on each other and on those
   of every other visible layer that has this on. Off, they pass through other layers'
-  particles. One on its way back to its place slips by the others until it is there.
-  Either way, only their own layer's bars move them.
+  particles. Either way, only their own layer's bars move them.
 
 They work with `direct` output only.
 
