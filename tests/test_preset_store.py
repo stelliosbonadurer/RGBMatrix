@@ -25,6 +25,7 @@ from matrix_controller.presets import (
     PresetStore,
 )
 from matrix_controller.runtime_transport import MAX_LAUNCH_STRUCTURE_BYTES
+from matrix_controller.web_service import MAX_RUNTIME_CHANGES
 from matrix_controller.web_service import validate_launch_structure
 
 
@@ -341,7 +342,7 @@ class PresetStoreTests(unittest.TestCase):
             "structure not an object": {"name": "x", "structure": ["layers"]},
             "structure missing": {"name": "x"},
             "structure too deep": {"name": "x", "structure": too_deep},
-            "structure too wide": {"name": "x", "structure": {"layers": [{}] * 33}},
+            "structure too wide": {"name": "x", "structure": {"layers": [{}] * (MAX_RUNTIME_CHANGES + 1)}},
             "structure too large": {"name": "x", "structure": oversize},
             "unknown field": {"name": "x", "structure": structure, "preset_id": "f" * 16},
         }

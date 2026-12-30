@@ -234,6 +234,11 @@ class SettingsReferenceTests(unittest.TestCase):
             "peak_color_mode": peaks, "peak_hold_seconds": peaks, "peak_fall_rate": peaks,
             "spread_falloff": ("spread_radius", list(range(1, 17))),
             "dynamic_cycle_speed": dynamic, "dynamic_frozen": dynamic,
+            **{name: ("particles_enabled", [True]) for name in (
+                "particle_count", "particle_color", "particle_gravity", "particle_kick",
+                "particle_bounce", "particle_slide", "particle_scatter",
+                "particle_respawn_seconds",
+            )},
         }
         self.assertEqual(
             {field["name"]: (field["shown_when"]["field"], field["shown_when"]["values"])

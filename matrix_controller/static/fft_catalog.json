@@ -88,7 +88,16 @@
        "offset_db": 0.0
       }
      ],
-     "brightness": 1.0
+     "brightness": 1.0,
+     "particles_enabled": false,
+     "particle_count": 48,
+     "particle_color": "white",
+     "particle_gravity": 4.0,
+     "particle_kick": 1.0,
+     "particle_bounce": 0.45,
+     "particle_slide": 1.0,
+     "particle_scatter": 0.4,
+     "particle_respawn_seconds": 3.0
     }
    }
   ],
@@ -202,6 +211,10 @@
        {
         "id": "dynamic",
         "label": "Dynamic theme"
+       },
+       {
+        "id": "particles",
+        "label": "Particles"
        }
       ],
       "fields": [
@@ -2151,6 +2164,146 @@
         "max": 4.0,
         "default": 1.0,
         "help": "Shapes bar height after auto level and gain (height = level ^ curve). Below 1 lifts quiet bars toward loud ones; above 1 makes loud bars stand out more. 1 is linear."
+       },
+       {
+        "name": "particles_enabled",
+        "label": "Particles",
+        "type": "boolean",
+        "default": false,
+        "help": "Loose particles on top of the bars: rising bars throw them, and they fall, bounce, and slide downhill.",
+        "group": "particles"
+       },
+       {
+        "name": "particle_count",
+        "label": "Count",
+        "shown_when": {
+         "field": "particles_enabled",
+         "values": [
+          true
+         ]
+        },
+        "type": "integer",
+        "min": 1,
+        "max": 128,
+        "default": 48,
+        "help": "How many particles there are. 64 would cover a flat panel one deep.",
+        "group": "particles"
+       },
+       {
+        "name": "particle_color",
+        "label": "Particle color",
+        "shown_when": {
+         "field": "particles_enabled",
+         "values": [
+          true
+         ]
+        },
+        "type": "choice",
+        "choices": [
+         "white",
+         "bar",
+         "contrast",
+         "peak"
+        ],
+        "default": "white",
+        "help": "White, the theme's color at the particle's height (bar), the opposite of that color (contrast), or the theme's top color (peak).",
+        "group": "particles"
+       },
+       {
+        "name": "particle_gravity",
+        "label": "Gravity (heights/s\u00b2)",
+        "shown_when": {
+         "field": "particles_enabled",
+         "values": [
+          true
+         ]
+        },
+        "type": "number",
+        "min": 0.2,
+        "max": 20.0,
+        "default": 4.0,
+        "help": "How hard particles are pulled down, in panel heights per second squared. Low floats; high snaps back to the bars.",
+        "group": "particles"
+       },
+       {
+        "name": "particle_kick",
+        "label": "Kick",
+        "shown_when": {
+         "field": "particles_enabled",
+         "values": [
+          true
+         ]
+        },
+        "type": "number",
+        "min": 0.0,
+        "max": 4.0,
+        "default": 1.0,
+        "help": "How much of a rising bar's speed its particles leave with. 1 is the bar's own speed, higher throws them further, 0 only lifts them.",
+        "group": "particles"
+       },
+       {
+        "name": "particle_bounce",
+        "label": "Bounce",
+        "shown_when": {
+         "field": "particles_enabled",
+         "values": [
+          true
+         ]
+        },
+        "type": "number",
+        "min": 0.0,
+        "max": 0.95,
+        "default": 0.45,
+        "help": "Speed kept after landing or hitting a side. 0 lands dead; 0.95 keeps bouncing.",
+        "group": "particles"
+       },
+       {
+        "name": "particle_slide",
+        "label": "Slide",
+        "shown_when": {
+         "field": "particles_enabled",
+         "values": [
+          true
+         ]
+        },
+        "type": "number",
+        "min": 0.0,
+        "max": 4.0,
+        "default": 1.0,
+        "help": "How strongly resting particles run downhill to shorter bars. 0 keeps them where they land.",
+        "group": "particles"
+       },
+       {
+        "name": "particle_scatter",
+        "label": "Scatter",
+        "shown_when": {
+         "field": "particles_enabled",
+         "values": [
+          true
+         ]
+        },
+        "type": "number",
+        "min": 0.0,
+        "max": 2.0,
+        "default": 0.4,
+        "help": "Random sideways speed added when a bar throws a particle, as a share of the bar's speed. 0 throws straight up.",
+        "group": "particles"
+       },
+       {
+        "name": "particle_respawn_seconds",
+        "label": "Respawn (s)",
+        "shown_when": {
+         "field": "particles_enabled",
+         "values": [
+          true
+         ]
+        },
+        "type": "number",
+        "min": 0.0,
+        "max": 30.0,
+        "default": 3.0,
+        "help": "A particle that has lain still this long drops in again from the top, over a bar that is up. Nothing drops while every bar is down. 0 turns it off, so particles gather where the music is quiet.",
+        "group": "particles"
        }
       ],
       "backend_constraints": {
@@ -2164,7 +2317,8 @@
         "peak_enabled": false,
         "dynamic_cycle_speed": 0.06,
         "dynamic_frozen": false,
-        "brightness": 1.0
+        "brightness": 1.0,
+        "particles_enabled": false
        }
       }
      }

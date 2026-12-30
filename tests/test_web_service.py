@@ -437,7 +437,7 @@ class WebServiceTests(unittest.TestCase):
         self.assertEqual(self.supervisor.start_kwargs[-1], {})
 
     def test_run_rejects_bad_structure_shape_before_supervisor(self) -> None:
-        too_many = {"layers": [{} for _ in range(33)]}
+        too_many = {"layers": [{} for _ in range(MAX_RUNTIME_CHANGES + 1)]}
         too_deep: dict = {}
         node = too_deep
         for _ in range(10):
@@ -634,12 +634,12 @@ class WebServiceTests(unittest.TestCase):
 
     def test_largest_weighted_structure_fits_the_web_and_launch_bounds(self) -> None:
         # web-control-refactor M2 AC 8: weight_points[k].weight sits at depth 6
-        # of _bounded_runtime_value's 8, and 16 points stay under the 32-item cap.
-        # fft-level-controls M4: a layer's settings (31 keys since
-        # fft-frequency-projection M8) stay under the 32-field cap on every object.
+        # of _bounded_runtime_value's 8, and 16 points stay under the 48-item cap.
+        # fft-level-controls M4: a layer's settings (40 keys with
+        # the particle settings) stay under the 48-field cap on every object.
         document = self._largest_structure_document()
         settings = document["layers"][0]["settings"]
-        self.assertEqual(len(settings), 31)
+        self.assertEqual(len(settings), 40)
         self.assertLessEqual(len(settings), MAX_RUNTIME_CHANGES)
         encoded = json.dumps(document, separators=(",", ":"), allow_nan=False)
         self.assertLessEqual(len(encoded.encode("utf-8")), MAX_LAUNCH_STRUCTURE_BYTES)

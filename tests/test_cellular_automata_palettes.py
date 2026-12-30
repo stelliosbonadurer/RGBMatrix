@@ -16,7 +16,7 @@ import numpy as np
 from matrix_controller.registry import build_default_registry
 from matrix_controller.runtime_transport import PROGRAM_CONFIG_ENVIRONMENT, RuntimeControlError
 from matrix_controller.schema import ValidationError
-from matrix_controller.web_service import _bounded_runtime_value
+from matrix_controller.web_service import MAX_RUNTIME_CHANGES, _bounded_runtime_value
 from my_programs.cellular_automata import main as ca_main
 from my_programs.cellular_automata.config_file import custom_palette, validate_document
 from my_programs.cellular_automata.engine import Engine
@@ -289,7 +289,7 @@ class LivePaletteTests(unittest.TestCase):
         args = {"palette": "custom", "age_mode": True, "colors": CUSTOM}
         self.assertEqual(_bounded_runtime_value(args, label="args"), args)
         with self.assertRaises(ValidationError):
-            _bounded_runtime_value({"colors": {str(n): "#000000" for n in range(40)}}, label="args")
+            _bounded_runtime_value({"colors": {str(n): "#000000" for n in range(MAX_RUNTIME_CHANGES + 1)}}, label="args")
 
 
 class ConfigPaletteTests(unittest.TestCase):

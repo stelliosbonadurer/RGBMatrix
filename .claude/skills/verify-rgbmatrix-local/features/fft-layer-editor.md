@@ -38,6 +38,8 @@ Preconditions:
   picker, …). Change one and press Tab. The bottom bar's unsent-change count rises.
 - **Clock layer.** `journeys/fft-clock-layer.mjs` adds one (named `clock 2`), changes its
   settings, moves it under the bars, and reads the saved scene back.
+- **Particles.** `journeys/fft-particles.mjs` turns them on in `current-bars`, changes
+  their settings, checks that a bad value is refused, and reads the saved scene back.
 - **Hide.** `layers.getByRole("checkbox", { name: "Show current-bars" }).uncheck()`. The
   switch is off.
 - **Reorder.** With two layers, `getByRole("button", { name: "Move <name> down" })`. The

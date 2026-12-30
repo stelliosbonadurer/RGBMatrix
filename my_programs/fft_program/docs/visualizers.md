@@ -34,6 +34,21 @@ or renderer.
 default layer starts with gradient off and overflow from the settings file
 (`overflow.enabled`, on by default).
 
+## Particles
+
+Turn on **Particles** in a bars layer's Particles section to put loose particles on top of
+the bars. A rising bar throws the ones resting on it; they fall, bounce, stack, and slide
+off toward shorter bars.
+
+- **Count** and **Particle color:** 1 to 128, in white or a theme color.
+- **Gravity, Kick, Bounce:** how fast they fall, how hard a rising bar throws them, and
+  how much speed they keep when they land.
+- **Slide, Scatter:** how strongly they run downhill, and how far they spray sideways.
+- **Respawn:** one that has lain still this long drops in again over a bar that is up. At
+  0 they gather where the music is quiet.
+
+They work with `direct` output only.
+
 ## Clock layer
 
 Add a layer of type `clock` on the FFT page to show the time over the music. Layers

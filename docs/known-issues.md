@@ -46,10 +46,13 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
   fft-level-controls M3 the floor is −65 dBFS before weighting, which is higher than
   before for a projection's heavily weighted top end and lower for its bottom end.
   Not yet seen on the panel (M5).
-- Every object in a runtime command is capped at 32 fields (`MAX_RUNTIME_CHANGES`,
+- Every object in a runtime command is capped at 48 fields (`MAX_RUNTIME_CHANGES`,
   `matrix_controller/web_service.py`), and a layer's settings are one object, so
-  the settings are close to the cap. `test_web_service`'s largest-structure test
-  builds from the catalog and fails first when a new setting would cross it.
+  the 40 `current-bars` settings count toward it. The nearer limit is the 64 KiB
+  frame a running FFT's snapshot must fit: 8 layers at their longest use about 57 KB
+  before custom themes ([roadmap](roadmap.md#64-custom-themes-and-the-snapshot-size)).
+  `test_web_service`'s largest-structure test builds from the catalog and fails first
+  when a new setting would cross the field cap or the 32 KiB launch structure.
 - No audio source-loss detection or reopen. A dropped mic or phone can freeze or stop
   the FFT (source-loss handling was dropped 2026-12-02).
   There is never a silent fallback to another source.

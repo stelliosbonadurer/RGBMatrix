@@ -65,6 +65,7 @@ from core.runtime_graph import (
     compile_runtime_graph,
     thaw_settings,
 )
+from core.particles import PARTICLE_FIELDS, ParticleField, particle_field
 from core.scaling import (
     MAX_BOOST_DB_DEFAULT,
     MAX_BOOST_DB_MAX,
@@ -138,6 +139,7 @@ CURRENT_BARS_SETTING_NAMES = frozenset({
     "frequency_scale",
     "floor_points",
     "brightness",
+    *(field["name"] for field in PARTICLE_FIELDS),
 })
 # The settings that pick a layer's projection (D-012, D-017;
 # fft-frequency-projection D-019); every other setting is presentation and never
@@ -472,10 +474,12 @@ def compile_ordered_layer_plan(
 
 
 class _CurrentBarsPresentation:
-    """Mutable scaling, peak, and visual state owned by the current bars layer."""
+    """Mutable scaling, peak, particle, and visual state owned by a bars layer."""
 
     __slots__ = (
         "clock",
+        "particle_color",
+        "particles",
         "peaks",
         "scaler",
         "settings",
@@ -489,22 +493,31 @@ class _CurrentBarsPresentation:
         visualizer: Any,
         settings: Any,
         clock: Callable[[], float] = time.monotonic,
+        particles: ParticleField | None = None,
+        particle_color: str = "white",
     ) -> None:
         self.scaler = scaler
         self.visualizer = visualizer
         self.settings = settings
         self.clock = clock
+        self.particles = particles
+        self.particle_color = particle_color
         # The scaler's own arrays: stable identities for every frame (D-028).
         self.smoothed = scaler.smoothed_bars
         self.peaks = scaler.peak_heights
 
     def prepare(self, magnitudes: np.ndarray) -> None:
-        self.scaler.process(magnitudes, self.clock())
+        now = self.clock()
+        self.scaler.process(magnitudes, now)
+        if self.particles is not None:
+            self.particles.step(self.smoothed, now)
 
     def adopt_state(self, previous: object) -> None:
-        """Keep a surviving layer's level, bars, and peaks (D-007)."""
+        """Keep a surviving layer's level, bars, peaks, and particles (D-007)."""
         if isinstance(previous, _CurrentBarsPresentation):
             self.scaler.adopt_state(previous.scaler)
+            if self.particles is not None and previous.particles is not None:
+                self.particles.adopt(previous.particles)
 
     def smoothed_bars(self) -> np.ndarray:
         return self.smoothed
@@ -530,6 +543,10 @@ class _DirectBarsExecutor:
                 visualizer.theme,
                 presentation.settings,
                 self._height,
+            )
+        if presentation.particles is not None:
+            presentation.particles.draw(
+                canvas, visualizer.theme, presentation.particle_color
             )
 
 
@@ -596,6 +613,8 @@ def current_bars_settings_from_runtime(
         # Not cast: a settings file's brightness_boost above 1 must fail
         # validation, not clamp (fft-frequency-projection D-037).
         "brightness": settings.color.brightness_boost,
+        # Layer settings only: a settings file has no particle fields.
+        **{field["name"]: field["default"] for field in PARTICLE_FIELDS},
     }
 
 
@@ -609,6 +628,7 @@ CURRENT_BARS_SETTING_GROUPS = (
     {"id": "peaks", "label": "Peaks"},
     {"id": "motion", "label": "Motion"},
     {"id": "dynamic", "label": "Dynamic theme"},
+    {"id": "particles", "label": "Particles"},
 )
 _WHEN_PEAKS = {"field": "peak_enabled", "values": [True]}
 _WHEN_AUTO_LEVEL = {"field": "auto_level", "values": [True]}
@@ -776,6 +796,7 @@ def current_bars_settings_descriptor() -> dict[str, object]:
              "type": "number", "min": RESPONSE_CURVE_MIN, "max": RESPONSE_CURVE_MAX,
              "default": RESPONSE_CURVE_DEFAULT,
              "help": "Shapes bar height after auto level and gain (height = level ^ curve). Below 1 lifts quiet bars toward loud ones; above 1 makes loud bars stand out more. 1 is linear."},
+            *(dict(field, group="particles") for field in PARTICLE_FIELDS),
         ],
         "backend_constraints": {
             PILLOW_BULK_OUTPUT_PATH: {
@@ -791,6 +812,7 @@ def current_bars_settings_descriptor() -> dict[str, object]:
                 # One shared color table is compiled from the first layer's theme,
                 # so per-layer brightness can't apply (fft-frequency-projection D-038).
                 "brightness": BRIGHTNESS_DEFAULT,
+                "particles_enabled": False,
             }
         },
     }
@@ -849,7 +871,7 @@ def normalize_current_bars_settings(
         raise LayerSettingsError("theme is not registered", field="theme")
     for name in (
         "gradient", "overflow", "bars", "full", "shadow_enabled",
-        "peak_enabled", "dynamic_frozen", "auto_level",
+        "peak_enabled", "dynamic_frozen", "auto_level", "particles_enabled",
     ):
         if not isinstance(normalized[name], bool):
             raise LayerSettingsError(f"{name} must be a boolean", field=name)
@@ -893,6 +915,18 @@ def normalize_current_bars_settings(
     normalized["brightness"] = _number(
         normalized, "brightness", BRIGHTNESS_MIN, BRIGHTNESS_MAX
     )
+    for field in PARTICLE_FIELDS:
+        name = field["name"]
+        if field["type"] == "choice":
+            if not isinstance(normalized[name], str) or normalized[name] not in field["choices"]:
+                raise LayerSettingsError(
+                    f"{name} must be one of " + ", ".join(field["choices"]), field=name
+                )
+        elif field["type"] != "boolean":  # checked with the other booleans above
+            normalized[name] = _number(
+                normalized, name, field["min"], field["max"],
+                integer=field["type"] == "integer",
+            )
     normalized["min_freq"] = _number(normalized, "min_freq", 1.0, 24000.0)
     normalized["max_freq"] = _number(normalized, "max_freq", 1.0, 24000.0)
     if normalized["max_freq"] <= normalized["min_freq"]:
@@ -1205,6 +1239,8 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
             layer_visualizer,
             layer_settings,
             clock,
+            particle_field(normalized, width, height),
+            str(normalized["particle_color"]),
         )
         if output_backend == DIRECT_OUTPUT_PATH:
             executor = _DirectBarsExecutor(presentation, height)

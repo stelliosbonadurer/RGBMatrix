@@ -64,6 +64,7 @@ my_programs/fft_program/
 │   ├── music_automata.py   music-automata layer type: three Brian's Brain colonies driven by signals
 │   ├── clock_layer.py      clock layer type: time of day with format, zone, size, and placement
 │   ├── output.py           backend names, RGBMATRIX_FFT_OUTPUT_PATH, pillow-bulk output
+│   ├── particles.py        particles that a current-bars layer's bars throw and carry
 │   ├── scaling.py          normalization, smoothing, peaks (one per layer)
 │   ├── telemetry.py        opt-in bounded frame telemetry (--telemetry-*)
 │   ├── interfaces.py       typing protocols for capture, analyzer, renderer

@@ -422,7 +422,7 @@ The complete live document has this shape:
 | --- | --- |
 | `output_backend` | `direct` (default and general-purpose) or `pillow-bulk` (restricted 64x64 comparison path). |
 | `layers` | Ordered bottom-to-top list, from zero through eight items. An empty list intentionally blanks the panel. |
-| `layer_id` | Unique, trimmed, nonempty string of at most 64 characters. Keeping an ID across an update preserves that layer's envelope, smoothing, and peak state. |
+| `layer_id` | Unique, trimmed, nonempty string of at most 64 characters. Keeping an ID across an update preserves that layer's envelope, smoothing, peak, and particle state. |
 | `layer_type` | `current-bars` (spectrum bars, the tables below), `music-automata` (three Brian's Brain colonies driven by the `music-signals` analyzer, `direct` only), or `clock` (the time of day, `direct` only). The snapshot's `capabilities` lists the types; `core/layer_types.py` registers them. |
 | `analyzer_id` | `main-audio` (the launch-owned FFT analyzer) for `current-bars` and `clock` (which ignores it); `music-signals` for `music-automata`. |
 | `visible` | Boolean. Invisible layers remain in the structure but are not rendered. |
@@ -532,6 +532,25 @@ runtime snapshot.
 | `dynamic_frozen` | boolean | `false` | Pause color cycling for the dynamic themes. Used only when `theme` is `dynamic` or `dynamic_lateral_gradient`. |
 <!-- END GENERATED fft-settings:dynamic -->
 
+### Particles
+
+<!-- BEGIN GENERATED fft-settings:particles -->
+| Setting | Type and range | Default | What it changes |
+| --- | --- | --- | --- |
+| `particles_enabled` | boolean | `false` | Loose particles on top of the bars: rising bars throw them, and they fall, bounce, and slide downhill. |
+| `particle_count` | integer, 1-128 | `48` | How many particles there are. 64 would cover a flat panel one deep. Used only when `particles_enabled` is `true`. |
+| `particle_color` | `white`, `bar`, `contrast`, or `peak` | `white` | White, the theme's color at the particle's height (bar), the opposite of that color (contrast), or the theme's top color (peak). Used only when `particles_enabled` is `true`. |
+| `particle_gravity` | number, 0.2-20 | `4` | How hard particles are pulled down, in panel heights per second squared. Low floats; high snaps back to the bars. Used only when `particles_enabled` is `true`. |
+| `particle_kick` | number, 0-4 | `1` | How much of a rising bar's speed its particles leave with. 1 is the bar's own speed, higher throws them further, 0 only lifts them. Used only when `particles_enabled` is `true`. |
+| `particle_bounce` | number, 0-0.95 | `0.45` | Speed kept after landing or hitting a side. 0 lands dead; 0.95 keeps bouncing. Used only when `particles_enabled` is `true`. |
+| `particle_slide` | number, 0-4 | `1` | How strongly resting particles run downhill to shorter bars. 0 keeps them where they land. Used only when `particles_enabled` is `true`. |
+| `particle_scatter` | number, 0-2 | `0.4` | Random sideways speed added when a bar throws a particle, as a share of the bar's speed. 0 throws straight up. Used only when `particles_enabled` is `true`. |
+| `particle_respawn_seconds` | number, 0-30 | `3` | A particle that has lain still this long drops in again from the top, over a bar that is up. Nothing drops while every bar is down. 0 turns it off, so particles gather where the music is quiet. Used only when `particles_enabled` is `true`. |
+<!-- END GENERATED fft-settings:particles -->
+
+Particles follow the bars as presented, so they move the same with `bars` off. They are
+drawn over the bars and peak markers.
+
 ### `pillow-bulk` restrictions
 
 `pillow-bulk` is a deliberately narrow alternative output path, not a feature-complete
@@ -539,7 +558,7 @@ replacement for `direct`. It requires a 64x64 matrix and fixes these settings:
 
 - `theme: "ocean"`, `brightness: 1`, `gradient: false`;
 - `overflow: true`, `bars: true`, `full: false`;
-- `shadow_enabled: false`, `peak_enabled: false`; and
+- `shadow_enabled: false`, `peak_enabled: false`, `particles_enabled: false`; and
 - `dynamic_cycle_speed: 0.06`, `dynamic_frozen: false`.
 
 Use `direct` for normal operation and for any other combination.

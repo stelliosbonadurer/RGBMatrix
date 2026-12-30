@@ -126,11 +126,12 @@ test('cards describe kind, category, output, and layers top first', () => {
 test('layer details follow the editor sections and show only applicable fields', () => {
   const detail = library.layerDetail(defaultLayer, structure);
   assert.equal(detail.known, true);
-  assert.deepEqual(detail.sections.map(section => section.label), ['Range & weighting', 'Level', 'Appearance']);
+  assert.deepEqual(detail.sections.map(section => section.label), ['Range & weighting', 'Level', 'Appearance', 'Particles']);
   const rows = detail.sections.flatMap(section => section.rows);
   assert.ok(rows.every(row => !row.changed && !row.missing));
   const names = rows.map(row => row.name);
   assert.ok(!names.includes('peak_hold_seconds'), 'peak fields apply only with peaks on');
+  assert.ok(!names.includes('particle_kick'), 'particle fields apply only with particles on');
   assert.ok(!names.includes('dynamic_cycle_speed'), 'dynamic fields apply only to dynamic themes');
   assert.deepEqual(detail.unknown, []);
 

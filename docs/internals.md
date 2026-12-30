@@ -119,6 +119,7 @@ repository root to `sys.path`.
 | Layer execution | `core/layer_plan.py` | `current-bars` layer type, settings descriptor and normalization, `compile_current_bars_layer_plan()`, `OrderedLayerPlan` (frame execution), `ActiveLayerPlan` (frame-boundary swap). |
 | Layer types | `core/layer_types.py`, `core/music_automata.py`, `core/clock_layer.py` | `PRODUCTION_LAYER_TYPES` and `production_runtime_capabilities()` (the snapshot's catalog); `music-automata`: three colonies (bass, mid, treble) reading the `music-signals` vector, direct backend only (music-automata M3); `clock`: the time of day, laid out only when its text changes and replayed as `SetPixel` calls, direct backend only. |
 | Output backends | `core/output.py` + `visualizers/` | `direct` (native `SetPixel` through `BarsUnifiedVisualizer` and `draw_peaks`) or `pillow-bulk` (one reusable Pillow image, one `SetImage` per frame). Chosen by `RGBMATRIX_FFT_OUTPUT_PATH` at startup or by a structure document's `output_backend`. |
+| Particles | `core/particles.py` | `ParticleField`: a bars layer's optional particles, stepped in `prepare` from the smoothed bars in fixed buffers and drawn last, `direct` only. None is built with `particles_enabled` off. |
 | Scaling | `core/scaling.py` | `ScalingProcessor`: auto level, gain, rise/fall smoothing, peaks, all in seconds. One per layer. |
 | Run protocol | `runtime_control.py` | `FftRuntimeController`: run identity, revision, the snapshot, and `stats()`. Rejects every patch and every action other than `structure.set`. No live per-control state. |
 | Live frame counters | `core/frame_rate.py` | `FrameRateCounter`: always-on swap, unique-content, and slowest-interval counters for the `stats` operation. `StructuralRuntimeCoordinator` answers `stats` on the listener thread, never through the bridge (fft-live-fps D-007–D-009), and `levels` the same way. |
@@ -270,7 +271,7 @@ here; `music-automata` (three Brian's Brain colonies reading the `music-signals`
 analyzer's vector, `direct` only); and `clock` (the time of day, `direct` only; it
 leases `main-audio` because a layer must name an analyzer, and ignores the result). `current-bars` settings (see
 `current_bars_settings_descriptor()`) cover presentation (theme, gradient, overflow,
-shadows, peaks, smoothing, dynamic-theme speed/freeze) and the projection: `min_freq`,
+shadows, peaks, smoothing, dynamic-theme speed/freeze, particles) and the projection: `min_freq`,
 `max_freq`, `frequency_scale`, `noise_floor_dbfs`, `floor_points`, `aggregation`,
 `weight_points`. Every descriptor field carries `help`, a
 short `label`, and a `group` from the descriptor's ordered `groups` list; a field
@@ -291,7 +292,7 @@ Identities are deliberately separate (fft-modular-runtime M7 D-001/D-002):
 once per frame no matter how many layers read it. Every layer owns its own
 `ScalingProcessor`, visualizer instance, theme, and peaks, so layers don't share
 temporal state. When a `structure.set` keeps a layer ID, `ActiveLayerPlan.begin_frame`
-copies that layer's auto-level envelope, bars, peaks, and hold timers into the new
+copies that layer's auto-level envelope, bars, peaks, hold timers, and particles into the new
 plan's layer as it promotes it on the render thread (fft-level-controls D-007,
 D-028); a new ID starts fresh.
 

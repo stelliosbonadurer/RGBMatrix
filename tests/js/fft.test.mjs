@@ -41,7 +41,7 @@ test('the catalog has the shape the page reads', () => {
   assert.deepEqual(fft.layerTypes(structure).map(item => item.layer_type), ['current-bars', 'music-automata', 'clock']);
   const descriptor = fft.descriptorFor(structure, 'current-bars');
   const groups = fft.settingGroups(descriptor);
-  assert.deepEqual(groups.map(group => group.label), ['Range & weighting', 'Level', 'Look', 'Peaks', 'Motion', 'Dynamic theme']);
+  assert.deepEqual(groups.map(group => group.label), ['Range & weighting', 'Level', 'Look', 'Peaks', 'Motion', 'Dynamic theme', 'Particles']);
   assert.deepEqual(groups[0].fields.map(field => field.label), ['Min Hz', 'Max Hz', 'Frequency scale', 'Base floor (dBFS)', 'Floor points', 'Bar aggregation', 'Weighting points']);
   assert.deepEqual(groups[1].fields.map(field => field.label), ['Auto level', 'Headroom', 'Attack (s)', 'Release (s)', 'Max auto boost (dB)', 'Gain', 'Response curve']);
   assert.deepEqual(groups[2].fields.map(field => field.label).slice(-2), ['Spread (columns)', 'Spread falloff']);
@@ -129,10 +129,10 @@ test('settings come only from the descriptor, under its groups (D-053)', () => {
   assert.equal(fft.isShown(madeUp.fields[2], {}), true);
 });
 
-test('the six descriptor groups become the three authoring sections without losing a field', () => {
+test('the seven descriptor groups become the four authoring sections without losing a field', () => {
   const descriptor = fft.descriptorFor(catalog.structure, 'current-bars');
   const sections = fft.layerSections(descriptor);
-  assert.deepEqual(sections.map(section => section.label), ['Range & weighting', 'Level', 'Appearance']);
+  assert.deepEqual(sections.map(section => section.label), ['Range & weighting', 'Level', 'Appearance', 'Particles']);
   assert.deepEqual(sections[0].fields.map(field => field.group), Array(7).fill('range'));
   assert.deepEqual(sections[1].fields.map(field => field.group), Array(7).fill('level'));
   assert.deepEqual([...new Set(sections[2].fields.map(field => field.group))], ['look', 'peaks', 'motion', 'dynamic']);
@@ -163,7 +163,7 @@ test('another layer type shows its own groups as sections, never an empty one (D
 });
 
 test('layer disclosure memory defaults, migrates names, prunes removed layers, and stays bounded', () => {
-  assert.deepEqual(fft.defaultLayerSectionState(), {range: false, level: false, appearance: false});
+  assert.deepEqual(fft.defaultLayerSectionState(), {range: false, level: false, appearance: false, particles: false});
   const old = {bass: {range: true, level: false, appearance: true},
     gone: {range: false, level: true, appearance: false}};
   const next = fft.reconcileLayerSectionStates(old, [
@@ -172,7 +172,7 @@ test('layer disclosure memory defaults, migrates names, prunes removed layers, a
   ]);
   assert.deepEqual(next, {
     'low bass': {range: true, level: false, appearance: true},
-    treble: {range: false, level: false, appearance: false},
+    treble: {range: false, level: false, appearance: false, particles: false},
   });
   const many = Array.from({length: 12}, (_item, index) => ({name: `layer ${index}`}));
   assert.equal(Object.keys(fft.reconcileLayerSectionStates({}, many)).length, 8);
@@ -187,7 +187,7 @@ test('layer disclosure storage round-trips valid state and ignores malformed rec
   const states = {bass: {range: true, level: true, appearance: false}};
   assert.equal(fft.writeLayerSectionStates(storage, states), true);
   assert.deepEqual(fft.readLayerSectionStates(storage), states);
-  assert.deepEqual(fft.layerSectionState(states, 'missing'), {range: false, level: false, appearance: false});
+  assert.deepEqual(fft.layerSectionState(states, 'missing'), {range: false, level: false, appearance: false, particles: false});
   for (const raw of ['not json', '{}', '{"version":2,"layers":{}}',
     '{"version":1,"layers":{"bass":{"range":"yes"}}}', '{"version":1,"layers":{"bass":{}}}']) {
     values.set(fft.LAYER_SECTION_STORAGE_KEY, raw);

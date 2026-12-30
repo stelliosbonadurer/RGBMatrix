@@ -274,17 +274,19 @@ export function settingGroups(descriptor) {
   return [...groups, other].filter(group => group.fields.length);
 }
 
-// The bars descriptor's six semantic groups are presented in three larger tools
+// The bars descriptor's seven semantic groups are presented in four larger tools
 // without changing field ownership; an unknown group in it goes under Appearance.
 const BARS_SECTIONS = [
   {id: 'range', label: 'Range & weighting'},
   {id: 'level', label: 'Level',
     help: 'Overall bar height, the same for every frequency: auto level, then gain, then response curve.'},
   {id: 'appearance', label: 'Appearance'},
+  {id: 'particles', label: 'Particles'},
 ];
 const BARS_SECTION_OF_GROUP = new Map([
   ['range', 'range'], ['level', 'level'],
   ['look', 'appearance'], ['peaks', 'appearance'], ['motion', 'appearance'], ['dynamic', 'appearance'],
+  ['particles', 'particles'],
 ]);
 const SECTION_KEYS_MAX = 16;
 
