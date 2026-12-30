@@ -60,6 +60,7 @@ my_programs/fft_program/
 │   ├── analyzer_registry.py one capture/transform owner and deduplicated projections
 │   ├── layer_plan.py       LayerType, current-bars, OrderedLayerPlan, ActiveLayerPlan
 │   ├── layer_types.py      PRODUCTION_LAYER_TYPES (current-bars, music-automata, clock, album-art), production capabilities
+│   ├── frequency_windows.py  the per_frequency method: five FFTs blended by frequency
 │   ├── music_signals.py    music-signals analyzer: detector, signal catalog, SIGNAL_LAYOUT
 │   ├── music_automata.py   music-automata layer type: three Brian's Brain colonies driven by signals
 │   ├── clock_layer.py      clock layer type: time of day with format, zone, size, and placement

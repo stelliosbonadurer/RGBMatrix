@@ -17,6 +17,7 @@ from dataclasses import replace
 from typing import Any, Iterable, Mapping
 
 from config.settings import AudioSettings
+from core.frequency_windows import LONGEST_WINDOW
 from matrix_controller.schema import ParameterSpec, ValidationError
 
 
@@ -29,6 +30,7 @@ ANALYSIS_FIELDS = {
     "analysis_window": "block_size",
     "analysis_method": "analysis_method",
     "analysis_step": "max_hop_size",
+    "window_cycles": "window_cycles",
 }
 
 
@@ -40,6 +42,7 @@ def resolve_analysis_settings(
     """Return ``audio_settings`` with the launch's validated analysis settings.
 
     A flag that is ``None`` wasn't given; argparse has already validated the others.
+    A window per frequency keeps the longest one's samples, whatever the window setting.
     """
 
     specs = {parameter.name: parameter for parameter in parameters}
@@ -53,4 +56,6 @@ def resolve_analysis_settings(
             resolved[field] = specs[name].normalize(getattr(audio_settings, field))
         except ValidationError as exc:
             raise AnalysisWindowError(f"settings audio.{field}: {exc}") from exc
+    if resolved["analysis_method"] == "per_frequency":
+        resolved["block_size"] = LONGEST_WINDOW
     return replace(audio_settings, **resolved)

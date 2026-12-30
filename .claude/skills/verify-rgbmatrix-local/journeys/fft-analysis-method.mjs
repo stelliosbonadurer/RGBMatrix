@@ -34,6 +34,20 @@ export default async function (ctx) {
     check((await a.innerText()).includes("21.5 analyses per second"), "separate ignores the step");
     return a;
   });
+  await step("a window per frequency swaps the window for its own setting", async () => {
+    const group = name => a.getByRole("radiogroup", { name });
+    check(await group("Analysis window").isVisible() && !(await group("Detail against speed").isVisible()), "before");
+    await radio("Window per frequency").check();
+    check(!(await group("Analysis window").isVisible()) && await group("Detail against speed").isVisible(), "after");
+    await a.getByText("More detail · 32 cycles").click();
+    const t = await a.innerText();
+    check(t.includes("8192 samples up to 172 Hz") && t.includes("512–8192 samples, 32 cycles (until launch)"), t);
+    return a;
+  });
+  await step("a changed mind", async () => {
+    await radio("Separate windows").check();
+    return a;
+  });
   await step("Launch sends it", async () => {
     let sent = null;
     await page.route("**/api/v1/run", async route => {

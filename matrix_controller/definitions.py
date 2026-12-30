@@ -143,7 +143,7 @@ FFT_PARAMETERS: tuple[ParameterSpec, ...] = (
         "enum",
         "overlapping",
         "How one analysis window follows another.",
-        choices=("overlapping", "separate"),
+        choices=("overlapping", "separate", "per_frequency"),
     ),
     ParameterSpec(
         "analysis_step",
@@ -152,6 +152,14 @@ FFT_PARAMETERS: tuple[ParameterSpec, ...] = (
         512,
         "New samples between overlapping analyses.",
         choices=(256, 512),
+    ),
+    ParameterSpec(
+        "window_cycles",
+        "--window-cycles",
+        "int",
+        16,
+        "Periods of a frequency in its window, with a window per frequency.",
+        choices=(8, 16, 32),
     ),
 )
 

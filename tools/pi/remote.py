@@ -42,7 +42,7 @@ EXIT_OPERATION_FAILED = 3
 TELEMETRY_SCHEMA = "rgbmatrix-fft-telemetry"
 TELEMETRY_SCHEMA_VERSION = 3
 OUTPUT_MODES = ("direct", "pillow-bulk")
-ANALYSIS_METHODS = ("overlapping", "separate")
+ANALYSIS_METHODS = ("overlapping", "separate", "per_frequency")
 ANALYSIS_STEPS = (256, 512)
 # A shorter step than this is held to this one's limits: a skipped analysis is still in
 # the next window, so analyzing fewer of them is no loss against the usual step.

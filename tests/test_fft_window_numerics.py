@@ -69,6 +69,7 @@ try:
         raw_noise_floor,
     )
     from core.analysis_window import resolve_analysis_settings  # noqa: E402
+    from core.frequency_windows import FrequencyWindows  # noqa: E402
     from core.analyzer_registry import (  # noqa: E402
         STANDARD_ANALYZER_TYPE,
         AnalyzerRegistry,
@@ -786,6 +787,78 @@ class AnalysisStepTests(unittest.TestCase):
                     np.testing.assert_array_equal(processor.get_fft_magnitudes(), expected)
                     processor.release_fft_magnitudes()
                 self.assertEqual(results, 32)
+
+
+class FrequencyWindowTests(unittest.TestCase):
+    """The per_frequency method: long windows for bass, short ones for treble."""
+
+    def _spectrum(self, samples, cycles=16):
+        windows = FrequencyWindows(RATE, FFT_SIZE, cycles)
+        return tuple(part.copy() for part in windows.analyze(samples, True))
+
+    def _single(self, samples, size):
+        """One window's spectrum, in the longest window's full-scale units."""
+        window = np.hanning(size)
+        gain = np.hanning(8192).sum() / window.sum()
+        return np.abs(np.fft.rfft(samples[-size:] * window, n=FFT_SIZE)) * gain
+
+    def test_the_ends_of_the_range_are_the_longest_and_shortest_windows(self) -> None:
+        samples = np.random.default_rng(8).standard_normal(8192) * 0.1
+        for cycles in (8, 16, 32):
+            amplitude, _ = self._spectrum(samples, cycles)
+            low = int(cycles * RATE / 8192 / (RATE / FFT_SIZE))
+            high = math.ceil(cycles * RATE / 512 / (RATE / FFT_SIZE))
+            with self.subTest(cycles=cycles):
+                np.testing.assert_allclose(amplitude[:low], self._single(samples, 8192)[:low], rtol=1e-9)
+                np.testing.assert_allclose(amplitude[high:], self._single(samples, 512)[high:], rtol=1e-9)
+
+    def test_a_full_scale_tone_reads_one_at_every_frequency(self) -> None:
+        # Its peak for mean and max, its total for band energy, between sizes too.
+        peak = 2.0 / np.hanning(8192).sum()
+        total = 2.0 / math.sqrt(FFT_SIZE * np.sum(np.hanning(8192) ** 2))
+        for fft_bin in (12, 16, 20, 27, 40, 64, 90, 150, 220, 256, 400, 1500, 3000):
+            amplitude, energy = self._spectrum(_sine(_bin_frequency(fft_bin), 8192))
+            with self.subTest(hz=round(_bin_frequency(fft_bin))):
+                self.assertAlmostEqual(amplitude[fft_bin] * peak, 1.0, delta=0.01)
+                self.assertAlmostEqual(math.sqrt(np.sum(energy ** 2)) * total, 1.0, delta=0.03)
+
+    def _per_frequency(self, aggregation="mean", **settings):
+        base = _processor(8192, aggregation)
+        return _setup(AudioProcessor(
+            AudioSettings(block_size=8192, analysis_method="per_frequency", **settings),
+            base.freq_settings, base.sensitivity_settings, 64,
+        ))
+
+    def test_bars_read_the_blended_spectrum_for_their_aggregation(self) -> None:
+        samples = (np.random.default_rng(9).standard_normal(8192) * 0.1).astype(np.float32)
+        amplitude, energy = self._spectrum(samples)
+        for aggregation in AGGREGATIONS:
+            processor = self._per_frequency(aggregation)
+            expected = np.zeros(64, dtype=np.float32)
+            processor._project_into(
+                energy if aggregation == "band_energy" else amplitude,
+                processor.active_plan, expected,
+            )
+            with self.subTest(aggregation=aggregation):
+                np.testing.assert_allclose(_bars(processor, samples), expected, rtol=1e-6)
+
+    def test_it_steps_like_overlapping_windows_and_reuses_its_buffers(self) -> None:
+        processor = self._per_frequency(max_hop_size=256)
+        windows = processor._frequency_windows
+        buffers = [windows._amplitude, *(stage.windowed for stage in windows._stages)]
+        for _ in range(6):
+            processor._audio_callback(np.ones((256, 1), dtype=np.float32), 256, None, None)
+            self.assertTrue(processor._process_latest_samples_once())
+        now = [windows._amplitude, *(stage.windowed for stage in windows._stages)]
+        self.assertTrue(all(a is b for a, b in zip(buffers, now)))
+        self.assertIsNone(_processor(8192)._frequency_windows)
+
+    def test_it_refuses_a_shorter_block(self) -> None:
+        with self.assertRaisesRegex(ValueError, "per_frequency needs"):
+            AudioProcessor(
+                AudioSettings(block_size=2048, analysis_method="per_frequency"),
+                Settings().frequency, Settings().sensitivity, 64,
+            )
 
 
 class CadenceTimingTests(unittest.TestCase):

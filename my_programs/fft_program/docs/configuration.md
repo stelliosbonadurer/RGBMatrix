@@ -23,8 +23,9 @@ All settings are defined in `config/settings.py` as dataclasses. You can modify 
 | Argument | Description |
 | `--audio-source` | Audio input: `usb-mic` (default) or `bluetooth` |
 | `--analysis-window` | Samples per analysis: `512` (default), `1024`, `2048`, `4096`, or `8192`; see [Analysis window](#analysis-window) |
-| `--analysis-method` | `overlapping` (default) or `separate`; see [Analysis method](#analysis-method) |
+| `--analysis-method` | `overlapping` (default), `separate`, or `per_frequency`; see [Analysis method](#analysis-method) |
 | `--analysis-step` | New samples between overlapping analyses: `512` (default) or `256`; see [Analysis step](#analysis-step) |
+| `--window-cycles` | `8`, `16` (default), or `32`; see [Window per frequency](#window-per-frequency) |
 | `--settings` | Path to JSON settings file |
 | `--list-themes` | Show available themes and exit |
 
@@ -133,6 +134,26 @@ then delivered the whole window in one callback, and at 2048 samples the USB mic
 about two thirds of its sound that way
 ([Pi results](../../../docs/benchmarks/pi-check-results.md)). Changing the method
 relaunches the program, and scenes don't store it, like the window.
+
+### Window per frequency
+
+With one window for every bar, a long one tells bass notes apart but smears treble hits,
+and a short one does the opposite. The `per_frequency` method gives each frequency a
+window that holds the same number of its periods (`AudioSettings.window_cycles`,
+`--window-cycles`, or Detail against speed in the Analyzer section), from 8192 samples
+down to 512:
+
+| Cycles | 8192 samples up to | 512 samples from |
+|---:|---:|---:|
+| 8 | 43 Hz | 689 Hz |
+| 16 (default) | 86 Hz | 1.38 kHz |
+| 32 | 172 Hz | 2.76 kHz |
+
+(At 44.1 kHz.) Between sizes, two are blended, so there is no jump from bar to bar. A
+steady full-scale tone reads the same at every frequency. Background noise reads higher
+where windows are shorter, by up to 12 dB with mean or max, so a noise floor tuned at a
+long window may need raising in the treble. Each analysis runs five FFTs, for all layers
+together, and the analysis window setting isn't used.
 
 ### Analysis step
 

@@ -22,6 +22,7 @@ from core.analysis_plan import (
     StandardAnalysisPlan,
     compile_standard_analysis_plan,
 )
+from core.frequency_windows import LONGEST_WINDOW, FrequencyWindows
 from core.level_meter import LevelMeter, level_bars
 from core.music_signals import SIGNAL_COUNT, MusicSignalsDetector
 
@@ -189,6 +190,9 @@ class _WorkerAnalysisState:
     window: np.ndarray
     projections: tuple[_WorkerProjectionState, ...]
     signals: Optional[_WorkerSignalsState] = None
+    # Set for a window per frequency, which replaces the one-window transform.
+    frequency_windows: Optional[FrequencyWindows] = None
+    band_energy: bool = False  # whether any projection needs its energy spectrum
 
     @property
     def plan(self) -> StandardAnalysisPlan:
@@ -398,6 +402,12 @@ class AudioProcessor:
         self._window_buffer: Optional[np.ndarray] = None
         self._worker_blocks: list[np.ndarray] = []
         self._ready_blocks: Any = None
+        self._frequency_windows: Optional[FrequencyWindows] = None
+        if (
+            audio_settings.analysis_method == "per_frequency"
+            and audio_settings.block_size != LONGEST_WINDOW
+        ):
+            raise ValueError(f"per_frequency needs a block_size of {LONGEST_WINDOW}")
         self._blocks_per_analysis = 1
         self._blocks_until_ready = 1
         if audio_settings.callback_size < audio_settings.block_size:
@@ -571,6 +581,10 @@ class AudioProcessor:
         
         # Initialize FFT parameters
         self.latest_samples = np.zeros(self.audio_settings.callback_size, dtype=np.float32)
+        if self.audio_settings.analysis_method == "per_frequency":
+            self._frequency_windows = FrequencyWindows(
+                self.sample_rate, candidate.fft_size, self.audio_settings.window_cycles
+            )
         plan = self.compile_analysis_candidate(candidate)
         primary = self._projection_record(self._primary_projection_token)
         primary.candidate = candidate
@@ -651,6 +665,11 @@ class AudioProcessor:
             window=window,
             projections=tuple(projections),
             signals=signals,
+            frequency_windows=self._frequency_windows,
+            band_energy=any(
+                projection.plan.aggregation == AGGREGATION_BAND_ENERGY
+                for projection in projections
+            ),
         )
         self._analysis_wake.set()
     
@@ -712,6 +731,29 @@ class AudioProcessor:
         np.maximum(destination, 0, out=destination)
         np.multiply(destination, plan.bin_weights, out=destination)
 
+    def _project_all(
+        self,
+        spectrum: np.ndarray,
+        energy: np.ndarray,
+        claimed: list[tuple[_WorkerProjectionState, np.ndarray]],
+        signals: Optional[_WorkerSignalsState],
+        signals_slot: Optional[np.ndarray],
+        generation: int,
+    ) -> None:
+        """Fill every claimed slot from one analysis; band energy bars read ``energy``."""
+        for projection, destination in claimed:
+            plan = projection.plan
+            self._project_into(
+                energy if plan.aggregation == AGGREGATION_BAND_ENERGY else spectrum,
+                plan,
+                destination,
+                projection.meter,
+            )
+        if signals is not None:
+            values = signals.detector.process(spectrum, generation)
+            if signals_slot is not None:
+                np.copyto(signals_slot, values)
+
     def _process_latest_samples_once(self) -> bool:
         """Analyze at most one newest sample generation without waiting."""
         with self._sample_lock:
@@ -753,7 +795,10 @@ class AudioProcessor:
                 return False
 
         try:
-            if signals is None and len(claimed) == 1:
+            if state.frequency_windows is not None:
+                spectrum, energy = state.frequency_windows.analyze(samples, state.band_energy)
+                self._project_all(spectrum, energy, claimed, signals, signals_slot, generation)
+            elif signals is None and len(claimed) == 1:
                 # Bars only: exactly the path that ran before signals existed.
                 projection, destination = claimed[0]
                 self._analyze_into(
@@ -766,17 +811,7 @@ class AudioProcessor:
                 # One FFT per block for every projection and the signals (D-013).
                 x = samples * state.window
                 spectrum = np.abs(np.fft.rfft(x, n=state.fft_size))
-                for projection, destination in claimed:
-                    self._project_into(
-                        spectrum,
-                        projection.plan,
-                        destination,
-                        projection.meter,
-                    )
-                if signals is not None:
-                    values = signals.detector.process(spectrum, generation)
-                    if signals_slot is not None:
-                        np.copyto(signals_slot, values)
+                self._project_all(spectrum, spectrum, claimed, signals, signals_slot, generation)
         except BaseException:
             for projection, _destination in claimed:
                 projection.transport.abort_claimed()

@@ -24,9 +24,11 @@ class AudioSettings:
     block_size: int = 512   # Real audio samples in each Hann window (the analysis window)
     # How the window moves on: 'overlapping' analyzes the newest window after every
     # max_hop_size samples (~11.6 ms at 44.1 kHz), 'separate' waits for a window of
-    # all-new samples.
+    # all-new samples. 'per_frequency' overlaps too, but its window holds window_cycles
+    # periods of each frequency, 512 to 8192 samples (core/frequency_windows.py).
     analysis_method: str = 'overlapping'
     max_hop_size: int = 512
+    window_cycles: int = 16
     # USB mic capture: samples per callback, and seconds of latency asked of PortAudio.
     # Together they make ALSA work in 256-sample steps with a 1024-sample buffer. In
     # 512-sample steps this mic's blocks arrive in pairs (docs/benchmarks).

@@ -166,6 +166,15 @@ class AnalysisMethodPrecedenceTests(unittest.TestCase):
         with self.assertRaisesRegex(AnalysisWindowError, r"audio\.max_hop_size"):
             step(None, AudioSettings(max_hop_size=100))
 
+    def test_a_window_per_frequency_keeps_the_longest_window(self) -> None:
+        resolved = resolve_analysis_settings(
+            {"analysis_method": "per_frequency", "analysis_window": 512, "window_cycles": 32},
+            AudioSettings(), SPECS,
+        )
+        self.assertEqual(
+            (resolved.block_size, resolved.hop_size, resolved.window_cycles), (8192, 512, 32)
+        )
+
     def test_hop_and_callback_sizes(self) -> None:
         for window in CHOICES:
             for method, hop in (("overlapping", 512), ("separate", window)):

@@ -87,6 +87,7 @@ export const ANALYZER_OPTIONS = [
   {key: 'window', name: 'analysis_window', label: 'analysis window'},
   {key: 'step', name: 'analysis_step', label: 'analysis step'},
   {key: 'method', name: 'analysis_method', label: 'analysis method'},
+  {key: 'cycles', name: 'window_cycles', label: 'detail against speed'},
 ];
 
 // The options this controller lists: key -> ParameterSpec.
@@ -141,7 +142,7 @@ const precise = number => Number(number.toPrecision(3));
 // AudioSettings.max_hop_size. Separate windows move on by their own length.
 export const HOP_SAMPLES = 512;
 
-const METHOD_LABELS = {overlapping: 'Overlapping windows', separate: 'Separate windows'};
+const METHOD_LABELS = {overlapping: 'Overlapping windows', separate: 'Separate windows', per_frequency: 'Window per frequency'};
 export const methodLabel = method => METHOD_LABELS[method] || String(method);
 
 // The help under the method choices.
@@ -149,7 +150,42 @@ export function methodHelp(programName) {
   return 'Overlapping: a new analysis after every step, reusing the rest of the sound ' +
     'before it. Separate: each analysis waits for a whole window of new sound, so long windows ' +
     'move in visible steps. Both show the same frequency detail, and they are the same when the ' +
-    `step is as long as the window. Changing it relaunches ${programName}.`;
+    'step is as long as the window. Window per frequency: overlapping too, but bass gets long ' +
+    'windows, so close notes stay apart, and treble gets short ones, so it reacts quickly. It ' +
+    `does more work and doesn't use the analysis window setting. Changing it relaunches ${programName}.`;
+}
+
+// A window per frequency holds `cycles` periods, within these sizes
+// (core/frequency_windows.py).
+export const PER_FREQUENCY = 'per_frequency';
+const SHORTEST_WINDOW = 512;
+const LONGEST_WINDOW = 8192;
+
+// Whether the page shows an option: each method has settings it doesn't use.
+export function analyzerOptionApplies(key, method) {
+  if (key === 'cycles') return method === PER_FREQUENCY;
+  if (key === 'window') return method !== PER_FREQUENCY;
+  return true;
+}
+
+const CYCLE_LABELS = {8: 'Faster', 16: 'Balanced', 32: 'More detail'};
+export const cyclesLabel = cycles => CYCLE_LABELS[cycles] ? `${CYCLE_LABELS[cycles]} · ${cycles} cycles` : `${cycles} cycles`;
+
+// The line under the choices: where the longest window ends and the shortest begins.
+export function cyclesLine(cycles, rate, {rateAssumed = false, step} = {}) {
+  if (!Number.isFinite(cycles)) return '';
+  if (!(Number.isFinite(rate) && rate > 0)) return `${cycles} periods of each frequency in its window.`;
+  const edge = samples => formatHz((cycles * rate) / samples);
+  return `${LONGEST_WINDOW} samples up to ${edge(LONGEST_WINDOW)}, shrinking to ${SHORTEST_WINDOW} from ` +
+    `${edge(SHORTEST_WINDOW)} up, ${precise(rate / (step ?? HOP_SAMPLES))} analyses per second` +
+    `${rateAssumed ? ' (rate assumed until launch)' : ''}.`;
+}
+
+export function cyclesHelp(programName) {
+  return 'How many periods of a frequency its window holds. More cycles tell nearby notes apart ' +
+    'better and make peaks narrower, but everything below the shortest window reacts later. ' +
+    'Background noise reads higher where windows are shorter, so a noise floor may need ' +
+    `adjusting. Changing it relaunches ${programName}.`;
 }
 
 // The help under the step choices.
@@ -199,7 +235,7 @@ export function windowFact(samples, rate, {untilLaunch = false} = {}) {
 export function windowHelp(programName) {
   return 'How many real audio samples each analysis looks at. A longer window tells nearby ' +
     'frequencies apart better but reacts later, because it still holds older sound. How often the ' +
-    'picture updates depends on the step and method below. The transform is always 8192 points; filling a ' +
+    'picture updates depends on the method and step. The transform is always 8192 points; filling a ' +
     'shorter window with zeros smooths the picture but adds no detail. Bars, frequency ranges, ' +
     'and weighting stay where they are. Readings do differ between windows: with mean or max, ' +
     'background noise reads about 3 dB lower each time the window doubles, so a floor curve ' +

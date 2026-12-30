@@ -265,3 +265,22 @@ Other work was running on the Mac, so compare the rows only with each other.
 | 256 | 8192 | 104.0, 103.2 | 132 |
 
 Not measured: any of this on the Pi. The Mac's analysis is faster than the Pi's.
+
+## A window per frequency (Mac, 2026-12-30)
+
+`per_frequency` against one window for every bar, 256-sample step, on a generated clip:
+two held notes at 82.4 and 98 Hz (the user's Bass Linear layer), and noise ticks like a
+hi-hat (bars above 6 kHz). Times are from the tick's start to the bars passing half
+height going up and coming down.
+
+| Method | Dip between the notes, share of the lower peak | Up | Down |
+| --- | ---: | ---: | ---: |
+| `overlapping`, 512 | 100% (no dip) | 7 ms | 20 ms |
+| `overlapping`, 8192 | 45% | 55 ms | 148 ms |
+| `per_frequency`, 8 cycles | 100% (no dip) | 7 ms | 20 ms |
+| `per_frequency`, 16 cycles | 51% | 7 ms | 20 ms |
+| `per_frequency`, 32 cycles | 45% | 7 ms | 20 ms |
+
+One analysis takes 138 µs on the Mac against 32 µs for one FFT. In the panel simulation
+above it showed 104.8-106.4 new results a second, and `overlapping` 106.6-106.8. Not
+measured: its cost on the Pi, or real music.

@@ -99,7 +99,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   let fetching = false;
   let lateLaunch = null; // {runId, document, sent} when a launch outlived its wait
   let baseline = {...defaults, backend: null, layers: []};
-  let analyzer = {...defaults}; // {source, window, step, method}: the draft's
+  let analyzer = {...defaults}; // the draft's fft.analyzerPart
   let backend = null;
   let order = []; // layer uids in document (draw) order
   const rows = new Map(); // uid -> row
@@ -160,7 +160,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       inputs.push({input, choice, text});
       choices.append(h('label', {className: 'choice'}, input, text));
     }
-    const element = h('div', {className: 'field', hidden: !specs[key]},
+    const element = h('div', {className: 'field'},
       h('div', {className: 'field-head'},
         h('span', {className: 'field-label', id}, label[0].toUpperCase() + label.slice(1)), marker),
       choices, line, h('p', {className: 'field-help'}, help));
@@ -172,15 +172,18 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         if (text.textContent !== wanted) text.textContent = wanted;
       }
       marker.hidden = analyzer[key] === baseline[key];
+      element.hidden = !specs[key] || !fft.analyzerOptionApplies(key, analyzer.method);
     };
     return {element, refresh: refreshField};
   }
   const windowLineText = h('p', {className: 'meta'});
+  const cyclesLineText = h('p', {className: 'meta'});
   const optionOf = key => fft.ANALYZER_OPTIONS.find(option => option.key === key);
   const optionFields = [
-    analyzerOptionField(optionOf('window'), fft.windowChoiceLabel, fft.windowHelp(program.name), windowLineText),
-    analyzerOptionField(optionOf('step'), fft.windowChoiceLabel, fft.stepHelp(program.name)),
     analyzerOptionField(optionOf('method'), fft.methodLabel, fft.methodHelp(program.name)),
+    analyzerOptionField(optionOf('window'), fft.windowChoiceLabel, fft.windowHelp(program.name), windowLineText),
+    analyzerOptionField(optionOf('cycles'), fft.cyclesLabel, fft.cyclesHelp(program.name), cyclesLineText),
+    analyzerOptionField(optionOf('step'), fft.windowChoiceLabel, fft.stepHelp(program.name)),
   ];
 
   // Restore defaults (D-005): the draft only; Send relaunches for it (D-003).
@@ -1615,8 +1618,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     windowLineText.textContent = fft.windowLine(analyzer.window, context.sampleRate, {
       rateAssumed, method: analyzer.method ?? undefined, step: analyzer.step ?? undefined,
     });
+    cyclesLineText.textContent = fft.cyclesLine(analyzer.cycles, context.sampleRate, {
+      rateAssumed, step: analyzer.step ?? undefined,
+    });
+    const perFrequency = (live ? baseline : analyzer).method === fft.PER_FREQUENCY;
     // D-013: the running window while a run is live, else the draft's until launch.
-    const windowFact = !specs.window ? fft.windowFact(facts.blockSize, facts.sampleRate)
+    const windowFact = perFrequency
+      ? `512–8192 samples, ${(live ? baseline : analyzer).cycles} cycles${live ? '' : ' (until launch)'}`
+      : !specs.window ? fft.windowFact(facts.blockSize, facts.sampleRate)
       : live ? fft.windowFact(facts.blockSize, facts.sampleRate)
         : fft.windowFact(analyzer.window, context.sampleRate, {untilLaunch: true});
     restoreAnalyzer.disabled = busy || !fft.analyzerChanges(analyzer, defaults).length;
@@ -1633,6 +1642,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       fft.sourceLabel(analyzer.source),
       rateAssumed ? `${rate} assumed` : rate,
       facts.fftSize ? `FFT ${facts.fftSize}` : null,
+      analyzer.method === fft.PER_FREQUENCY ? `${analyzer.cycles} cycles` :
       specs.window && Number.isFinite(analyzer.window) ? `${analyzer.window}-sample window` : null,
       specs.step && analyzer.step !== defaults.step ? `${analyzer.step}-sample step` : null,
       specs.method && analyzer.method !== defaults.method ? fft.methodLabel(analyzer.method).toLowerCase() : null,

@@ -23,8 +23,13 @@ Capture, transform, and projection have separate identities:
   `AudioProjection`; the primary projection is never removed.
 
 The analysis window (block size) is a launch parameter, not a layer setting. Since
-2026-12-30 an analysis runs every 512 new samples and longer windows overlap, or follow each other with
-the `separate` analysis method; it is still one capture and one transform.
+2026-12-30 an analysis runs every 512 or 256 new samples and longer windows overlap, or
+follow each other with the `separate` analysis method.
+
+The `per_frequency` method (2026-12-30) runs five FFTs per analysis, one for each window
+size, and blends them into one spectrum (`core/frequency_windows.py`). It keeps this
+decision's rule: one capture, and one analysis result that every layer reads. It adds a
+second, energy-preserving copy of that spectrum when a layer uses `band_energy`.
 
 ## Consequences
 

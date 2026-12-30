@@ -173,7 +173,8 @@ sounddevice callback (PortAudio thread)
     -> copy one mono block, bump generation, wake worker        [no FFT work]
 analysis worker thread ("fft-analysis")
     -> newest generation only (older ones are counted as skipped)
-    -> Hann window -> rfft(n=8192) -> |X|                        [exactly once per generation]
+    -> Hann window -> rfft(n=8192) -> |X|                        [exactly once per generation;
+                                                                  per_frequency: once per window size]
     -> for each projection view: (mean of the bar's bins − the bar's floor, clipped at 0)
          × weight × 2/Σwindow                                  [full-scale units, fft-level-controls M3]
     -> publish each view into its own fixed two-slot transport

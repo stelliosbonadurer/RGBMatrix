@@ -991,7 +991,8 @@
     "true_cli_value": null,
     "choices": [
      "overlapping",
-     "separate"
+     "separate",
+     "per_frequency"
     ],
     "maximum_length": 256
    },
@@ -1020,6 +1021,28 @@
    "argv": [
     "--analysis-step",
     "512"
+   ]
+  },
+  {
+   "parameter": {
+    "name": "window_cycles",
+    "type": "int",
+    "default": 16,
+    "description": "Periods of a frequency in its window, with a window per frequency.",
+    "restart_required": true,
+    "cli_flag": "--window-cycles",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "choices": [
+     8,
+     16,
+     32
+    ]
+   },
+   "value": 16,
+   "argv": [
+    "--window-cycles",
+    "16"
    ]
   },
   {

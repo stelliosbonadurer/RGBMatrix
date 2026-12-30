@@ -7,7 +7,7 @@
                                               [--duration 30] [--settle 5]
                                               [--max-samples 100000]
                                               [--analysis-window <samples>]
-                                              [--analysis-method overlapping|separate]
+                                              [--analysis-method overlapping|separate|per_frequency]
                                               [--analysis-step <samples>]
                                               [--run-plan source:mode:s[:window],...]
                                               [--launch-structure <file.json>]
@@ -362,7 +362,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     check.add_argument(
         "--analysis-method",
-        choices=("overlapping", "separate"),
+        choices=("overlapping", "separate", "per_frequency"),
         help="FFT analysis method for every run. Default: the controller's value.",
     )
     check.add_argument(

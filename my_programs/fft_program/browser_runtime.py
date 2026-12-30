@@ -70,6 +70,7 @@ from core import (  # noqa: E402
 )
 from core.analyzer_registry import STANDARD_ANALYZER_TYPE  # noqa: E402
 from core.frame_rate import FrameRateCounter  # noqa: E402
+from core.frequency_windows import LONGEST_WINDOW  # noqa: E402
 from matrix_controller.runtime_transport import RuntimeControlError  # noqa: E402
 from runtime_control import FftRuntimeController  # noqa: E402
 from structural_control import (  # noqa: E402
@@ -78,7 +79,7 @@ from structural_control import (  # noqa: E402
 )
 
 ANALYSIS_WINDOWS = (512, 1024, 2048, 4096, 8192)
-ANALYSIS_METHODS = ("overlapping", "separate")
+ANALYSIS_METHODS = ("overlapping", "separate", "per_frequency")
 ANALYSIS_STEPS = (256, 512)
 
 
@@ -153,6 +154,7 @@ class BrowserFftRuntime:
         analysis_window: int = 512,
         analysis_method: str = "overlapping",
         analysis_step: int = 512,
+        window_cycles: int = 16,
         width: int = 64,
         height: int = 64,
         launch_structure: str | None = None,
@@ -172,9 +174,12 @@ class BrowserFftRuntime:
         settings.audio = replace(
             settings.audio,
             device=BROWSER_DEVICE,
-            block_size=analysis_window,
+            block_size=(
+                LONGEST_WINDOW if analysis_method == "per_frequency" else analysis_window
+            ),
             analysis_method=analysis_method,
             max_hop_size=analysis_step,
+            window_cycles=window_cycles,
             source_id="usb-mic",
             resolved_device=BROWSER_DEVICE,
             resolved_sample_rate=int(sample_rate),

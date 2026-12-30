@@ -328,7 +328,7 @@ test('the analysis window is one unsent change, and Load counts only output and 
 test('the window reads in samples and time at the page rate (fft-analysis-window D-007, D-013)', () => {
   const windowSpec = {name: 'analysis_window', choices: [512, 2048], default: 512};
   const specs = fft.analyzerSpecs([windowSpec]);
-  const defaults = {source: 'usb-mic', window: 512, step: null, method: null};
+  const defaults = {source: 'usb-mic', window: 512, step: null, method: null, cycles: null};
   assert.deepEqual(fft.analyzerDefaults({default: 'usb-mic'}, specs), defaults);
   assert.deepEqual(fft.analyzerDefaults({default: 'usb-mic'}, {}), {...defaults, window: null});
   // Restore defaults has nothing to do only when every setting is already the default (D-005).
@@ -467,8 +467,8 @@ test('the step and method are launch options, unsent changes, and relaunch reaso
     {name: 'analysis_method', default: 'overlapping'}, {name: 'analysis_step', default: 512},
   ]);
   const defaults = fft.analyzerDefaults({default: 'usb-mic'}, specs);
-  assert.deepEqual(defaults, {source: 'usb-mic', window: 512, step: 512, method: 'overlapping'});
-  const draft = {source: 'usb-mic', window: 2048, step: 256, method: 'separate'};
+  assert.deepEqual(defaults, {source: 'usb-mic', window: 512, step: 512, method: 'overlapping', cycles: null});
+  const draft = {source: 'usb-mic', window: 2048, step: 256, method: 'separate', cycles: null};
   const values = {audio_source: 'usb-mic', analysis_window: 2048, analysis_step: 256, analysis_method: 'separate'};
   assert.deepEqual(fft.analyzerValues(draft, specs), values);
   const baseline = {...defaults, backend: 'direct', layers: []};
@@ -482,7 +482,7 @@ test('the step and method are launch options, unsent changes, and relaunch reaso
   assert.deepEqual(fft.analyzerLaunched({audio_source: 'bluetooth'}, specs, defaults), {...defaults, source: 'bluetooth'});
   // An older controller lists neither, so neither is kept, sent, or a reason.
   const older = fft.analyzerSpecs([{name: 'analysis_window', default: 512}]);
-  assert.deepEqual(fft.analyzerLaunched(values, older, defaults), {source: 'usb-mic', window: 2048, step: null, method: null});
+  assert.deepEqual(fft.analyzerLaunched(values, older, defaults), {source: 'usb-mic', window: 2048, step: null, method: null, cycles: null});
   assert.deepEqual(fft.relaunchReasons({status, draft, specs: older, matrixChanged: false}), []);
 });
 
@@ -495,6 +495,21 @@ test('the update rate follows the step and method; the detail does not', () => {
   assert.equal(fft.windowLine(512, 44100, {method: 'separate'}), fft.windowLine(512, 44100));
   assert.equal(fft.methodLabel('separate'), 'Separate windows');
   assert.equal(fft.methodLabel('later'), 'later');
+});
+
+test('a window per frequency has its own setting in place of the window', () => {
+  assert.deepEqual(['window', 'step', 'method', 'cycles'].filter(key => fft.analyzerOptionApplies(key, 'per_frequency')),
+    ['step', 'method', 'cycles']);
+  for (const method of ['overlapping', 'separate', null]) {
+    assert.deepEqual(['window', 'step', 'method', 'cycles'].filter(key => fft.analyzerOptionApplies(key, method)),
+      ['window', 'step', 'method']);
+  }
+  assert.equal(fft.cyclesLine(16, 44100, {step: 256}),
+    '8192 samples up to 86.1 Hz, shrinking to 512 from 1.38 kHz up, 172 analyses per second.');
+  assert.match(fft.cyclesLine(8, 48000, {rateAssumed: true}), /46\.9 Hz.*750 Hz.*93\.8 analyses.*assumed until launch/);
+  assert.equal(fft.cyclesLine(16, null), '16 periods of each frequency in its window.');
+  assert.deepEqual([8, 16, 32, 5].map(fft.cyclesLabel),
+    ['Faster · 8 cycles', 'Balanced · 16 cycles', 'More detail · 32 cycles', '5 cycles']);
 });
 
 test('row summaries and Hz formatting', () => {

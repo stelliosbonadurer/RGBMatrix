@@ -765,7 +765,7 @@ details.panel[open] > summary { margin-bottom: 12px; }
 .fft-editor { display: grid; gap: 14px; min-width: 0; }
 .fft-editor > * { min-width: 0; }
 
-.analyzer-row .value-table { margin-top: 4px; }
+.analyzer-row .value-table { margin-top: 4px; grid-template-columns: max-content minmax(0, 1fr); }
 .analyzer-row .summary-hint { overflow-wrap: anywhere; }
 
 .choice-row { display: flex; flex-wrap: wrap; gap: 8px; }
