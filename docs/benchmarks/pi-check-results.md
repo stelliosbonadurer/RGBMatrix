@@ -198,3 +198,32 @@ default is the `high` latency.
 - The Bluetooth loopback also delivered 512, 256, and 128 without loss (10%, 55%, and
   78% bunched), but with no phone connected and on the loopback's other capture end.
 - Nothing changed: blocks stay at 512 samples with the default latency.
+
+## A 256-sample mic period with a larger buffer (2026-12-30)
+
+The gap left above: USB mic alone, visualizer stopped, GIL held 7 ms at a time, 8 s per
+row, no overflows in any. "New pictures" is computed from the callback times: how many
+frames of a 134 Hz panel would show a new 512-sample result. The visualizer itself
+reported 54–55 per second with the first row's settings.
+
+| Block | Latency | ALSA period / buffer | Sound received | New pictures/s |
+| ---: | --- | --- | ---: | ---: |
+| 512 | high (as used so far) | 512 / 2048 | 100% | 52.7, 52.7 |
+| 256 | 0.012 s | 256 / 768 | 100% | 83.5 |
+| 256 | 0.0175 s | 256 / 1024 | 100% | 83.4 |
+| 256 | 0.0235 s | 512 / 1536 | 100% | 52.9 |
+| 256 | 0.029 s | 512 / 1536 | 100% | 53.3 |
+
+**Chosen:** 256 with 0.0175 s, the larger of the two buffers that keep a 256 period.
+
+On the Mac, the visualizer's own callback, worker, and three `current-bars` layers with
+a simulated panel (134.6 Hz, swaps that hold the GIL) and blocks spaced like the idle Pi
+measurements, two 5 s runs each:
+
+| Block | New results shown/s | Analyzed | Callback CPU |
+| ---: | ---: | ---: | ---: |
+| 512 | 57.4, 57.4 | 70–71% | 1.7 ms/s |
+| 256 | 79.6, 80.6 | 100% | 2.3 ms/s |
+| 128 (evenly spaced: its Pi timing isn't known) | 86.0, 85.6 | 100% | 3.1 ms/s |
+
+Not measured: 256 in the visualizer on the Pi, or 128 with a small driver period.

@@ -19,6 +19,8 @@ AUDIO_SOURCE_IDS = (USB_MIC_SOURCE, BLUETOOTH_SOURCE)
 _BLUETOOTH_DEVICE_SELECTOR = "hw:10,1"
 _CAPTURE_CHANNELS = 1
 _CAPTURE_DTYPE = "float32"
+# Block sizes the USB mic may be opened with: each divides the 512-sample hop.
+_USB_BLOCK_SIZES = (128, 256, 512)
 # snd-aloop gives both halves of the cable one format: whichever side opens first
 # sets it and the other must match. The bridge pins its playback side to mono
 # 44.1 kHz S32LE (deploy/bluetooth-audio), so the FFT captures int32 too (mono, at
@@ -83,8 +85,19 @@ def resolve_audio_source(
             f"{source_id} audio input does not support mono capture"
         )
 
+    capture = {}
+    if source_id == USB_MIC_SOURCE:
+        if audio_settings.usb_block_size not in _USB_BLOCK_SIZES:
+            raise AudioSourceResolutionError(
+                f"settings audio.usb_block_size must be one of {_USB_BLOCK_SIZES}"
+            )
+        capture = {
+            "capture_block_size": audio_settings.usb_block_size,
+            "capture_latency": audio_settings.usb_latency,
+        }
     return replace(
         audio_settings,
+        **capture,
         device=selector,
         source_id=source_id,
         resolved_device=device_name,

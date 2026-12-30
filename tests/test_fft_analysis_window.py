@@ -154,6 +154,9 @@ class AnalysisMethodPrecedenceTests(unittest.TestCase):
                 with self.subTest(window=window, method=method):
                     audio = AudioSettings(block_size=window, analysis_method=method)
                     self.assertEqual((audio.callback_size, audio.hop_size), (512, hop))
+                    # Smaller capture blocks don't change how often it analyzes.
+                    audio.capture_block_size = 256
+                    self.assertEqual((audio.callback_size, audio.hop_size), (256, hop))
 
 
 class MainWiringTests(unittest.TestCase):
@@ -218,6 +221,7 @@ class AnalysisWindowReachesTheAnalyzerTests(unittest.TestCase):
         )
         self.assertEqual(_audio_format(audio), {
             "sample_rate": 44_100, "block_size": 4096, "hop_size": 512,
+            "callback_size": 512,
         })
 
     def test_telemetry_reports_a_separate_windows_hop(self) -> None:
@@ -228,7 +232,7 @@ class AnalysisWindowReachesTheAnalyzerTests(unittest.TestCase):
 
     def test_the_page_states_the_analyzers_hop(self) -> None:
         script = (ROOT / "matrix_controller/static/js/programs/fft.js").read_text(encoding="utf-8")
-        self.assertIn(f"HOP_SAMPLES = {AudioSettings().max_callback_size};", script)
+        self.assertIn(f"HOP_SAMPLES = {AudioSettings().max_hop_size};", script)
 
 
 if __name__ == "__main__":

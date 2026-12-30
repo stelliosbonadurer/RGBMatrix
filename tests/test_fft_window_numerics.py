@@ -653,7 +653,7 @@ class OverlappingWindowTests(unittest.TestCase):
     def test_a_hop_that_does_not_divide_the_window_is_refused(self) -> None:
         with self.assertRaisesRegex(ValueError, "multiple of the callback"):
             AudioProcessor(
-                AudioSettings(block_size=1024, max_callback_size=500),
+                AudioSettings(block_size=1024, capture_block_size=500),
                 Settings().frequency, Settings().sensitivity, 64,
             )
 
@@ -725,6 +725,39 @@ class SeparateWindowTests(unittest.TestCase):
         processor = self._separate(HOP)
         self.assertIsNone(processor._window_buffer)
         self.assertEqual(processor.audio_settings.hop_size, HOP)
+
+
+class CaptureBlockTests(unittest.TestCase):
+    """Smaller capture blocks give the same results, as often, as 512-sample ones."""
+
+    def _results(self, window: int, method: str, block: int) -> list:
+        base = _processor(window)
+        processor = _setup(AudioProcessor(
+            AudioSettings(block_size=window, analysis_method=method, capture_block_size=block),
+            base.freq_settings, base.sensitivity_settings, 64,
+        ))
+        audio = np.random.default_rng(6).standard_normal(2 * window + 1024) * 0.1
+        results = []
+        for start in range(0, len(audio), block):
+            chunk = audio[start:start + block].reshape(-1, 1).astype(np.float32)
+            processor._audio_callback(chunk, block, None, None)
+            if processor._process_latest_samples_once():
+                results.append((start + block, processor.get_fft_magnitudes().copy()))
+                processor.release_fft_magnitudes()
+        self.assertEqual(processor.sample_generation, len(results))
+        self.assertEqual(processor.skipped_generation_count, 0)
+        return results
+
+    def test_256_and_128_match_512_exactly(self) -> None:
+        for window in WINDOWS:
+            for method in ("overlapping", "separate"):
+                expected = self._results(window, method, 512)
+                for block in (256, 128):
+                    with self.subTest(window=window, method=method, block=block):
+                        got = self._results(window, method, block)
+                        self.assertEqual([end for end, _ in got], [end for end, _ in expected])
+                        for (_, mine), (_, theirs) in zip(got, expected):
+                            np.testing.assert_array_equal(mine, theirs)
 
 
 class CadenceTimingTests(unittest.TestCase):

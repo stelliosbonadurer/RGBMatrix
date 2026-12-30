@@ -103,7 +103,7 @@ export function analyzerValues(draft, windowSpec, methodSpec = null) {
 
 const precise = number => Number(number.toPrecision(3));
 
-// Samples per capture callback: AudioSettings.max_callback_size. Overlapping windows
+// New samples per overlapping analysis: AudioSettings.max_hop_size. Overlapping windows
 // move on by this much, so every length updates equally often. Separate windows move
 // on by their own length.
 export const HOP_SAMPLES = 512;

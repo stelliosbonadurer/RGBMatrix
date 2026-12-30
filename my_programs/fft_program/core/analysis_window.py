@@ -1,7 +1,7 @@
 """Resolve the FFT analysis window and method for a launch (fft-analysis-window D-001, D-009).
 
 The window is ``AudioSettings.block_size``: real samples per Hann window. PortAudio
-delivers at most ``AudioSettings.callback_size`` samples per callback. The method says
+delivers ``AudioSettings.callback_size`` samples per callback. The method says
 how a longer window moves on: overlapping the one before it, or separate from it.
 A managed launch always passes ``--analysis-window`` and ``--analysis-method``. A direct
 run may leave either out, and then a ``--settings`` file's ``audio.block_size`` or

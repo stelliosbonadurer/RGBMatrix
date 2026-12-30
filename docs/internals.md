@@ -213,11 +213,11 @@ Properties that the tests and lessons depend on:
 - `prepare_frame()` returns `None` (skip draw, sleep 1 ms) only until every analyzer
   group has its first result.
 
-PortAudio delivers 512-sample blocks. The callback also keeps references to the last few
-when the analysis window is longer, and the worker joins them in one fixed buffer, so
-windows overlap and each block gets a result. With the `separate` analysis method, the
-callback instead hands over a window only when all its blocks are new, and
-`sample_generation` counts those windows. The window (512 samples by default) is
+PortAudio delivers 256-sample blocks from the USB mic and 512-sample blocks from
+Bluetooth. The callback keeps references to those that fill the analysis window, and the
+worker joins them in one fixed buffer. It hands over a window after every 512 new
+samples, so longer windows overlap; with the `separate` analysis method, only when all
+its samples are new. `sample_generation` counts those hand-overs. The window (512 samples by default) is
 zero-padded to an 8192-point FFT. Zero-padding refines
 the frequency grid but adds no information. Bar edges divide the active range by the
 layer's `frequency_scale`: `log` (`logspace`, the default) or `linear` (`linspace`);
@@ -316,7 +316,7 @@ finishes and its answer is dropped.
 Identities are deliberately separate (fft-modular-runtime M7 D-001/D-002):
 
 - **capture**: device, rate, channels, dtype, and block size (the window; callbacks deliver
-  `callback_size`, at most 512 samples). Exactly one per process;
+  `callback_size`, 256 samples from the USB mic and 512 from Bluetooth). Exactly one per process;
   never open a second `InputStream` for the same device.
 - **transform**: Hann, `block_size`, `fft_size`. Exactly one is supported now;
   `AnalyzerRegistry` rejects a second.

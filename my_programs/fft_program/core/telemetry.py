@@ -192,10 +192,11 @@ def _audio_counters(audio: Any) -> dict[str, int]:
 
 
 def _audio_format(audio: Any) -> dict[str, Optional[int]]:
-    """Sample rate, window (``block_size``), and new samples per analysis (``hop_size``).
+    """Sample rate, window (``block_size``), new samples per analysis (``hop_size``), and
+    samples per capture callback (``callback_size``).
 
     ``sample_generation`` counts hops, so result age and the callback rate are judged in
-    hops: one callback with overlapping windows, one window with separate ones. Any is
+    hops: at most 512 samples with overlapping windows, one window with separate ones. Any is
     ``None`` when unknown, for example when the stream never started.
     """
 
@@ -203,10 +204,12 @@ def _audio_format(audio: Any) -> dict[str, Optional[int]]:
     settings = getattr(audio, "audio_settings", None)
     block_size = int(getattr(settings, "block_size", 0) or 0)
     hop_size = int(getattr(settings, "hop_size", 0) or 0)
+    callback_size = int(getattr(settings, "callback_size", 0) or 0)
     return {
         "sample_rate": sample_rate if sample_rate > 0 else None,
         "block_size": block_size if block_size > 0 else None,
         "hop_size": hop_size if hop_size > 0 else None,
+        "callback_size": callback_size if callback_size > 0 else None,
     }
 
 

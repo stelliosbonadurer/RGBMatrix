@@ -75,7 +75,25 @@ class AudioSourceResolutionTests(unittest.TestCase):
         self.assertEqual(resolved.resolved_sample_rate, 44_100)
         self.assertEqual(resolved.capture_channels, 1)
         self.assertEqual(resolved.capture_dtype, "float32")
+        # docs/benchmarks/pi-check-results.md: 512-sample steps arrive in pairs.
+        self.assertEqual((resolved.capture_block_size, resolved.capture_latency), (256, 0.0175))
+        self.assertEqual((resolved.callback_size, resolved.hop_size), (256, 512))
         self.assertIsNone(original.resolved_device)
+
+    def test_usb_capture_block_comes_from_the_settings_and_is_checked(self):
+        def resolve(size):
+            return resolve_audio_source(
+                "usb-mic", AudioSettings(usb_block_size=size),
+                query_devices=lambda *_args: device("iMM-6C"),
+            )
+
+        for size in (128, 256, 512):
+            self.assertEqual(resolve(size).callback_size, size)
+        for size in (0, 200, 1024, None):
+            with self.subTest(size=size), self.assertRaisesRegex(
+                AudioSourceResolutionError, "usb_block_size"
+            ):
+                resolve(size)
 
     def test_bluetooth_uses_private_loopback_without_falling_back_to_usb(self):
         calls = []
@@ -95,6 +113,7 @@ class AudioSourceResolutionTests(unittest.TestCase):
         self.assertEqual(resolved.source_id, "bluetooth")
         self.assertEqual(resolved.capture_channels, 1)
         self.assertEqual(resolved.capture_dtype, "int32")
+        self.assertEqual((resolved.capture_block_size, resolved.capture_latency), (512, None))
 
     def test_bluetooth_capture_matches_the_bridge_playback_format(self):
         # snd-aloop makes the second side to open match the first, so the FFT

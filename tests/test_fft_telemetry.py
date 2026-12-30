@@ -113,7 +113,7 @@ EXPECTED_KEY_TREE = {
         "visible_pixels_p50": None,
         "visible_pixels_p95": None,
     },
-    "audio": {"sample_rate": None, "block_size": None, "hop_size": None},
+    "audio": {"sample_rate": None, "block_size": None, "hop_size": None, "callback_size": None},
     "audio_counters_start": {key: None for key in _COUNTER_KEYS},
     "audio_counters_end": {key: None for key in _COUNTER_KEYS},
     "audio_counter_deltas": {key: None for key in _COUNTER_KEYS},
@@ -337,7 +337,7 @@ class TelemetrySchemaTests(unittest.TestCase):
             self.assertEqual(summary["schema"], "rgbmatrix-fft-telemetry")
             self.assertEqual(summary["schema_version"], 3)
             self.assertEqual(_key_tree(summary), EXPECTED_KEY_TREE)
-            self.assertEqual(summary["audio"], {"sample_rate": 44100, "block_size": 512, "hop_size": None})
+            self.assertEqual(summary["audio"], {"sample_rate": 44100, "block_size": 512, "hop_size": None, "callback_size": None})
             self.assertEqual(summary["raw_samples"], str(output_path.with_suffix(".npz")))
 
             with np.load(output_path.with_suffix(".npz")) as raw:
@@ -385,7 +385,7 @@ class TelemetrySchemaTests(unittest.TestCase):
             telemetry.write(audio)
 
             summary = json.loads(output_path.read_text(encoding="utf-8"))
-            self.assertEqual(summary["audio"], {"sample_rate": None, "block_size": 512, "hop_size": None})
+            self.assertEqual(summary["audio"], {"sample_rate": None, "block_size": 512, "hop_size": None, "callback_size": None})
 
 
 class PiCheckGateCompatibilityTests(unittest.TestCase):

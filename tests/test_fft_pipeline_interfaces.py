@@ -286,6 +286,20 @@ class AnalysisWorkerLifecycleTests(unittest.TestCase):
             self.started = True
             raise RuntimeError("injected stream start failure")
 
+    def test_the_stream_opens_with_the_capture_block_and_latency(self) -> None:
+        sd_module = AudioProcessor.start.__globals__["sd"]
+        for block, latency in ((512, None), (256, 0.0175)):
+            processor = _processor()
+            processor.audio_settings.capture_block_size = block
+            processor.audio_settings.capture_latency = latency
+            processor.setup()
+            self.RecordingInputStream.instances.clear()
+            with mock.patch.object(sd_module, "InputStream", self.RecordingInputStream):
+                processor.start()
+                processor.stop()
+            opened = self.RecordingInputStream.instances[0].kwargs
+            self.assertEqual((opened["blocksize"], opened["latency"]), (block, latency))
+
     def test_worker_waits_for_callback_and_stops_with_capture(self) -> None:
         processor = _processor()
         processor.setup()

@@ -391,9 +391,9 @@ class AudioProcessor:
 
         # A window longer than one callback block: the callback keeps references to the
         # newest blocks that fill the window, and the worker joins them in one fixed
-        # buffer. None when a block is a window. Overlapping windows are ready after
-        # every block. A separate window is ready once all its blocks are new; its
-        # references wait in ``_ready_blocks`` while the next one fills.
+        # buffer. None when a block is a window. A window is ready after every hop of
+        # new samples. When a hop is several blocks, its references wait in
+        # ``_ready_blocks`` while the next one fills.
         self._window_blocks: Optional[deque[np.ndarray]] = None
         self._window_buffer: Optional[np.ndarray] = None
         self._worker_blocks: list[np.ndarray] = []
@@ -403,6 +403,8 @@ class AudioProcessor:
         if audio_settings.callback_size < audio_settings.block_size:
             if audio_settings.block_size % audio_settings.callback_size:
                 raise ValueError("block_size must be a multiple of the callback size")
+            if audio_settings.hop_size % audio_settings.callback_size:
+                raise ValueError("the hop must be a multiple of the callback size")
             self._blocks_per_analysis = (
                 audio_settings.hop_size // audio_settings.callback_size
             )
@@ -500,8 +502,8 @@ class AudioProcessor:
         silence = np.zeros(size, dtype=np.float32)
         count = self.audio_settings.block_size // size
         self._window_blocks = deque([silence] * count, maxlen=count)
-        separate = self._blocks_per_analysis > 1
-        self._ready_blocks = [silence] * count if separate else self._window_blocks
+        waits = self._blocks_per_analysis > 1
+        self._ready_blocks = [silence] * count if waits else self._window_blocks
         self._blocks_until_ready = self._blocks_per_analysis
 
     def keep_recent(self, seconds: float) -> None:
@@ -716,7 +718,7 @@ class AudioProcessor:
             samples = self.latest_samples
             generation = self.sample_generation
             if self._window_blocks is not None:
-                # At most 16 references, so the callback waits for no sample copy.
+                # References only (64 for 8192 samples in 128s), so the callback waits for no sample copy.
                 self._worker_blocks[:] = self._ready_blocks
 
         state = self._worker_state
@@ -865,9 +867,9 @@ class AudioProcessor:
                 if self._blocks_per_analysis > 1:
                     self._blocks_until_ready -= 1
                     if self._blocks_until_ready:
-                        return  # part of a separate window: nothing to analyze yet
+                        return  # part of a hop: nothing to analyze yet
                     self._blocks_until_ready = self._blocks_per_analysis
-                    self._ready_blocks[:] = self._window_blocks  # at most 16 references
+                    self._ready_blocks[:] = self._window_blocks  # references only
             # One generation is one window ready to analyze, not always one callback.
             self.sample_generation += 1
         self._analysis_wake.set()
@@ -884,6 +886,7 @@ class AudioProcessor:
                 channels=self.audio_settings.capture_channels,
                 samplerate=self.sample_rate,
                 blocksize=self.audio_settings.callback_size,
+                latency=self.audio_settings.capture_latency,
                 dtype=self.audio_settings.capture_dtype,
                 callback=self._audio_callback
             )

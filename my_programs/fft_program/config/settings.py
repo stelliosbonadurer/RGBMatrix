@@ -22,10 +22,16 @@ class AudioSettings:
     #device: int = 0  # USB PnP Sound Device (sounddevice index 0)
     device: str = 'iMM-6C'  # Use device name instead of index
     block_size: int = 512   # Real audio samples in each Hann window (the analysis window)
-    # How a window longer than one callback moves on: 'overlapping' analyzes the newest
-    # window after every callback, 'separate' waits for a window of all-new samples.
+    # How the window moves on: 'overlapping' analyzes the newest window after every
+    # max_hop_size samples (~11.6 ms at 44.1 kHz), 'separate' waits for a window of
+    # all-new samples.
     analysis_method: str = 'overlapping'
-    max_callback_size: int = 512  # Most samples per capture callback (~11.6 ms at 44.1 kHz)
+    max_hop_size: int = 512
+    # USB mic capture: samples per callback, and seconds of latency asked of PortAudio.
+    # Together they make ALSA work in 256-sample steps with a 1024-sample buffer. In
+    # 512-sample steps this mic's blocks arrive in pairs (docs/benchmarks).
+    usb_block_size: int = 256
+    usb_latency: float = 0.0175
     fft_size: int = 8192    # Zero-pad to this size for better freq resolution
     channel: int = 0
     sleep_delay: float = 0.005  # Pause between frames with fixed pacing (core/pacing.py)
@@ -36,16 +42,20 @@ class AudioSettings:
     resolved_sample_rate: int | None = None
     capture_channels: int = 1
     capture_dtype: str = 'float32'
+    capture_block_size: int = 512
+    capture_latency: float | None = None  # None: PortAudio's default
 
     @property
     def callback_size(self) -> int:
         """Samples per capture callback, with either analysis method."""
-        return min(self.block_size, self.max_callback_size)
+        return min(self.capture_block_size, self.hop_size)
 
     @property
     def hop_size(self) -> int:
         """New samples per analysis: how far the analysis window moves each time."""
-        return self.block_size if self.analysis_method == 'separate' else self.callback_size
+        if self.analysis_method == 'separate':
+            return self.block_size
+        return min(self.block_size, self.max_hop_size)
 
 
 @dataclass
