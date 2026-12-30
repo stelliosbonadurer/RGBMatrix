@@ -78,6 +78,7 @@ from structural_control import (  # noqa: E402
 )
 
 ANALYSIS_WINDOWS = (512, 1024, 2048, 4096, 8192)
+ANALYSIS_METHODS = ("overlapping", "separate")
 
 
 class ArrayCanvas:
@@ -149,6 +150,7 @@ class BrowserFftRuntime:
         *,
         sample_rate: int,
         analysis_window: int = 512,
+        analysis_method: str = "overlapping",
         width: int = 64,
         height: int = 64,
         launch_structure: str | None = None,
@@ -156,6 +158,8 @@ class BrowserFftRuntime:
     ) -> None:
         if analysis_window not in ANALYSIS_WINDOWS:
             raise ValueError(f"analysis_window must be one of {ANALYSIS_WINDOWS}")
+        if analysis_method not in ANALYSIS_METHODS:
+            raise ValueError(f"analysis_method must be one of {ANALYSIS_METHODS}")
         if not isinstance(_SOUND_DEVICE, _BrowserSoundDevice):
             raise RuntimeError("a real sounddevice module is loaded; use main.py instead")
         _SOUND_DEVICE.sample_rate = int(sample_rate)
@@ -165,6 +169,7 @@ class BrowserFftRuntime:
             settings.audio,
             device=BROWSER_DEVICE,
             block_size=analysis_window,
+            analysis_method=analysis_method,
             source_id="usb-mic",
             resolved_device=BROWSER_DEVICE,
             resolved_sample_rate=int(sample_rate),
@@ -174,7 +179,7 @@ class BrowserFftRuntime:
         self.settings = settings
         self.width = width
         self.height = height
-        self.block_size = settings.audio.hop_size  # samples per push_block
+        self.block_size = settings.audio.callback_size  # samples per push_block
         self.canvas = ArrayCanvas(width, height)
 
         # From here to the coordinator, the same construction as main.py.

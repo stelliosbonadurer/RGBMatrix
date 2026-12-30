@@ -981,6 +981,28 @@
   },
   {
    "parameter": {
+    "name": "analysis_method",
+    "type": "enum",
+    "default": "overlapping",
+    "description": "How one analysis window follows another.",
+    "restart_required": true,
+    "cli_flag": "--analysis-method",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "choices": [
+     "overlapping",
+     "separate"
+    ],
+    "maximum_length": 256
+   },
+   "value": "overlapping",
+   "argv": [
+    "--analysis-method",
+    "overlapping"
+   ]
+  },
+  {
+   "parameter": {
     "name": "radius_km",
     "type": "float",
     "default": 15.0,

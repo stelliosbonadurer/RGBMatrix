@@ -143,7 +143,7 @@ def _processor(
 
 
 def _bars(processor: AudioProcessor, samples: np.ndarray) -> np.ndarray:
-    hop = processor.audio_settings.hop_size
+    hop = processor.audio_settings.callback_size
     for start in range(0, len(samples), hop):  # a longer window fills hop by hop
         block = samples[start:start + hop].reshape(-1, 1).astype(np.float32)
         processor._audio_callback(block, hop, None, None)
@@ -543,7 +543,7 @@ def _simulate(block_size: int, *, auto_level: bool) -> dict:
 
     settings = _presentation_settings(auto_level=auto_level)
     settings.audio.block_size = block_size
-    settings.audio.max_hop_size = block_size  # separate windows: the slow cadences
+    settings.audio.analysis_method = "separate"  # the slow cadences
     processor = _setup(AudioProcessor(
         settings.audio, settings.frequency, settings.sensitivity, 64
     ))
@@ -576,7 +576,10 @@ def _simulate(block_size: int, *, auto_level: bool) -> dict:
             for k in range(callbacks + 1, due + 1):
                 block_end = k * hop
                 samples = tone if TONE_ON < block_end <= TONE_OFF else silence
-                processor._audio_callback(samples.reshape(-1, 1), block_size, None, None)
+                for start in range(0, block_size, HOP):
+                    processor._audio_callback(
+                        samples[start:start + HOP].reshape(-1, 1), HOP, None, None
+                    )
             callbacks = due
             processor._process_latest_samples_once()
         smoothed = plan.prepare_frame()
@@ -648,11 +651,80 @@ class OverlappingWindowTests(unittest.TestCase):
         self.assertFalse(any(block.any() for block in processor._window_blocks))
 
     def test_a_hop_that_does_not_divide_the_window_is_refused(self) -> None:
-        with self.assertRaisesRegex(ValueError, "multiple of the hop"):
+        with self.assertRaisesRegex(ValueError, "multiple of the callback"):
             AudioProcessor(
-                AudioSettings(block_size=1024, max_hop_size=500),
+                AudioSettings(block_size=1024, max_callback_size=500),
                 Settings().frequency, Settings().sensitivity, 64,
             )
+
+
+class SeparateWindowTests(unittest.TestCase):
+    """The separate method: callbacks stay at 512 samples, each window is all new."""
+
+    _push = OverlappingWindowTests._push
+
+    def _separate(self, window: int) -> AudioProcessor:
+        processor = _processor(window)
+        return _setup(AudioProcessor(
+            AudioSettings(block_size=window, analysis_method="separate"),
+            processor.freq_settings, processor.sensitivity_settings, 64,
+        ))
+
+    def _expected(self, processor: AudioProcessor, samples: np.ndarray) -> np.ndarray:
+        bars = np.zeros(64, dtype=np.float32)
+        processor._analyze_into(samples, processor.active_plan, bars)
+        return bars
+
+    def test_one_result_per_window_over_exactly_its_own_samples(self) -> None:
+        rng = np.random.default_rng(4)
+        for window in WINDOWS:
+            audio = (rng.standard_normal(3 * window) * 0.1).astype(np.float32)
+            processor = self._separate(window)
+            self.assertEqual(processor.audio_settings.callback_size, HOP)
+            for start in range(0, len(audio), HOP):
+                self._push(processor, audio[start:start + HOP])
+                end = start + HOP
+                analyzed = processor._process_latest_samples_once()
+                with self.subTest(window=window, end=end):
+                    self.assertEqual(analyzed, end % window == 0)
+                    if analyzed:
+                        np.testing.assert_array_equal(
+                            processor.get_fft_magnitudes(),
+                            self._expected(processor, audio[end - window:end]),
+                        )
+                        processor.release_fft_magnitudes()
+            # Counted in windows, so nothing reads as skipped.
+            self.assertEqual(processor.sample_generation, 3)
+            self.assertEqual(processor.skipped_generation_count, 0)
+
+    def test_a_late_worker_still_gets_the_finished_window(self) -> None:
+        audio = (np.random.default_rng(5).standard_normal(2048 + 3 * HOP) * 0.1).astype(np.float32)
+        processor = self._separate(2048)
+        for start in range(0, len(audio), HOP):
+            self._push(processor, audio[start:start + HOP])
+        self.assertTrue(processor._process_latest_samples_once())
+        np.testing.assert_array_equal(
+            processor.get_fft_magnitudes(), self._expected(processor, audio[:2048])
+        )
+
+    def test_a_restart_forgets_a_part_filled_window(self) -> None:
+        processor = self._separate(1024)
+        self._push(processor, np.ones(HOP))
+        processor._clear_window()
+        self._push(processor, np.ones(HOP))
+        self.assertEqual(processor.sample_generation, 0)
+        self._push(processor, np.ones(HOP))
+        self.assertEqual(processor.sample_generation, 1)
+
+    def test_a_callback_status_counts_while_a_window_fills(self) -> None:
+        processor = self._separate(2048)
+        processor._audio_callback(np.zeros((HOP, 1), dtype=np.float32), HOP, None, "overflow")
+        self.assertEqual((processor.callback_status_count, processor.sample_generation), (1, 0))
+
+    def test_512_is_the_same_with_either_method(self) -> None:
+        processor = self._separate(HOP)
+        self.assertIsNone(processor._window_buffer)
+        self.assertEqual(processor.audio_settings.hop_size, HOP)
 
 
 class CadenceTimingTests(unittest.TestCase):

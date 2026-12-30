@@ -208,9 +208,9 @@ class RegistryTests(unittest.TestCase):
     def test_analyzer_settings_are_the_only_fft_launch_options(self) -> None:
         # D-050: each layer's theme, gradient, and overflow live in the layer
         # structure. main.py's flags come from the same specs. fft-analysis-window
-        # D-001 adds the analysis window.
+        # D-001 adds the analysis window; the analysis method joined it later.
         fft = self.registry.get("fft")
-        expected = ["audio_source", "analysis_window"]
+        expected = ["audio_source", "analysis_window", "analysis_method"]
         self.assertEqual([parameter.name for parameter in fft.parameters], expected)
         self.assertEqual(
             [parameter.name for parameter in application_parameters("fft")], expected
@@ -271,6 +271,18 @@ class RegistryTests(unittest.TestCase):
         for raw in ("1000", "2048.0", "big"):
             with self.subTest(raw=raw), self.assertRaises(argparse.ArgumentError):
                 parser.parse_args(["--analysis-window", raw])
+
+    def test_fft_analysis_method_is_a_choice_defaulting_to_overlapping(self) -> None:
+        fft = self.registry.get("fft")
+        method = fft.parameter("analysis_method")
+        self.assertEqual(
+            (method.default, method.choices), ("overlapping", ("overlapping", "separate"))
+        )
+        for values, expected in (({}, "overlapping"), ({"analysis_method": "separate"}, "separate")):
+            argv = fft.build_argv("/fixed/python", fft.validate_parameters(values))
+            self.assertEqual(argv[argv.index("--analysis-method") + 1], expected)
+        with self.assertRaisesRegex(ValidationError, "analysis_method"):
+            fft.validate_parameters({"analysis_method": "wavelet"})
 
     def test_configured_analysis_window_default_must_be_a_choice(self) -> None:
         configured = build_default_registry(parameter_defaults={"fft": {"analysis_window": 2048}})

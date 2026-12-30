@@ -1101,6 +1101,24 @@ class AnalysisWindowCheckTests(TempHostCase):
         self.assertEqual([item["window"] for item in result["runs"]], [2048] * 3)
         self.assertEqual(host.names().count("stop"), 1)
 
+    def test_the_analysis_method_replaces_the_controllers(self):
+        argv = [*WINDOW_ARGV, "--analysis-method", "overlapping"]
+        host = self.window_host(argv_result=window_launch(argv))
+        code, result, _ = _check(host, "--analysis-method", "separate")
+        self.assertEqual(code, remote.EXIT_OK, result.get("errors"))
+        for call in self.foreground(host):
+            run = list(call[2])
+            self.assertEqual(run.count("--analysis-method"), 1)
+            self.assertEqual(run[run.index("--analysis-method") + 1], "separate")
+
+    def test_a_checkout_without_the_method_option_is_refused(self):
+        self.assert_refused(self.window_host(), "no analysis method option",
+                            "--analysis-method", "separate")
+
+    def test_an_unknown_method_is_refused(self):
+        self.assert_refused(self.window_host(), "must be one of",
+                            "--analysis-method", "wavelet")
+
     def test_without_a_window_the_controller_argv_is_unchanged(self):
         host = self.window_host()
         code, result, _ = _check(host)

@@ -1981,7 +1981,7 @@ class OpenAccessTests(unittest.TestCase):
         fft = next(item for item in body["visualizations"] if item["id"] == "fft")
         self.assertEqual(
             [parameter["name"] for parameter in fft["parameters"]],
-            ["audio_source", "analysis_window"],
+            ["audio_source", "analysis_window", "analysis_method"],
         )
         window = fft["parameters"][1]
         self.assertEqual(

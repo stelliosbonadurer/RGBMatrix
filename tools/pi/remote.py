@@ -42,6 +42,7 @@ EXIT_OPERATION_FAILED = 3
 TELEMETRY_SCHEMA = "rgbmatrix-fft-telemetry"
 TELEMETRY_SCHEMA_VERSION = 3
 OUTPUT_MODES = ("direct", "pillow-bulk")
+ANALYSIS_METHODS = ("overlapping", "separate")
 AUDIO_SOURCES = ("usb-mic", "bluetooth")
 MIN_ANALYZED_PUBLISHED_FRACTION = 0.95
 RESULT_AGE_LIMIT_BLOCKS = 2
@@ -1356,6 +1357,19 @@ def _with_analysis_window(argv: Sequence[str], window: int) -> list[str]:
     return updated
 
 
+def _with_analysis_method(argv: Sequence[str], method: str) -> list[str]:
+    """Replace the controller-generated analysis method."""
+
+    if method not in ANALYSIS_METHODS:
+        raise Refused(f"analysis method must be one of: {', '.join(ANALYSIS_METHODS)}")
+    updated = list(argv)
+    try:
+        updated[updated.index("--analysis-method") + 1] = method
+    except (ValueError, IndexError) as exc:
+        raise Refused("this checkout's FFT has no analysis method option") from exc
+    return updated
+
+
 def _check_windows(launch: dict[str, Any], runs: Sequence[PlannedRun]) -> None:
     """Refuse, before anything changes, a window this checkout wouldn't launch."""
 
@@ -1438,6 +1452,7 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
               settle: float, duration: float, max_samples: int,
               run_plan: Optional[Sequence[RunPlanEntry]] = None,
               analysis_window: Optional[int] = None,
+              analysis_method: Optional[str] = None,
               launch_structure: Optional[str] = None,
               pacings: Optional[Sequence[str]] = None,
               install_signals: bool = True) -> int:
@@ -1460,6 +1475,8 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
                 f" not detached at {target}; run deploy first"
             )
         launch = fft_launch(host)
+        if analysis_method is not None:
+            launch["argv"] = _with_analysis_method(launch["argv"], analysis_method)
         runs_to_execute = planned_runs(modes, duration, run_plan, analysis_window)
         if run_plan is not None:
             _with_audio_source(launch["argv"], run_plan[0][0])
@@ -2674,6 +2691,7 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--duration", type=float, required=True)
     check.add_argument("--run-plan", type=parse_run_plan)
     check.add_argument("--analysis-window", type=int)
+    check.add_argument("--analysis-method")
     check.add_argument("--max-samples", type=int, required=True)
     check.add_argument("--launch-structure")
     check.add_argument("--pacing")
@@ -2711,6 +2729,7 @@ def main(argv: Optional[Sequence[str]] = None,
         host, report, sha=args.sha, modes=[m for m in args.modes.split(",") if m],
         settle=args.settle, duration=args.duration, max_samples=args.max_samples,
         run_plan=args.run_plan, analysis_window=args.analysis_window,
+        analysis_method=args.analysis_method,
         launch_structure=args.launch_structure,
         pacings=None if args.pacing is None else args.pacing.split(","),
     )

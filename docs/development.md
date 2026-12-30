@@ -296,6 +296,9 @@ line. Telemetry's result age and unique FPS follow the result the frame shows: t
 visible bars layer's, on its own range, or without bars the first one the frame reads. A
 scene with no visible layer has neither, so `result_age_p95` fails and means nothing.
 
+**Analysis method.** `check --analysis-method separate` (or `overlapping`) replaces the
+controller argv's value for every run, and refuses a checkout without the option.
+
 **Analysis window** (fft-analysis-window D-017). `check --analysis-window N` replaces
 the controller argv's `--analysis-window` value for every run; a run-plan entry's
 fourth field overrides it for that run. A run with a window gets `-w<N>` in its label
@@ -322,7 +325,7 @@ if you choose.
 - `sample_count` > 0 and the `analysis_sequence` delta > 0;
 - `analyzed_published_fraction` ≥ 0.95;
 - `latency.result_age.p95_ms` < 2 × `hop_size` / `sample_rate`: 23.22 ms at
-  44.1 kHz for every window. A commit from before overlapping windows reports no
+  44.1 kHz for every overlapping window, and two windows with the `separate` method. A commit from before overlapping windows reports no
   `hop_size`; its window is used, so 371.5 ms at 8192;
 - `callback_rate` (fft-analysis-window D-018): callbacks per second,
   `audio_counter_deltas.sample_generation / measured_duration_seconds`, within 2% of

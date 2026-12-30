@@ -40,6 +40,7 @@ try:
     from config.settings import AudioSettings, Settings, load_settings  # noqa: E402
     from core.analysis_window import (  # noqa: E402
         AnalysisWindowError,
+        resolve_analysis_method,
         resolve_analysis_window,
     )
     from core.analyzer_registry import (  # noqa: E402
@@ -70,6 +71,7 @@ from matrix_controller.definitions import application_parameters  # noqa: E402
 
 
 WINDOW = next(p for p in application_parameters("fft") if p.name == "analysis_window")
+METHOD = next(p for p in application_parameters("fft") if p.name == "analysis_method")
 CHOICES = (512, 1024, 2048, 4096, 8192)
 
 
@@ -123,16 +125,49 @@ class AnalysisWindowPrecedenceTests(unittest.TestCase):
                 resolve_analysis_window(None, load_settings(str(path)).audio, WINDOW)
 
 
+class AnalysisMethodPrecedenceTests(unittest.TestCase):
+    """The method follows the window's rule: the flag, else the settings file's."""
+
+    def test_flag_then_settings_then_overlapping(self) -> None:
+        separate = AudioSettings(block_size=2048, analysis_method="separate")
+        for flag, audio, expected in (
+            (None, AudioSettings(), "overlapping"),
+            (None, separate, "separate"),
+            ("overlapping", separate, "overlapping"),
+            ("separate", AudioSettings(), "separate"),
+        ):
+            with self.subTest(flag=flag, settings=audio.analysis_method):
+                resolved = resolve_analysis_method(flag, audio, METHOD)
+                self.assertEqual(resolved.analysis_method, expected)
+                self.assertEqual(resolved.block_size, audio.block_size)
+
+    def test_a_settings_method_outside_the_choices_is_refused(self) -> None:
+        for value in ("wavelet", "", None, 1):
+            with self.subTest(value=value), self.assertRaisesRegex(
+                AnalysisWindowError, r"audio\.analysis_method"
+            ):
+                resolve_analysis_method(None, AudioSettings(analysis_method=value), METHOD)
+
+    def test_hop_and_callback_sizes(self) -> None:
+        for window in CHOICES:
+            for method, hop in (("overlapping", 512), ("separate", window)):
+                with self.subTest(window=window, method=method):
+                    audio = AudioSettings(block_size=window, analysis_method=method)
+                    self.assertEqual((audio.callback_size, audio.hop_size), (512, hop))
+
+
 class MainWiringTests(unittest.TestCase):
     def test_main_resolves_the_window_before_the_matrix_and_analyzer(self) -> None:
         source = (FFT_ROOT / "main.py").read_text(encoding="utf-8")
         self.assertIn('"analysis_window": None', source)
         settings = source.index("settings = load_settings(settings_path)")
         window = source.index("settings.audio = resolve_analysis_window(")
+        method = source.index("settings.audio = resolve_analysis_method(")
         matrix = source.index("if not app.initialize_matrix():")
         analyzer = source.index("analyzer_registry = AnalyzerRegistry(")
         self.assertLess(settings, window)
-        self.assertLess(window, matrix)
+        self.assertLess(window, method)
+        self.assertLess(method, matrix)
         self.assertLess(matrix, analyzer)
 
 
@@ -185,9 +220,15 @@ class AnalysisWindowReachesTheAnalyzerTests(unittest.TestCase):
             "sample_rate": 44_100, "block_size": 4096, "hop_size": 512,
         })
 
+    def test_telemetry_reports_a_separate_windows_hop(self) -> None:
+        # The Pi check judges the rate and result age by this.
+        audio = SimpleNamespace(sample_rate=44_100, audio_settings=AudioSettings(
+            block_size=4096, analysis_method="separate"))
+        self.assertEqual(_audio_format(audio)["hop_size"], 4096)
+
     def test_the_page_states_the_analyzers_hop(self) -> None:
         script = (ROOT / "matrix_controller/static/js/programs/fft.js").read_text(encoding="utf-8")
-        self.assertIn(f"HOP_SAMPLES = {AudioSettings().max_hop_size};", script)
+        self.assertIn(f"HOP_SAMPLES = {AudioSettings().max_callback_size};", script)
 
 
 if __name__ == "__main__":

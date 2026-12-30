@@ -23,6 +23,7 @@ All settings are defined in `config/settings.py` as dataclasses. You can modify 
 | Argument | Description |
 | `--audio-source` | Audio input: `usb-mic` (default) or `bluetooth` |
 | `--analysis-window` | Samples per analysis: `512` (default), `1024`, `2048`, `4096`, or `8192`; see [Analysis window](#analysis-window) |
+| `--analysis-method` | `overlapping` (default) or `separate`; see [Analysis method](#analysis-method) |
 | `--settings` | Path to JSON settings file |
 | `--list-themes` | Show available themes and exit |
 
@@ -33,7 +34,8 @@ All settings are defined in `config/settings.py` as dataclasses. You can modify 
 ```python
 device: str = 'iMM-6C'      # Audio device name
 block_size: int = 512       # Real samples per analysis (~11.6 ms at 44.1 kHz)
-max_hop_size: int = 512     # New samples per callback; longer windows overlap
+analysis_method: str = 'overlapping'  # or 'separate': how one window follows another
+max_callback_size: int = 512  # Samples per callback
 fft_size: int = 8192        # Zero-pad size (higher = better freq resolution)
 channel: int = 0            # Audio channel to use
 sleep_delay: float = 0.004  # Frame delay in seconds
@@ -61,13 +63,9 @@ The window is a launch setting. Changing it on a running FFT relaunches the prog
 the program reports that it stopped and nothing pretends the new window is running.
 Saved scenes and layers don't store it or the audio source: loading a scene keeps both.
 
-PortAudio delivers 512 samples at a time (`max_hop_size`), and each delivery is
-analyzed together with the older samples that fill the window. So windows longer than
-512 overlap, and every choice gives 86.1 new results a second at 44.1 kHz (93.75 at
-48 kHz). A longer window still reacts later: a sudden 1 kHz tone reaches half its
-height in about half the window's length. The first results after a launch treat the
-time before it as silence. Before 2026-12-30 each window was a separate block, so 8192
-samples updated 5.4 times a second.
+A longer window reacts later: a sudden 1 kHz tone reaches half its height in about half
+the window's length. How often the results update depends on the
+[analysis method](#analysis-method).
 
 | Window | ms of sound at 44.1 kHz | Detail ≈ fs/N | ms at 48 kHz |
 |---:|---:|---:|---:|
@@ -77,8 +75,9 @@ samples updated 5.4 times a second.
 | 4096 | 92.88 | 10.8 Hz | 85.33 |
 | 8192 | 185.76 | 5.4 Hz | 170.67 |
 
-The Pi check's result-age gate allows two callback blocks: 23.2 ms at 44.1 kHz at every
-window. It counts from when a result is ready, so it doesn't include the window's lag.
+The Pi check's result-age gate allows two hops (`hop_size`, the new samples per
+analysis): 23.2 ms at 44.1 kHz at every overlapping window, two whole windows with
+separate ones. It counts from when a result is ready, so it doesn't include the window's lag.
 
 What stays the same at every window: the transform is always 8192 points, so the
 FFT bins, each layer's bars and frequency range, the weighting and floor curves'
@@ -105,6 +104,32 @@ automatically. Measured with seeded input and flat weights, from 512 to 8192
 So a `mean` or `max` floor curve tuned at one window may need adjusting at another,
 and under `mean` a longer window darkens tones in wide bars faster than it darkens
 noise. `band_energy` noise stays where it was.
+
+### Analysis method
+
+The method (`AudioSettings.analysis_method`, `--analysis-method`, or Analysis method in
+the FFT page's Analyzer section) says how one window follows another. PortAudio delivers
+512 samples at a time (`max_callback_size`) with both.
+
+- **Overlapping** (default): each delivery is analyzed together with the older samples
+  that fill the window. Every window length gives 86.1 results a second at 44.1 kHz. The
+  first results after a launch treat the time before it as silence.
+- **Separate**: deliveries are collected until a whole window is new, then analyzed once.
+  No sample is used twice, so a longer window updates less often.
+
+| Window | Overlapping, results/s at 44.1 kHz | Separate |
+|---:|---:|---:|
+| 512 | 86.1 | 86.1 (the same analysis) |
+| 1024 | 86.1 | 43.1 |
+| 2048 | 86.1 | 21.5 |
+| 4096 | 86.1 | 10.8 |
+| 8192 | 86.1 | 5.4 |
+
+Separate windows were the only method before 2026-12-30, with one difference: PortAudio
+then delivered the whole window in one callback, and at 2048 samples the USB mic lost
+about two thirds of its sound that way
+([Pi results](../../../docs/benchmarks/pi-check-results.md)). Changing the method
+relaunches the program, and scenes don't store it, like the window.
 
 ### FrequencySettings
 

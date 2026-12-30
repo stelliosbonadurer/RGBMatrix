@@ -53,7 +53,11 @@ from core import (
     resolve_audio_source,
 )
 from core.song_finder import finder_for
-from core.analysis_window import AnalysisWindowError, resolve_analysis_window
+from core.analysis_window import (
+    AnalysisWindowError,
+    resolve_analysis_method,
+    resolve_analysis_window,
+)
 from core.analyzer_registry import STANDARD_ANALYZER_TYPE
 from core.pacing import (
     ADAPTIVE_PACING,
@@ -132,8 +136,11 @@ def main():
     # source (web-control-refactor D-050) and the analysis window. The default
     # layer's look comes from config/settings.py or a --settings file. A direct run
     # without --analysis-window uses the settings' audio.block_size
-    # (fft-analysis-window D-009), so its argparse default is "not given".
-    direct_defaults = {"audio_source": "usb-mic", "analysis_window": None}
+    # (fft-analysis-window D-009), so its argparse default is "not given"; the same
+    # goes for --analysis-method and audio.analysis_method.
+    direct_defaults = {
+        "audio_source": "usb-mic", "analysis_window": None, "analysis_method": None,
+    }
     fft_parameters = application_parameters("fft")
     for parameter in fft_parameters:
         parameter.add_to_argparse(
@@ -186,6 +193,11 @@ def main():
             args.analysis_window,
             settings.audio,
             next(p for p in fft_parameters if p.name == "analysis_window"),
+        )
+        settings.audio = resolve_analysis_method(
+            args.analysis_method,
+            settings.audio,
+            next(p for p in fft_parameters if p.name == "analysis_method"),
         )
     except AnalysisWindowError as exc:
         app.parser.error(str(exc))

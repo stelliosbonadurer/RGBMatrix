@@ -79,38 +79,53 @@ export function formatHz(hz) {
 
 // ---- The analysis window (fft-analysis-window D-007, D-013) ------------------
 
-// Analyzer settings are the launch options the Analyzer row edits: the source and
-// the analysis window (D-001). Restore defaults puts back the specs' defaults (D-005).
-export function analyzerDefaults(sourceSpec, windowSpec) {
-  return {source: sourceSpec?.default ?? null, window: windowSpec ? windowSpec.default ?? null : null};
+// Analyzer settings are the launch options the Analyzer row edits: the source,
+// the analysis window (D-001), and the analysis method. Restore defaults puts back the specs' defaults (D-005).
+export function analyzerDefaults(sourceSpec, windowSpec, methodSpec = null) {
+  return {source: sourceSpec?.default ?? null, window: windowSpec?.default ?? null, method: methodSpec?.default ?? null};
 }
 
 // Whether a draft's analyzer settings are already the defaults (Restore defaults
 // has nothing to do).
 export function analyzerAtDefaults(draft, defaults) {
-  return draft.source === defaults.source && (draft.window ?? null) === (defaults.window ?? null);
+  return draft.source === defaults.source && (draft.window ?? null) === (defaults.window ?? null) &&
+    (draft.method ?? null) === (defaults.method ?? null);
 }
 
-// The launch options for `api.run` and the argv preview: no analysis_window when
-// the controller doesn't list one (`windowSpec` null).
-export function analyzerValues(draft, windowSpec) {
+// The launch options for `api.run` and the argv preview: no analysis_window or
+// analysis_method when the controller doesn't list one (its spec is null).
+export function analyzerValues(draft, windowSpec, methodSpec = null) {
   const values = {audio_source: draft.source};
   if (windowSpec) values.analysis_window = draft.window;
+  if (methodSpec) values.analysis_method = draft.method;
   return values;
 }
 
 const precise = number => Number(number.toPrecision(3));
 
-// New samples per analysis: AudioSettings.max_hop_size. A longer window overlaps the
-// one before it, so every window updates equally often.
+// Samples per capture callback: AudioSettings.max_callback_size. Overlapping windows
+// move on by this much, so every length updates equally often. Separate windows move
+// on by their own length.
 export const HOP_SAMPLES = 512;
+
+const METHOD_LABELS = {overlapping: 'Overlapping windows', separate: 'Separate windows'};
+export const methodLabel = method => METHOD_LABELS[method] || String(method);
+
+// The help under the method choices.
+export function methodHelp(programName) {
+  return 'Overlapping: a new analysis after every 512 samples, each reusing most of the sound ' +
+    'before it. Separate: each analysis waits for a whole window of new sound, so long windows ' +
+    'move in visible steps. Both show the same frequency detail, and at 512 samples they are the ' +
+    `same. Changing it relaunches ${programName}.`;
+}
 
 // One window of `samples` real samples at `rate` Hz: its length, how many analyses
 // a second holds, and the frequency detail ≈ fs/N.
 // Null without a usable rate.
-export function windowTiming(samples, rate) {
+export function windowTiming(samples, rate, method = 'overlapping') {
   if (!(Number.isFinite(samples) && samples > 0 && Number.isFinite(rate) && rate > 0)) return null;
-  return {ms: (1000 * samples) / rate, perSecond: rate / Math.min(samples, HOP_SAMPLES), detailHz: rate / samples};
+  const hop = method === 'separate' ? samples : Math.min(samples, HOP_SAMPLES);
+  return {ms: (1000 * samples) / rate, perSecond: rate / hop, detailHz: rate / samples};
 }
 
 const formatMs = ms => `${precise(ms)} ms`;
@@ -122,8 +137,8 @@ export function windowChoiceLabel(samples, rate) {
 }
 
 // The line under the choices, for the draft's window.
-export function windowLine(samples, rate, {rateAssumed = false} = {}) {
-  const timing = windowTiming(samples, rate);
+export function windowLine(samples, rate, {rateAssumed = false, method} = {}) {
+  const timing = windowTiming(samples, rate, method);
   if (!timing) return Number.isFinite(samples) ? `${samples} samples per analysis.` : '';
   const text = `${samples} samples at ${formatHz(rate)}: ${formatMs(timing.ms)} per analysis, ` +
     `${precise(timing.perSecond)} analyses per second, frequency detail ≈ ${formatHz(timing.detailHz)}`;
@@ -142,8 +157,8 @@ export function windowFact(samples, rate, {untilLaunch = false} = {}) {
 // The help under the choices (D-007's approved wording; D-015's program name).
 export function windowHelp(programName) {
   return 'How many real audio samples each analysis looks at. A longer window tells nearby ' +
-    'frequencies apart better but reacts later, because it still holds older sound. The picture ' +
-    'updates equally often at every length: each window overlaps the one before it. The transform is always 8192 points; filling a ' +
+    'frequencies apart better but reacts later, because it still holds older sound. How often the ' +
+    'picture updates depends on the method below. The transform is always 8192 points; filling a ' +
     'shorter window with zeros smooths the picture but adds no detail. Bars, frequency ranges, ' +
     'and weighting stay where they are. Readings do differ between windows: with mean or max, ' +
     'background noise reads about 3 dB lower each time the window doubles, so a floor curve ' +
@@ -635,11 +650,12 @@ export function draftChanges(baseline, draft) {
   const order = kept.some((uid, index) => uid !== keptBefore[index]);
   const source = draft.source !== baseline.source;
   const windowChanged = (draft.window ?? null) !== (baseline.window ?? null);
+  const methodChanged = (draft.method ?? null) !== (baseline.method ?? null);
   const backend = draft.backend !== baseline.backend;
   total += added + removed + (order ? 1 : 0) + (backend ? 1 : 0);
   const content = total;
-  total += (source ? 1 : 0) + (windowChanged ? 1 : 0);
-  return {total, content, rows, added, removed, order, source, window: windowChanged, backend};
+  total += (source ? 1 : 0) + (windowChanged ? 1 : 0) + (methodChanged ? 1 : 0);
+  return {total, content, rows, added, removed, order, source, window: windowChanged, method: methodChanged, backend};
 }
 
 // ---- Bar mappings (D-066) ---------------------------------------------------
@@ -675,15 +691,19 @@ export function mappingCount(layers) {
 // Why Send update must relaunch: a launch option or the matrix settings changed.
 // `themes`: a layer uses a custom theme and the saved themes changed since launch
 // (fft-themes D-018); FFT loads themes only at launch (D-005). The analysis
-// window is launch-owned too (fft-analysis-window D-003); `window` undefined
-// means the page doesn't edit it.
-export function relaunchReasons({status, source, window: analysisWindow, matrixChanged, themes = false}) {
+// window and method are launch-owned too (fft-analysis-window D-003); `window` or
+// `method` undefined means the page doesn't edit it.
+export function relaunchReasons({status, source, window: analysisWindow, method, matrixChanged, themes = false}) {
   const reasons = [];
   const launched = status?.parameters?.audio_source;
   if (launched !== undefined && launched !== source) reasons.push('the audio source changed');
   const launchedWindow = status?.parameters?.analysis_window;
   if (analysisWindow !== undefined && launchedWindow !== undefined && launchedWindow !== analysisWindow) {
     reasons.push('the analysis window changed');
+  }
+  const launchedMethod = status?.parameters?.analysis_method;
+  if (method !== undefined && launchedMethod !== undefined && launchedMethod !== method) {
+    reasons.push('the analysis method changed');
   }
   if (matrixChanged) reasons.push('the matrix settings changed since launch');
   if (themes) reasons.push('the custom themes changed since launch');

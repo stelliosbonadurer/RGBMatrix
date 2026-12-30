@@ -251,6 +251,7 @@ class BrowserDemoHost:
             process.runtime = BrowserFftRuntime(
                 sample_rate=self.sample_rate,
                 analysis_window=int(args.analysis_window),
+                analysis_method=args.analysis_method,
                 width=args.led_cols * args.led_chain,
                 height=args.led_rows * args.led_parallel,
                 launch_structure=env.get(LAUNCH_STRUCTURE_ENVIRONMENT),

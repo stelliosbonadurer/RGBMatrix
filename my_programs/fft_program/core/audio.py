@@ -389,15 +389,23 @@ class AudioProcessor:
         # (keep_recent), and the album-art layers' finder (core/song_finder.py).
         self._recent: Optional[deque[np.ndarray]] = None
 
-        # A window longer than one callback block overlaps the one before it: the
-        # callback keeps references to the newest blocks that fill the window, and
-        # the worker joins them in one fixed buffer. None when a block is a window.
+        # A window longer than one callback block: the callback keeps references to the
+        # newest blocks that fill the window, and the worker joins them in one fixed
+        # buffer. None when a block is a window. Overlapping windows are ready after
+        # every block. A separate window is ready once all its blocks are new; its
+        # references wait in ``_ready_blocks`` while the next one fills.
         self._window_blocks: Optional[deque[np.ndarray]] = None
         self._window_buffer: Optional[np.ndarray] = None
         self._worker_blocks: list[np.ndarray] = []
-        if audio_settings.hop_size < audio_settings.block_size:
-            if audio_settings.block_size % audio_settings.hop_size:
-                raise ValueError("block_size must be a multiple of the hop size")
+        self._ready_blocks: Any = None
+        self._blocks_per_analysis = 1
+        self._blocks_until_ready = 1
+        if audio_settings.callback_size < audio_settings.block_size:
+            if audio_settings.block_size % audio_settings.callback_size:
+                raise ValueError("block_size must be a multiple of the callback size")
+            self._blocks_per_analysis = (
+                audio_settings.hop_size // audio_settings.callback_size
+            )
             self._window_buffer = np.zeros(audio_settings.block_size, dtype=np.float32)
             self._clear_window()
         self.song_finder: Any = None
@@ -485,17 +493,20 @@ class AudioProcessor:
         )
 
     def _clear_window(self) -> None:
-        """Fill an overlapping window with silence, for the first blocks of a stream."""
+        """Fill a joined window with silence, for the first blocks of a stream."""
         if self._window_buffer is None:
             return
-        hop = self.audio_settings.hop_size
-        silence = np.zeros(hop, dtype=np.float32)
-        count = self.audio_settings.block_size // hop
+        size = self.audio_settings.callback_size
+        silence = np.zeros(size, dtype=np.float32)
+        count = self.audio_settings.block_size // size
         self._window_blocks = deque([silence] * count, maxlen=count)
+        separate = self._blocks_per_analysis > 1
+        self._ready_blocks = [silence] * count if separate else self._window_blocks
+        self._blocks_until_ready = self._blocks_per_analysis
 
     def keep_recent(self, seconds: float) -> None:
         """Keep references to the newest ``seconds`` of blocks; 0 stops and frees them."""
-        blocks = math.ceil(seconds * self.sample_rate / self.audio_settings.hop_size)
+        blocks = math.ceil(seconds * self.sample_rate / self.audio_settings.callback_size)
         self._recent = deque(maxlen=blocks) if blocks > 0 else None
 
     def recent(self, seconds: float) -> np.ndarray:
@@ -503,7 +514,7 @@ class AudioProcessor:
         kept = self._recent
         # list() copies the references in one step, so the callback can't be midway.
         blocks = list(kept) if kept is not None else []
-        count = math.ceil(seconds * self.sample_rate / self.audio_settings.hop_size)
+        count = math.ceil(seconds * self.sample_rate / self.audio_settings.callback_size)
         blocks = blocks[-count:] if count > 0 else []
         return np.concatenate(blocks) if blocks else np.zeros(0, dtype=np.float32)
 
@@ -557,7 +568,7 @@ class AudioProcessor:
         print(f"{mode}: {freq_min} Hz - {freq_max} Hz")
         
         # Initialize FFT parameters
-        self.latest_samples = np.zeros(self.audio_settings.hop_size, dtype=np.float32)
+        self.latest_samples = np.zeros(self.audio_settings.callback_size, dtype=np.float32)
         plan = self.compile_analysis_candidate(candidate)
         primary = self._projection_record(self._primary_projection_token)
         primary.candidate = candidate
@@ -706,7 +717,7 @@ class AudioProcessor:
             generation = self.sample_generation
             if self._window_blocks is not None:
                 # At most 16 references, so the callback waits for no sample copy.
-                self._worker_blocks[:] = self._window_blocks
+                self._worker_blocks[:] = self._ready_blocks
 
         state = self._worker_state
         if samples is None or state is None or generation <= self._last_seen_generation:
@@ -846,12 +857,19 @@ class AudioProcessor:
             recent.append(samples)  # a reference; nothing writes to a published block
         with self._sample_lock:
             self.latest_samples = samples
-            if self._window_blocks is not None:
-                self._window_blocks.append(samples)
-            self.sample_generation += 1
             if status:
                 self.callback_status_count += 1
             self.have_data = True
+            if self._window_blocks is not None:
+                self._window_blocks.append(samples)
+                if self._blocks_per_analysis > 1:
+                    self._blocks_until_ready -= 1
+                    if self._blocks_until_ready:
+                        return  # part of a separate window: nothing to analyze yet
+                    self._blocks_until_ready = self._blocks_per_analysis
+                    self._ready_blocks[:] = self._window_blocks  # at most 16 references
+            # One generation is one window ready to analyze, not always one callback.
+            self.sample_generation += 1
         self._analysis_wake.set()
     
     def start(self) -> None:
@@ -865,7 +883,7 @@ class AudioProcessor:
                 device=self.audio_settings.device,
                 channels=self.audio_settings.capture_channels,
                 samplerate=self.sample_rate,
-                blocksize=self.audio_settings.hop_size,
+                blocksize=self.audio_settings.callback_size,
                 dtype=self.audio_settings.capture_dtype,
                 callback=self._audio_callback
             )

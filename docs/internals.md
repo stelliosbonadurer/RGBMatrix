@@ -215,7 +215,9 @@ Properties that the tests and lessons depend on:
 
 PortAudio delivers 512-sample blocks. The callback also keeps references to the last few
 when the analysis window is longer, and the worker joins them in one fixed buffer, so
-windows overlap and each block gets a result. The window (512 samples by default) is
+windows overlap and each block gets a result. With the `separate` analysis method, the
+callback instead hands over a window only when all its blocks are new, and
+`sample_generation` counts those windows. The window (512 samples by default) is
 zero-padded to an 8192-point FFT. Zero-padding refines
 the frequency grid but adds no information. Bar edges divide the active range by the
 layer's `frequency_scale`: `log` (`logspace`, the default) or `linear` (`linspace`);
@@ -314,7 +316,7 @@ finishes and its answer is dropped.
 Identities are deliberately separate (fft-modular-runtime M7 D-001/D-002):
 
 - **capture**: device, rate, channels, dtype, and block size (the window; callbacks deliver
-  `hop_size`, at most 512 samples). Exactly one per process;
+  `callback_size`, at most 512 samples). Exactly one per process;
   never open a second `InputStream` for the same device.
 - **transform**: Hann, `block_size`, `fft_size`. Exactly one is supported now;
   `AnalyzerRegistry` rejects a second.

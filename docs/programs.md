@@ -67,15 +67,18 @@ Managed application parameters:
 - `analysis_window` (`--analysis-window`, fft-analysis-window D-001, D-002): an
   integer in samples, one of 512 (default), 1024, 2048, 4096, 8192 (`ParameterSpec`
   integer `choices`). The child sets `AudioSettings.block_size` from it, so it is the
-  Hann window length. PortAudio blocks stay at 512 samples (`hop_size`), so a longer
-  window overlaps the one before it. A managed launch
+  Hann window length. PortAudio blocks stay at 512 samples (`callback_size`). A managed launch
   always passes it. A direct run without the flag uses a `--settings` file's
   `audio.block_size`, else 512 (D-009); `core/analysis_window.py` checks either
   against the same choices before matrix init.
+- `analysis_method` (`--analysis-method`): `overlapping` (default) analyzes the newest
+  window after every 512 samples; `separate` waits for a window of all-new samples. It
+  sets `AudioSettings.analysis_method`, follows the window's rules for direct runs
+  (`audio.analysis_method` in a settings file), and changes nothing at 512 samples.
 
 These are the only ones (web-control-refactor D-050): theme, gradient, and overflow
 are settings of each layer in the structure, and `/run` refuses them by name.
-Scenes and saved layers don't hold either (fft-analysis-window D-004).
+Scenes and saved layers don't hold any of them (fft-analysis-window D-004).
 
 `non_interactive` was removed in web-control-refactor M1 (D-017); there are no
 keyboard controls.

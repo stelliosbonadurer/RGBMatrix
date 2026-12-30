@@ -22,9 +22,10 @@ class AudioSettings:
     #device: int = 0  # USB PnP Sound Device (sounddevice index 0)
     device: str = 'iMM-6C'  # Use device name instead of index
     block_size: int = 512   # Real audio samples in each Hann window (the analysis window)
-    # New samples per callback and analysis (~11.6 ms at 44.1 kHz). A longer window
-    # overlaps the one before it; a shorter window is its own hop (``hop_size``).
-    max_hop_size: int = 512
+    # How a window longer than one callback moves on: 'overlapping' analyzes the newest
+    # window after every callback, 'separate' waits for a window of all-new samples.
+    analysis_method: str = 'overlapping'
+    max_callback_size: int = 512  # Most samples per capture callback (~11.6 ms at 44.1 kHz)
     fft_size: int = 8192    # Zero-pad to this size for better freq resolution
     channel: int = 0
     sleep_delay: float = 0.005  # Pause between frames with fixed pacing (core/pacing.py)
@@ -37,9 +38,14 @@ class AudioSettings:
     capture_dtype: str = 'float32'
 
     @property
+    def callback_size(self) -> int:
+        """Samples per capture callback, with either analysis method."""
+        return min(self.block_size, self.max_callback_size)
+
+    @property
     def hop_size(self) -> int:
-        """Samples per capture callback: how far the analysis window moves each time."""
-        return min(self.block_size, self.max_hop_size)
+        """New samples per analysis: how far the analysis window moves each time."""
+        return self.block_size if self.analysis_method == 'separate' else self.callback_size
 
 
 @dataclass
