@@ -112,6 +112,29 @@ layer. Song recognition off. Runs are in the order they were made.
 - **Not measured:** the cost of Song recognition or an album theme in use, and how the
   themes look on the panel.
 
+## Catching up on paired blocks (Mac, 2026-12-30, rejected)
+
+The worker analyzed the block before the newest too, when it had missed it. Never
+committed or run on the Pi. The user's layers on the Mac, with a simulated panel (7.43 ms
+refresh, a swap that holds the GIL) and a simulated mic that delivers pairs 0.2 or 3 ms
+apart; range of four 6 s runs, two for each spacing:
+
+| | Newest only | With catch-up |
+| --- | ---: | ---: |
+| Analyzed | 59–66% | 99.8% |
+| New results shown per second | 44–47 | 47–51 |
+| Sound age at the swap, p50 | 11.0–13.5 ms | 11.8–13.8 ms |
+| Sound age at the swap, p95 | 16.9–20.2 ms | 19.1–21.3 ms |
+| Shown results that were the older of a pair | 2–9% | 8–16% |
+
+- **Bars gain nothing:** the older result is usually replaced before a frame draws it, and
+  the newest waits for it.
+- **Beat detection gains nothing measurable:** on four synthetic 60 s tracks, dropping 0%,
+  7%, or 10% of blocks (the first of a pair) found the same share of bass, mid, and treble
+  hits.
+- **Limits:** the simulation drops far more blocks than the Pi's 4–10%, and real music
+  wasn't tried.
+
 ## Not yet measured
 
 - Cellular automata on the Pi: the gate (p95 total ≤ 33.3 ms and ≥ 29.5 generations/s
