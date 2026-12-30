@@ -72,8 +72,8 @@ class AdaptivePacerTests(unittest.TestCase):
 
     def test_a_slow_frame_takes_two_refreshes_and_pauses_for_the_rest(self):
         panel = measured()
-        self.assertEqual(set(panel.frames(0.0060, 200)[4:]), {2})
-        self.assertAlmostEqual(panel.pauses[-1], 2 * REFRESH - 0.0060 - 0.001, places=5)
+        self.assertEqual(set(panel.frames(0.0070, 200)[20:]), {2})
+        self.assertAlmostEqual(panel.pauses[-1], 2 * REFRESH - 0.0070 - 0.001, places=5)
 
     def test_the_audio_threads_always_get_the_least_pause(self):
         for work in (0.0001, 0.0052, 0.0054, 0.0072, 0.013, 0.05):
@@ -88,9 +88,22 @@ class AdaptivePacerTests(unittest.TestCase):
         self.assertGreater(panel.frame(0.015), 1)
         self.assertEqual(set(panel.frames(0.0026, 60)), {1})
 
+    def test_a_cluster_of_long_frames_costs_only_those_frames(self):
+        # Ten frames of 9 ms and up in a scene of 7.9 ms, some waking 4 ms late: on the
+        # Pi, clusters like this held f83f5b9 at three refreshes for up to 87 frames.
+        panel = measured()
+        self.assertEqual(set(panel.frames(0.0079, 100)[20:]), {2})
+        panel.frames(0.0135, 10)
+        self.assertEqual(set(panel.frames(0.0079, 60)), {2})
+
+    def test_work_that_stays_long_takes_another_refresh(self):
+        panel = measured()
+        panel.frames(0.0079, 100)
+        self.assertEqual(set(panel.frames(0.0140, 100)[20:]), {3})
+
     def test_it_speeds_up_again_only_after_a_run_of_roomy_frames(self):
         panel = measured()
-        panel.frames(0.0060, 60)
+        panel.frames(0.0070, 60)
         taken = panel.frames(0.0026, FASTER_FRAMES + 60)
         self.assertEqual(set(taken[:FASTER_FRAMES]), {2})
         self.assertEqual(set(taken[-20:]), {1})

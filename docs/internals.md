@@ -191,8 +191,9 @@ The sleep is the audio threads' one sure window, because `SwapOnVSync` holds the
 until the refresh. `RGBMATRIX_FFT_PACING=adaptive` (`core/pacing.py`; default `fixed`)
 sizes it instead: it times the panel's refresh with a few swaps at launch, then sleeps
 as long as it can while the frame, going by the third longest of the last 32, is ready
-1 ms before a refresh, and never less than 1 ms. It takes one more refresh a frame at
-once when the work needs it, and one fewer only after 60 roomy frames. If the swaps
+1 ms before a refresh, and never less than 1 ms. The middle of those 32 decides how many
+refreshes a frame takes: one more as soon as it no longer fits, one fewer only after 60
+roomy frames ([measurements](benchmarks/2026-12-30-multi-layer-frame-rate.md)). If the swaps
 show no steady refresh it keeps the fixed sleep and prints "Adaptive pacing off".
 
 Properties that the tests and lessons depend on:

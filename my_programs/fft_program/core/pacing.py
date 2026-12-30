@@ -23,12 +23,13 @@ PACINGS = (FIXED_PACING, ADAPTIVE_PACING)
 
 MARGIN_SECONDS = 0.001  # aim to be ready this long before the refresh
 MIN_PAUSE_SECONDS = 0.001  # what the audio threads always get
-# The work a frame is allowed: the third longest of the last 32. One or two long frames
-# change nothing, or a hiccup would slow the whole next second.
+# The pause leaves room for the third longest of the last 32 frames, so one or two long
+# ones don't shorten it. How many refreshes a frame takes goes by the middle one: a
+# handful of long frames miss their own refresh, and don't slow the seconds after them.
 RECENT_FRAMES, IGNORED_FRAMES = 32, 2
 # Taking fewer refreshes a frame again needs this much room, for this many frames in a
 # row: a scene on the edge would otherwise flip between two speeds.
-FASTER_ROOM_SECONDS = 0.0005
+FASTER_ROOM_SECONDS = 0.0015
 FASTER_FRAMES = 60
 # A panel refreshes between about 40 and 1,000 times a second. Outside that the swap
 # isn't waiting for a refresh, and there is nothing to aim at.
@@ -62,7 +63,8 @@ class AdaptivePacer:
     ) -> None:
         self.fixed_pause = fixed_pause
         self.refresh = 0.0  # seconds; 0 while there is none to aim at
-        self.work = 0.0
+        self.work = 0.0  # what the pause leaves room for
+        self.usual_work = 0.0  # the middle recent frame
         self.refreshes = 1  # how many each frame takes
         self._clock = clock
         self._sleep = sleep
@@ -94,6 +96,7 @@ class AdaptivePacer:
         self._recent.append(self._clock() - self._ready)
         longest = sorted(self._recent, reverse=True)
         self.work = longest[min(IGNORED_FRAMES, len(longest) - 1)]
+        self.usual_work = longest[len(longest) // 2]
 
     def swapped(self) -> None:
         """The swap returned, so this is a refresh."""
@@ -115,21 +118,22 @@ class AdaptivePacer:
     def _next_pause(self) -> float:
         if self.refresh <= 0.0:
             return self.fixed_pause
-        # What must happen before the refresh, counting what the swap's bookkeeping
-        # has used up already.
-        needed = self._clock() - self._tick + self.work + MARGIN_SECONDS
-        least = max(1, math.ceil((needed + MIN_PAUSE_SECONDS) / self.refresh))
+        spent = self._clock() - self._tick  # by the swap's bookkeeping
+        # The soonest the usual frame can be ready.
+        ready = spent + MIN_PAUSE_SECONDS + self.usual_work
+        least = max(1, math.ceil(ready / self.refresh))
         if least >= self.refreshes:
             self.refreshes = least
             self._roomy = 0
-        elif needed + MIN_PAUSE_SECONDS + FASTER_ROOM_SECONDS <= least * self.refresh:
+        elif ready + FASTER_ROOM_SECONDS <= least * self.refresh:
             self._roomy += 1
             if self._roomy >= FASTER_FRAMES:
                 self.refreshes = least
                 self._roomy = 0
         else:
             self._roomy = 0
-        return max(MIN_PAUSE_SECONDS, self.refreshes * self.refresh - needed)
+        room = self.refreshes * self.refresh - spent - self.work - MARGIN_SECONDS
+        return max(MIN_PAUSE_SECONDS, room)
 
 
 __all__ = [
