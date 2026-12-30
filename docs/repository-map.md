@@ -59,10 +59,13 @@ my_programs/fft_program/
 │   ├── audio_source.py     public usb-mic/bluetooth IDs to private device selectors
 │   ├── analyzer_registry.py one capture/transform owner and deduplicated projections
 │   ├── layer_plan.py       LayerType, current-bars, OrderedLayerPlan, ActiveLayerPlan
-│   ├── layer_types.py      PRODUCTION_LAYER_TYPES (current-bars, music-automata, clock), production capabilities
+│   ├── layer_types.py      PRODUCTION_LAYER_TYPES (current-bars, music-automata, clock, album-art), production capabilities
 │   ├── music_signals.py    music-signals analyzer: detector, signal catalog, SIGNAL_LAYOUT
 │   ├── music_automata.py   music-automata layer type: three Brian's Brain colonies driven by signals
 │   ├── clock_layer.py      clock layer type: time of day with format, zone, size, and placement
+│   ├── album_art_layer.py  album-art layer type: the playing song's cover, one SetImage per frame
+│   ├── song_finder.py      when to look a song up, the finder thread, and the helper process's owner
+│   ├── song_helper.py      the helper process: ShazamIO and the cover download, run from /opt's Python
 │   ├── output.py           backend names, RGBMATRIX_FFT_OUTPUT_PATH, pillow-bulk output
 │   ├── pacing.py           how long to pause between frames, RGBMATRIX_FFT_PACING
 │   ├── particles.py        particles that a current-bars layer's bars throw and carry
@@ -191,6 +194,8 @@ frame codec) and `ca_palettes.js` (palette copies), pinned to the Python by
 - `deploy/bluetooth-audio/`: `install.sh`/`uninstall.sh` and the files they place
   (`snd-aloop` on card 10, WirePlumber Lua). Procedure:
   [`my_programs/fft_program/docs/bluetooth_audio.md`](../my_programs/fft_program/docs/bluetooth_audio.md).
+- `deploy/album-art/`: `install.sh`/`uninstall.sh` and the pinned packages of the
+  album-art layer's helper, in their own environment under `/opt`.
 - `deploy/onboard-audio-off/`: `install.sh`/`uninstall.sh` placing
   `/etc/modprobe.d/rgb-matrix-onboard-audio-off.conf` (`blacklist snd_bcm2835`),
   required by the `adafruit-hat-pwm` mapping. See

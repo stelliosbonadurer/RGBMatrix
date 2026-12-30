@@ -423,8 +423,8 @@ The complete live document has this shape:
 | `output_backend` | `direct` (default and general-purpose) or `pillow-bulk` (restricted 64x64 comparison path). |
 | `layers` | Ordered bottom-to-top list, from zero through eight items. An empty list intentionally blanks the panel. |
 | `layer_id` | Unique, trimmed, nonempty string of at most 64 characters. Keeping an ID across an update preserves that layer's envelope, smoothing, peak, and particle state. |
-| `layer_type` | `current-bars` (spectrum bars, the tables below), `music-automata` (three Brian's Brain colonies driven by the `music-signals` analyzer, `direct` only), or `clock` (the time of day, `direct` only). The snapshot's `capabilities` lists the types; `core/layer_types.py` registers them. |
-| `analyzer_id` | `main-audio` (the launch-owned FFT analyzer) for `current-bars` and `clock` (which ignores it); `music-signals` for `music-automata`. |
+| `layer_type` | `current-bars` (spectrum bars, the tables below), `music-automata` (three Brian's Brain colonies driven by the `music-signals` analyzer, `direct` only), `clock` (the time of day, `direct` only), or `album-art` (the cover of the song playing, found through Shazam, `direct` only; [ADR-0011](docs/decisions/0011-song-lookups-from-the-pi.md)). The snapshot's `capabilities` lists the types; `core/layer_types.py` registers them. |
+| `analyzer_id` | `main-audio` (the launch-owned FFT analyzer) for `current-bars`, `clock`, and `album-art` (the last two ignore its result); `music-signals` for `music-automata`. |
 | `visible` | Boolean. Invisible layers remain in the structure but are not rendered. |
 
 The entire encoded launch structure is limited to 32 KiB. A raw structure replaces

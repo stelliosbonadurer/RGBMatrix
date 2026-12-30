@@ -38,7 +38,7 @@ test('the catalog has the shape the page reads', () => {
   const facts = fft.analyzerFacts(structure, catalog.assumed_until_launch);
   assert.deepEqual([facts.sampleRate, facts.fftSize, facts.blockSize], [44100, 8192, 512]);
   assert.ok(facts.assumed.has('sample_rate'));
-  assert.deepEqual(fft.layerTypes(structure).map(item => item.layer_type), ['current-bars', 'music-automata', 'clock']);
+  assert.deepEqual(fft.layerTypes(structure).map(item => item.layer_type), ['current-bars', 'music-automata', 'clock', 'album-art']);
   const descriptor = fft.descriptorFor(structure, 'current-bars');
   const groups = fft.settingGroups(descriptor);
   assert.deepEqual(groups.map(group => group.label), ['Range & weighting', 'Level', 'Look', 'Peaks', 'Motion', 'Dynamic theme', 'Particles']);
@@ -158,6 +158,8 @@ test('another layer type shows its own groups as sections, never an empty one (D
   // The clock's Look group must not reuse a bars group id, or it would get bars sections.
   assert.deepEqual(fft.layerSections(fft.descriptorFor(catalog.structure, 'clock')).map(section => section.label),
     ['Time', 'Look', 'Placement']);
+  assert.deepEqual(fft.layerSections(fft.descriptorFor(catalog.structure, 'album-art')).map(section => section.label),
+    ['Look', 'Placement']);
   // Memory keeps these ids; a name that was a bars layer falls back to the default.
   const states = {swarm: {bass: false, mid: true, treble: false}, bars: {range: true, level: false, appearance: true}};
   assert.deepEqual(fft.layerSectionState(states, 'swarm', automata), {bass: false, mid: true, treble: false});

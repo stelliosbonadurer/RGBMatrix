@@ -68,6 +68,34 @@ draw in list order, so drag it above or below the others. Its settings:
 
 It works with `direct` output only.
 
+## Album art layer
+
+Add a layer of type `album-art` to show the cover of the song that is playing. It
+listens to the same sound as the visualizer (USB mic or Bluetooth), so it works with any
+speaker or source. A full-size cover hides what is below it: move it under the bars.
+
+Install ShazamIO on the Pi once, from the checkout: `deploy/album-art/install.sh`
+(`uninstall.sh` removes it). Until then the layer shows a gray note with a red slash. A
+plain gray note means it is listening.
+
+- **Look:** size (64, 48, 32, or 24 pixels), brightness, and the listening note.
+- **Placement:** for the smaller sizes, left, center, or right; top, middle, or bottom.
+
+What to expect:
+
+- A lookup needs 6 seconds of sound, so a cover appears some seconds into a song. A
+  change without a pause can take a minute to show, because it asks Shazam only about
+  once a minute.
+- The cover goes after 10 seconds of silence, or after three lookups in a row that find
+  nothing.
+- ShazamIO is an unofficial client. Shazam refuses frequent requests, and it could stop
+  working at any time; the layer then waits longer between tries.
+- While the layer is visible, the Pi sends Shazam a fingerprint of the sound, not a
+  recording, and downloads the cover from Apple. Hidden or removed, it sends nothing. The
+  names of songs are not logged.
+
+It works with `direct` output only.
+
 ## Adding a new kind of drawing
 
 There is no `--visualizer` flag or visualizer registry to extend from the command

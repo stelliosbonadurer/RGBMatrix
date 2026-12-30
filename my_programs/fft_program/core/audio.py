@@ -5,12 +5,13 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from collections import deque
 import math
 import numpy as np  # type: ignore
 from dataclasses import dataclass
 import threading
 import time
-from typing import Optional
+from typing import Any, Optional
 import sounddevice as sd  # type: ignore
 
 from config.settings import AudioSettings, FrequencySettings, SensitivitySettings
@@ -384,6 +385,11 @@ class AudioProcessor:
         self._signals_active = False
         self._signals_epoch = 0
 
+        # The last seconds of capture, kept only while something asked for them
+        # (keep_recent), and the album-art layers' finder (core/song_finder.py).
+        self._recent: Optional[deque[np.ndarray]] = None
+        self.song_finder: Any = None
+
         # Stream (initialized in start())
         self._stream: Optional[sd.InputStream] = None
 
@@ -465,6 +471,20 @@ class AudioProcessor:
             window=plan.window,
             initial_values=None if previous is None else previous.values.copy(),
         )
+
+    def keep_recent(self, seconds: float) -> None:
+        """Keep references to the newest ``seconds`` of blocks; 0 stops and frees them."""
+        blocks = math.ceil(seconds * self.sample_rate / self.audio_settings.block_size)
+        self._recent = deque(maxlen=blocks) if blocks > 0 else None
+
+    def recent(self, seconds: float) -> np.ndarray:
+        """A copy of the newest kept samples, at most ``seconds`` of them."""
+        kept = self._recent
+        # list() copies the references in one step, so the callback can't be midway.
+        blocks = list(kept) if kept is not None else []
+        count = math.ceil(seconds * self.sample_rate / self.audio_settings.block_size)
+        blocks = blocks[-count:] if count > 0 else []
+        return np.concatenate(blocks) if blocks else np.zeros(0, dtype=np.float32)
 
     def remove_projection(self, projection: AudioProjection) -> None:
         """Retire a view after no active layer plan can reference it."""
@@ -793,6 +813,9 @@ class AudioProcessor:
             # astype copies; the published block is float32 whatever the capture.
             samples = column.astype(np.float32)
             samples *= self._capture_scale
+        recent = self._recent
+        if recent is not None:
+            recent.append(samples)  # a reference; nothing writes to a published block
         with self._sample_lock:
             self.latest_samples = samples
             self.sample_generation += 1

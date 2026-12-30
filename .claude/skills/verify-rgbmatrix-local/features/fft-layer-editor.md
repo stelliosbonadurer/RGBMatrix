@@ -1,7 +1,7 @@
 # FFT layer editor
 
 The Layers panel on the Music FFT page edits the draft layer stack (1 to 8
-layers, each `current-bars`, `music-automata`, or `clock`): add, open and change settings, rename, hide, reorder,
+layers, each `current-bars`, `music-automata`, `clock`, or `album-art`): add, open and change settings, rename, hide, reorder,
 remove, and discard. A layer can be saved by name and added to any page later. Every
 change is a local draft counted as unsent changes until the user launches.
 
@@ -38,6 +38,8 @@ Preconditions:
   picker, …). Change one and press Tab. The bottom bar's unsent-change count rises.
 - **Clock layer.** `journeys/fft-clock-layer.mjs` adds one (named `clock 2`), changes its
   settings, moves it under the bars, and reads the saved scene back.
+- **Album art layer.** `journeys/fft-album-art-layer.mjs` does the same for `album-art`
+  (named `art 2`; Placement shows only for a smaller size). Finding a song needs audio.
 - **Particles.** `journeys/fft-particles.mjs` turns them on in `current-bars`, changes
   their settings, checks that a bad value is refused, and reads the saved scene back.
 - **Hide.** `layers.getByRole("checkbox", { name: "Show current-bars" }).uncheck()`. The

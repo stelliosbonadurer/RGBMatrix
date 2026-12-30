@@ -2844,6 +2844,108 @@
        }
       ]
      }
+    },
+    {
+     "layer_type": "album-art",
+     "analyzer_types": [
+      "standard-fft-magnitudes"
+     ],
+     "output_backends": [
+      "direct"
+     ],
+     "settings": {
+      "groups": [
+       {
+        "id": "cover_look",
+        "label": "Look"
+       },
+       {
+        "id": "cover_placement",
+        "label": "Placement"
+       }
+      ],
+      "fields": [
+       {
+        "name": "size",
+        "label": "Size",
+        "group": "cover_look",
+        "type": "choice",
+        "choices": [
+         "full",
+         "large",
+         "medium",
+         "small"
+        ],
+        "default": "full",
+        "help": "The cover is 64, 48, 32, or 24 pixels wide. It hides the layers below it, so put a full one at the bottom. While this layer shows, the Pi sends a fingerprint of the sound (not a recording) to Shazam about once a minute."
+       },
+       {
+        "name": "brightness",
+        "label": "Layer brightness",
+        "group": "cover_look",
+        "type": "number",
+        "min": 0.1,
+        "max": 1.0,
+        "default": 1.0,
+        "display": {
+         "scale": 100,
+         "unit": "%",
+         "step": 5
+        },
+        "help": "Dims the cover, so bars over it stand out. The panel's LED brightness still applies on top."
+       },
+       {
+        "name": "show_listening",
+        "label": "Listening note",
+        "group": "cover_look",
+        "type": "boolean",
+        "default": true,
+        "help": "A small gray note while no song is found. A red slash through it means ShazamIO isn't installed on the Pi."
+       },
+       {
+        "name": "horizontal",
+        "label": "Across",
+        "group": "cover_placement",
+        "type": "choice",
+        "choices": [
+         "left",
+         "center",
+         "right"
+        ],
+        "default": "center",
+        "shown_when": {
+         "field": "size",
+         "values": [
+          "large",
+          "medium",
+          "small"
+         ]
+        },
+        "help": "Where the cover sits from left to right."
+       },
+       {
+        "name": "vertical",
+        "label": "Up and down",
+        "group": "cover_placement",
+        "type": "choice",
+        "choices": [
+         "top",
+         "middle",
+         "bottom"
+        ],
+        "default": "middle",
+        "shown_when": {
+         "field": "size",
+         "values": [
+          "large",
+          "medium",
+          "small"
+         ]
+        },
+        "help": "Where the cover sits from top to bottom."
+       }
+      ]
+     }
     }
    ],
    "output_backends": [

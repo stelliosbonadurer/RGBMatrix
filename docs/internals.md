@@ -117,7 +117,7 @@ repository root to `sys.path`.
 | Level meter | `core/level_meter.py` | `LevelMeter`: one projection's pre-floor peak and running sum since the last `levels` read, armed for 2 s by each read; `level_bars()` converts to dBFS (fft-frequency-projection D-016). |
 | Analyzer ownership | `core/analyzer_registry.py` | `AnalyzerRegistry`: one capture/transform owner, deduplicated per-layer projection views, and the `PreparedProjectionPlan` commit/rollback transaction. Not consulted per frame. |
 | Layer execution | `core/layer_plan.py` | `current-bars` layer type, settings descriptor and normalization, `compile_current_bars_layer_plan()`, `OrderedLayerPlan` (frame execution), `ActiveLayerPlan` (frame-boundary swap). |
-| Layer types | `core/layer_types.py`, `core/music_automata.py`, `core/clock_layer.py` | `PRODUCTION_LAYER_TYPES` and `production_runtime_capabilities()` (the snapshot's catalog); `music-automata`: three colonies (bass, mid, treble) reading the `music-signals` vector, direct backend only (music-automata M3); `clock`: the time of day, laid out only when its text changes and replayed as `SetPixel` calls, direct backend only. |
+| Layer types | `core/layer_types.py`, `core/music_automata.py`, `core/clock_layer.py`, `core/album_art_layer.py` | `PRODUCTION_LAYER_TYPES` and `production_runtime_capabilities()` (the snapshot's catalog); `music-automata`: three colonies (bass, mid, treble) reading the `music-signals` vector, direct backend only (music-automata M3); `clock`: the time of day, laid out only when its text changes and replayed as `SetPixel` calls, direct backend only; `album-art`: the playing song's cover, direct backend only. |
 | Output backends | `core/output.py` + `visualizers/` | `direct` (`BarsUnifiedVisualizer`, then `draw_peaks`: native `DrawLine` for bars of one color and gradients that run one way, as the theme's `gradient_axis` says; `SetPixel` for the rest, for bars with shadows, and on any other canvas) or `pillow-bulk` (one reusable Pillow image, one `SetImage` per frame). Chosen by `RGBMATRIX_FFT_OUTPUT_PATH` at startup or by a structure document's `output_backend`. |
 | Particles | `core/particles.py` | `ParticleField`: a bars layer's optional particles, stepped in `prepare` from the smoothed bars in fixed buffers and drawn last, `direct` only. None is built with `particles_enabled` off. `ParticlePool`: one per plan; settles contacts among the visible layers with `particle_interact` on, after the last of them has moved. |
 | Scaling | `core/scaling.py` | `ScalingProcessor`: auto level, gain, rise/fall smoothing, peaks, all in seconds. One per layer. |
@@ -275,10 +275,11 @@ not yet checked against the Pi's microphone.
 ## Layers, projections, and structure changes
 
 A layer is a `LayerDefinition(layer_id, layer_type, analyzer_id, visible, settings)`.
-Three layer types are registered (`core/layer_types.py`): `current-bars`, described
+Four layer types are registered (`core/layer_types.py`): `current-bars`, described
 here; `music-automata` (three Brian's Brain colonies reading the `music-signals`
-analyzer's vector, `direct` only); and `clock` (the time of day, `direct` only; it
-leases `main-audio` because a layer must name an analyzer, and ignores the result). `current-bars` settings (see
+analyzer's vector, `direct` only); `clock` (the time of day, `direct` only; it
+leases `main-audio` because a layer must name an analyzer, and ignores the result); and
+`album-art` (the playing song's cover, `direct` only, below). `current-bars` settings (see
 `current_bars_settings_descriptor()`) cover presentation (theme, gradient, overflow,
 shadows, peaks, smoothing, dynamic-theme speed/freeze, particles) and the projection: `min_freq`,
 `max_freq`, `frequency_scale`, `noise_floor_dbfs`, `floor_points`, `aggregation`,
@@ -286,6 +287,20 @@ shadows, peaks, smoothing, dynamic-theme speed/freeze, particles) and the projec
 short `label`, and a `group` from the descriptor's ordered `groups` list; a field
 that applies only sometimes carries `shown_when` (`{"field", "values"}`), for
 example peak color while `peak_enabled` is on (web-control-refactor D-053).
+
+`album-art` layers share one `SongFinder` per `AudioProcessor` (`core/song_finder.py`).
+It works only while a visible layer's `prepare` calls `want()` each frame: a hidden or
+removed layer stops the listening, frees the kept sound, and ends the helper within 5 s.
+Its thread has `AudioProcessor.keep_recent` hold references to the last 12 s of captured
+blocks (one `deque.append` in the callback, no copy), reads the level four times a
+second, and lets `LookupSchedule` choose when to ask: 6 s into a new sound, again after
+a gap, and once a minute, backing off after misses and refusals. The sound goes over a
+pipe to `core/song_helper.py`, a separate low-priority process with ShazamIO, which
+answers with the song and a 64x64 cover ([ADR-0011](decisions/0011-song-lookups-from-the-pi.md)).
+The helper runs from `/opt/rgb-matrix-album-art` (`deploy/album-art/install.sh`;
+`RGBMATRIX_ALBUM_ART_PYTHON` names another interpreter), gets its source as an argument
+because the `daemon` account can't read the checkout, and gets none of the run's
+environment. The layer makes one Pillow image per cover and draws it with one `SetImage`.
 
 Identities are deliberately separate (fft-modular-runtime M7 D-001/D-002):
 

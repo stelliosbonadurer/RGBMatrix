@@ -1,0 +1,40 @@
+# 0011: The album-art layer looks songs up from the Pi, in its own process
+
+Status: Accepted 2026-12-30
+Source: user decision (ShazamIO for the album-art layer)
+
+## Context
+
+The `album-art` layer shows the cover of the song that is playing, heard through the
+capture the visualizer already has. Naming the song needs an online service, and the
+phone can't do it: its page isn't open while the panel runs. [ADR-0010](0010-third-party-hosts-from-the-phone.md)
+keeps the controller off the internet. Shazam has no official client for the Pi;
+ShazamIO is an unofficial one with 17 packages behind it, some native.
+
+## Decision
+
+- One exception: a helper process owned by the FFT child
+  (`my_programs/fft_program/core/song_helper.py`) may reach Shazam and Apple's artwork
+  servers. The controller and the FFT process itself still make no internet request.
+- It runs only while an `album-art` layer is visible. Adding the layer is the consent;
+  its help says what is sent (an audio fingerprint, never a recording).
+- The packages are pinned, live in their own environment under `/opt`, and run only as
+  the matrix library's `daemon` account, with an empty environment and only pipes to the
+  FFT process. Covers are fetched only over https from `*.mzstatic.com`, with size
+  limits, and decoded in the helper.
+- Song names are never logged.
+
+## Consequences
+
+- This is not the split [ADR-0001](0001-single-process-fft-runtime.md) rejected: capture,
+  analysis, and drawing stay in one process. The helper keeps ShazamIO's imports, network
+  waits, and decoding off the FFT process's GIL, and a crash there costs only the cover.
+- Shazam can refuse or break the client at any time. Another recognizer needs only a
+  helper that speaks the same two-line protocol.
+- The pinned packages need a deliberate update now and then.
+
+## Evidence
+
+`tests/test_fft_album_art.py`. On the Mac, 2026-12-30: four 12 s preview clips were named
+correctly, clean and at a tenth of the level with added noise; plain noise found nothing.
+After about 15 requests in two minutes Shazam began refusing some. Not yet run on the Pi.

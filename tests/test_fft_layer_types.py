@@ -56,6 +56,7 @@ try:
         PRODUCTION_LAYER_TYPES,
         production_runtime_capabilities,
     )
+    from core.album_art_layer import ALBUM_ART  # noqa: E402
     from core.clock_layer import CLOCK  # noqa: E402
     from core.music_automata import MUSIC_AUTOMATA  # noqa: E402
     from core.output import DIRECT_OUTPUT_PATH, PILLOW_BULK_OUTPUT_PATH  # noqa: E402
@@ -214,11 +215,11 @@ class CapabilityTests(unittest.TestCase):
         self.assertNotIn("settings_normalizer", json.dumps(published))
 
     def test_production_offers_bars_then_the_other_types(self) -> None:
-        self.assertEqual(PRODUCTION_LAYER_TYPES, (CURRENT_BARS, MUSIC_AUTOMATA, CLOCK))
+        self.assertEqual(PRODUCTION_LAYER_TYPES, (CURRENT_BARS, MUSIC_AUTOMATA, CLOCK, ALBUM_ART))
         production = runtime_capabilities_to_dict(production_runtime_capabilities())
         self.assertEqual(
             [item["layer_type"] for item in production["layer_types"]],
-            ["current-bars", "music-automata", "clock"],
+            ["current-bars", "music-automata", "clock", "album-art"],
         )
         bars_only = runtime_capabilities_to_dict(current_bars_runtime_capabilities())
         self.assertEqual(
