@@ -37,4 +37,23 @@ ShazamIO is an unofficial one with 17 packages behind it, some native.
 
 `tests/test_fft_album_art.py`. On the Mac, 2026-12-30: four 12 s preview clips were named
 correctly, clean and at a tenth of the level with added noise; plain noise found nothing.
-After about 15 requests in two minutes Shazam began refusing some. Not yet run on the Pi.
+After about 15 requests in two minutes Shazam began refusing some.
+
+On the Pi, 2026-12-30, at `117380c`: `pi_cycle.py check`, Bluetooth, `direct`, adaptive
+pause, one 20 s run each of the user's four layers (three visible) and the same with a
+full-size cover at the bottom. Both passed every gate.
+
+| | Without | With album art |
+|---|---:|---:|
+| Frames per second | 134.5 | 133.5 |
+| Fresh frames per second | 77.2 | 77.6 |
+| Sound age, p95 (limit 23.22 ms) | 18.2 ms | 20.9 ms |
+| Audio analyzed | 97.0% | 97.0% |
+| CPU cores (FFT process) | 0.89 | 1.04 |
+| Temperature | 48.7 °C | 50.1 °C |
+
+The helper ran as `daemon` at nice 19 with about 50 MB resident. In the scene launched
+afterwards it had decoded a cover within 14 s. One run each, so small differences may be
+chance, and the first lookup fell mostly in the 12 s warm-up, so its own cost isn't
+measured. Not tested: whether that cover was the right one, hours of normal use against
+Shazam's limits, and the USB mic in a room.
