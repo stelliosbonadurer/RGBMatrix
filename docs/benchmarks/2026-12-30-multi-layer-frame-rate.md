@@ -3,16 +3,17 @@
 **Question.** Why do three Music FFT layers run at half the frame rate of one, and does
 a pause sized to each frame (`RGBMATRIX_FFT_PACING=adaptive`) beat the fixed 5 ms?
 
-**Outcome so far.**
+**Outcome.**
 
 - Combining bars in one NumPy call (`632379e`) and drawing them as native lines
   (`2b976ae`) took one layer from 84–92 to 134 FPS and three layers with particles from
   40 to 67. Three layers without particles stayed at one step, 64–68. Kept.
 - The first adaptive pause (`f83f5b9`) took three layers to a steady 134 FPS but was
-  slower with particles in one run of two, so it **failed the keep rule**. `fixed` stays
-  the default.
-- The cause is fixed and tested on the Mac only. **The corrected version has not run on
-  the Pi**, so nothing below shows that it passes there.
+  slower with particles in one run of two, so it **failed the keep rule**.
+- The corrected one (`d28f930`) **passed it**: three layers 80–86 to 134 FPS, the user's
+  four layers 67.6 to 134, one layer and particles no slower. Sound age for the four
+  layers wasn't measured (below). The user made `adaptive` the default on 2026-12-30;
+  `RGBMATRIX_FFT_PACING=fixed` goes back.
 
 ## Conditions
 
@@ -80,11 +81,14 @@ Refreshes each frame took, from the saved frame times:
 | adaptive, repeat | 1319 | 20 | 0 | none |
 | fixed, repeat | 1301 | 29 | 0 | none |
 
+(The 58 and 26 are one stretch of 85 with a single two-refresh frame inside.)
+
 The pacer chose both the pause and the number of refreshes from the third longest of the
-last 32 frames. Before the slow stretches, about ten frames ran 8–10.6 ms (one at 14.9)
-against a median near 8. That was enough to step down to three refreshes, and stepping
-back takes 60 roomy frames, although the median frame *during* two of the stretches
-measured 7.1 and 7.7 ms and fitted two.
+last 32 frames. In the dozen frames before the slow stretches, drawing took 3.6–5.3 ms
+(one frame 7.4) against a median of 3.75, and the time outside drawing and swapping
+reached 13.3 ms against a median of 9.2. That was enough to step down to three
+refreshes, and stepping back takes 60 roomy frames, although the median drawing time
+*during* the two stretches, 3.9 and 3.6 ms, was no longer than usual.
 
 **Fix.** The middle of the last 32 frames now decides how many refreshes a frame takes;
 the third longest still sizes the pause. A cluster costs its own frames only.
@@ -94,7 +98,9 @@ the third longest still sizes the pause. A cluster costs its own frames only.
 Simulated clock, not the Pi: 7.4 ms refresh, noise that lasts from frame to frame, 6%
 late wake-ups, and a ten-frame cluster (20% more work, half waking late) about every 400
 frames. Mean of four 30 s runs. "Slow" is frames per run in stretches over ten frames
-below the scene's usual rate.
+below the scene's usual rate. "Work" is everything but the pause and the swap; on the Pi
+that is about 1.1 ms for one layer, 2.5 for three, 3.5 for the user's four, and 8 with
+particles.
 
 | Work per frame | FPS fixed | FPS `f83f5b9` | FPS corrected | Slow, `f83f5b9` | Slow, corrected | Mean pause, corrected |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -127,9 +133,38 @@ macOS wakes sleeps up to 4.8 ms late, longer sleeps later, which held adaptive a
 with three layers. The runs above end their pauses on time, as the Pi's results suggest
 it does.
 
+## Pi: the corrected pause (`d28f930`)
+
+Same plan and keep rule as for `f83f5b9`, plus the user's own scene: four
+`current-bars` layers, particles off, saved as `launch-structure.json` in its evidence.
+
+| Setup | Pause | Swap FPS | Unique FPS | Analyzed | Result-age p50 | Result-age p95 | CPU cores |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| one | fixed | 134.1, 134.2 | 77.0, 77.2 | 97.56%, 97.56% | 7.11, 6.77 ms | 17.2, 17.1 ms | 0.56, 0.57 |
+| one | adaptive | 134.5, 134.6 | 77.7, 77.0 | 98.61%, 96.34% | 7.13, 7.07 ms | 14.7, 17.1 ms | 0.57, 0.57 |
+| three | fixed | 79.7, 85.7 | 64.0, 63.7 | 98.43%, 98.14% | 13.24, 12.28 ms | 21.2, 21.2 ms | 0.62, 0.62 |
+| three | adaptive | 133.5, 134.4 | 77.2, 77.3 | 96.92%, 97.97% | 7.12, 7.08 ms | 16.5, 16.6 ms | 0.76, 0.75 |
+| three + particles | fixed | 66.4, 66.7 | 61.9, 62.8 | **94.25%**, **94.31%** | 13.90, 13.92 ms | **26.3**, **25.6** ms | 0.95, 0.94 |
+| three + particles | adaptive | 67.0, 66.7 | 63.9, 63.0 | 95.41%, 95.24% | 13.91, 13.89 ms | 22.8, **25.1** ms | 0.97, 0.93 |
+| user's four | fixed | 67.6, 67.5 | not measured | 97.97%, 98.20% | not measured | not measured | 0.67, 0.67 |
+| user's four | adaptive | 134.0, 134.1 | not measured | 98.61%, 98.03% | not measured | not measured | 0.89, 0.92 |
+
+Evidence: `20261230T134827Z-d28f930` (one, PASS), `20261230T135016Z-d28f930` (three,
+PASS), `20261230T135205Z-d28f930` (three + particles, FAIL),
+`20261230T135355Z-d28f930` (user's four, FAIL).
+
+- **No slow stretches** (over ten frames) in any of the 16 runs.
+- **Three + particles** fails its check on result age in three runs of four, both fixed
+  runs included.
+- **User's four** fails on result age under both pauses because telemetry follows only
+  the default projection ([known issue](../known-issues.md)), which this scene doesn't
+  use: it logged one analysis sequence for the whole run and an age of hours. So the
+  keep rule's sound-age part is unproven for this scene.
+- Drawing twice as often costs CPU: about 0.13 cores more for three layers, 0.24 for four.
+- Nobody recorded how the panel looked.
+
 ## Still open
 
-- Run the corrected version on the Pi under the same plan and keep rule.
+- Result age and unique FPS for scenes that don't use the default projection.
 - A scene that only just fits its refreshes gets pauses near the 1 ms minimum (the
-  11 ms row above), which leaves the audio threads less time than `fixed` does. Whether
-  analysis keeps up there can only be measured on the Pi, so include such a scene.
+  11 ms row above). None of the setups run on the Pi was that close.

@@ -24,15 +24,6 @@ Quick-item format, newest first:
 Kept by the user (2026-12-02). Profile a multi-layer setup on the Pi first to see
 which item dominates.
 
-- **Cheaper bar mappings.** Each layer with its own range, scale, floor, weights, or
-  aggregation adds a 64-bar Python loop per audio block (`_project_into` in
-  `core/audio.py`). Two mappings missed the ~9.9 ms refresh on about 35% of frames,
-  against about 8% for one shared mapping. Candidates: `reduceat` or contiguous bin
-  views, keying mappings by range only, releasing the unused launch mapping.
-- **Frame pacing.** Every frame ends in a fixed 5 ms sleep, and `SwapOnVSync` holds
-  the GIL, so about half the swaps repeat content. Candidates: a shorter or adaptive
-  sleep with a `nogil` swap. Same GIL contention as the mapping loop; plan them
-  together.
 - **`music-automata` drawing cost** (medium). Bars alone 117.6 swap FPS, automata
   alone 93.9, both 64.8 with the bars' result-age p95 at 27.6 ms (gate 23.2 ms). The
   layer draws one Python `SetPixel` per lit pixel (`core/music_automata.py`).
@@ -40,7 +31,9 @@ which item dominates.
 - **`pillow-bulk` accepts only `ocean`.** Worth extending only if bulk output still
   matters after the items above and the deprecation below.
 
-Evidence: [pi-check-results.md](benchmarks/pi-check-results.md).
+Cheaper bar mappings and frame pacing were done on 2026-12-30
+([measurements](benchmarks/2026-12-30-multi-layer-frame-rate.md)). Evidence for the rest:
+[pi-check-results.md](benchmarks/pi-check-results.md).
 
 ## Deprecate pillow-bulk
 

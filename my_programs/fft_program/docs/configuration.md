@@ -42,7 +42,7 @@ sleep_delay: float = 0.004  # Frame delay in seconds
 
 - Find your device name with `python -c "import sounddevice; print(sounddevice.query_devices())"`
 - Increase `fft_size` for larger matrices (more frequency bins)
-- Lower `sleep_delay` for smoother animation (more CPU)
+- `sleep_delay` applies only with `RGBMATRIX_FFT_PACING=fixed`, or when the panel shows no steady refresh; otherwise the pause is sized to each frame
 - Set `block_size` through the analysis window below; it accepts only the window
   choices
 

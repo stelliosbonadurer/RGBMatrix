@@ -370,7 +370,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=_pacings,
         help="Comma list of RGBMATRIX_FFT_PACING values (fixed, adaptive). All the runs"
              " repeat once per value, in order, under one service stop. Default: unset,"
-             " which is fixed.",
+             " which is adaptive.",
     )
     check.add_argument("--settle", type=_nonnegative_float, default=5.0,
                        help="Unmeasured warm-up seconds per run.")

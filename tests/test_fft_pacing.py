@@ -129,10 +129,10 @@ class AdaptivePacerTests(unittest.TestCase):
 
 
 class ResolvePacingTests(unittest.TestCase):
-    def test_fixed_is_the_default(self):
-        self.assertEqual(resolve_pacing(None), FIXED_PACING)
-        self.assertEqual(resolve_pacing(""), FIXED_PACING)
-        self.assertEqual(resolve_pacing("adaptive"), ADAPTIVE_PACING)
+    def test_adaptive_is_the_default(self):
+        self.assertEqual(resolve_pacing(None), ADAPTIVE_PACING)
+        self.assertEqual(resolve_pacing(""), ADAPTIVE_PACING)
+        self.assertEqual(resolve_pacing("fixed"), FIXED_PACING)
 
     def test_an_unknown_name_is_an_error(self):
         with self.assertRaisesRegex(PacingError, "fixed, adaptive"):

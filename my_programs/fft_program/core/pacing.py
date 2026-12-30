@@ -43,9 +43,9 @@ class PacingError(ValueError):
 
 
 def resolve_pacing(value: str | None) -> str:
-    """The pacing ``RGBMATRIX_FFT_PACING`` asks for; unset or empty is ``fixed``."""
+    """The pacing ``RGBMATRIX_FFT_PACING`` asks for; unset or empty is ``adaptive``."""
     if not value:
-        return FIXED_PACING
+        return ADAPTIVE_PACING
     if value not in PACINGS:
         raise PacingError(f"{PACING_ENVIRONMENT} must be one of {', '.join(PACINGS)}")
     return value

@@ -194,7 +194,7 @@ and do not have an accepted control schema yet.
 
 **Solutions:**
 
-1. **Increase sleep_delay:** `0.008` instead of `0.004`
+1. **Increase sleep_delay:** `0.008` instead of `0.005`, with `RGBMATRIX_FFT_PACING=fixed` (it has no effect with the default adaptive pause)
 2. **Reduce fft_size:** `4096` instead of `8192`
 3. **Disable unused features** (peaks if not using)
 

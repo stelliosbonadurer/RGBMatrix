@@ -24,7 +24,7 @@ class AudioSettings:
     block_size: int = 512   # Real audio samples per callback and Hann window (~11.6 ms at 44.1 kHz)
     fft_size: int = 8192    # Zero-pad to this size for better freq resolution
     channel: int = 0
-    sleep_delay: float = 0.005  # Delay between frames (lower = smoother but more CPU)
+    sleep_delay: float = 0.005  # Pause between frames with fixed pacing (core/pacing.py)
     # Populated by the startup resolver before matrix/analyzer construction. These
     # defaults preserve direct construction in hardware-free tests and utilities.
     source_id: str = 'usb-mic'
