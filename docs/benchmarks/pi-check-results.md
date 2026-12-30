@@ -166,3 +166,35 @@ So the M5 fault above is in the capture setup, not the analysis: it comes with a
 2048-sample period in a 4096-sample buffer. Why that pair fails while 4096 / 8192, also
 two periods, doesn't is not known. Neither method can hit it, because callbacks stay at
 512 samples (since `128c662`).
+
+## Smaller mic blocks and lower latency (2026-12-30)
+
+The USB mic opened on its own with the visualizer stopped, 4–7 s per row. "Bunched" is
+the share of callbacks less than half a block's time after the one before. "Load" is a
+thread that holds the GIL 7 ms at a time, standing in for the panel swap. PortAudio's
+default is the `high` latency.
+
+| Block | Latency | ALSA period / buffer | Load | Sound received | Bunched | Longest gap |
+| ---: | --- | --- | --- | ---: | ---: | ---: |
+| 512 | high | 512 / 2048 | no | 100% | 39% | 23.1 ms |
+| 256 | high | 512 / 2048 | no | 100% | 70% | 23.1 ms |
+| 128 | high | 512 / 2048 | no | 100% | 85% | 24.6 ms |
+| 512 | 0.02 s | 512 / 1536 | no | 100% | 39% | 23.0 ms |
+| 512 | low | 512 / 1024 | no | 100% | 39% | 23.1 ms |
+| 256 | 0.012 s | 256 / 768 | no | 100% | 19% | 11.5 ms |
+| 256 | low | 256 / 512 | no | 100% | 19% | 11.0 ms |
+| 512 | high | 512 / 2048 | yes | 100% | 39% | 30.1 ms |
+| 512 | 0.02 s | 512 / 1536 | yes | 100% | 39% | 30.0 ms |
+| 512 | low | 512 / 1024 | yes | 100% | 39% | 30.0 ms |
+| 256 | low | 256 / 512 | yes | **83.6%**, 103 overflows | 22% | 22.6 ms |
+
+- **The pairs come from the capture, not from drawing:** they are there with the
+  visualizer stopped. The GIL-holding swap explains only why the first of a pair goes
+  unanalyzed (the album themes section above).
+- **Latency alone changes nothing at 512.** A 256-sample ALSA period spaces blocks
+  better, but in a 512-sample buffer it loses sound under load.
+- **Not measured:** a 256-sample period in a larger buffer under load, and any of these
+  settings in the visualizer itself.
+- The Bluetooth loopback also delivered 512, 256, and 128 without loss (10%, 55%, and
+  78% bunched), but with no phone connected and on the loopback's other capture end.
+- Nothing changed: blocks stay at 512 samples with the default latency.
