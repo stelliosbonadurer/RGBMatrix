@@ -218,6 +218,7 @@ class _Runtime:
 
     def __init__(self) -> None:
         self.settings = Settings()
+        self.settings.audio.max_hop_size = BLOCK
         self.settings.shadow.enabled = False
         self.settings.peak.enabled = False
         self.definition = current_bars_runtime_definition(
@@ -548,6 +549,7 @@ class SyntheticTrackTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         audio, _truth = synth()
         settings = Settings()
+        settings.audio.max_hop_size = BLOCK
         processor = AudioProcessor(
             audio_settings=settings.audio,
             freq_settings=settings.frequency,

@@ -61,7 +61,7 @@ finally:
 
 
 def _settings():
-    return AudioSettings(), FrequencySettings(), SensitivitySettings()
+    return AudioSettings(max_hop_size=512), FrequencySettings(), SensitivitySettings()
 
 
 def _alias_plan():

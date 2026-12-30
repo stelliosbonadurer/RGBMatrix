@@ -22,6 +22,7 @@ import json
 import math
 from pathlib import Path
 import sys
+from dataclasses import replace
 from types import ModuleType, SimpleNamespace
 import unittest
 from unittest import mock
@@ -97,7 +98,7 @@ WINDOW = next(p for p in application_parameters("fft") if p.name == "analysis_wi
 WINDOWS = (512, 1024, 2048, 4096, 8192)
 FFT_SIZE = 8192
 RATE = 44_100
-HOP = 512
+HOP = 512  # these tests' step and callback; AnalysisStepTests covers the default 256
 
 _golden_spec = importlib.util.spec_from_file_location(
     "fft_window_golden", Path(__file__).resolve().parent / "fft_window_golden.py"
@@ -129,7 +130,7 @@ def _processor(
     """A flat-weight processor (weight 1 everywhere), so bars are in full scale."""
 
     return _setup(AudioProcessor(
-        AudioSettings(block_size=block_size),
+        AudioSettings(block_size=block_size, max_hop_size=HOP),
         FrequencySettings(
             min_freq=min_freq, max_freq=max_freq, zoom_mode=zoom,
             frequency_scale=frequency_scale,
@@ -233,13 +234,18 @@ class GoldenReferenceTests(unittest.TestCase):
         self.assertEqual(set(self.fixture["frames"]), set(golden.make_frames()))
 
     def test_the_current_tree_matches_the_baseline_exactly(self) -> None:
-        self._assert_matches(golden.compute(self.modules, self.fixture["frames"]))
+        self._assert_matches(golden.compute(
+            self.modules, self.fixture["frames"],
+            audio_hook=lambda audio: replace(audio, max_hop_size=HOP),
+        ))
 
     def test_the_default_launch_path_matches_the_baseline_exactly(self) -> None:
         # D-009: no --analysis-window and no settings file resolves to 512, and that
-        # launch reads exactly as the baseline did.
+        # launch reads exactly as the baseline did, whose step was one whole block.
         def launch(audio: AudioSettings) -> AudioSettings:
-            return resolve_analysis_settings({}, audio, application_parameters("fft"))
+            return resolve_analysis_settings(
+                {"analysis_step": HOP}, audio, application_parameters("fft")
+            )
 
         self.assertEqual(launch(Settings().audio).block_size, 512)
         self.assertEqual(WINDOW.default, 512)
@@ -654,7 +660,7 @@ class OverlappingWindowTests(unittest.TestCase):
     def test_a_hop_that_does_not_divide_the_window_is_refused(self) -> None:
         with self.assertRaisesRegex(ValueError, "multiple of the callback"):
             AudioProcessor(
-                AudioSettings(block_size=1024, capture_block_size=500),
+                AudioSettings(block_size=1024, max_hop_size=HOP, capture_block_size=500),
                 Settings().frequency, Settings().sensitivity, 64,
             )
 
@@ -667,7 +673,7 @@ class SeparateWindowTests(unittest.TestCase):
     def _separate(self, window: int) -> AudioProcessor:
         processor = _processor(window)
         return _setup(AudioProcessor(
-            AudioSettings(block_size=window, analysis_method="separate"),
+            AudioSettings(block_size=window, max_hop_size=HOP, analysis_method="separate"),
             processor.freq_settings, processor.sensitivity_settings, 64,
         ))
 
@@ -734,7 +740,10 @@ class CaptureBlockTests(unittest.TestCase):
     def _results(self, window: int, method: str, block: int) -> list:
         base = _processor(window)
         processor = _setup(AudioProcessor(
-            AudioSettings(block_size=window, analysis_method=method, capture_block_size=block),
+            AudioSettings(
+                block_size=window, max_hop_size=HOP, analysis_method=method,
+                capture_block_size=block,
+            ),
             base.freq_settings, base.sensitivity_settings, 64,
         ))
         audio = np.random.default_rng(6).standard_normal(2 * window + 1024) * 0.1

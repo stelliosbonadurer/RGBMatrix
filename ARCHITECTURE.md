@@ -160,7 +160,7 @@ The notation below matches the implementation:
 
 ### 1. Capture, window, and transform
 
-Each analysis takes $H$ new samples (`analysis_step`, 512 by default) and covers the newest $N$, so
+Each analysis takes $H$ new samples (`analysis_step`, 256 by default) and covers the newest $N$, so
 a window longer than $H$ overlaps the one before it. The `separate` method instead waits
 for $N$ new samples ($H=N$ below). USB input is
 captured as `float32`. The Bluetooth loopback is captured as `int32` and scaled into
@@ -186,13 +186,13 @@ new information. The real time/frequency tradeoff is set by $N$: window duration
 $N/f_s$, analysis cadence is $f_s/H$ at every window, and information resolution is
 approximately $f_s/N$.
 
-| Window $N$ | Window at 44.1 kHz | Analyses/s | Information resolution | Window at 48 kHz |
+| Window $N$ | Window at 44.1 kHz | Analyses/s, $H=256$ | Information resolution | Window at 48 kHz |
 | ---: | ---: | ---: | ---: | ---: |
-| 512 | 11.61 ms | 86.13 | 86.13 Hz | 10.67 ms |
-| 1024 | 23.22 ms | 86.13 | 43.07 Hz | 21.33 ms |
-| 2048 | 46.44 ms | 86.13 | 21.53 Hz | 42.67 ms |
-| 4096 | 92.88 ms | 86.13 | 10.77 Hz | 85.33 ms |
-| 8192 | 185.76 ms | 86.13 | 5.38 Hz | 170.67 ms |
+| 512 | 11.61 ms | 172.27 | 86.13 Hz | 10.67 ms |
+| 1024 | 23.22 ms | 172.27 | 43.07 Hz | 21.33 ms |
+| 2048 | 46.44 ms | 172.27 | 21.53 Hz | 42.67 ms |
+| 4096 | 92.88 ms | 172.27 | 10.77 Hz | 85.33 ms |
+| 8192 | 185.76 ms | 172.27 | 5.38 Hz | 170.67 ms |
 
 ### 2. Bar edges and FFT-bin membership
 
@@ -371,7 +371,7 @@ FFT-specific launch parameters are:
 | `audio_source` | `usb-mic`, `bluetooth` | `usb-mic` | Selects the capture endpoint. Bluetooth uses the deployed ALSA loopback bridge. An unavailable source fails before panel initialization; there is no silent fallback. |
 | `analysis_window` | `512`, `1024`, `2048`, `4096`, `8192` | `512` | Real samples per Hann window. Larger values improve real frequency detail but increase latency. The analysis method sets the analysis cadence. |
 | `analysis_method` | `overlapping`, `separate`, `per_frequency` | `overlapping` | Overlapping windows are analyzed after every step of new samples, so the cadence is the same at every length. Separate windows wait for all-new samples, so the cadence is $f_s/N$. The two are identical when the step equals the window. `per_frequency` overlaps and gives each frequency its own window length, blending five FFTs. |
-| `analysis_step` | `256`, `512` | `512` | New samples $H$ between overlapping analyses. A shorter step raises the analysis cadence and its cost, not the resolution. |
+| `analysis_step` | `256`, `512` | `256` | New samples $H$ between overlapping analyses. A shorter step raises the analysis cadence and its cost, not the resolution. |
 | `window_cycles` | `8`, `16`, `32` | `16` | With `per_frequency`, $N(f)$ is this many periods of $f$, within 512-8192 samples, so resolution is about $f/16$ at the default. |
 
 The transform size is currently 8192, the window type is Hann, the
@@ -581,7 +581,7 @@ then represented by the public fields above. For completeness, its fields are:
 
 | Object | Fields and defaults | Runtime relationship |
 | --- | --- | --- |
-| `audio` | `device: "iMM-6C"`; `block_size: 512`; `analysis_method: "overlapping"`; `max_hop_size: 512`; `window_cycles: 16`; `usb_block_size: 256`; `usb_latency: 0.0175`; `fft_size: 8192`; `channel: 0`; `sleep_delay: 0.005` | The source resolver uses `device` for USB, `block_size` becomes the analysis window, `analysis_method` its method, `max_hop_size` becomes the analysis step, `usb_block_size` and `usb_latency` open the USB mic, `fft_size` is the zero-pad/transform size, `channel` selects the captured channel, and `sleep_delay` is the render-loop delay when `RGBMATRIX_FFT_PACING=fixed` or no steady refresh is found. A direct `block_size` must still be one of the five supported analysis-window choices, and `fft_size >= block_size`. |
+| `audio` | `device: "iMM-6C"`; `block_size: 512`; `analysis_method: "overlapping"`; `max_hop_size: 256`; `window_cycles: 16`; `usb_block_size: 256`; `usb_latency: 0.0175`; `fft_size: 8192`; `channel: 0`; `sleep_delay: 0.005` | The source resolver uses `device` for USB, `block_size` becomes the analysis window, `analysis_method` its method, `max_hop_size` becomes the analysis step, `usb_block_size` and `usb_latency` open the USB mic, `fft_size` is the zero-pad/transform size, `channel` selects the captured channel, and `sleep_delay` is the render-loop delay when `RGBMATRIX_FFT_PACING=fixed` or no steady refresh is found. A direct `block_size` must still be one of the five supported analysis-window choices, and `fft_size >= block_size`. |
 | `audio` runtime fields | `source_id: "usb-mic"`; `resolved_device: null`; `resolved_sample_rate: null`; `capture_channels: 1`; `capture_dtype: "float32"`; `capture_block_size: 512`; `capture_latency: null` | Startup overwrites these from `audio_source` and the detected device. Bluetooth resolves to mono `int32`; USB resolves to mono `float32`. They are runtime records, not useful user overrides. |
 | `frequency` | `min_freq: 60`; `max_freq: 14000`; `zoom_mode: true`; `frequency_scale: "log"`; `zoom_presets: [[100,6300],[80,1950],[60,14000]]`; `zoom_preset_index: 0` | These select the initial layer projection. With the defaults, zoom preset zero makes the actual initial range 100-6300 Hz. Every live layer later owns its range and scale. The preset-cycling methods are not exposed as runtime controls. |
 | `overflow` | `enabled: true`; `color_2: [0,50,255]`; `color_3: [255,255,255]` | `enabled` becomes the layer's `overflow`. The two color tuples are retained legacy fields; active renderers obtain overflow colors from the selected theme. |

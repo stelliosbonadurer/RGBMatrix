@@ -264,7 +264,7 @@ Other work was running on the Mac, so compare the rows only with each other.
 | 256 | 1024 | 105.2, 104.6 | 131–134 |
 | 256 | 8192 | 104.0, 103.2 | 132 |
 
-Not measured: any of this on the Pi. The Mac's analysis is faster than the Pi's.
+The Pi did better: 117 unique FPS at a 256 step (`eceda5a`, below).
 
 ## A window per frequency (Mac, 2026-12-30)
 
@@ -282,5 +282,16 @@ height going up and coming down.
 | `per_frequency`, 32 cycles | 45% | 7 ms | 20 ms |
 
 One analysis takes 138 µs on the Mac against 32 µs for one FFT. In the panel simulation
-above it showed 104.8-106.4 new results a second, and `overlapping` 106.6-106.8. Not
-measured: its cost on the Pi, or real music.
+above it showed 104.8-106.4 new results a second, and `overlapping` 106.6-106.8.
+
+**On the Pi** (`eceda5a`): USB mic, `direct`, 256-sample step, 60 s each, three
+`current-bars` layers visible. Both passed every gate with no audio failures.
+
+| Method | Swap FPS | Unique FPS | Analyses/s | Result-age p95 | CPU cores | Temp | Evidence |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `overlapping`, 1024 | 134.3 | 117.2 | 169.0 | 12.2 ms | 0.72 | 52.5 °C | `20261230T234320Z-eceda5a` |
+| `per_frequency`, 16 cycles | 133.4 | 117.9 | 169.1 | 12.1 ms | 0.93 | 54.0 °C | `20261230T234431Z-eceda5a` |
+
+The same layers at a 512 step (`dde187b`, 120 s, above) had 82.5 unique FPS and 0.65
+cores. Not measured: 8 and 32 cycles, louder music, or longer runs. Nobody compared the
+look on the panel during the runs.

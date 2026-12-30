@@ -91,6 +91,7 @@ BLOCK = 512
 
 def _processor(settings: Settings | None = None) -> AudioProcessor:
     settings = settings or Settings()
+    settings.audio.max_hop_size = BLOCK
     processor = AudioProcessor(
         audio_settings=settings.audio,
         freq_settings=settings.frequency,
@@ -346,6 +347,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_activation_before_setup_starts_at_setup_with_a_new_epoch(self) -> None:
         settings = Settings()
+        settings.audio.max_hop_size = BLOCK
         processor = AudioProcessor(
             audio_settings=settings.audio,
             freq_settings=settings.frequency,
@@ -377,6 +379,7 @@ class _Runtime:
 
     def __init__(self) -> None:
         self.settings = Settings()
+        self.settings.audio.max_hop_size = BLOCK
         self.settings.shadow.enabled = False
         self.settings.peak.enabled = False
         self.definition = current_bars_runtime_definition(

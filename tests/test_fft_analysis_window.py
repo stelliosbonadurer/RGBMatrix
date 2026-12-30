@@ -158,9 +158,9 @@ class AnalysisMethodPrecedenceTests(unittest.TestCase):
         def step(flag, audio):
             return resolve_analysis_settings({"analysis_step": flag}, audio, SPECS).hop_size
 
-        self.assertEqual(step(None, AudioSettings()), 512)
-        self.assertEqual(step(256, AudioSettings(block_size=2048)), 256)
-        self.assertEqual(step(None, AudioSettings(max_hop_size=256)), 256)
+        self.assertEqual(step(None, AudioSettings()), 256)
+        self.assertEqual(step(512, AudioSettings(block_size=2048)), 512)
+        self.assertEqual(step(None, AudioSettings(max_hop_size=512)), 512)
         # Separate windows move on by their own length.
         self.assertEqual(step(256, AudioSettings(block_size=2048, analysis_method="separate")), 2048)
         with self.assertRaisesRegex(AnalysisWindowError, r"audio\.max_hop_size"):
@@ -172,18 +172,18 @@ class AnalysisMethodPrecedenceTests(unittest.TestCase):
             AudioSettings(), SPECS,
         )
         self.assertEqual(
-            (resolved.block_size, resolved.hop_size, resolved.window_cycles), (8192, 512, 32)
+            (resolved.block_size, resolved.hop_size, resolved.window_cycles), (8192, 256, 32)
         )
 
     def test_hop_and_callback_sizes(self) -> None:
         for window in CHOICES:
-            for method, hop in (("overlapping", 512), ("separate", window)):
+            for method, hop in (("overlapping", 256), ("separate", window)):
                 with self.subTest(window=window, method=method):
                     audio = AudioSettings(block_size=window, analysis_method=method)
-                    self.assertEqual((audio.callback_size, audio.hop_size), (512, hop))
+                    self.assertEqual((audio.callback_size, audio.hop_size), (min(512, hop), hop))
                     # Smaller capture blocks don't change how often it analyzes.
-                    audio.capture_block_size = 256
-                    self.assertEqual((audio.callback_size, audio.hop_size), (256, hop))
+                    audio.capture_block_size = 128
+                    self.assertEqual((audio.callback_size, audio.hop_size), (128, hop))
 
 
 class MainWiringTests(unittest.TestCase):
@@ -245,8 +245,8 @@ class AnalysisWindowReachesTheAnalyzerTests(unittest.TestCase):
             sample_rate=44_100, audio_settings=AudioSettings(block_size=4096)
         )
         self.assertEqual(_audio_format(audio), {
-            "sample_rate": 44_100, "block_size": 4096, "hop_size": 512,
-            "callback_size": 512,
+            "sample_rate": 44_100, "block_size": 4096, "hop_size": 256,
+            "callback_size": 256,
         })
 
     def test_telemetry_reports_a_separate_windows_hop(self) -> None:
@@ -255,9 +255,9 @@ class AnalysisWindowReachesTheAnalyzerTests(unittest.TestCase):
             block_size=4096, analysis_method="separate"))
         self.assertEqual(_audio_format(audio)["hop_size"], 4096)
 
-    def test_the_page_states_the_analyzers_hop(self) -> None:
-        script = (ROOT / "matrix_controller/static/js/programs/fft.js").read_text(encoding="utf-8")
-        self.assertIn(f"HOP_SAMPLES = {AudioSettings().max_hop_size};", script)
+    def test_a_launch_and_a_direct_run_share_the_default_step(self) -> None:
+        spec = next(spec for spec in SPECS if spec.name == "analysis_step")
+        self.assertEqual(spec.default, AudioSettings().max_hop_size)
 
 
 if __name__ == "__main__":

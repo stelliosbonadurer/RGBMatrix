@@ -75,15 +75,15 @@ class AudioSourceResolutionTests(unittest.TestCase):
         self.assertEqual(resolved.resolved_sample_rate, 44_100)
         self.assertEqual(resolved.capture_channels, 1)
         self.assertEqual(resolved.capture_dtype, "float32")
-        # docs/benchmarks/pi-check-results.md: 512-sample steps arrive in pairs.
+        # docs/benchmarks/pi-check-results.md: 512-sample blocks arrive in pairs.
         self.assertEqual((resolved.capture_block_size, resolved.capture_latency), (256, 0.0175))
-        self.assertEqual((resolved.callback_size, resolved.hop_size), (256, 512))
+        self.assertEqual((resolved.callback_size, resolved.hop_size), (256, 256))
         self.assertIsNone(original.resolved_device)
 
     def test_usb_capture_block_comes_from_the_settings_and_is_checked(self):
         def resolve(size):
             return resolve_audio_source(
-                "usb-mic", AudioSettings(usb_block_size=size),
+                "usb-mic", AudioSettings(usb_block_size=size, max_hop_size=512),
                 query_devices=lambda *_args: device("iMM-6C"),
             )
 

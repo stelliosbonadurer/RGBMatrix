@@ -153,7 +153,7 @@ class BrowserFftRuntime:
         sample_rate: int,
         analysis_window: int = 512,
         analysis_method: str = "overlapping",
-        analysis_step: int = 512,
+        analysis_step: int = 256,
         window_cycles: int = 16,
         width: int = 64,
         height: int = 64,

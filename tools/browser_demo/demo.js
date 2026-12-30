@@ -99,7 +99,7 @@ speakers.connect(ctx.destination);
 async function captureNode() {
   if (capture) return capture;
   await ctx.audioWorklet.addModule('capture.worklet.js');
-  capture = new AudioWorkletNode(ctx, 'rgb-capture', {processorOptions: {blockSize: 512}});
+  capture = new AudioWorkletNode(ctx, 'rgb-capture', {processorOptions: {blockSize: 256}});
   capture.connect(ctx.destination); // silent output; keeps the node pulled
   const channel = new MessageChannel();
   capture.port.postMessage({type: 'target', port: channel.port1}, [channel.port1]);

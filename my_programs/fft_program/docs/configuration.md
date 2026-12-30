@@ -24,7 +24,7 @@ All settings are defined in `config/settings.py` as dataclasses. You can modify 
 | `--audio-source` | Audio input: `usb-mic` (default) or `bluetooth` |
 | `--analysis-window` | Samples per analysis: `512` (default), `1024`, `2048`, `4096`, or `8192`; see [Analysis window](#analysis-window) |
 | `--analysis-method` | `overlapping` (default), `separate`, or `per_frequency`; see [Analysis method](#analysis-method) |
-| `--analysis-step` | New samples between overlapping analyses: `512` (default) or `256`; see [Analysis step](#analysis-step) |
+| `--analysis-step` | New samples between overlapping analyses: `256` (default) or `512`; see [Analysis step](#analysis-step) |
 | `--window-cycles` | `8`, `16` (default), or `32`; see [Window per frequency](#window-per-frequency) |
 | `--settings` | Path to JSON settings file |
 | `--list-themes` | Show available themes and exit |
@@ -37,7 +37,7 @@ All settings are defined in `config/settings.py` as dataclasses. You can modify 
 device: str = 'iMM-6C'      # Audio device name
 block_size: int = 512       # Real samples per analysis (~11.6 ms at 44.1 kHz)
 analysis_method: str = 'overlapping'  # or 'separate': how one window follows another
-max_hop_size: int = 512     # New samples per overlapping analysis
+max_hop_size: int = 256     # New samples per overlapping analysis
 usb_block_size: int = 256   # USB mic samples per callback: 128, 256, or 512
 usb_latency: float = 0.0175 # Seconds of latency asked of PortAudio for the USB mic
 fft_size: int = 8192        # Zero-pad size (higher = better freq resolution)
@@ -115,19 +115,22 @@ The method (`AudioSettings.analysis_method`, `--analysis-method`, or Analysis me
 the FFT page's Analyzer section) says how one window follows another.
 
 - **Overlapping** (default): every step of new samples is analyzed together with the
-  older samples that fill the window. Every window length gives 86.1 results a second at
-  44.1 kHz with the default 512-sample step. The
+  older samples that fill the window. Every window length gives 172 results a second at
+  44.1 kHz with the default 256-sample step. The
   first results after a launch treat the time before it as silence.
 - **Separate**: samples are collected until a whole window is new, then analyzed once.
   No sample is used twice, so a longer window updates less often.
 
 | Window | Overlapping, results/s at 44.1 kHz | Separate |
 |---:|---:|---:|
-| 512 | 86.1 | 86.1 (the same analysis) |
-| 1024 | 86.1 | 43.1 |
-| 2048 | 86.1 | 21.5 |
-| 4096 | 86.1 | 10.8 |
-| 8192 | 86.1 | 5.4 |
+| 512 | 172 | 86.1 |
+| 1024 | 172 | 43.1 |
+| 2048 | 172 | 21.5 |
+| 4096 | 172 | 10.8 |
+| 8192 | 172 | 5.4 |
+
+With a 512-sample step the overlapping column is 86.1, and at a 512-sample window the two
+methods are then the same analysis.
 
 Separate windows were the only method before 2026-12-30, with one difference: PortAudio
 then delivered the whole window in one callback, and at 2048 samples the USB mic lost
@@ -158,8 +161,8 @@ together, and the analysis window setting isn't used.
 ### Analysis step
 
 The step (`AudioSettings.max_hop_size`, `--analysis-step`, or Analysis step in the
-Analyzer section) is how much new sound arrives between overlapping analyses: 512
-samples (default, 86.1 results a second at 44.1 kHz) or 256 (172). A shorter step
+Analyzer section) is how much new sound arrives between overlapping analyses: 256
+samples (default, 172 results a second at 44.1 kHz) or 512 (86.1). A shorter step
 updates the picture more often and doubles the analysis work. It changes neither the
 frequency detail nor how long a window holds older sound, and separate windows ignore it.
 The panel shows at most one result per frame, so some of the 172 are never seen. The Pi
@@ -168,12 +171,13 @@ check holds a 256 step to the 512 step's limits. Changing it relaunches the prog
 ### USB mic blocks
 
 The USB mic delivers 256 samples per callback, with a latency that gives the driver a
-1024-sample buffer. Two callbacks make one 512-sample step (one makes a 256-sample step), so analysis results and
-their rate are the same as with 512-sample callbacks; they only arrive more evenly. In
-512-sample steps this mic's blocks come in pairs, and the first of a pair is usually too
-late to be shown. A smaller buffer lost sound under load
-([Pi results](../../../docs/benchmarks/pi-check-results.md)). Bluetooth keeps 512-sample
-callbacks and PortAudio's default latency. Only a `--settings` file changes these.
+1024-sample buffer. One callback makes a 256-sample step, and two make a 512-sample one,
+whose results and rate are the same as with 512-sample callbacks; they only arrive more
+evenly. In 512-sample blocks this mic's sound comes in pairs, and the first of a pair is
+usually too late to be shown. A smaller buffer lost sound under load
+([Pi results](../../../docs/benchmarks/pi-check-results.md)). Bluetooth keeps
+PortAudio's default latency, with callbacks as long as the step; its driver still
+delivers 512 samples at a time, so a 256-sample step may look no smoother there. Only a `--settings` file changes these.
 
 ### FrequencySettings
 

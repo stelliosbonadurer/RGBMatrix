@@ -79,7 +79,6 @@ from matrix_controller.web_service import (  # noqa: E402
 # Programs this demo can run. The others need their own frame drivers.
 DEMO_PROGRAMS = ("fft",)
 HOST = "evolvi-rgb.local"
-CHUNK = 512  # the capture worklet's block; every analysis window is a multiple
 _BUILTIN_THEMES = frozenset(theme_registry.list_themes())
 _RUN_ID_ENVIRONMENT = "RGB_MATRIX_RUN_ID"
 

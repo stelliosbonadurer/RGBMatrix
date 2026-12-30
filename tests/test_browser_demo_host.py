@@ -136,7 +136,7 @@ class BrowserDemoHostTest(unittest.TestCase):
         self.assertEqual(self.out["matrix_put"], 200)
         self.assertEqual(self.out["relaunch"]["led_brightness"], 30)
         self.assertEqual(self.out["window"], 2048)
-        self.assertEqual(self.out["block_size"], 512)
+        self.assertEqual(self.out["block_size"], 256)
 
     def test_each_launch_starts_with_only_the_built_in_themes(self) -> None:
         # Saved custom themes reach the next launch; removed ones are gone from

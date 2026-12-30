@@ -78,7 +78,7 @@ Managed application parameters:
   (`audio.analysis_method` in a settings file), and changes nothing when the step is
   as long as the window. `per_frequency` overlaps too, with long windows for bass and
   short ones for treble; it ignores `analysis_window`.
-- `analysis_step` (`--analysis-step`): 512 (default) or 256 new samples between
+- `analysis_step` (`--analysis-step`): 256 (default) or 512 new samples between
   overlapping analyses. It sets `AudioSettings.max_hop_size`; separate windows ignore it.
 - `window_cycles` (`--window-cycles`): 8, 16 (default), or 32 periods of a frequency in
   its window, for `per_frequency` only.

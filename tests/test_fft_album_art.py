@@ -236,7 +236,7 @@ class FinderTests(unittest.TestCase):
         return finder
 
     def play(self, finder: SongFinder, seconds: float, level: float = 0.3, want=True) -> None:
-        rate, block = self.audio.sample_rate, self.audio.audio_settings.block_size
+        rate, block = self.audio.sample_rate, self.audio.audio_settings.callback_size
         samples = np.full((block, 1), level, dtype=np.float32)
         owed = 0.0
         for _ in range(int(seconds / 0.25)):
@@ -346,7 +346,7 @@ class FinderTests(unittest.TestCase):
 
     def test_the_kept_sound_is_bounded_and_not_copied_in_the_callback(self) -> None:
         self.audio.keep_recent(1.0)
-        block = self.audio.audio_settings.block_size
+        block = self.audio.audio_settings.callback_size
         for value in range(400):
             self.audio._audio_callback(np.full((block, 1), value, np.float32), block, None, None)
         self.assertIs(self.audio._recent[-1], self.audio.latest_samples)

@@ -138,8 +138,8 @@ export function analyzerValues(draft, specs) {
 
 const precise = number => Number(number.toPrecision(3));
 
-// New samples between overlapping analyses when the controller lists no step:
-// AudioSettings.max_hop_size. Separate windows move on by their own length.
+// New samples between overlapping analyses on a controller too old to list a step,
+// where it was always this. Separate windows move on by their own length.
 export const HOP_SAMPLES = 512;
 
 const METHOD_LABELS = {overlapping: 'Overlapping windows', separate: 'Separate windows', per_frequency: 'Window per frequency'};

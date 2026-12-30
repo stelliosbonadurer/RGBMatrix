@@ -105,7 +105,7 @@ where $N$ is the selected analysis window, $w[n]$ is a Hann window, and $f_s$ is
 audio device's sample rate. The choices for $N$ are 512, 1024, 2048, 4096, and 8192
 samples. Larger windows resolve closer frequencies but react later: at 44.1 kHz,
 512 samples span 11.6 ms while 8192 span 185.8 ms. Longer windows overlap by default, so
-every choice updates once per 512 new samples; the `separate` method waits for a whole new window. Zero-padding makes a smoother
+every choice updates once per 256 new samples (or 512, by the analysis step setting); the `separate` method waits for a whole new window. Zero-padding makes a smoother
 frequency grid; it does not replace the information provided by a longer window.
 
 Each layer divides its own `min_freq`-to-`max_freq` range into one bar per panel

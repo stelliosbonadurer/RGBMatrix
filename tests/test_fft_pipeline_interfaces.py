@@ -77,7 +77,7 @@ finally:
 
 def _processor(num_bins: int = 64) -> AudioProcessor:
     return AudioProcessor(
-        AudioSettings(),
+        AudioSettings(max_hop_size=512),
         FrequencySettings(),
         SensitivitySettings(),
         num_bins,
@@ -121,7 +121,7 @@ class AudioCaptureBehaviorTests(unittest.TestCase):
     def test_int32_capture_is_published_as_float32_in_the_usb_range(self) -> None:
         # The Bluetooth loopback captures S32LE (core/audio_source.py).
         processor = AudioProcessor(
-            AudioSettings(capture_dtype="int32"),
+            AudioSettings(max_hop_size=512, capture_dtype="int32"),
             FrequencySettings(),
             SensitivitySettings(),
             64,
@@ -140,7 +140,7 @@ class AudioCaptureBehaviorTests(unittest.TestCase):
     def test_an_unsupported_capture_dtype_is_refused_before_any_stream(self) -> None:
         with self.assertRaisesRegex(ValueError, "unsupported capture dtype"):
             AudioProcessor(
-                AudioSettings(capture_dtype="int16"),
+                AudioSettings(max_hop_size=512, capture_dtype="int16"),
                 FrequencySettings(),
                 SensitivitySettings(),
                 64,
@@ -788,7 +788,7 @@ def _flat_processor(weight: float, floor_dbfs: float, block_size: int = 512):
     # sine's negative-frequency image is far outside the Hann main lobe, which at
     # 100 Hz would add about 1% to the reading.
     processor = AudioProcessor(
-        AudioSettings(block_size=block_size),
+        AudioSettings(block_size=block_size, max_hop_size=512),
         FrequencySettings(min_freq=2000, max_freq=2100, zoom_mode=False),
         SensitivitySettings(
             noise_floor_dbfs=floor_dbfs,
@@ -879,7 +879,7 @@ class NormalizedSpectrumTests(unittest.TestCase):
         from core.scaling import ScalingProcessor
 
         processor = AudioProcessor(
-            AudioSettings(),
+            AudioSettings(max_hop_size=512),
             FrequencySettings(),
             SensitivitySettings(
                 noise_floor_dbfs=-120.0,
@@ -917,7 +917,7 @@ def _aggregation_processor(
 ) -> AudioProcessor:
     """The default 100–6300 Hz layout, flat weights, and one aggregation method."""
     processor = AudioProcessor(
-        AudioSettings(fft_size=fft_size),
+        AudioSettings(fft_size=fft_size, max_hop_size=512),
         FrequencySettings(),
         SensitivitySettings(
             noise_floor_dbfs=floor_dbfs,
@@ -1102,7 +1102,7 @@ class FloorCurveProjectionTests(unittest.TestCase):
         if floor_points is not None:
             sensitivity.floor_points = floor_points
         processor = AudioProcessor(
-            AudioSettings(), FrequencySettings(frequency_scale=scale), sensitivity, 64
+            AudioSettings(max_hop_size=512), FrequencySettings(frequency_scale=scale), sensitivity, 64
         )
         processor.setup()
         return processor

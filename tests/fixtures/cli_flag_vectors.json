@@ -1006,7 +1006,7 @@
    "parameter": {
     "name": "analysis_step",
     "type": "int",
-    "default": 512,
+    "default": 256,
     "description": "New samples between overlapping analyses.",
     "restart_required": true,
     "cli_flag": "--analysis-step",
@@ -1017,10 +1017,10 @@
      512
     ]
    },
-   "value": 512,
+   "value": 256,
    "argv": [
     "--analysis-step",
-    "512"
+    "256"
    ]
   },
   {
