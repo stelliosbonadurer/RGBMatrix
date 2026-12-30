@@ -51,7 +51,7 @@ try:
         Settings,
     )
     from core.audio import AudioProcessor, _LatestAnalysisTransport  # noqa: E402
-    from core.analysis_plan import raw_noise_floor  # noqa: E402
+    from core.analysis_plan import compile_standard_analysis_plan, raw_noise_floor  # noqa: E402
     from core.level_meter import LEVEL_FLOOR_DBFS, LevelMeter, level_bars  # noqa: E402
     from core.interfaces import (  # noqa: E402
         AudioCapture,
@@ -1027,6 +1027,39 @@ class AggregationTests(unittest.TestCase):
                     tracemalloc.stop()
                 grown = sum(stat.size_diff for stat in after.compare_to(before, "filename"))
                 self.assertLess(grown, 16 * 1024)
+
+    def test_every_bar_is_its_own_bins_combined_whatever_the_range(self) -> None:
+        # The hot path combines all the bars in one call. Narrow ranges leave bars
+        # without bins at either end and between the others; one has none at all.
+        rng = np.random.default_rng(8)
+        combine = {"mean": np.mean, "max": np.max,
+                   "band_energy": lambda bins: np.sqrt(np.dot(bins, bins))}
+        for aggregation, by_hand in combine.items():
+            processor = _aggregation_processor(aggregation)
+            empty_counts = set()
+            for scale in ("log", "linear"):
+                for low, high in (
+                    (100.0, 6300.0), (20.0, 22050.0), (49.7, 398.0), (100.0, 200.0), (1.0, 3.0),
+                ):
+                    with self.subTest(aggregation=aggregation, scale=scale, low=low, high=high):
+                        plan = compile_standard_analysis_plan(
+                            replace(processor.analysis_candidate, min_freq=low, max_freq=high,
+                                    frequency_scale=scale),
+                            processor.sample_rate,
+                        )
+                        spectrum = rng.random(plan.fft_size // 2 + 1) * 10
+                        expected = np.zeros(64, dtype=np.float32)
+                        for index, bins in enumerate(plan.bin_indices):
+                            if len(bins) > 0:
+                                expected[index] = by_hand(spectrum[bins])
+                        expected = np.maximum(expected - plan.bar_floor, 0) * plan.bin_weights
+                        actual = np.full(64, 7.0, dtype=np.float32)
+                        AudioProcessor._project_into(spectrum, plan, actual)
+                        np.testing.assert_allclose(actual, expected, rtol=1e-6)
+                        empty_counts.add(sum(len(bins) == 0 for bins in plan.bin_indices))
+            self.assertIn(0, empty_counts)
+            self.assertIn(64, empty_counts)
+            self.assertGreater(len(empty_counts), 2)
 
     def test_a_projection_with_another_method_shares_the_one_rfft(self) -> None:
         processor = _aggregation_processor("mean")

@@ -623,28 +623,27 @@ class AudioProcessor:
         Each bar combines its bins by the plan's aggregation: mean, band energy
         ``sqrt(Σ|X|²)``, or max (D-012). The plan's per-bar floor is subtracted
         before weighting (D-005; fft-frequency-projection D-030); the weights also carry the method's full-scale normalization
-        (D-031, D-037, D-038), so the result is in full-scale units. The method is
-        chosen once per projection, not per bar.
+        (D-031, D-037, D-038), so the result is in full-scale units.
 
         An armed ``meter`` sees the aggregated bars before the floor, in the raw
         units the floor is compiled into (fft-frequency-projection D-016).
         """
 
         destination.fill(0)
-        aggregation = plan.aggregation
-        if aggregation == AGGREGATION_MEAN:
-            for index, bin_indices in enumerate(plan.bin_indices):
-                if len(bin_indices) > 0:
-                    destination[index] = np.mean(magnitudes[bin_indices])
-        elif aggregation == AGGREGATION_BAND_ENERGY:
-            for index, bin_indices in enumerate(plan.bin_indices):
-                if len(bin_indices) > 0:
-                    values = magnitudes[bin_indices]
-                    destination[index] = math.sqrt(np.dot(values, values))
-        else:
-            for index, bin_indices in enumerate(plan.bin_indices):
-                if len(bin_indices) > 0:
-                    destination[index] = np.max(magnitudes[bin_indices])
+        if len(plan.lit):
+            # One call for all the bars: a Python loop over them took most of a block's
+            # time with several ranges. Allocates one float64 per bar that has bins,
+            # and for band energy one per bin in the range.
+            bins = magnitudes[plan.span]
+            if plan.aggregation == AGGREGATION_MEAN:
+                bars = np.add.reduceat(bins, plan.cuts)
+                np.divide(bars, plan.counts, out=bars)
+            elif plan.aggregation == AGGREGATION_BAND_ENERGY:
+                bars = np.add.reduceat(bins * bins, plan.cuts)
+                np.sqrt(bars, out=bars)
+            else:
+                bars = np.maximum.reduceat(bins, plan.cuts)
+            destination[plan.lit] = bars
         if meter is not None and meter.armed:
             meter.accumulate(destination)
         np.subtract(destination, plan.bar_floor, out=destination)

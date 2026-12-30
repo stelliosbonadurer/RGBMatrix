@@ -204,6 +204,10 @@ class StandardAnalysisPlan:
     full-scale sine reads 1.0 (:func:`aggregation_scale`). ``bar_floor`` is each
     bar's noise floor in the same raw units, subtracted before the weights
     (fft-frequency-projection D-015, D-030).
+
+    A bar's bins are one unbroken run, and each run begins where the last one with any
+    ended. So the bars that have bins, ``lit``, cut the spectrum's ``span`` at
+    ``cuts``, and one ``reduceat`` combines them all. ``counts`` are their bin counts.
     """
 
     fft_size: int
@@ -211,6 +215,10 @@ class StandardAnalysisPlan:
     bin_indices: tuple[np.ndarray, ...]
     bin_weights: np.ndarray
     bar_floor: np.ndarray
+    lit: np.ndarray
+    span: slice
+    cuts: np.ndarray
+    counts: np.ndarray
     spectrum_scale: float = 1.0
     aggregation: str = AGGREGATION_DEFAULT
 
@@ -397,12 +405,26 @@ def compile_standard_analysis_plan(
     )
     bar_floor.flags.writeable = False
 
+    bin_counts = np.array(layout.bin_counts)
+    lit = np.flatnonzero(bin_counts)
+    counts = bin_counts[lit].astype(np.float64)
+    ends = np.cumsum(bin_counts[lit])
+    cuts = ends - bin_counts[lit]
+    first = int(layout.bin_indices[lit[0]][0]) if len(lit) else 0
+    span = slice(first, first + (int(ends[-1]) if len(lit) else 0))
+    for array in (lit, cuts, counts):
+        array.flags.writeable = False
+
     return StandardAnalysisPlan(
         fft_size=candidate.fft_size,
         window=window,
         bin_indices=layout.bin_indices,
         bin_weights=weights,
         bar_floor=bar_floor,
+        lit=lit,
+        span=span,
+        cuts=cuts,
+        counts=counts,
         spectrum_scale=scale,
         aggregation=candidate.aggregation,
     )

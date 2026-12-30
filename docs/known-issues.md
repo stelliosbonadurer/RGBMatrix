@@ -39,8 +39,10 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
 - Measured on the Pi (M7, 2026-11-22): two projections miss the ~9.9 ms refresh
   about 35% of frames, against about 8% for two layers on one projection. Swap FPS
   was 78.5 (`direct`) and 71.4 (`pillow-bulk`), below the 90 target; the user
-  accepted it visually. The cause isn't profiled; the per-projection Python bin loop
-  is a candidate.
+  accepted it visually. A per-bar Python loop in the analysis was the main cost: at
+  `5d579bf` three projections took 7.0 ms of every 11.6 ms block on the Pi, and three
+  layers ran at 64 FPS against 84–92 for one. One call now combines all the bars
+  (191 to 6 µs for three on the Mac); the Pi hasn't been measured since.
 - With default weights (0.45→10) and the retired noise floor 0.3 (after weighting), a
   2–6.3 kHz projection rarely cleared the floor on noise-like content. Since
   fft-level-controls M3 the floor is −65 dBFS before weighting, which is higher than
