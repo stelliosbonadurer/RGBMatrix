@@ -11,9 +11,9 @@ a pause sized to each frame (`RGBMATRIX_FFT_PACING=adaptive`) beat the fixed 5 m
 - The first adaptive pause (`f83f5b9`) took three layers to a steady 134 FPS but was
   slower with particles in one run of two, so it **failed the keep rule**.
 - The corrected one (`d28f930`) **passed it**: three layers 80–86 to 134 FPS, the user's
-  four layers 67.6 to 134, one layer and particles no slower. Sound age for the four
-  layers wasn't measured (below). The user made `adaptive` the default on 2026-12-30;
-  `RGBMATRIX_FFT_PACING=fixed` goes back.
+  four layers 67.6 to 134, one layer and particles no slower. The four layers'
+  sound age, measured later at `194a64a`, is within the limit. The user made `adaptive`
+  the default on 2026-12-30; `RGBMATRIX_FFT_PACING=fixed` goes back.
 
 ## Conditions
 
@@ -162,10 +162,20 @@ PASS), `20261230T135205Z-d28f930` (three + particles, FAIL),
 - Drawing twice as often costs CPU: about 0.13 cores more for three layers, 0.24 for four.
 - Nobody recorded how the panel looked.
 
+## Pi: sound age of the user's four layers (`194a64a`)
+
+One adaptive run of 20 s, once telemetry followed the range a scene shows. The user had
+changed one theme since the runs above (Mid Tones, `vice_purple` to `aurora`), so it isn't
+a strict repeat.
+
+| Setup | Pause | Swap FPS | Unique FPS | Analyzed | Result-age p50 / p95 | CPU cores |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| user's four | adaptive | 133.9 | 76.6 | 96.87% | 7.10 / 20.3 ms | 0.94 |
+
+Evidence: `20261230T140624Z-194a64a` (PASS). There is no `fixed` run to compare the age
+with; it is under the 23.22 ms limit.
+
 ## Still open
 
-- The user's four layers' result age and unique FPS on the Pi. Telemetry now follows the
-  range a scene shows; on the Mac's simulated panel the same scene reads 86.1 unique FPS
-  and 7.3 / 14.7 ms (p50 / p95), adaptive.
 - A scene that only just fits its refreshes gets pauses near the 1 ms minimum (the
   11 ms row above). None of the setups run on the Pi was that close.
