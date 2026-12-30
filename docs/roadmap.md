@@ -126,9 +126,6 @@ The street map's tile URL is one constant (`TILE_TEMPLATE` in `static/js/program
 ### 2026-12-26 · flight tracker · medium · Wrong routes from adsbdb
 adsbdb's route data is fixed per callsign, and 2 of 8 routes in the M1 live probes were wrong (a flight landing at the probed airport listed between two others; `routes.py`). Next: after M2, see how often it shows; a plausibility check (does the position, and the climb or descent near home, fit the origin or destination?) could hide or flag it. From flight-tracker M1 (2026-12-26-1).
 
-### 2026-12-22 · fft runtime, pi tools · medium · Telemetry follows only the bars result
-Telemetry's frame sequence and result age, and the live content FPS, come from the bars analyzer's lease (`main.py`, `core/audio.py` `last_acquired_analysis_*`). With only a `music-automata` layer the age is time since boot and unique FPS ~0, so `pi_cycle check` fails `result_age_p95`. Next: take sequence and age from the result each frame reads, or skip the gate when no bars layer draws. From music-automata Pi check.
-
 ### 2026-12-22 · fft page · low · Page doesn't check an automata min above its max
 `crossFieldErrors` (`fft.js`) checks only the bars Hz range; a `music-automata` speed, life, or burst min above its max shows only when the runtime refuses it at send. Next: a per-descriptor cross-field rule (e.g. a `not_above` hint on `*_min` fields).
 

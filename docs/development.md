@@ -291,8 +291,9 @@ plain JSON object of at most 32 KiB compact. The structure is kept as
 `launch-structure.json` in the evidence and named in the table header. A rejected
 structure falls back to the default bars layer, so each run also has a
 `launch_structure_applied` gate on the run log's "Applied the launch layer structure"
-line. Telemetry's result age and unique FPS follow the bars analyzer's result only:
-without a bars layer, `result_age_p95` fails and means nothing (quick item).
+line. Telemetry's result age and unique FPS follow the result the frame shows: the first
+visible bars layer's, on its own range, or without bars the first one the frame reads. A
+scene with no visible layer has neither, so `result_age_p95` fails and means nothing.
 
 **Analysis window** (fft-analysis-window D-017). `check --analysis-window N` replaces
 the controller argv's `--analysis-window` value for every run; a run-plan entry's

@@ -33,9 +33,9 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
   `scaling.sensitivity_scalar` or `overflow.multiplier` fails at startup with a
   `TypeError` naming the key (fft-level-controls M1); replace them with
   `scaling.gain` by hand.
-- Telemetry measures only the primary `AudioProcessor` projection. With a custom
-  `current-bars` range, the primary default projection is still computed but unused,
-  and telemetry describes that one.
+- With a custom `current-bars` range the primary default projection is still computed but
+  unused, and `analyzed_published_fraction` and `published_content_fps` count that one.
+  Unique FPS and result age follow the first visible bars layer's own range.
 - Measured on the Pi (M7, 2026-11-22): two projections miss the ~9.9 ms refresh
   about 35% of frames, against about 8% for two layers on one projection. Swap FPS
   was 78.5 (`direct`) and 71.4 (`pillow-bulk`), below the 90 target; the user

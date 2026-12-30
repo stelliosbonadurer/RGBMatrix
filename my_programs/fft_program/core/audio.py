@@ -292,6 +292,14 @@ class AudioSignalsView:
     def analysis_sequence(self) -> int:
         return self._owner._signals_transport.published_sequence
 
+    @property
+    def last_acquired_analysis_sequence(self) -> int:
+        return self._owner._signals_transport.last_acquired_sequence
+
+    @property
+    def last_acquired_analysis_publish_time_ns(self) -> int:
+        return self._owner._signals_transport.last_acquired_time_ns
+
 
 class AudioProcessor:
     """

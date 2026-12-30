@@ -278,7 +278,7 @@ class BrowserFftRuntime:
         if smoothed is None:
             return False
         frame_plan.draw_frame(self.canvas)
-        self.frame_counter.record_swap(self.audio.last_acquired_analysis_sequence)
+        self.frame_counter.record_swap(frame_plan.shown_analysis_sequence)
         return True
 
     def frame_bytes(self) -> bytes:

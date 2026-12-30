@@ -373,9 +373,9 @@ def main():
                 if telemetry is not None and telemetry.complete:
                     break
                 if measure_frame:
-                    analysis_sequence = audio.last_acquired_analysis_sequence
+                    analysis_sequence = frame_plan.shown_analysis_sequence
                     analysis_publish_time_ns = (
-                        audio.last_acquired_analysis_publish_time_ns
+                        frame_plan.shown_analysis_publish_time_ns
                     )
                     draw_started_ns = time.perf_counter_ns()
 
@@ -409,7 +409,7 @@ def main():
                         break
                 
                 # After telemetry's swap timestamps, so its latencies stay unchanged.
-                frame_counter.record_swap(audio.last_acquired_analysis_sequence)
+                frame_counter.record_swap(frame_plan.shown_analysis_sequence)
 
                 # Frame delay: the audio threads' window, as a swap holds the GIL
                 if pacer is not None:

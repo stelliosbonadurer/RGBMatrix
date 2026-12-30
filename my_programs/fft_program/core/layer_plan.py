@@ -240,6 +240,7 @@ class OrderedLayerPlan:
         "_end_draw",
         "_layers",
         "_output_backend",
+        "_shown_analyzer",
         "_telemetry_bars",
         "_visible_layers",
     )
@@ -273,6 +274,16 @@ class OrderedLayerPlan:
             ),
             None,
         )
+        # Whose results the frame counters and telemetry follow: that layer's, or
+        # without bars the first one leased. Every projection numbers its own.
+        self._shown_analyzer: Any = next(
+            (
+                group.analyzer
+                for group in analyzer_groups
+                if any(layer.smoothed_bars == self._telemetry_bars for layer in group.layers)
+            ),
+            None,
+        )
 
     @property
     def output_backend(self) -> str:
@@ -291,6 +302,20 @@ class OrderedLayerPlan:
         if not self._analyzer_groups:
             raise RuntimeError("ordered layer plan has no visible analyzer")
         return self._analyzer_groups[0].analyzer
+
+    @property
+    def shown_analysis_sequence(self) -> int:
+        """Number of the result this frame shows; 0 when no layer reads audio."""
+
+        shown = self._shown_analyzer
+        return 0 if shown is None else shown.last_acquired_analysis_sequence
+
+    @property
+    def shown_analysis_publish_time_ns(self) -> int:
+        """When that result was published (``time.monotonic_ns``); 0 without one."""
+
+        shown = self._shown_analyzer
+        return 0 if shown is None else shown.last_acquired_analysis_publish_time_ns
 
     def prepare_frame(self) -> np.ndarray | None:
         """Update visible layer state from each newest complete analyzer result."""

@@ -156,15 +156,16 @@ PASS), `20261230T135205Z-d28f930` (three + particles, FAIL),
 - **No slow stretches** (over ten frames) in any of the 16 runs.
 - **Three + particles** fails its check on result age in three runs of four, both fixed
   runs included.
-- **User's four** fails on result age under both pauses because telemetry follows only
-  the default projection ([known issue](../known-issues.md)), which this scene doesn't
-  use: it logged one analysis sequence for the whole run and an age of hours. So the
+- **User's four** fails on result age under both pauses because telemetry then
+  followed only the default projection, which this scene doesn't use: it logged one analysis sequence for the whole run and an age of hours. So the
   keep rule's sound-age part is unproven for this scene.
 - Drawing twice as often costs CPU: about 0.13 cores more for three layers, 0.24 for four.
 - Nobody recorded how the panel looked.
 
 ## Still open
 
-- Result age and unique FPS for scenes that don't use the default projection.
+- The user's four layers' result age and unique FPS on the Pi. Telemetry now follows the
+  range a scene shows; on the Mac's simulated panel the same scene reads 86.1 unique FPS
+  and 7.3 / 14.7 ms (p50 / p95), adaptive.
 - A scene that only just fits its refreshes gets pauses near the 1 ms minimum (the
   11 ms row above). None of the setups run on the Pi was that close.
