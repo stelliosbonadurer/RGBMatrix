@@ -49,11 +49,11 @@ full-size cover at the bottom. Both passed every gate.
 | Fresh frames per second | 77.2 | 77.6 |
 | Sound age, p95 (limit 23.22 ms) | 18.2 ms | 20.9 ms |
 | Audio analyzed | 97.0% | 97.0% |
-| CPU cores (FFT process) | 0.89 | 1.04 |
+| CPU cores (FFT and helper, warm-up included) | 0.89 | 1.04 |
 | Temperature | 48.7 °C | 50.1 °C |
 
 The helper ran as `daemon` at nice 19 with about 50 MB resident. In the scene launched
 afterwards it had decoded a cover within 14 s. One run each, so small differences may be
-chance, and the first lookup fell mostly in the 12 s warm-up, so its own cost isn't
-measured. Not tested: whether that cover was the right one, hours of normal use against
+chance. The first lookup fell mostly in the 12 s warm-up: its CPU time is in the cores
+figure, but its effect on frames isn't measured. Not tested: whether that cover was the right one, hours of normal use against
 Shazam's limits, and the USB mic in a room.
