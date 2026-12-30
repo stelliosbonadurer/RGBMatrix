@@ -250,3 +250,18 @@ The 30 s check of `3ae7365` with 512-sample blocks (window 2048, one bars layer)
 So 128 gains nothing, and loses sound with a 128 period. 256 stays.
 
 Not measured: louder music, longer runs, or Song recognition in use with this buffer.
+
+## A 256-sample analysis step (Mac simulation, 2026-12-30)
+
+Same simulation as above: 256-sample mic blocks spaced like the idle Pi's, a simulated
+134.6 Hz panel whose swaps hold the GIL, three `current-bars` layers, two 5 s runs each.
+Other work was running on the Mac, so compare the rows only with each other.
+
+| Step | Window | New results shown/s | Analyses/s |
+| ---: | ---: | ---: | ---: |
+| 512 | 1024 | 75.4, 76.6 | 84 |
+| 256 | 512 | 101.8, 105.8 | 132–136 |
+| 256 | 1024 | 105.2, 104.6 | 131–134 |
+| 256 | 8192 | 104.0, 103.2 | 132 |
+
+Not measured: any of this on the Pi. The Mac's analysis is faster than the Pi's.

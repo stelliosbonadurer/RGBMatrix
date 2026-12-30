@@ -79,33 +79,66 @@ export function formatHz(hz) {
 
 // ---- The analysis window (fft-analysis-window D-007, D-013) ------------------
 
-// Analyzer settings are the launch options the Analyzer row edits: the source,
-// the analysis window (D-001), and the analysis method. Restore defaults puts back the specs' defaults (D-005).
-export function analyzerDefaults(sourceSpec, windowSpec, methodSpec = null) {
-  return {source: sourceSpec?.default ?? null, window: windowSpec?.default ?? null, method: methodSpec?.default ?? null};
+// Analyzer settings are the launch options the Analyzer row edits: the source
+// (D-050) and these. Each has a key in drafts and baselines, the launch parameter it
+// is sent as, and its name in the page's text. A controller that doesn't list one
+// gets no row for it and none is sent; its draft value is null.
+export const ANALYZER_OPTIONS = [
+  {key: 'window', name: 'analysis_window', label: 'analysis window'},
+  {key: 'step', name: 'analysis_step', label: 'analysis step'},
+  {key: 'method', name: 'analysis_method', label: 'analysis method'},
+];
+
+// The options this controller lists: key -> ParameterSpec.
+export function analyzerSpecs(parameters) {
+  const specs = {};
+  for (const {key, name} of ANALYZER_OPTIONS) {
+    const spec = parameters.find(parameter => parameter.name === name);
+    if (spec) specs[key] = spec;
+  }
+  return specs;
 }
 
-// Whether a draft's analyzer settings are already the defaults (Restore defaults
-// has nothing to do).
-export function analyzerAtDefaults(draft, defaults) {
-  return draft.source === defaults.source && (draft.window ?? null) === (defaults.window ?? null) &&
-    (draft.method ?? null) === (defaults.method ?? null);
+// Every analyzer setting of a draft or a baseline, without the rest of it.
+export function analyzerPart(draft) {
+  const part = {source: draft.source ?? null};
+  for (const {key} of ANALYZER_OPTIONS) part[key] = draft[key] ?? null;
+  return part;
 }
 
-// The launch options for `api.run` and the argv preview: no analysis_window or
-// analysis_method when the controller doesn't list one (its spec is null).
-export function analyzerValues(draft, windowSpec, methodSpec = null) {
+// Restore defaults puts back the specs' defaults (D-005).
+export function analyzerDefaults(sourceSpec, specs) {
+  const defaults = {source: sourceSpec?.default};
+  for (const {key} of ANALYZER_OPTIONS) defaults[key] = specs[key]?.default;
+  return analyzerPart(defaults);
+}
+
+// The analyzer settings a run was launched with: `fallback`'s where it names none.
+export function analyzerLaunched(launched, specs, fallback) {
+  const part = {source: launched?.audio_source ?? fallback.source};
+  for (const {key, name} of ANALYZER_OPTIONS) {
+    part[key] = specs[key] ? launched?.[name] ?? fallback[key] : null;
+  }
+  return analyzerPart(part);
+}
+
+// The analyzer settings (keys) that differ between two drafts.
+export function analyzerChanges(a, b) {
+  const [one, two] = [analyzerPart(a), analyzerPart(b)];
+  return Object.keys(one).filter(key => one[key] !== two[key]);
+}
+
+// The launch options for `api.run` and the argv preview.
+export function analyzerValues(draft, specs) {
   const values = {audio_source: draft.source};
-  if (windowSpec) values.analysis_window = draft.window;
-  if (methodSpec) values.analysis_method = draft.method;
+  for (const {key, name} of ANALYZER_OPTIONS) if (specs[key]) values[name] = draft[key];
   return values;
 }
 
 const precise = number => Number(number.toPrecision(3));
 
-// New samples per overlapping analysis: AudioSettings.max_hop_size. Overlapping windows
-// move on by this much, so every length updates equally often. Separate windows move
-// on by their own length.
+// New samples between overlapping analyses when the controller lists no step:
+// AudioSettings.max_hop_size. Separate windows move on by their own length.
 export const HOP_SAMPLES = 512;
 
 const METHOD_LABELS = {overlapping: 'Overlapping windows', separate: 'Separate windows'};
@@ -113,18 +146,26 @@ export const methodLabel = method => METHOD_LABELS[method] || String(method);
 
 // The help under the method choices.
 export function methodHelp(programName) {
-  return 'Overlapping: a new analysis after every 512 samples, each reusing most of the sound ' +
+  return 'Overlapping: a new analysis after every step, reusing the rest of the sound ' +
     'before it. Separate: each analysis waits for a whole window of new sound, so long windows ' +
-    'move in visible steps. Both show the same frequency detail, and at 512 samples they are the ' +
-    `same. Changing it relaunches ${programName}.`;
+    'move in visible steps. Both show the same frequency detail, and they are the same when the ' +
+    `step is as long as the window. Changing it relaunches ${programName}.`;
+}
+
+// The help under the step choices.
+export function stepHelp(programName) {
+  return 'How much new sound arrives between overlapping analyses. A shorter step updates the ' +
+    'picture more often and does more work; it changes neither the frequency detail nor how long ' +
+    'a window holds older sound. The panel shows at most one result per frame. Separate windows ' +
+    `don't use it. Changing it relaunches ${programName}.`;
 }
 
 // One window of `samples` real samples at `rate` Hz: its length, how many analyses
 // a second holds, and the frequency detail ≈ fs/N.
 // Null without a usable rate.
-export function windowTiming(samples, rate, method = 'overlapping') {
+export function windowTiming(samples, rate, {method, step} = {}) {
   if (!(Number.isFinite(samples) && samples > 0 && Number.isFinite(rate) && rate > 0)) return null;
-  const hop = method === 'separate' ? samples : Math.min(samples, HOP_SAMPLES);
+  const hop = method === 'separate' ? samples : Math.min(samples, step ?? HOP_SAMPLES);
   return {ms: (1000 * samples) / rate, perSecond: rate / hop, detailHz: rate / samples};
 }
 
@@ -137,8 +178,8 @@ export function windowChoiceLabel(samples, rate) {
 }
 
 // The line under the choices, for the draft's window.
-export function windowLine(samples, rate, {rateAssumed = false, method} = {}) {
-  const timing = windowTiming(samples, rate, method);
+export function windowLine(samples, rate, {rateAssumed = false, method, step} = {}) {
+  const timing = windowTiming(samples, rate, {method, step});
   if (!timing) return Number.isFinite(samples) ? `${samples} samples per analysis.` : '';
   const text = `${samples} samples at ${formatHz(rate)}: ${formatMs(timing.ms)} per analysis, ` +
     `${precise(timing.perSecond)} analyses per second, frequency detail ≈ ${formatHz(timing.detailHz)}`;
@@ -158,7 +199,7 @@ export function windowFact(samples, rate, {untilLaunch = false} = {}) {
 export function windowHelp(programName) {
   return 'How many real audio samples each analysis looks at. A longer window tells nearby ' +
     'frequencies apart better but reacts later, because it still holds older sound. How often the ' +
-    'picture updates depends on the method below. The transform is always 8192 points; filling a ' +
+    'picture updates depends on the step and method below. The transform is always 8192 points; filling a ' +
     'shorter window with zeros smooths the picture but adds no detail. Bars, frequency ranges, ' +
     'and weighting stay where they are. Readings do differ between windows: with mean or max, ' +
     'background noise reads about 3 dB lower each time the window doubles, so a floor curve ' +
@@ -648,14 +689,12 @@ export function draftChanges(baseline, draft) {
   const kept = draft.layers.filter(layer => baseByUid.has(layer.uid)).map(layer => layer.uid);
   const keptBefore = baseline.layers.filter(layer => draftUids.has(layer.uid)).map(layer => layer.uid);
   const order = kept.some((uid, index) => uid !== keptBefore[index]);
-  const source = draft.source !== baseline.source;
-  const windowChanged = (draft.window ?? null) !== (baseline.window ?? null);
-  const methodChanged = (draft.method ?? null) !== (baseline.method ?? null);
+  const analyzer = analyzerChanges(baseline, draft);
   const backend = draft.backend !== baseline.backend;
   total += added + removed + (order ? 1 : 0) + (backend ? 1 : 0);
   const content = total;
-  total += (source ? 1 : 0) + (windowChanged ? 1 : 0) + (methodChanged ? 1 : 0);
-  return {total, content, rows, added, removed, order, source, window: windowChanged, method: methodChanged, backend};
+  total += analyzer.length;
+  return {total, content, rows, added, removed, order, analyzer, backend};
 }
 
 // ---- Bar mappings (D-066) ---------------------------------------------------
@@ -690,20 +729,19 @@ export function mappingCount(layers) {
 
 // Why Send update must relaunch: a launch option or the matrix settings changed.
 // `themes`: a layer uses a custom theme and the saved themes changed since launch
-// (fft-themes D-018); FFT loads themes only at launch (D-005). The analysis
-// window and method are launch-owned too (fft-analysis-window D-003); `window` or
-// `method` undefined means the page doesn't edit it.
-export function relaunchReasons({status, source, window: analysisWindow, method, matrixChanged, themes = false}) {
+// (fft-themes D-018); FFT loads themes only at launch (D-005). The analysis options
+// are launch-owned too (fft-analysis-window D-003). One the page doesn't edit, or the
+// run wasn't launched with, adds no reason.
+export function relaunchReasons({status, draft, specs, matrixChanged, themes = false}) {
   const reasons = [];
-  const launched = status?.parameters?.audio_source;
-  if (launched !== undefined && launched !== source) reasons.push('the audio source changed');
-  const launchedWindow = status?.parameters?.analysis_window;
-  if (analysisWindow !== undefined && launchedWindow !== undefined && launchedWindow !== analysisWindow) {
-    reasons.push('the analysis window changed');
+  const launched = status?.parameters;
+  if (launched?.audio_source !== undefined && launched.audio_source !== draft.source) {
+    reasons.push('the audio source changed');
   }
-  const launchedMethod = status?.parameters?.analysis_method;
-  if (method !== undefined && launchedMethod !== undefined && launchedMethod !== method) {
-    reasons.push('the analysis method changed');
+  for (const {key, name, label} of ANALYZER_OPTIONS) {
+    if (specs[key] && launched?.[name] !== undefined && launched[name] !== draft[key]) {
+      reasons.push(`the ${label} changed`);
+    }
   }
   if (matrixChanged) reasons.push('the matrix settings changed since launch');
   if (themes) reasons.push('the custom themes changed since launch');

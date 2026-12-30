@@ -1,4 +1,4 @@
-// fft-analysis-method: the window's method is a draft choice, sent with the launch.
+// fft-analysis-method: the window's step and method are draft choices, sent with the launch.
 // The launch request is caught, so nothing starts. See features/fft-layer-editor.md.
 //
 //   bin/rgbm-browser journey journeys/fft-analysis-method.mjs --name fft-analysis-method
@@ -25,6 +25,15 @@ export default async function (ctx) {
     check((await page.locator("body").innerText()).includes("2 unsent"), "unsent: " + (await page.locator("body").innerText()).slice(-500));
     return a;
   });
+  await step("a 256 step doubles the overlapping rate", async () => {
+    await radio("Overlapping windows").check();
+    await a.getByRole("radiogroup", { name: "Analysis step" }).getByText(/^256/).click();
+    const t = await a.innerText();
+    check(t.includes("172 analyses per second") && t.includes("256-sample step"), t);
+    await radio("Separate windows").check();
+    check((await a.innerText()).includes("21.5 analyses per second"), "separate ignores the step");
+    return a;
+  });
   await step("Launch sends it", async () => {
     let sent = null;
     await page.route("**/api/v1/run", async route => {
@@ -34,7 +43,7 @@ export default async function (ctx) {
     ctx.allowConsole.push(/status of 409/); // the faked refusal
     await page.getByRole("button", { name: /Launch/ }).last().click();
     for (let i = 0; i < 40 && !sent; i += 1) await page.waitForTimeout(100);
-    check(sent?.parameters?.analysis_method === "separate" && sent.parameters.analysis_window === 2048, JSON.stringify(sent?.parameters));
+    check(sent?.parameters?.analysis_method === "separate" && sent.parameters.analysis_window === 2048 && sent.parameters.analysis_step === 256, JSON.stringify(sent?.parameters));
     return a;
   });
   await step("restore defaults", async () => {

@@ -68,7 +68,7 @@ try:
         projection_layout,
         raw_noise_floor,
     )
-    from core.analysis_window import resolve_analysis_window  # noqa: E402
+    from core.analysis_window import resolve_analysis_settings  # noqa: E402
     from core.analyzer_registry import (  # noqa: E402
         STANDARD_ANALYZER_TYPE,
         AnalyzerRegistry,
@@ -238,7 +238,7 @@ class GoldenReferenceTests(unittest.TestCase):
         # D-009: no --analysis-window and no settings file resolves to 512, and that
         # launch reads exactly as the baseline did.
         def launch(audio: AudioSettings) -> AudioSettings:
-            return resolve_analysis_window(None, audio, WINDOW)
+            return resolve_analysis_settings({}, audio, application_parameters("fft"))
 
         self.assertEqual(launch(Settings().audio).block_size, 512)
         self.assertEqual(WINDOW.default, 512)
@@ -758,6 +758,34 @@ class CaptureBlockTests(unittest.TestCase):
                         self.assertEqual([end for end, _ in got], [end for end, _ in expected])
                         for (_, mine), (_, theirs) in zip(got, expected):
                             np.testing.assert_array_equal(mine, theirs)
+
+
+class AnalysisStepTests(unittest.TestCase):
+    def test_a_256_step_adds_results_between_the_512_ones(self) -> None:
+        audio = (np.random.default_rng(7).standard_normal(8192) * 0.1).astype(np.float32)
+        for window in (512, 2048, 8192):
+            for block in (128, 256, 512):  # a capture block longer than the step is cut to it
+                base = _processor(window)
+                processor = _setup(AudioProcessor(
+                    AudioSettings(block_size=window, max_hop_size=256, capture_block_size=block),
+                    base.freq_settings, base.sensitivity_settings, 64,
+                ))
+                size = processor.audio_settings.callback_size
+                self.assertEqual(size, min(block, 256))
+                padded = np.concatenate([np.zeros(window, dtype=np.float32), audio])
+                results = 0
+                for start in range(0, len(audio), size):
+                    end = start + size
+                    processor._audio_callback(audio[start:end].reshape(-1, 1), size, None, None)
+                    if not processor._process_latest_samples_once():
+                        continue
+                    results += 1
+                    self.assertEqual(end, results * 256)
+                    expected = np.zeros(64, dtype=np.float32)
+                    processor._analyze_into(padded[end:end + window], processor.active_plan, expected)
+                    np.testing.assert_array_equal(processor.get_fft_magnitudes(), expected)
+                    processor.release_fft_magnitudes()
+                self.assertEqual(results, 32)
 
 
 class CadenceTimingTests(unittest.TestCase):

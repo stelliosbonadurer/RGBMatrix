@@ -210,7 +210,7 @@ class RegistryTests(unittest.TestCase):
         # structure. main.py's flags come from the same specs. fft-analysis-window
         # D-001 adds the analysis window; the analysis method joined it later.
         fft = self.registry.get("fft")
-        expected = ["audio_source", "analysis_window", "analysis_method"]
+        expected = ["audio_source", "analysis_window", "analysis_method", "analysis_step"]
         self.assertEqual([parameter.name for parameter in fft.parameters], expected)
         self.assertEqual(
             [parameter.name for parameter in application_parameters("fft")], expected

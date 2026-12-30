@@ -73,9 +73,12 @@ Managed application parameters:
   `audio.block_size`, else 512 (D-009); `core/analysis_window.py` checks either
   against the same choices before matrix init.
 - `analysis_method` (`--analysis-method`): `overlapping` (default) analyzes the newest
-  window after every 512 samples; `separate` waits for a window of all-new samples. It
+  window after every step; `separate` waits for a window of all-new samples. It
   sets `AudioSettings.analysis_method`, follows the window's rules for direct runs
-  (`audio.analysis_method` in a settings file), and changes nothing at 512 samples.
+  (`audio.analysis_method` in a settings file), and changes nothing when the step is
+  as long as the window.
+- `analysis_step` (`--analysis-step`): 512 (default) or 256 new samples between
+  overlapping analyses. It sets `AudioSettings.max_hop_size`; separate windows ignore it.
 
 These are the only ones (web-control-refactor D-050): theme, gradient, and overflow
 are settings of each layer in the structure, and `/run` refuses them by name.

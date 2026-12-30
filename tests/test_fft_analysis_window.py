@@ -40,8 +40,7 @@ try:
     from config.settings import AudioSettings, Settings, load_settings  # noqa: E402
     from core.analysis_window import (  # noqa: E402
         AnalysisWindowError,
-        resolve_analysis_method,
-        resolve_analysis_window,
+        resolve_analysis_settings,
     )
     from core.analyzer_registry import (  # noqa: E402
         _capture_key,
@@ -70,23 +69,30 @@ finally:
 from matrix_controller.definitions import application_parameters  # noqa: E402
 
 
-WINDOW = next(p for p in application_parameters("fft") if p.name == "analysis_window")
-METHOD = next(p for p in application_parameters("fft") if p.name == "analysis_method")
+SPECS = application_parameters("fft")
 CHOICES = (512, 1024, 2048, 4096, 8192)
+
+
+def resolve_analysis_window(flag, audio):
+    return resolve_analysis_settings({"analysis_window": flag}, audio, SPECS)
+
+
+def resolve_analysis_method(flag, audio):
+    return resolve_analysis_settings({"analysis_method": flag}, audio, SPECS)
 
 
 class AnalysisWindowPrecedenceTests(unittest.TestCase):
     """D-009: the flag, else the settings file's block size, else 512."""
 
     def test_the_default_settings_give_512(self) -> None:
-        resolved = resolve_analysis_window(None, AudioSettings(), WINDOW)
+        resolved = resolve_analysis_window(None, AudioSettings())
         self.assertEqual(resolved.block_size, 512)
 
     def test_a_given_flag_wins_over_the_settings(self) -> None:
         for window in CHOICES:
             with self.subTest(window=window):
                 audio = AudioSettings(block_size=1024)
-                resolved = resolve_analysis_window(window, audio, WINDOW)
+                resolved = resolve_analysis_window(window, audio)
                 self.assertEqual(resolved.block_size, window)
                 # Only the block size changes, and the input is left alone.
                 self.assertEqual(audio.block_size, 1024)
@@ -98,7 +104,7 @@ class AnalysisWindowPrecedenceTests(unittest.TestCase):
         for window in CHOICES:
             with self.subTest(window=window):
                 resolved = resolve_analysis_window(
-                    None, AudioSettings(block_size=window), WINDOW
+                    None, AudioSettings(block_size=window)
                 )
                 self.assertEqual(resolved.block_size, window)
 
@@ -107,7 +113,7 @@ class AnalysisWindowPrecedenceTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaisesRegex(
                 AnalysisWindowError, r"audio\.block_size.*analysis_window"
             ):
-                resolve_analysis_window(None, AudioSettings(block_size=value), WINDOW)
+                resolve_analysis_window(None, AudioSettings(block_size=value))
 
     def test_a_settings_file_reaches_the_resolution(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -115,14 +121,14 @@ class AnalysisWindowPrecedenceTests(unittest.TestCase):
             path.write_text(json.dumps({"audio": {"block_size": 2048}}))
             settings = load_settings(str(path))
             self.assertEqual(
-                resolve_analysis_window(None, settings.audio, WINDOW).block_size, 2048
+                resolve_analysis_window(None, settings.audio).block_size, 2048
             )
             self.assertEqual(
-                resolve_analysis_window(4096, settings.audio, WINDOW).block_size, 4096
+                resolve_analysis_window(4096, settings.audio).block_size, 4096
             )
             path.write_text(json.dumps({"audio": {"block_size": 3000}}))
             with self.assertRaises(AnalysisWindowError):
-                resolve_analysis_window(None, load_settings(str(path)).audio, WINDOW)
+                resolve_analysis_window(None, load_settings(str(path)).audio)
 
 
 class AnalysisMethodPrecedenceTests(unittest.TestCase):
@@ -137,7 +143,7 @@ class AnalysisMethodPrecedenceTests(unittest.TestCase):
             ("separate", AudioSettings(), "separate"),
         ):
             with self.subTest(flag=flag, settings=audio.analysis_method):
-                resolved = resolve_analysis_method(flag, audio, METHOD)
+                resolved = resolve_analysis_method(flag, audio)
                 self.assertEqual(resolved.analysis_method, expected)
                 self.assertEqual(resolved.block_size, audio.block_size)
 
@@ -146,7 +152,19 @@ class AnalysisMethodPrecedenceTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaisesRegex(
                 AnalysisWindowError, r"audio\.analysis_method"
             ):
-                resolve_analysis_method(None, AudioSettings(analysis_method=value), METHOD)
+                resolve_analysis_method(None, AudioSettings(analysis_method=value))
+
+    def test_the_step_follows_the_same_rule(self) -> None:
+        def step(flag, audio):
+            return resolve_analysis_settings({"analysis_step": flag}, audio, SPECS).hop_size
+
+        self.assertEqual(step(None, AudioSettings()), 512)
+        self.assertEqual(step(256, AudioSettings(block_size=2048)), 256)
+        self.assertEqual(step(None, AudioSettings(max_hop_size=256)), 256)
+        # Separate windows move on by their own length.
+        self.assertEqual(step(256, AudioSettings(block_size=2048, analysis_method="separate")), 2048)
+        with self.assertRaisesRegex(AnalysisWindowError, r"audio\.max_hop_size"):
+            step(None, AudioSettings(max_hop_size=100))
 
     def test_hop_and_callback_sizes(self) -> None:
         for window in CHOICES:
@@ -162,15 +180,13 @@ class AnalysisMethodPrecedenceTests(unittest.TestCase):
 class MainWiringTests(unittest.TestCase):
     def test_main_resolves_the_window_before_the_matrix_and_analyzer(self) -> None:
         source = (FFT_ROOT / "main.py").read_text(encoding="utf-8")
-        self.assertIn('"analysis_window": None', source)
+        self.assertIn("**dict.fromkeys(ANALYSIS_FIELDS)", source)
         settings = source.index("settings = load_settings(settings_path)")
-        window = source.index("settings.audio = resolve_analysis_window(")
-        method = source.index("settings.audio = resolve_analysis_method(")
+        window = source.index("settings.audio = resolve_analysis_settings(")
         matrix = source.index("if not app.initialize_matrix():")
         analyzer = source.index("analyzer_registry = AnalyzerRegistry(")
         self.assertLess(settings, window)
-        self.assertLess(window, method)
-        self.assertLess(method, matrix)
+        self.assertLess(window, matrix)
         self.assertLess(matrix, analyzer)
 
 

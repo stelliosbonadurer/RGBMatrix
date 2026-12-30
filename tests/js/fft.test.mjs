@@ -302,8 +302,8 @@ test('unsent changes count each edit once (D-052)', () => {
   const draft = {source: 'bluetooth', backend: 'slow-path', layers: [edited, added]};
   const changes = fft.draftChanges(baseline, draft);
   assert.deepEqual(changes.rows, {[b.uid]: 3, [added.uid]: 'new'});
-  assert.deepEqual([changes.added, changes.removed, changes.order, changes.source, changes.backend],
-    [1, 1, false, true, true]);
+  assert.deepEqual([changes.added, changes.removed, changes.order, changes.analyzer, changes.backend],
+    [1, 1, false, ['source'], true]);
   assert.equal(changes.total, 3 + 1 + 1 + 1 + 1);
   const swapped = fft.draftChanges(baseline, {...baseline, layers: [b, a]});
   assert.deepEqual([swapped.order, swapped.total], [true, 1]);
@@ -315,30 +315,29 @@ test('the analysis window is one unsent change, and Load counts only output and 
   const a = layer('a');
   const baseline = {source: 'usb-mic', window: 512, backend: 'direct', layers: [a]};
   const windowOnly = fft.draftChanges(baseline, {...baseline, window: 2048});
-  assert.deepEqual([windowOnly.window, windowOnly.total, windowOnly.content], [true, 1, 0]);
+  assert.deepEqual([windowOnly.analyzer, windowOnly.total, windowOnly.content], [['window'], 1, 0]);
   const analyzerOnly = fft.draftChanges(baseline, {...baseline, source: 'bluetooth', window: 2048});
   assert.deepEqual([analyzerOnly.total, analyzerOnly.content], [2, 0]);
   const mixed = fft.draftChanges(baseline, {...baseline, window: 4096, backend: 'slow-path', layers: [a, layer('b')]});
   assert.deepEqual([mixed.total, mixed.content], [3, 2]);
   // A page whose controller lists no window has none on either side.
   const none = {source: 'usb-mic', backend: 'direct', layers: [a]};
-  assert.deepEqual([fft.draftChanges(none, {...none, window: null}).window, fft.draftChanges(none, none).total], [false, 0]);
+  assert.deepEqual([fft.draftChanges(none, {...none, window: null}).analyzer, fft.draftChanges(none, none).total], [[], 0]);
 });
 
 test('the window reads in samples and time at the page rate (fft-analysis-window D-007, D-013)', () => {
-  assert.deepEqual(fft.analyzerDefaults({default: 'usb-mic'}, {default: 512}), {source: 'usb-mic', window: 512, method: null});
-  assert.deepEqual(fft.analyzerDefaults({default: 'usb-mic'}, null), {source: 'usb-mic', window: null, method: null});
-  // Restore defaults has nothing to do only when both settings are already the defaults (D-005).
-  const defaults = {source: 'usb-mic', window: 512};
-  assert.equal(fft.analyzerAtDefaults({source: 'usb-mic', window: 512}, defaults), true);
-  assert.equal(fft.analyzerAtDefaults({source: 'usb-mic', window: 2048}, defaults), false);
-  assert.equal(fft.analyzerAtDefaults({source: 'bluetooth', window: 512}, defaults), false);
-  assert.equal(fft.analyzerAtDefaults({source: 'usb-mic', window: null}, {source: 'usb-mic', window: null}), true);
-  // Launch options: the window only when the controller lists it (criterion 8).
   const windowSpec = {name: 'analysis_window', choices: [512, 2048], default: 512};
-  assert.deepEqual(fft.analyzerValues({source: 'bluetooth', window: 2048}, windowSpec),
+  const specs = fft.analyzerSpecs([windowSpec]);
+  const defaults = {source: 'usb-mic', window: 512, step: null, method: null};
+  assert.deepEqual(fft.analyzerDefaults({default: 'usb-mic'}, specs), defaults);
+  assert.deepEqual(fft.analyzerDefaults({default: 'usb-mic'}, {}), {...defaults, window: null});
+  // Restore defaults has nothing to do only when every setting is already the default (D-005).
+  assert.deepEqual(fft.analyzerChanges({source: 'usb-mic', window: 512}, defaults), []);
+  assert.deepEqual(fft.analyzerChanges({source: 'bluetooth', window: 2048}, defaults), ['source', 'window']);
+  // Launch options: the window only when the controller lists it (criterion 8).
+  assert.deepEqual(fft.analyzerValues({source: 'bluetooth', window: 2048}, specs),
     {audio_source: 'bluetooth', analysis_window: 2048});
-  assert.deepEqual(fft.analyzerValues({source: 'usb-mic', window: null}, null), {audio_source: 'usb-mic'});
+  assert.deepEqual(fft.analyzerValues({source: 'usb-mic', window: null}, {}), {audio_source: 'usb-mic'});
   assert.deepEqual([512, 1024, 2048, 4096, 8192].map(n => fft.windowChoiceLabel(n, 44100)),
     ['512 · 11.6 ms', '1024 · 23.2 ms', '2048 · 46.4 ms', '4096 · 92.9 ms', '8192 · 186 ms']);
   assert.equal(fft.windowChoiceLabel(2048, null), '2048');
@@ -440,8 +439,8 @@ test('error paths map to the layer and field that holds them', () => {
 
 test('Send update relaunches only for the source or the matrix settings (D-062)', () => {
   const status = {state: 'running', visualization_id: 'fft', parameters: {audio_source: 'usb-mic'}};
-  assert.deepEqual(fft.relaunchReasons({status, source: 'usb-mic', matrixChanged: false}), []);
-  const both = fft.relaunchReasons({status, source: 'bluetooth', matrixChanged: true});
+  assert.deepEqual(fft.relaunchReasons({status, draft: {source: 'usb-mic'}, specs: {}, matrixChanged: false}), []);
+  const both = fft.relaunchReasons({status, draft: {source: 'bluetooth'}, specs: {}, matrixChanged: true});
   assert.deepEqual(both, ['the audio source changed', 'the matrix settings changed since launch']);
   assert.equal(fft.relaunchText('Music FFT', both),
     'Relaunches Music FFT: the audio source changed and the matrix settings changed since launch.');
@@ -449,39 +448,50 @@ test('Send update relaunches only for the source or the matrix settings (D-062)'
 });
 
 test('Send update relaunches for a changed analysis window (fft-analysis-window D-003)', () => {
+  const windowSpecs = {window: {default: 512}};
   const status = {state: 'running', visualization_id: 'fft', parameters: {audio_source: 'usb-mic', analysis_window: 512}};
-  assert.deepEqual(fft.relaunchReasons({status, source: 'usb-mic', window: 512, matrixChanged: false}), []);
-  const reasons = fft.relaunchReasons({status, source: 'bluetooth', window: 2048, matrixChanged: true});
+  assert.deepEqual(fft.relaunchReasons({status, draft: {source: 'usb-mic', window: 512}, specs: windowSpecs, matrixChanged: false}), []);
+  const reasons = fft.relaunchReasons({status, draft: {source: 'bluetooth', window: 2048}, specs: windowSpecs, matrixChanged: true});
   assert.deepEqual(reasons, ['the audio source changed', 'the analysis window changed', 'the matrix settings changed since launch']);
-  assert.deepEqual(fft.relaunchReasons({status, source: 'usb-mic', window: 4096, matrixChanged: false}),
+  assert.deepEqual(fft.relaunchReasons({status, draft: {source: 'usb-mic', window: 4096}, specs: windowSpecs, matrixChanged: false}),
     ['the analysis window changed']);
   // A run launched without the window, or a page that doesn't edit it, adds no reason.
   const older = {...status, parameters: {audio_source: 'usb-mic'}};
-  assert.deepEqual(fft.relaunchReasons({status: older, source: 'usb-mic', window: 2048, matrixChanged: false}), []);
-  assert.deepEqual(fft.relaunchReasons({status, source: 'usb-mic', matrixChanged: false}), []);
+  assert.deepEqual(fft.relaunchReasons({status: older, draft: {source: 'usb-mic', window: 2048}, specs: windowSpecs, matrixChanged: false}), []);
+  assert.deepEqual(fft.relaunchReasons({status, draft: {source: 'usb-mic'}, specs: {}, matrixChanged: false}), []);
 });
 
-test('the analysis method is a launch option, an unsent change, and a relaunch reason', () => {
-  const windowSpec = {default: 512};
-  const methodSpec = {default: 'overlapping'};
-  const defaults = fft.analyzerDefaults({default: 'usb-mic'}, windowSpec, methodSpec);
-  assert.deepEqual(defaults, {source: 'usb-mic', window: 512, method: 'overlapping'});
-  const draft = {...defaults, window: 2048, method: 'separate'};
-  assert.equal(fft.analyzerAtDefaults({...defaults, method: 'separate'}, defaults), false);
-  assert.deepEqual(fft.analyzerValues(draft, windowSpec, methodSpec),
-    {audio_source: 'usb-mic', analysis_window: 2048, analysis_method: 'separate'});
-  // A controller without the option is sent none.
-  assert.deepEqual(fft.analyzerValues(draft, windowSpec), {audio_source: 'usb-mic', analysis_window: 2048});
+test('the step and method are launch options, unsent changes, and relaunch reasons', () => {
+  const specs = fft.analyzerSpecs([
+    {name: 'audio_source', default: 'usb-mic'}, {name: 'analysis_window', default: 512},
+    {name: 'analysis_method', default: 'overlapping'}, {name: 'analysis_step', default: 512},
+  ]);
+  const defaults = fft.analyzerDefaults({default: 'usb-mic'}, specs);
+  assert.deepEqual(defaults, {source: 'usb-mic', window: 512, step: 512, method: 'overlapping'});
+  const draft = {source: 'usb-mic', window: 2048, step: 256, method: 'separate'};
+  const values = {audio_source: 'usb-mic', analysis_window: 2048, analysis_step: 256, analysis_method: 'separate'};
+  assert.deepEqual(fft.analyzerValues(draft, specs), values);
   const baseline = {...defaults, backend: 'direct', layers: []};
-  const changes = fft.draftChanges(baseline, {...baseline, method: 'separate'});
-  assert.deepEqual([changes.method, changes.total, changes.content], [true, 1, 0]);
-  const status = {parameters: {audio_source: 'usb-mic', analysis_window: 512, analysis_method: 'overlapping'}};
-  assert.deepEqual(fft.relaunchReasons({status, source: 'usb-mic', window: 512, method: 'separate', matrixChanged: false}),
-    ['the analysis method changed']);
-  assert.deepEqual(fft.relaunchReasons({status, source: 'usb-mic', window: 512, matrixChanged: false}), []);
-  // Only the update rate differs, and 512 is the same either way.
-  assert.match(fft.windowLine(2048, 44100, {method: 'separate'}), /46\.4 ms per analysis, 21\.5 analyses per second, .*21\.5 Hz/);
-  assert.match(fft.windowLine(2048, 44100, {method: 'overlapping'}), /46\.4 ms per analysis, 86\.1 analyses per second, .*21\.5 Hz/);
+  const changes = fft.draftChanges(baseline, {...baseline, ...draft});
+  assert.deepEqual([changes.analyzer, changes.total, changes.content], [['window', 'step', 'method'], 3, 0]);
+  const status = {parameters: {...values, analysis_step: 512, analysis_method: 'overlapping'}};
+  assert.deepEqual(fft.relaunchReasons({status, draft, specs, matrixChanged: false}),
+    ['the analysis step changed', 'the analysis method changed']);
+  // A page loading a run takes its settings, and the defaults where it names none.
+  assert.deepEqual(fft.analyzerLaunched(values, specs, defaults), draft);
+  assert.deepEqual(fft.analyzerLaunched({audio_source: 'bluetooth'}, specs, defaults), {...defaults, source: 'bluetooth'});
+  // An older controller lists neither, so neither is kept, sent, or a reason.
+  const older = fft.analyzerSpecs([{name: 'analysis_window', default: 512}]);
+  assert.deepEqual(fft.analyzerLaunched(values, older, defaults), {source: 'usb-mic', window: 2048, step: null, method: null});
+  assert.deepEqual(fft.relaunchReasons({status, draft, specs: older, matrixChanged: false}), []);
+});
+
+test('the update rate follows the step and method; the detail does not', () => {
+  const rate = options => fft.windowLine(2048, 44100, options);
+  assert.match(rate({method: 'separate', step: 256}), /46\.4 ms per analysis, 21\.5 analyses per second, .*21\.5 Hz/);
+  assert.match(rate({method: 'overlapping', step: 512}), /46\.4 ms per analysis, 86\.1 analyses per second, .*21\.5 Hz/);
+  assert.match(rate({method: 'overlapping', step: 256}), /46\.4 ms per analysis, 172 analyses per second, .*21\.5 Hz/);
+  assert.equal(rate({}), rate({step: 512}));
   assert.equal(fft.windowLine(512, 44100, {method: 'separate'}), fft.windowLine(512, 44100));
   assert.equal(fft.methodLabel('separate'), 'Separate windows');
   assert.equal(fft.methodLabel('later'), 'later');

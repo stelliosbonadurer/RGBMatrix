@@ -79,6 +79,7 @@ from structural_control import (  # noqa: E402
 
 ANALYSIS_WINDOWS = (512, 1024, 2048, 4096, 8192)
 ANALYSIS_METHODS = ("overlapping", "separate")
+ANALYSIS_STEPS = (256, 512)
 
 
 class ArrayCanvas:
@@ -151,6 +152,7 @@ class BrowserFftRuntime:
         sample_rate: int,
         analysis_window: int = 512,
         analysis_method: str = "overlapping",
+        analysis_step: int = 512,
         width: int = 64,
         height: int = 64,
         launch_structure: str | None = None,
@@ -160,6 +162,8 @@ class BrowserFftRuntime:
             raise ValueError(f"analysis_window must be one of {ANALYSIS_WINDOWS}")
         if analysis_method not in ANALYSIS_METHODS:
             raise ValueError(f"analysis_method must be one of {ANALYSIS_METHODS}")
+        if analysis_step not in ANALYSIS_STEPS:
+            raise ValueError(f"analysis_step must be one of {ANALYSIS_STEPS}")
         if not isinstance(_SOUND_DEVICE, _BrowserSoundDevice):
             raise RuntimeError("a real sounddevice module is loaded; use main.py instead")
         _SOUND_DEVICE.sample_rate = int(sample_rate)
@@ -170,6 +174,7 @@ class BrowserFftRuntime:
             device=BROWSER_DEVICE,
             block_size=analysis_window,
             analysis_method=analysis_method,
+            max_hop_size=analysis_step,
             source_id="usb-mic",
             resolved_device=BROWSER_DEVICE,
             resolved_sample_rate=int(sample_rate),

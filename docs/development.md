@@ -296,8 +296,10 @@ line. Telemetry's result age and unique FPS follow the result the frame shows: t
 visible bars layer's, on its own range, or without bars the first one the frame reads. A
 scene with no visible layer has neither, so `result_age_p95` fails and means nothing.
 
-**Analysis method.** `check --analysis-method separate` (or `overlapping`) replaces the
-controller argv's value for every run, and refuses a checkout without the option.
+**Analysis method and step.** `check --analysis-method separate` (or `overlapping`) and
+`--analysis-step 256` (or `512`) replace the controller argv's values for every run, and
+refuse a checkout without the option. A 256-sample step is held to the 512 step's limits:
+47.5% of its analyses (as many a second as 95% at 512) and a result age under 23.22 ms.
 
 **Analysis window** (fft-analysis-window D-017). `check --analysis-window N` replaces
 the controller argv's `--analysis-window` value for every run; a run-plan entry's

@@ -43,6 +43,10 @@ TELEMETRY_SCHEMA = "rgbmatrix-fft-telemetry"
 TELEMETRY_SCHEMA_VERSION = 3
 OUTPUT_MODES = ("direct", "pillow-bulk")
 ANALYSIS_METHODS = ("overlapping", "separate")
+ANALYSIS_STEPS = (256, 512)
+# A shorter step than this is held to this one's limits: a skipped analysis is still in
+# the next window, so analyzing fewer of them is no loss against the usual step.
+REFERENCE_HOP_SAMPLES = 512
 AUDIO_SOURCES = ("usb-mic", "bluetooth")
 MIN_ANALYZED_PUBLISHED_FRACTION = 0.95
 RESULT_AGE_LIMIT_BLOCKS = 2
@@ -947,17 +951,17 @@ def evaluate_run(run: dict[str, Any], summary: Optional[dict[str, Any]],
     gates["frames"] = frames is not None and frames > 0
     sequences = number("audio_counter_deltas.analysis_sequence")
     gates["analyzer_sequences"] = sequences is not None and sequences > 0
-    fraction = number("analyzed_published_fraction")
-    gates["analyzed_published"] = (
-        fraction is not None and fraction >= MIN_ANALYZED_PUBLISHED_FRACTION
-    )
     sample_rate = number("audio.sample_rate")
     block_size = number("audio.block_size")
     # Commits before overlapping windows report no hop: there a callback was a window.
     hop_size = number("audio.hop_size") or block_size
+    judged_hop = max(hop_size, REFERENCE_HOP_SAMPLES) if hop_size else None
+    fraction = number("analyzed_published_fraction")
+    needed = MIN_ANALYZED_PUBLISHED_FRACTION * (hop_size / judged_hop if judged_hop else 1.0)
+    gates["analyzed_published"] = fraction is not None and fraction >= needed
     limit_ms = (
-        RESULT_AGE_LIMIT_BLOCKS * hop_size / sample_rate * 1000.0
-        if sample_rate and hop_size else None
+        RESULT_AGE_LIMIT_BLOCKS * judged_hop / sample_rate * 1000.0
+        if sample_rate and judged_hop else None
     )
     p95 = number("latency.result_age.p95_ms")
     gates["result_age_p95"] = limit_ms is not None and p95 is not None and p95 < limit_ms
@@ -1357,16 +1361,14 @@ def _with_analysis_window(argv: Sequence[str], window: int) -> list[str]:
     return updated
 
 
-def _with_analysis_method(argv: Sequence[str], method: str) -> list[str]:
-    """Replace the controller-generated analysis method."""
+def _with_analysis_option(argv: Sequence[str], flag: str, value: str) -> list[str]:
+    """Replace a controller-generated analysis value; the FFT checks its choices."""
 
-    if method not in ANALYSIS_METHODS:
-        raise Refused(f"analysis method must be one of: {', '.join(ANALYSIS_METHODS)}")
     updated = list(argv)
     try:
-        updated[updated.index("--analysis-method") + 1] = method
+        updated[updated.index(flag) + 1] = value
     except (ValueError, IndexError) as exc:
-        raise Refused("this checkout's FFT has no analysis method option") from exc
+        raise Refused(f"this checkout's FFT has no {flag} option") from exc
     return updated
 
 
@@ -1453,6 +1455,7 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
               run_plan: Optional[Sequence[RunPlanEntry]] = None,
               analysis_window: Optional[int] = None,
               analysis_method: Optional[str] = None,
+              analysis_step: Optional[int] = None,
               launch_structure: Optional[str] = None,
               pacings: Optional[Sequence[str]] = None,
               install_signals: bool = True) -> int:
@@ -1476,7 +1479,15 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
             )
         launch = fft_launch(host)
         if analysis_method is not None:
-            launch["argv"] = _with_analysis_method(launch["argv"], analysis_method)
+            if analysis_method not in ANALYSIS_METHODS:
+                raise Refused(f"analysis method must be one of: {', '.join(ANALYSIS_METHODS)}")
+            launch["argv"] = _with_analysis_option(
+                launch["argv"], "--analysis-method", analysis_method)
+        if analysis_step is not None:
+            if analysis_step not in ANALYSIS_STEPS:
+                raise Refused(f"analysis step must be one of: {', '.join(map(str, ANALYSIS_STEPS))}")
+            launch["argv"] = _with_analysis_option(
+                launch["argv"], "--analysis-step", str(analysis_step))
         runs_to_execute = planned_runs(modes, duration, run_plan, analysis_window)
         if run_plan is not None:
             _with_audio_source(launch["argv"], run_plan[0][0])
@@ -2692,6 +2703,7 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--run-plan", type=parse_run_plan)
     check.add_argument("--analysis-window", type=int)
     check.add_argument("--analysis-method")
+    check.add_argument("--analysis-step", type=int)
     check.add_argument("--max-samples", type=int, required=True)
     check.add_argument("--launch-structure")
     check.add_argument("--pacing")
@@ -2729,7 +2741,7 @@ def main(argv: Optional[Sequence[str]] = None,
         host, report, sha=args.sha, modes=[m for m in args.modes.split(",") if m],
         settle=args.settle, duration=args.duration, max_samples=args.max_samples,
         run_plan=args.run_plan, analysis_window=args.analysis_window,
-        analysis_method=args.analysis_method,
+        analysis_method=args.analysis_method, analysis_step=args.analysis_step,
         launch_structure=args.launch_structure,
         pacings=None if args.pacing is None else args.pacing.split(","),
     )

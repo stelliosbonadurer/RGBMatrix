@@ -1003,6 +1003,27 @@
   },
   {
    "parameter": {
+    "name": "analysis_step",
+    "type": "int",
+    "default": 512,
+    "description": "New samples between overlapping analyses.",
+    "restart_required": true,
+    "cli_flag": "--analysis-step",
+    "negative_cli_flag": null,
+    "true_cli_value": null,
+    "choices": [
+     256,
+     512
+    ]
+   },
+   "value": 512,
+   "argv": [
+    "--analysis-step",
+    "512"
+   ]
+  },
+  {
+   "parameter": {
     "name": "radius_km",
     "type": "float",
     "default": 15.0,

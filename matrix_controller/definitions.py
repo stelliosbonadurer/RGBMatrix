@@ -145,6 +145,14 @@ FFT_PARAMETERS: tuple[ParameterSpec, ...] = (
         "How one analysis window follows another.",
         choices=("overlapping", "separate"),
     ),
+    ParameterSpec(
+        "analysis_step",
+        "--analysis-step",
+        "int",
+        512,
+        "New samples between overlapping analyses.",
+        choices=(256, 512),
+    ),
 )
 
 

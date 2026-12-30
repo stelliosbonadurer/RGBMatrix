@@ -123,7 +123,7 @@ test('the relaunch rule needs both a themes change and a custom-themed layer (D-
   assert.equal(themes.themesNeedRelaunch(true, layers(['ocean', 'warm'])), false);
   assert.equal(themes.themesNeedRelaunch(false, layers(['my_a'])), false);
   assert.equal(themes.themesNeedRelaunch(true, [{settings: {theme: 'ocean', particle_theme: 'my_a'}}]), true);
-  const reasons = fft.relaunchReasons({status: {parameters: {}}, source: 'usb-mic', matrixChanged: false, themes: true});
+  const reasons = fft.relaunchReasons({status: {parameters: {}}, draft: {source: 'usb-mic'}, specs: {}, matrixChanged: false, themes: true});
   assert.deepEqual(reasons, ['the custom themes changed since launch']);
 });
 

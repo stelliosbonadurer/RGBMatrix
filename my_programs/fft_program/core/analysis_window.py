@@ -1,11 +1,12 @@
-"""Resolve the FFT analysis window and method for a launch (fft-analysis-window D-001, D-009).
+"""Resolve the FFT analysis window, method, and step for a launch (fft-analysis-window D-001, D-009).
 
 The window is ``AudioSettings.block_size``: real samples per Hann window. PortAudio
 delivers ``AudioSettings.callback_size`` samples per callback. The method says
-how a longer window moves on: overlapping the one before it, or separate from it.
-A managed launch always passes ``--analysis-window`` and ``--analysis-method``. A direct
-run may leave either out, and then a ``--settings`` file's ``audio.block_size`` or
-``audio.analysis_method`` (or the settings default) is used. Both paths are checked
+how the window moves on: overlapping the one before it by a step of new samples, or
+separate from it.
+A managed launch always passes every ``--analysis-*`` flag. A direct
+run may leave any out, and then the ``--settings`` file's ``audio`` value in
+``ANALYSIS_FIELDS`` (or the settings default) is used. Both paths are checked
 against the one managed parameter contract, so a direct run can't open an analyzer the
 controller wouldn't.
 """
@@ -13,49 +14,43 @@ controller wouldn't.
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any
+from typing import Any, Iterable, Mapping
 
 from config.settings import AudioSettings
 from matrix_controller.schema import ParameterSpec, ValidationError
 
 
 class AnalysisWindowError(ValueError):
-    """Raised before matrix initialization when the window or method isn't allowed."""
+    """Raised before matrix initialization when an analysis setting isn't an allowed one."""
 
 
-def resolve_analysis_window(
-    flag_value: Any,
+# Launch parameter -> the AudioSettings field it sets.
+ANALYSIS_FIELDS = {
+    "analysis_window": "block_size",
+    "analysis_method": "analysis_method",
+    "analysis_step": "max_hop_size",
+}
+
+
+def resolve_analysis_settings(
+    flags: Mapping[str, Any],
     audio_settings: AudioSettings,
-    parameter: ParameterSpec,
+    parameters: Iterable[ParameterSpec],
 ) -> AudioSettings:
-    """Return ``audio_settings`` with the launch's validated ``block_size``.
+    """Return ``audio_settings`` with the launch's validated analysis settings.
 
-    ``flag_value`` is ``None`` when ``--analysis-window`` wasn't given; argparse
-    has already validated it otherwise.
+    A flag that is ``None`` wasn't given; argparse has already validated the others.
     """
 
-    if flag_value is not None:
-        window = parameter.normalize(flag_value)
-    else:
+    specs = {parameter.name: parameter for parameter in parameters}
+    resolved = {}
+    for name, field in ANALYSIS_FIELDS.items():
+        value = flags.get(name)
+        if value is not None:
+            resolved[field] = specs[name].normalize(value)
+            continue
         try:
-            window = parameter.normalize(audio_settings.block_size)
+            resolved[field] = specs[name].normalize(getattr(audio_settings, field))
         except ValidationError as exc:
-            raise AnalysisWindowError(f"settings audio.block_size: {exc}") from exc
-    return replace(audio_settings, block_size=window)
-
-
-def resolve_analysis_method(
-    flag_value: Any,
-    audio_settings: AudioSettings,
-    parameter: ParameterSpec,
-) -> AudioSettings:
-    """Return ``audio_settings`` with the launch's validated ``analysis_method``."""
-
-    if flag_value is not None:
-        method = parameter.normalize(flag_value)
-    else:
-        try:
-            method = parameter.normalize(audio_settings.analysis_method)
-        except ValidationError as exc:
-            raise AnalysisWindowError(f"settings audio.analysis_method: {exc}") from exc
-    return replace(audio_settings, analysis_method=method)
+            raise AnalysisWindowError(f"settings audio.{field}: {exc}") from exc
+    return replace(audio_settings, **resolved)

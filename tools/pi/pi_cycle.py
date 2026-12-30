@@ -8,6 +8,7 @@
                                               [--max-samples 100000]
                                               [--analysis-window <samples>]
                                               [--analysis-method overlapping|separate]
+                                              [--analysis-step <samples>]
                                               [--run-plan source:mode:s[:window],...]
                                               [--launch-structure <file.json>]
                                               [--pacing fixed,adaptive]
@@ -365,6 +366,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="FFT analysis method for every run. Default: the controller's value.",
     )
     check.add_argument(
+        "--analysis-step",
+        type=_positive_int,
+        help="New samples between overlapping analyses, for every run. Default: the"
+             " controller's value.",
+    )
+    check.add_argument(
         "--launch-structure",
         metavar="FILE",
         help="JSON layer structure every run launches with (RGB_MATRIX_LAUNCH_STRUCTURE);"
@@ -462,6 +469,8 @@ def main(argv: Optional[Sequence[str]] = None, *,
             check_args.extend(["--analysis-window", str(args.analysis_window)])
         if args.analysis_method is not None:
             check_args.extend(["--analysis-method", args.analysis_method])
+        if args.analysis_step is not None:
+            check_args.extend(["--analysis-step", str(args.analysis_step)])
         if args.launch_structure is not None:
             check_args.extend(["--launch-structure",
                                load_launch_structure(args.launch_structure)])

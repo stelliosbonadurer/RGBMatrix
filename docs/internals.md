@@ -215,8 +215,8 @@ Properties that the tests and lessons depend on:
 
 PortAudio delivers 256-sample blocks from the USB mic and 512-sample blocks from
 Bluetooth. The callback keeps references to those that fill the analysis window, and the
-worker joins them in one fixed buffer. It hands over a window after every 512 new
-samples, so longer windows overlap; with the `separate` analysis method, only when all
+worker joins them in one fixed buffer. It hands over a window after every
+analysis step (512 new samples by default), so longer windows overlap; with the `separate` analysis method, only when all
 its samples are new. `sample_generation` counts those hand-overs. The window (512 samples by default) is
 zero-padded to an 8192-point FFT. Zero-padding refines
 the frequency grid but adds no information. Bar edges divide the active range by the

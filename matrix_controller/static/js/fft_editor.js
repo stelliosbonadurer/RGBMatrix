@@ -64,18 +64,15 @@ const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key
 let editorCounter = 0;
 
 // `parameters` are the program's launch options: its analyzer settings,
-// audio_source (D-050), analysis_window (fft-analysis-window D-001), and
-// analysis_method. A controller that doesn't list the window or the method gets no
-// row for it and none is sent.
+// audio_source (D-050) and those in fft.ANALYZER_OPTIONS (fft-analysis-window D-001).
 // `onChange` fires after every edit so program.js can redraw the bottom bar;
 // `onMessage(text, tone)` reports a launch that finished after its wait.
 export function createEditor({program, parameters, onChange, onMessage = () => {}}) {
   const number = ++editorCounter;
   const sourceSpec = parameters.find(parameter => parameter.name === 'audio_source') ||
     {name: 'audio_source', choices: [], default: null};
-  const windowSpec = parameters.find(parameter => parameter.name === 'analysis_window') || null;
-  const methodSpec = parameters.find(parameter => parameter.name === 'analysis_method') || null;
-  const defaults = fft.analyzerDefaults(sourceSpec, windowSpec, methodSpec);
+  const specs = fft.analyzerSpecs(parameters);
+  const defaults = fft.analyzerDefaults(sourceSpec, specs);
   let uidCounter = 0;
   const nextUid = () => `layer-${++uidCounter}`;
   let localStorage = null;
@@ -101,10 +98,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   let expectedRun = null; // the run whose snapshot this page may load (D-062)
   let fetching = false;
   let lateLaunch = null; // {runId, document, sent} when a launch outlived its wait
-  let baseline = {source: defaults.source, window: defaults.window, method: defaults.method, backend: null, layers: []};
-  let source = defaults.source;
-  let analysisWindow = defaults.window; // null when the controller lists no analysis_window
-  let analysisMethod = defaults.method; // null when the controller lists no analysis_method
+  let baseline = {...defaults, backend: null, layers: []};
+  let analyzer = {...defaults}; // {source, window, step, method}: the draft's
   let backend = null;
   let order = []; // layer uids in document (draw) order
   const rows = new Map(); // uid -> row
@@ -131,7 +126,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   for (const choice of sourceSpec.choices || []) {
     const input = h('input', {type: 'radio', name: `fft-source-${number}`, value: choice});
     input.addEventListener('change', () => {
-      source = input.value;
+      analyzer.source = input.value;
       edited();
     });
     sourceInputs.push(input);
@@ -150,58 +145,54 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
   // The analysis window (fft-analysis-window D-007): its choices read
   // "<samples> · <ms>" at the rate the page uses, so their labels are redrawn.
-  const windowMarker = h('span', {className: 'changed-marker', title: 'Unsent change', hidden: true}, '●');
-  const windowInputs = [];
-  const windowLabels = [];
-  const windowChoices = h('div', {className: 'choice-row', role: 'radiogroup', 'aria-labelledby': `fft-window-${number}`});
-  for (const choice of windowSpec?.choices || []) {
-    const input = h('input', {type: 'radio', name: `fft-window-${number}`, value: String(choice)});
-    input.addEventListener('change', () => {
-      analysisWindow = choice;
-      edited();
-    });
-    const label = h('span', {}, String(choice));
-    windowInputs.push({input, choice});
-    windowLabels.push({label, choice});
-    windowChoices.append(h('label', {className: 'choice'}, input, label));
+  function analyzerOptionField({key, label}, choiceLabel, help, line = null) {
+    const id = `fft-${key}-${number}`;
+    const marker = h('span', {className: 'changed-marker', title: 'Unsent change', hidden: true}, '●');
+    const inputs = [];
+    const choices = h('div', {className: 'choice-row', role: 'radiogroup', 'aria-labelledby': id});
+    for (const choice of specs[key]?.choices || []) {
+      const input = h('input', {type: 'radio', name: id, value: String(choice)});
+      input.addEventListener('change', () => {
+        analyzer[key] = choice;
+        edited();
+      });
+      const text = h('span', {}, choiceLabel(choice, null));
+      inputs.push({input, choice, text});
+      choices.append(h('label', {className: 'choice'}, input, text));
+    }
+    const element = h('div', {className: 'field', hidden: !specs[key]},
+      h('div', {className: 'field-head'},
+        h('span', {className: 'field-label', id}, label[0].toUpperCase() + label.slice(1)), marker),
+      choices, line, h('p', {className: 'field-help'}, help));
+    const refreshField = sampleRate => {
+      for (const {input, choice, text} of inputs) {
+        input.checked = choice === analyzer[key];
+        input.disabled = busy;
+        const wanted = choiceLabel(choice, sampleRate);
+        if (text.textContent !== wanted) text.textContent = wanted;
+      }
+      marker.hidden = analyzer[key] === baseline[key];
+    };
+    return {element, refresh: refreshField};
   }
   const windowLineText = h('p', {className: 'meta'});
-  const windowField = h('div', {className: 'field', hidden: !windowSpec},
-    h('div', {className: 'field-head'},
-      h('span', {className: 'field-label', id: `fft-window-${number}`}, 'Analysis window'), windowMarker),
-    windowChoices,
-    windowLineText,
-    h('p', {className: 'field-help'}, fft.windowHelp(program.name)));
-
-  const methodMarker = h('span', {className: 'changed-marker', title: 'Unsent change', hidden: true}, '●');
-  const methodInputs = [];
-  const methodChoices = h('div', {className: 'choice-row', role: 'radiogroup', 'aria-labelledby': `fft-method-${number}`});
-  for (const choice of methodSpec?.choices || []) {
-    const input = h('input', {type: 'radio', name: `fft-method-${number}`, value: choice});
-    input.addEventListener('change', () => {
-      analysisMethod = choice;
-      edited();
-    });
-    methodInputs.push({input, choice});
-    methodChoices.append(h('label', {className: 'choice'}, input, h('span', {}, fft.methodLabel(choice))));
-  }
-  const methodField = h('div', {className: 'field', hidden: !methodSpec},
-    h('div', {className: 'field-head'},
-      h('span', {className: 'field-label', id: `fft-method-${number}`}, 'Analysis method'), methodMarker),
-    methodChoices,
-    h('p', {className: 'field-help'}, fft.methodHelp(program.name)));
+  const optionOf = key => fft.ANALYZER_OPTIONS.find(option => option.key === key);
+  const optionFields = [
+    analyzerOptionField(optionOf('window'), fft.windowChoiceLabel, fft.windowHelp(program.name), windowLineText),
+    analyzerOptionField(optionOf('step'), fft.windowChoiceLabel, fft.stepHelp(program.name)),
+    analyzerOptionField(optionOf('method'), fft.methodLabel, fft.methodHelp(program.name)),
+  ];
 
   // Restore defaults (D-005): the draft only; Send relaunches for it (D-003).
   const restoreTitle = `Put back the ${fft.sourceLabel(defaults.source)} source` +
-    (windowSpec ? ` and the ${defaults.window}-sample window` : '') +
-    (methodSpec ? `, with ${fft.methodLabel(defaults.method).toLowerCase()}` : '');
+    (specs.window ? ` and the ${defaults.window}-sample window` : '') +
+    (specs.step ? `, a ${defaults.step}-sample step` : '') +
+    (specs.method ? `, and ${fft.methodLabel(defaults.method).toLowerCase()}` : '');
   const restoreAnalyzer = h('button', {type: 'button', className: 'button secondary small', title: restoreTitle},
     'Restore defaults');
   restoreAnalyzer.addEventListener('click', () => {
     if (busy) return;
-    source = defaults.source;
-    analysisWindow = defaults.window;
-    analysisMethod = defaults.method;
+    analyzer = {...defaults};
     edited();
   });
   const factsTable = h('dl', {className: 'value-table'});
@@ -220,7 +211,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   });
   const analyzerRow = h('details', {className: 'panel analyzer-row'},
     h('summary', {}, h('span', {className: 'summary-title'}, 'Analyzer'), analyzerSummary),
-    h('div', {className: 'fields'}, sourceField, windowField, methodField, h('div', {className: 'field'}, restoreAnalyzer), song.element),
+    h('div', {className: 'fields'}, sourceField, ...optionFields.map(field => field.element), h('div', {className: 'field'}, restoreAnalyzer), song.element),
     h('h3', {className: 'subsection-title'}, 'Analysis · read-only'),
     factsTable,
     bluetooth.element);
@@ -341,7 +332,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       const error = fft.nameError(layer.layer_id, others);
       if (error) errors.get(layer.uid).layer_id = error;
     });
-    return {source, window: analysisWindow, method: analysisMethod, backend, layers, errors, warnings, context};
+    return {...analyzer, backend, layers, errors, warnings, context};
   }
 
   // What the graph and the Nyquist check use (D-049, D-069): the current run's
@@ -354,7 +345,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       catalogLayout: catalog?.structure?.bin_layout,
       assumedUntilLaunch: catalog?.assumed_until_launch,
       matrixValues,
-      sourceChanged: live && source !== baseline.source,
+      sourceChanged: live && analyzer.source !== baseline.source,
     });
   }
 
@@ -999,8 +990,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   // because the meter is upstream of them (auto-noise-floor D-001).
   function calibrationTarget(draft, uid) {
     if (!runLive()) return {error: 'Launch Music FFT before calibrating.'};
-    if (source !== baseline.source || (windowSpec && analysisWindow !== baseline.window) ||
-        (methodSpec && analysisMethod !== baseline.method)) {
+    if (fft.analyzerChanges(analyzer, baseline).length) {
       return {error: 'Send the analyzer changes before calibrating.'};
     }
     const row = rows.get(uid);
@@ -1269,9 +1259,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   // row stays open by its place in the list, since a reply's layers are new rows.
   function loadDraft() {
     const openIndex = order.indexOf(openUid);
-    source = baseline.source;
-    analysisWindow = baseline.window;
-    analysisMethod = baseline.method;
+    analyzer = fft.analyzerPart(baseline);
     backend = baseline.backend;
     stash = {};
     lockNote = '';
@@ -1319,9 +1307,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     setInfo(structure, live);
     const reconciled = presetRules.reconcile({backend: structure.output_backend, layers: structure.layers}, structure);
     baseline = {
-      source: baseline.source,
-      window: baseline.window,
-      method: baseline.method,
+      ...fft.analyzerPart(baseline),
       backend: reconciled.backend,
       layers: reconciled.layers.map(layer => ({...layer, uid: nextUid()})),
     };
@@ -1368,7 +1354,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       const draft = readDraft();
       if (lateLaunch?.runId === expectedRun &&
           JSON.stringify(fft.structureDocument(draft.backend, draft.layers)) === lateLaunch.document &&
-          JSON.stringify(fft.analyzerValues(draft, windowSpec, methodSpec)) === lateLaunch.analyzer) {
+          JSON.stringify(fft.analyzerValues(draft, specs)) === lateLaunch.analyzer) {
         // Nothing was edited since the launch, the analyzer settings included
         // (fft-analysis-window review finding 1): finish it as submit would have.
         const {text, tone} = finishLaunch(reply, lateLaunch.sent, 'launch');
@@ -1602,9 +1588,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
   function refreshAnalyzer() {
     const btStatus = bluetooth.status();
-    const note = bluetoothRules.sourceNote({source, bridgePresent: bluetooth.bridgePresent(), status: btStatus});
+    const note = bluetoothRules.sourceNote({source: analyzer.source, bridgePresent: bluetooth.bridgePresent(), status: btStatus});
     for (const input of sourceInputs) {
-      input.checked = input.value === source;
+      input.checked = input.value === analyzer.source;
       input.disabled = busy || (input.value === 'bluetooth' && note.bluetoothDisabled);
     }
     sourceNote.textContent = note.text;
@@ -1613,7 +1599,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const running = bluetoothRules.runningText(lastStatus, fft.id);
     runningLine.textContent = running;
     runningLine.hidden = !running;
-    sourceMarker.hidden = source === baseline.source;
+    sourceMarker.hidden = analyzer.source === baseline.source;
     const {structure, assumed} = analyzerStructure();
     const facts = fft.analyzerFacts(structure, assumed);
     const live = runLive() && structure === liveStructure;
@@ -1625,39 +1611,31 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const bars = context.numBars
       ? `${context.numBars}${context.assumed.has('num_bars') ? ' (assumed until launch)' : ''}` : '—';
     // The window (fft-analysis-window D-007): labels and line at the page's rate.
-    for (const {input, choice} of windowInputs) {
-      input.checked = choice === analysisWindow;
-      input.disabled = busy;
-    }
-    for (const {label, choice} of windowLabels) {
-      const text = fft.windowChoiceLabel(choice, context.sampleRate);
-      if (label.textContent !== text) label.textContent = text;
-    }
-    windowLineText.textContent = fft.windowLine(analysisWindow, context.sampleRate, {rateAssumed, method: analysisMethod ?? undefined});
-    for (const {input, choice} of methodInputs) {
-      input.checked = choice === analysisMethod;
-      input.disabled = busy;
-    }
-    methodMarker.hidden = analysisMethod === baseline.method;
-    windowMarker.hidden = analysisWindow === baseline.window;
+    for (const field of optionFields) field.refresh(context.sampleRate);
+    windowLineText.textContent = fft.windowLine(analyzer.window, context.sampleRate, {
+      rateAssumed, method: analyzer.method ?? undefined, step: analyzer.step ?? undefined,
+    });
     // D-013: the running window while a run is live, else the draft's until launch.
-    const windowFact = !windowSpec ? fft.windowFact(facts.blockSize, facts.sampleRate)
+    const windowFact = !specs.window ? fft.windowFact(facts.blockSize, facts.sampleRate)
       : live ? fft.windowFact(facts.blockSize, facts.sampleRate)
-        : fft.windowFact(analysisWindow, context.sampleRate, {untilLaunch: true});
-    restoreAnalyzer.disabled = busy || fft.analyzerAtDefaults({source, window: analysisWindow, method: analysisMethod}, defaults);
+        : fft.windowFact(analyzer.window, context.sampleRate, {untilLaunch: true});
+    restoreAnalyzer.disabled = busy || !fft.analyzerChanges(analyzer, defaults).length;
     factsTable.replaceChildren(
       h('dt', {}, 'Sample rate'), h('dd', {}, rateText),
       h('dt', {}, 'FFT size'), h('dd', {}, facts.fftSize ?? '—'),
       h('dt', {}, 'Analysis window'), h('dd', {}, windowFact),
-      ...(methodSpec ? [h('dt', {}, 'Analysis method'),
-        h('dd', {}, live ? fft.methodLabel(baseline.method) : `${fft.methodLabel(analysisMethod)} (until launch)`)] : []),
+      ...(specs.step ? [h('dt', {}, 'Analysis step'),
+        h('dd', {}, live ? `${baseline.step} samples` : `${analyzer.step} samples (until launch)`)] : []),
+      ...(specs.method ? [h('dt', {}, 'Analysis method'),
+        h('dd', {}, live ? fft.methodLabel(baseline.method) : `${fft.methodLabel(analyzer.method)} (until launch)`)] : []),
       h('dt', {}, 'Bars'), h('dd', {}, bars));
     analyzerSummary.textContent = [
-      fft.sourceLabel(source),
+      fft.sourceLabel(analyzer.source),
       rateAssumed ? `${rate} assumed` : rate,
       facts.fftSize ? `FFT ${facts.fftSize}` : null,
-      windowSpec && Number.isFinite(analysisWindow) ? `${analysisWindow}-sample window` : null,
-      methodSpec && analysisMethod !== defaults.method ? fft.methodLabel(analysisMethod).toLowerCase() : null,
+      specs.window && Number.isFinite(analyzer.window) ? `${analyzer.window}-sample window` : null,
+      specs.step && analyzer.step !== defaults.step ? `${analyzer.step}-sample step` : null,
+      specs.method && analyzer.method !== defaults.method ? fft.methodLabel(analyzer.method).toLowerCase() : null,
       ...song.summaryParts(),
       ...bluetoothRules.summaryParts(btStatus),
     ].filter(Boolean).join(' · ');
@@ -1816,9 +1794,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       const running = status?.visualization_id === fft.id && (status.state === 'running' || status.state === 'starting');
       const launched = running ? status.parameters || {} : {};
       baseline = {
-        source: hasOwn(launched, 'audio_source') ? launched.audio_source : defaults.source,
-        window: windowSpec && hasOwn(launched, 'analysis_window') ? launched.analysis_window : defaults.window,
-        method: methodSpec && hasOwn(launched, 'analysis_method') ? launched.analysis_method : defaults.method,
+        ...fft.analyzerLaunched(launched, specs, defaults),
         backend: null,
         layers: [],
       };
@@ -1879,15 +1855,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     },
 
     values() {
-      return fft.analyzerValues({source, window: analysisWindow, method: analysisMethod}, windowSpec, methodSpec);
+      return fft.analyzerValues(analyzer, specs);
     },
 
     relaunchReasons(status, matrixChanged) {
       if (status?.visualization_id !== fft.id || status.state !== 'running') return [];
       const themesChanged = filesChangedSinceLaunch(status, fft.id, {[fftThemes.FILE_NAME]: themesRevision});
       const themes = fftThemes.themesNeedRelaunch(themesChanged, readDraft().layers);
-      return fft.relaunchReasons({status, source, window: windowSpec ? analysisWindow : undefined,
-        method: methodSpec ? analysisMethod : undefined, matrixChanged, themes});
+      return fft.relaunchReasons({status, draft: analyzer, specs, matrixChanged, themes});
     },
 
     // program.js passes each new snapshot of a program file. The saved themes
@@ -1952,13 +1927,11 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       }
 
       // Launch, or relaunch for an analyzer or matrix change: layers ride along (D-016).
-      const launchValues = fft.analyzerValues(draft, windowSpec, methodSpec);
+      const launchValues = fft.analyzerValues(draft, specs);
       const result = await api.run(program.id, launchValues, document);
       baseline = {
         ...baseline,
-        source: result.parameters?.audio_source ?? draft.source,
-        window: windowSpec ? result.parameters?.analysis_window ?? draft.window : defaults.window,
-        method: methodSpec ? result.parameters?.analysis_method ?? draft.method : defaults.method,
+        ...fft.analyzerLaunched(result.parameters, specs, draft),
       };
       expectedRun = String(result.run_id);
       snapshot = null;

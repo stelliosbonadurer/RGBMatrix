@@ -24,6 +24,7 @@ All settings are defined in `config/settings.py` as dataclasses. You can modify 
 | `--audio-source` | Audio input: `usb-mic` (default) or `bluetooth` |
 | `--analysis-window` | Samples per analysis: `512` (default), `1024`, `2048`, `4096`, or `8192`; see [Analysis window](#analysis-window) |
 | `--analysis-method` | `overlapping` (default) or `separate`; see [Analysis method](#analysis-method) |
+| `--analysis-step` | New samples between overlapping analyses: `512` (default) or `256`; see [Analysis step](#analysis-step) |
 | `--settings` | Path to JSON settings file |
 | `--list-themes` | Show available themes and exit |
 
@@ -112,8 +113,9 @@ noise. `band_energy` noise stays where it was.
 The method (`AudioSettings.analysis_method`, `--analysis-method`, or Analysis method in
 the FFT page's Analyzer section) says how one window follows another.
 
-- **Overlapping** (default): every 512 new samples (`max_hop_size`) are analyzed
-  together with the older samples that fill the window. Every window length gives 86.1 results a second at 44.1 kHz. The
+- **Overlapping** (default): every step of new samples is analyzed together with the
+  older samples that fill the window. Every window length gives 86.1 results a second at
+  44.1 kHz with the default 512-sample step. The
   first results after a launch treat the time before it as silence.
 - **Separate**: samples are collected until a whole window is new, then analyzed once.
   No sample is used twice, so a longer window updates less often.
@@ -132,10 +134,20 @@ about two thirds of its sound that way
 ([Pi results](../../../docs/benchmarks/pi-check-results.md)). Changing the method
 relaunches the program, and scenes don't store it, like the window.
 
+### Analysis step
+
+The step (`AudioSettings.max_hop_size`, `--analysis-step`, or Analysis step in the
+Analyzer section) is how much new sound arrives between overlapping analyses: 512
+samples (default, 86.1 results a second at 44.1 kHz) or 256 (172). A shorter step
+updates the picture more often and doubles the analysis work. It changes neither the
+frequency detail nor how long a window holds older sound, and separate windows ignore it.
+The panel shows at most one result per frame, so some of the 172 are never seen. The Pi
+check holds a 256 step to the 512 step's limits. Changing it relaunches the program.
+
 ### USB mic blocks
 
 The USB mic delivers 256 samples per callback, with a latency that gives the driver a
-1024-sample buffer. Two callbacks make one 512-sample step, so analysis results and
+1024-sample buffer. Two callbacks make one 512-sample step (one makes a 256-sample step), so analysis results and
 their rate are the same as with 512-sample callbacks; they only arrive more evenly. In
 512-sample steps this mic's blocks come in pairs, and the first of a pair is usually too
 late to be shown. A smaller buffer lost sound under load

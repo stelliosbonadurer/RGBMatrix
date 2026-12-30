@@ -54,9 +54,9 @@ from core import (
 )
 from core.song_finder import finder_for
 from core.analysis_window import (
+    ANALYSIS_FIELDS,
     AnalysisWindowError,
-    resolve_analysis_method,
-    resolve_analysis_window,
+    resolve_analysis_settings,
 )
 from core.analyzer_registry import STANDARD_ANALYZER_TYPE
 from core.pacing import (
@@ -137,10 +137,8 @@ def main():
     # layer's look comes from config/settings.py or a --settings file. A direct run
     # without --analysis-window uses the settings' audio.block_size
     # (fft-analysis-window D-009), so its argparse default is "not given"; the same
-    # goes for --analysis-method and audio.analysis_method.
-    direct_defaults = {
-        "audio_source": "usb-mic", "analysis_window": None, "analysis_method": None,
-    }
+    # goes for the other analysis settings.
+    direct_defaults = {"audio_source": "usb-mic", **dict.fromkeys(ANALYSIS_FIELDS)}
     fft_parameters = application_parameters("fft")
     for parameter in fft_parameters:
         parameter.add_to_argparse(
@@ -189,16 +187,7 @@ def main():
     # child initializes the matrix. A bad window or Bluetooth selection therefore
     # cannot take display ownership or silently fall back to another value.
     try:
-        settings.audio = resolve_analysis_window(
-            args.analysis_window,
-            settings.audio,
-            next(p for p in fft_parameters if p.name == "analysis_window"),
-        )
-        settings.audio = resolve_analysis_method(
-            args.analysis_method,
-            settings.audio,
-            next(p for p in fft_parameters if p.name == "analysis_method"),
-        )
+        settings.audio = resolve_analysis_settings(vars(args), settings.audio, fft_parameters)
     except AnalysisWindowError as exc:
         app.parser.error(str(exc))
     try:

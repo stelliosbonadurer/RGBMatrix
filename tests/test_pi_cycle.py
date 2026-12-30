@@ -1122,8 +1122,34 @@ class AnalysisWindowCheckTests(TempHostCase):
             self.assertEqual(run[run.index("--analysis-method") + 1], "separate")
 
     def test_a_checkout_without_the_method_option_is_refused(self):
-        self.assert_refused(self.window_host(), "no analysis method option",
+        self.assert_refused(self.window_host(), "no --analysis-method option",
                             "--analysis-method", "separate")
+
+    def test_the_analysis_step_replaces_the_controllers(self):
+        argv = [*WINDOW_ARGV, "--analysis-step", "512"]
+        host = self.window_host(argv_result=window_launch(argv))
+        code, result, _ = _check(host, "--analysis-step", "256")
+        self.assertEqual(code, remote.EXIT_OK, result.get("errors"))
+        for call in self.foreground(host):
+            run = list(call[2])
+            self.assertEqual(run[run.index("--analysis-step") + 1], "256")
+
+    def test_an_unknown_step_is_refused(self):
+        self.assert_refused(self.window_host(), "must be one of", "--analysis-step", "300")
+
+    def test_a_shorter_step_is_held_to_the_512_limits(self):
+        def gates(fraction, age):
+            summary = window_summary(2048, **{
+                "audio.hop_size": 256, "latency.result_age.p95_ms": age,
+                "audio_counter_deltas.sample_generation": round(44100 / 256 * 30),
+                "analyzed_published_fraction": fraction,
+            })
+            return remote.evaluate_run({"label": "x", "mode": "direct", "returncode": 0}, summary, 0)["gates"]
+
+        good = gates(0.48, 20.0)
+        self.assertTrue(good["analyzed_published"] and good["result_age_p95"] and good["callback_rate"])
+        self.assertFalse(gates(0.47, 20.0)["analyzed_published"])
+        self.assertFalse(gates(0.9, 24.0)["result_age_p95"])
 
     def test_an_unknown_method_is_refused(self):
         self.assert_refused(self.window_host(), "must be one of",

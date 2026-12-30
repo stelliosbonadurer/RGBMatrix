@@ -141,7 +141,7 @@ The FFT controls fall into these groups:
 
 | Group | Main parameters |
 | --- | --- |
-| Launch | `audio_source`, `analysis_window`, `analysis_method` |
+| Launch | `audio_source`, `analysis_window`, `analysis_method`, `analysis_step` |
 | Range and projection | `min_freq`, `max_freq`, `frequency_scale`, `aggregation`, `noise_floor_dbfs`, `floor_points`, `weight_points` |
 | Level | `gain`, `response_curve`, `auto_level`, headroom, attack, release, maximum boost |
 | Look | theme, layer brightness, gradient, overflow, bars/full mode, column spread |
