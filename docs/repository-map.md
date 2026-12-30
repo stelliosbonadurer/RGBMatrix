@@ -237,6 +237,7 @@ prefixes map to areas:
 - `rpi-rgb-led-matrix/`: the ignored upstream checkout
   ([known issues](known-issues.md#repository-and-deployment-traps)).
 - `docs/`: developer, operations, and agent docs ([AGENTS.md](../AGENTS.md) is the map).
+- [`docs/case-studies/`](case-studies/README.md): write-ups of single changes, with the math and measurements.
 - `.claude/skills/`: the `verify-rgbmatrix-local` and `verify-rgbmatrix-pi` skills.
 
 ## Generated and local state
