@@ -541,7 +541,7 @@ runtime snapshot.
 | `particle_count` | integer, 1-128 | `48` | How many particles there are. 64 would cover a flat panel one deep. Used only when `particles_enabled` is `true`. |
 | `particle_color` | `white`, `bar`, `contrast`, `peak`, or `theme` | `white` | White, the layer theme's color at the particle's height (bar), the opposite of that color (contrast), the theme's top color (peak), or a theme of the particles' own (theme). Used only when `particles_enabled` is `true`. |
 | `particle_theme` | one of the choices below | `ocean` | Color theme for the particles alone: each takes its color at the particle's height. Used only when `particle_color` is `theme`. |
-| `particle_gravity` | number, 0.2-20 | `4` | How hard particles are pulled down, in panel heights per second squared. Low floats; high snaps back to the bars. Used only when `particles_enabled` is `true`. |
+| `particle_gravity` | number, 0.2-20 | `3` | How hard particles are pulled down, in panel heights per second squared. Low floats; high snaps back to the bars. Used only when `particles_enabled` is `true`. |
 | `particle_kick` | number, 0-4 | `0.6` | How much of a rising bar's speed its particles leave with. 1 is the bar's own speed, higher throws them further, 0 only lifts them. Used only when `particles_enabled` is `true`. |
 | `particle_bounce` | number, 0-0.95 | `0.1` | Speed kept after landing or hitting a side. 0 lands dead; 0.95 keeps bouncing. Used only when `particles_enabled` is `true`. |
 | `particle_slide` | number, 0-4 | `1` | How strongly resting particles run downhill to shorter bars. 0 keeps them where they land. Used only when `particles_enabled` is `true`. |

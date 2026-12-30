@@ -61,7 +61,7 @@ PARTICLE_FIELDS: tuple[dict[str, Any], ...] = (
      "help": "Color theme for the particles alone: each takes its color at the particle's height."},
     {"name": "particle_gravity", "label": "Gravity (heights/s²)",
      "shown_when": _WHEN_PARTICLES,
-     "type": "number", "min": 0.2, "max": 20.0, "default": 4.0,
+     "type": "number", "min": 0.2, "max": 20.0, "default": 3.0,
      "help": "How hard particles are pulled down, in panel heights per second squared. Low floats; high snaps back to the bars."},
     {"name": "particle_kick", "label": "Kick",
      "shown_when": _WHEN_PARTICLES,

@@ -93,7 +93,7 @@
      "particle_count": 48,
      "particle_color": "white",
      "particle_theme": "ocean",
-     "particle_gravity": 4.0,
+     "particle_gravity": 3.0,
      "particle_kick": 0.6,
      "particle_bounce": 0.1,
      "particle_slide": 1.0,
@@ -2258,7 +2258,7 @@
         "type": "number",
         "min": 0.2,
         "max": 20.0,
-        "default": 4.0,
+        "default": 3.0,
         "help": "How hard particles are pulled down, in panel heights per second squared. Low floats; high snaps back to the bars.",
         "group": "particles"
        },
