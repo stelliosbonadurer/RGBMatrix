@@ -107,8 +107,9 @@ layer. Song recognition off. Runs are in the order they were made.
   further on, against 8% on Bluetooth (`20261230T143127Z-117380c`). `SwapOnVSync` holds
   the GIL until the refresh, and the worker analyzes only the newest block, so the first
   of a pair is lost when the second gets in before the worker runs.
-- **Decision:** kept by the user. The missed limit is a
-  [known issue](../known-issues.md#fft-runtime-open-defects).
+- **Decision:** kept by the user. The missed limit was
+  fixed the same day by 256-sample mic blocks
+  ([below](#a-256-sample-mic-period-with-a-larger-buffer-2026-12-30)).
 - **Not measured:** the cost of Song recognition or an album theme in use, and how the
   themes look on the panel.
 
@@ -226,4 +227,26 @@ measurements, two 5 s runs each:
 | 256 | 79.6, 80.6 | 100% | 2.3 ms/s |
 | 128 (evenly spaced: its Pi timing isn't known) | 86.0, 85.6 | 100% | 3.1 ms/s |
 
-Not measured: 256 in the visualizer on the Pi, or 128 with a small driver period.
+**In the visualizer on the Pi** (`dde187b`): USB mic, `direct`, window 1024, overlapping,
+120 s, three `current-bars` layers visible. Passed every gate. Evidence:
+`20261230T231938Z-dde187b`.
+
+| Swap FPS | Unique FPS | Analyzed | Result-age p95 | Callback failures | CPU cores |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 134.4 | 82.5 | 100.00% | 14.3 ms | 0 | 0.65 |
+
+The 30 s check of `3ae7365` with 512-sample blocks (window 2048, one bars layer) had
+55.4 unique FPS, 97.95%, and 21.4 ms. CPU isn't comparable: the layers differ.
+
+**128-sample blocks**, mic alone, GIL held as above, 6 s per row:
+
+| Block | Latency | ALSA period / buffer | Sound received | Overflows | New pictures/s |
+| ---: | --- | --- | ---: | ---: | ---: |
+| 128 | 0.0061 s | 128 / 384 | **95.9%** | 31 | 82.7 |
+| 128 | 0.009 s | 256 / 768 | 99.7% | 2 | 81.3 |
+| 128 | 0.0175 s | 256 / 1024 | 100% | 0 | 81.9 |
+| 256 | 0.0175 s | 256 / 1024 | 100% | 0 | 82.7 |
+
+So 128 gains nothing, and loses sound with a 128 period. 256 stays.
+
+Not measured: louder music, longer runs, or Song recognition in use with this buffer.

@@ -5,14 +5,6 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
 
 ## FFT runtime: open defects
 
-- **On the USB mic, 4–10% of sound blocks aren't analyzed**, so `pi_cycle.py check` often
-  fails `analyzed_published` (95%) there. It isn't tied to one commit, and a 30 s run
-  can't compare two: use 120 s or more. Likely cause: blocks arrive in pairs and the
-  worker analyzes only the newest
-  ([2026-12-30 runs](benchmarks/pi-check-results.md#album-themes-and-the-song-recognition-switch-08e6e5f-2026-12-30)).
-  No visible effect is known, as the panel draws only the newest result. Don't fix it by
-  also analyzing the older block: that was
-  [tried and rejected](benchmarks/pi-check-results.md#catching-up-on-paired-blocks-mac-2026-12-30-rejected).
 - **Test-order coupling.** `tests/test_fft_layer_plan.py` installs a bare
   `sounddevice` stub (hardening item 3 of the archived runtime-control hardening note);
   see the [roadmap quick item](roadmap.md#quick-items).
