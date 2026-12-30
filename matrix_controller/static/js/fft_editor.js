@@ -647,7 +647,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           // The Theme field is the categorized picker (D-020); it keeps the field's interface.
           const control = field.display
             ? createDisplayField(field, layer.settings?.[field.name], {onInput})
-            : field.name === 'theme' && field.type === 'choice'
+            : fftThemes.THEME_FIELDS.includes(field.name) && field.type === 'choice'
               ? createThemePicker(fft.settingParameter(field), layer.settings?.[field.name], {
                 onInput, metadata: () => (fftThemes.themeMetadata(info, layer.layer_type) || [])
                   .map(theme => ({...theme, display_name: themeLabel(theme.name)}))})
@@ -1530,20 +1530,23 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const switched = [];
     for (const uid of order) {
       const row = rows.get(uid);
-      const control = row.fields.get('theme');
       const choices = fftThemes.themeChoices(info, row.layer_type);
-      if (!control || !choices) continue;
-      const before = control.input.value;
-      control.setChoices(choices);
+      if (!choices) continue;
       const fallback = fftThemes.themeDefault(info, row.layer_type);
       const layerId = row.nameField.read().value;
-      if (!choices.includes(before)) {
-        control.write(fallback);
-        switched.push({layer_id: layerId, theme: before});
-      }
-      if (stash[uid] && hasOwn(stash[uid], 'theme') && !choices.includes(stash[uid].theme)) {
-        switched.push({layer_id: layerId, theme: stash[uid].theme});
-        stash[uid] = {...stash[uid], theme: fallback};
+      for (const name of fftThemes.THEME_FIELDS) {
+        const control = row.fields.get(name);
+        if (!control) continue;
+        const before = control.input.value;
+        control.setChoices(choices);
+        if (!choices.includes(before)) {
+          control.write(fallback);
+          switched.push({layer_id: layerId, theme: before});
+        }
+        if (stash[uid] && hasOwn(stash[uid], name) && !choices.includes(stash[uid][name])) {
+          switched.push({layer_id: layerId, theme: stash[uid][name]});
+          stash[uid] = {...stash[uid], [name]: fallback};
+        }
       }
     }
     if (loaded) refresh();
@@ -1682,7 +1685,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         const fieldErrors = Object.fromEntries(Object.entries(errors).filter(([key]) =>
           key === field.name || key.startsWith(`${field.name}[`)));
         // A field with an error shows even when its condition hides it.
-        const shown = fft.isShown(field, layer.settings) || Object.keys(fieldErrors).length > 0;
+        const shown = fft.isShown(field, layer.settings, row.descriptor.fields) || Object.keys(fieldErrors).length > 0;
         shownByName[field.name] = shown;
         const changed = Boolean(base) && !sameJson(base.settings?.[field.name], layer.settings[field.name]);
         if (field.type === 'points') {

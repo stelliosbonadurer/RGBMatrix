@@ -30,8 +30,13 @@ from core.particles import (  # noqa: E402
     PARTICLE_COUNT_MAX,
     PARTICLE_FIELDS,
     ParticleField,
+    ParticlePool,
 )
-from structural_control import StructuralValidationError  # noqa: E402
+from structural_control import (  # noqa: E402
+    StructuralValidationError,
+    launch_theme_fallbacks,
+)
+from themes import get_theme  # noqa: E402
 
 
 SIZE = 64
@@ -62,16 +67,16 @@ class SettingsTests(unittest.TestCase):
     def test_off_by_default_and_hidden_until_on(self) -> None:
         self.assertIs(self.settings["particles_enabled"], False)
         for item in PARTICLE_FIELDS[1:]:
-            self.assertEqual(
-                item["shown_when"], {"field": "particles_enabled", "values": [True]})
+            above = "particle_color" if item["name"] == "particle_theme" else "particles_enabled"
+            self.assertEqual(item["shown_when"]["field"], above)
 
     def test_a_bad_value_names_its_field(self) -> None:
         for name, value in (
             ("particles_enabled", 1), ("particle_count", 0), ("particle_count", 129),
             ("particle_count", 4.0), ("particle_count", True), ("particle_color", "mauve"),
-            ("particle_color", ["bar"]), ("particle_gravity", 0.0),
+            ("particle_color", ["bar"]), ("particle_theme", "nope"), ("particle_theme", ["warm"]), ("particle_gravity", 0.0),
             ("particle_gravity", float("nan")), ("particle_bounce", 1.0),
-            ("particle_kick", "1"), ("particle_respawn_seconds", -1),
+            ("particle_kick", "1"), ("particle_interact", 0), ("particle_respawn_seconds", -1),
         ):
             with self.subTest(name=name, value=value):
                 with self.assertRaises(LayerSettingsError) as caught:
@@ -237,13 +242,131 @@ class PhysicsTests(unittest.TestCase):
             costs.append([
                 peak(lambda: particles._read_bars(bars, 0.01)),
                 peak(lambda: particles._move(0.01)),
-                peak(particles._rank_columns),
-                peak(particles._land),
+                peak(particles._stand),
+                peak(particles._react),
                 peak(lambda: particles._slide(0.01)),
                 peak(lambda: particles._respawn(0.01)),
             ])
         for few, most in zip(*costs):
             self.assertLess(most - few, 512, costs)
+
+
+def crowd(*fields: ParticleField) -> tuple[ParticleField, ...]:
+    pool = ParticlePool()
+    for item in fields:
+        pool.add(item)
+    return fields
+
+
+def run_all(fields, bars, seconds: float) -> None:
+    start = fields[0].last_time or 0.0
+    for frame in range(1, round(seconds * FPS) + 1):
+        for item, level in zip(fields, bars):
+            item.step(level, start + frame / FPS)
+
+
+class InteractionTests(unittest.TestCase):
+    def test_two_layers_stack_on_each_other_only_when_interacting(self) -> None:
+        for interacting in (False, True):
+            fields = (field(count=5), field(count=5, seed=2))
+            if interacting:
+                crowd(*fields)
+            for item in fields:
+                item.x[:] = 20.5
+            run_all(fields, (flat(0.25), flat(0.25)), 3.0)
+            heights = sorted(np.concatenate([item.y for item in fields]).tolist())
+            expected = range(10) if interacting else sorted([*range(5), *range(5)])
+            np.testing.assert_allclose(heights, [16.0 + rank for rank in expected], atol=0.01)
+
+    def test_another_layers_bars_never_hold_or_throw(self) -> None:
+        low, high = crowd(field(count=4), field(count=4, seed=2))
+        low.x[:], high.x[:] = np.arange(4) + 10.5, np.arange(4) + 40.5
+        run_all((low, high), (flat(0.1), flat(0.8)), 3.0)
+        self.assertEqual(set(low.y.tolist()), {6.0})
+        self.assertEqual(set(high.y.tolist()), {51.0})
+        # A throw of the other layer's bar, under these ones' columns too.
+        for frame in range(1, 40):
+            now = low.last_time + 1 / FPS
+            low.step(flat(0.1), now)
+            high.step(flat(min(0.8 + frame * 0.05, 1.0)), now)
+            self.assertEqual(set(low.y.tolist()), {6.0})
+
+    def test_a_thrown_particle_throws_the_one_resting_on_it(self) -> None:
+        lower, upper = crowd(field(gravity=8.0), field(gravity=8.0, seed=2))
+        lower.x[:] = upper.x[:] = 20.5
+        lower.y[:], upper.y[:] = 0.0, 5.0
+        run_all((lower, upper), (flat(0.0), flat(0.0)), 1.0)
+        self.assertEqual((lower.y[0], upper.y[0]), (0.0, 1.0))
+        start, top = lower.last_time, 0.0
+        for frame in range(1, 60):
+            elapsed = frame / FPS
+            lower.step(flat(0.25 * min(elapsed / 0.1, 1.0)), start + elapsed)
+            upper.step(flat(0.0), start + elapsed)  # its own bar stays down
+            top = max(top, upper.y[0])
+        self.assertGreater(top, 25.0)
+
+    def test_particles_meeting_in_the_air_trade_speed(self) -> None:
+        for axis, start, speed, seconds in (
+            ("y", (20.0, 40.0), 200.0, 0.125), ("x", (20.5, 40.5), 60.0, 0.25),
+        ):
+            for bounce in (0.0, 0.9):
+                with self.subTest(axis=axis, bounce=bounce):
+                    pair = crowd(*(field(gravity=0.0001, bounce=bounce, seed=n) for n in (1, 2)))
+                    for item, place, sign in zip(pair, start, (1, -1)):
+                        item.x[:], item.y[:] = 20.5, 30.0
+                        getattr(item, axis)[:] = place
+                        getattr(item, "v" + axis)[:] = sign * speed
+                    run_all(pair, (flat(0.0), flat(0.0)), seconds)
+                    first, second = (getattr(item, "v" + axis)[0] for item in pair)
+                    self.assertAlmostEqual(first + second, 0.0, delta=0.5)  # momentum
+                    self.assertLessEqual(first, 0.5)
+                    self.assertAlmostEqual(second - first, 2 * speed * bounce, delta=speed * 0.3)
+                    places = [getattr(item, axis)[0] for item in pair]
+                    self.assertLess(places[0], places[1])  # never through each other
+
+    def test_a_full_crowd_stays_sound(self) -> None:
+        rng = np.random.default_rng(5)
+        fields = crowd(*(field(count=PARTICLE_COUNT_MAX, kick=3.0, bounce=0.9, slide=2.0,
+                               scatter=2.0, respawn_seconds=0.5, seed=n) for n in range(8)))
+        now = 0.0
+        for frame in range(400):
+            now += rng.choice([0.0, 0.0125, 0.05, 0.4])
+            for item in fields:
+                item.step((rng.random(SIZE) * 1.3).astype(np.float32), now)
+            for item in fields:
+                self.assertTrue(np.isfinite(item.y).all() and np.isfinite(item.vy).all())
+                self.assertTrue(((item.x >= 0) & (item.x < SIZE)).all())
+                self.assertTrue(((item.y >= 0) & (item.y <= SIZE - 1)).all())
+
+    def test_a_frame_that_ends_early_does_not_stall_the_crowd(self) -> None:
+        first, second = crowd(field(), field(seed=2))
+        first.step(flat(0.0), 0.0)  # and the second is never reached
+        first.x[:], second.x[:] = 10.5, 30.5
+        run_all((first, second), (flat(0.25), flat(0.25)), 2.0)
+        self.assertEqual((first.y[0], second.y[0]), (16.0, 16.0))
+
+    def test_the_pool_allocates_no_arrays(self) -> None:
+        def peak(call) -> int:
+            call()
+            tracemalloc.start()
+            try:
+                call()
+                before = tracemalloc.get_traced_memory()[0]
+                tracemalloc.reset_peak()
+                call()
+                return tracemalloc.get_traced_memory()[1] - before
+            finally:
+                tracemalloc.stop()
+
+        costs = []
+        for count in (16, PARTICLE_COUNT_MAX):
+            fields = crowd(*(field(count=count, seed=n) for n in range(4)))
+            run_all(fields, [flat(0.2)] * 4, 0.2)
+            pool = fields[0].pool
+            costs.append([peak(pool._stand), peak(lambda: pool._meet(0.01, vertical=True)),
+                          peak(lambda: pool._meet(0.01, vertical=False))])
+        for few, most in zip(*costs):
+            self.assertLess(most - few, 1024, costs)  # one array would add 3584
 
 
 class LayerTests(unittest.TestCase):
@@ -289,6 +412,49 @@ class LayerTests(unittest.TestCase):
         plan.draw_frame(canvas)
         self.assertLessEqual(len(canvas.pixels), 5)
         self.assertEqual(set(canvas.pixels.values()), {(127, 127, 127)})
+
+    def test_particles_take_their_own_theme_by_height(self) -> None:
+        for color, expected in (("theme", "warm"), ("bar", "ocean")):
+            plan = self.runtime.commit([self.layer(
+                bars=False, particle_color=color, particle_theme="warm", brightness=0.5)])
+            self.play(plan)
+            canvas = RecordingCanvas()
+            plan.draw_frame(canvas)
+            theme = get_theme(expected, brightness_boost=0.5)
+            self.assertTrue(canvas.pixels)
+            for (x, y), pixel in canvas.pixels.items():
+                self.assertEqual(pixel, theme.get_color((SIZE - 1 - y) / SIZE, x / SIZE))
+
+    def test_an_unregistered_custom_particle_theme_falls_back_at_launch(self) -> None:
+        layer = self.layer(theme="my_gone", particle_theme="my_lost")
+        fixed, notes = launch_theme_fallbacks({"output_backend": "direct", "layers": [layer]})
+        self.assertEqual([(note["path"], note["theme"]) for note in notes], [
+            ("structure.layers[0].settings.theme", "my_gone"),
+            ("structure.layers[0].settings.particle_theme", "my_lost"),
+        ])
+        settings = fixed["layers"][0]["settings"]
+        self.assertEqual((settings["theme"], settings["particle_theme"]), ("ocean", "ocean"))
+        self.assertEqual(layer["settings"]["particle_theme"], "my_lost")
+        self.runtime.document(fixed["layers"])
+
+    def test_only_visible_layers_with_the_option_share_a_pool(self) -> None:
+        layers = [
+            self.layer("a", particle_interact=True), self.layer("b", particle_interact=True),
+            self.layer("c"),
+            {**self.layer("d", particle_interact=True), "visible": False},
+            self.layer("e", particle_interact=True, particles_enabled=False),
+        ]
+        plan = self.runtime.commit(layers)
+        a, b, c, d, _e = (item.presentation_state.particles for item in plan.layers)
+        self.assertEqual(a.pool.members, (a, b))
+        self.assertIs(b.pool, a.pool)
+        self.assertIsNone(c.pool)
+        self.assertIsNone(d.pool)
+        before = a.y.copy()
+        self.play(plan)
+        self.assertFalse(np.array_equal(a.y, before))
+        self.assertIsNot(self.runtime.commit(layers).layers[0].presentation_state.particles.pool,
+                         a.pool)
 
     def test_an_update_keeps_the_particles(self) -> None:
         plan = self.runtime.commit([self.layer(particle_count=20)])

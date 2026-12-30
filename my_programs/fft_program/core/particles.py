@@ -5,6 +5,9 @@ resting on it, they bounce, stack one per pixel, and slide off toward lower
 neighbors. One that has lain still for a while drops in again over a lit bar, or they
 would all end up where the music is quiet.
 
+Layers' particles ignore each other unless ``particle_interact`` puts them in one
+``ParticlePool``. Bars only ever move their own layer's.
+
 ``ParticleField.step`` runs on the render thread with real elapsed time. It works in
 buffers made at construction and allocates no arrays. ``draw`` names one allocation:
 the lists of particle positions it hands to ``SetPixel``.
@@ -22,7 +25,8 @@ import numpy as np  # type: ignore
 
 
 PARTICLE_COUNT_MAX = 128
-PARTICLE_COLORS = ("white", "bar", "contrast", "peak")
+_SLOTS = 1024  # the most particles one sort can hold: 8 layers of 128
+PARTICLE_COLORS = ("white", "bar", "contrast", "peak", "theme")
 
 # Longest interval one step moves the particles by; a longer stall counts as this.
 MAX_STEP_SECONDS = 0.05
@@ -49,18 +53,23 @@ PARTICLE_FIELDS: tuple[dict[str, Any], ...] = (
     {"name": "particle_color", "label": "Particle color",
      "shown_when": _WHEN_PARTICLES,
      "type": "choice", "choices": list(PARTICLE_COLORS), "default": "white",
-     "help": "White, the theme's color at the particle's height (bar), the opposite of that color (contrast), or the theme's top color (peak)."},
+     "help": "White, the layer theme's color at the particle's height (bar), the opposite of that color (contrast), the theme's top color (peak), or a theme of the particles' own (theme)."},
+    # Its choices are the registered themes, which core.layer_plan fills in.
+    {"name": "particle_theme", "label": "Particle theme",
+     "shown_when": {"field": "particle_color", "values": ["theme"]},
+     "type": "choice", "default": "ocean",
+     "help": "Color theme for the particles alone: each takes its color at the particle's height."},
     {"name": "particle_gravity", "label": "Gravity (heights/s²)",
      "shown_when": _WHEN_PARTICLES,
      "type": "number", "min": 0.2, "max": 20.0, "default": 4.0,
      "help": "How hard particles are pulled down, in panel heights per second squared. Low floats; high snaps back to the bars."},
     {"name": "particle_kick", "label": "Kick",
      "shown_when": _WHEN_PARTICLES,
-     "type": "number", "min": 0.0, "max": 4.0, "default": 1.0,
+     "type": "number", "min": 0.0, "max": 4.0, "default": 0.6,
      "help": "How much of a rising bar's speed its particles leave with. 1 is the bar's own speed, higher throws them further, 0 only lifts them."},
     {"name": "particle_bounce", "label": "Bounce",
      "shown_when": _WHEN_PARTICLES,
-     "type": "number", "min": 0.0, "max": 0.95, "default": 0.45,
+     "type": "number", "min": 0.0, "max": 0.95, "default": 0.1,
      "help": "Speed kept after landing or hitting a side. 0 lands dead; 0.95 keeps bouncing."},
     {"name": "particle_slide", "label": "Slide",
      "shown_when": _WHEN_PARTICLES,
@@ -74,7 +83,44 @@ PARTICLE_FIELDS: tuple[dict[str, Any], ...] = (
      "shown_when": _WHEN_PARTICLES,
      "type": "number", "min": 0.0, "max": 30.0, "default": 3.0,
      "help": "A particle that has lain still this long drops in again from the top, over a bar that is up. Nothing drops while every bar is down. 0 turns it off, so particles gather where the music is quiet."},
+    {"name": "particle_interact", "label": "Interact with other particles",
+     "shown_when": _WHEN_PARTICLES,
+     "type": "boolean", "default": False,
+     "help": "These particles bounce off and stack on each other and those of every other visible layer that has this on. They still stand on and are thrown by this layer's bars only."},
 )
+
+
+def _sort_into(
+    order: np.ndarray, major: np.ndarray, minor: np.ndarray,
+    slot: np.ndarray, whole: np.ndarray, part: np.ndarray,
+) -> None:
+    """Fill ``order`` with the slots sorted by ``major`` (integers), then ``minor``.
+
+    One sortable integer each: major, minor in 1/256 pixel (below 256), slot.
+    ``whole`` and ``part`` are integer and float scratch.
+    """
+    np.multiply(minor, 256.0, out=part)
+    np.maximum(part, 0.0, out=part)
+    np.minimum(part, 65535.0, out=part)
+    np.copyto(order, part, casting="unsafe")
+    np.multiply(major, 65536, out=whole)
+    np.add(order, whole, out=order)
+    np.multiply(order, _SLOTS, out=order)
+    np.add(order, slot, out=order)
+    order.sort()
+    np.remainder(order, _SLOTS, out=order)
+
+
+def _count_in_runs(
+    keys: np.ndarray, slot: np.ndarray, out: np.ndarray, flag: np.ndarray
+) -> None:
+    """Number the entries of each run of equal ``keys`` from 0, into ``out``."""
+    np.copyto(out, slot)
+    np.equal(keys[1:], keys[:-1], out=flag[1:])
+    flag[0] = False
+    np.copyto(out, 0, where=flag)
+    np.maximum.accumulate(out, out=out)
+    np.subtract(slot, out, out=out)
 
 
 class ParticleField:
@@ -103,6 +149,7 @@ class ParticleField:
         self._next_drop = 0.0  # seconds until another one may drop
         self._rng = np.random.default_rng(seed)
         self.last_time: float | None = None
+        self.pool: ParticlePool | None = None  # set by ParticlePool.add
 
         # Everyone starts at rest near the top and falls in.
         self.x = self._rng.uniform(0.0, width, count)
@@ -146,14 +193,20 @@ class ParticleField:
         """Advance to monotonic time ``now`` over ``bars`` (1.0 is the full panel)."""
         gap = None if self.last_time is None else now - self.last_time
         self.last_time = now
+        pool = self.pool
         fresh = gap is not None and 0.0 < gap <= STALE_SECONDS
         self._read_bars(bars, gap if fresh else None)
-        if gap is None or gap <= 0.0:
-            return
-        dt = min(gap, MAX_STEP_SECONDS)
-        self._move(dt)
-        self._rank_columns()
-        self._land()
+        dt = 0.0 if gap is None else min(max(gap, 0.0), MAX_STEP_SECONDS)
+        if dt > 0.0:
+            self._move(dt)
+        if pool is not None:
+            pool.moved(self, dt)  # settles every member once all have moved
+        elif dt > 0.0:
+            self._stand()
+            self._react()
+            self._settle(dt)
+
+    def _settle(self, dt: float) -> None:
         self._slide(dt)
         if self.respawn_seconds > 0.0:
             self._respawn(dt)
@@ -208,50 +261,36 @@ class ParticleField:
         np.copyto(x, a)
         np.copyto(column, x, casting="unsafe")
 
-    def _rank_columns(self) -> None:
-        """Order each column's particles by height: rank 0 rests on the bar itself."""
+    def _stand(self) -> None:
+        """Find what each particle stands on among its own layer's: a bar, or a heap."""
         order, columns, first = self._order, self._sorted_column, self._first
-        # One sortable integer: column, then height in 1/256 pixel, then the slot.
-        np.multiply(self.y, 256.0, out=self._a)
-        np.maximum(self._a, 0.0, out=self._a)
-        np.minimum(self._a, 65535.0, out=self._a)
-        np.copyto(order, self._a, casting="unsafe")
-        np.multiply(self.column, 65536, out=columns)
-        np.add(order, columns, out=order)
-        np.multiply(order, PARTICLE_COUNT_MAX, out=order)
-        np.add(order, self._slot, out=order)
-        order.sort()
-        np.floor_divide(order, 65536 * PARTICLE_COUNT_MAX, out=columns)
-        np.remainder(order, PARTICLE_COUNT_MAX, out=order)
-        # Rank is the distance from the first of the same column.
-        np.copyto(first, self._slot)
-        np.equal(columns[1:], columns[:-1], out=self._flag[1:])
-        self._flag[0] = False
-        np.copyto(first, 0, where=self._flag)
-        np.maximum.accumulate(first, out=first)
+        # Rank 0 rests on the bar itself, rank 1 on that one, and so on.
+        _sort_into(order, self.column, self.y, self._slot, columns, self._a)
+        np.take(self.column, order, out=columns, mode="clip")
         ranks = self._rank_sorted
-        np.subtract(self._slot, first, out=first)
+        _count_in_runs(columns, self._slot, first, self._flag)
         # As floats first: an indexed write that converts would copy both arrays.
         np.copyto(ranks, first)
         self._rank[order] = ranks
         # The last write per column wins: its highest rank plus one.
         self._heap.fill(0.0)
-        np.add(ranks, 1, out=ranks)
+        np.add(ranks, 1.0, out=ranks)
         self._heap[columns] = ranks
 
-    def _land(self) -> None:
-        """Hold particles above the ground, and bounce or throw the ones that hit it."""
-        y, vx, vy = self.y, self.vx, self.vy
-        a, b, floor, lift, touch = self._a, self._b, self._floor, self._lift, self._touch
-        ceiling = self.height - 1.0
+        y, floor = self.y, self._floor
         np.take(self._ground, self.column, out=floor, mode="clip")
         np.add(floor, self._rank, out=floor)
-        np.minimum(floor, ceiling, out=floor)
-        np.less_equal(y, floor, out=touch)
+        np.minimum(floor, self.height - 1.0, out=floor)
+        np.less_equal(y, floor, out=self._touch)
         np.maximum(y, floor, out=y)
+        np.take(self._rise, self.column, out=self._lift, mode="clip")
 
+    def _react(self) -> None:
+        """Bounce or throw the ones that touch something, and turn back at the top."""
+        y, vx, vy = self.y, self.vx, self.vy
+        a, b, lift, touch = self._a, self._b, self._lift, self._touch
+        ceiling = self.height - 1.0
         # Leaving speed: the bar's share plus what the fall gives back.
-        np.take(self._rise, self.column, out=lift, mode="clip")
         np.multiply(lift, self.kick, out=a)
         np.minimum(vy, 0.0, out=b)
         np.multiply(b, self.bounce, out=b)
@@ -319,13 +358,15 @@ class ParticleField:
         self.vx[oldest] = self.vy[oldest] = idle[oldest] = 0.0
 
     def draw(self, canvas: Any, theme: Any, color_mode: str) -> None:
+        """Color by ``theme`` at each particle's height; "theme" reads it as "bar" does."""
+        mode = "bar" if color_mode == "theme" else color_mode
         width, height = self.width, self.height
         set_pixel = canvas.SetPixel
         for x, y in zip(self.column.tolist(), self.y.tolist()):
             row = int(y)
             across = x / width
             color = theme.get_peak_color(
-                color_mode, theme.get_color(row / height, across), across
+                mode, theme.get_color(row / height, across), across
             )
             set_pixel(x, height - 1 - row, *color)
 
@@ -339,6 +380,187 @@ class ParticleField:
         np.copyto(self._last_tops, previous._last_tops)
         np.copyto(self.column, self.x, casting="unsafe")
         self.last_time = previous.last_time
+
+
+class ParticlePool:
+    """The particles of the visible layers that interact, settled as one crowd.
+
+    Each member moves itself against its own bars. When the last one of a frame has
+    moved, the pool finds what every particle stands on (its own layer's bar, or a
+    particle that is held up), lets each member react, and then trades speed between
+    the ones that meet in the air. Contacts come from two sorts, by column and by row,
+    so the cost grows with the particles and not with their pairs.
+    """
+
+    def __init__(self) -> None:
+        self.members: tuple[ParticleField, ...] = ()
+        self._moved = 0  # one bit per member that has moved this frame
+
+    def add(self, field: ParticleField) -> None:
+        """Join ``field`` and size the buffers (at compile time, never per frame)."""
+        self.members += (field,)
+        field.pool = self
+        starts = np.cumsum([0] + [member.count for member in self.members]).tolist()
+        self._parts = tuple(slice(*ends) for ends in zip(starts, starts[1:]))
+        count = starts[-1]
+        self._slot = np.arange(count, dtype=np.int64)
+        self._place = np.arange(count, dtype=np.float64)
+        self._order = np.zeros(count, np.int64)
+        self._key = np.zeros(count, np.int64)
+        self._whole = np.zeros(count, np.int64)
+        self._run = np.zeros(count, np.int64)
+        self._column, self._x, self._y, self._speed = (np.zeros(count) for _ in range(4))
+        self._floor, self._rise, self._bounce = (np.zeros(count) for _ in range(3))
+        self._a, self._b, self._c, self._d = (np.zeros(count) for _ in range(4))
+        self._flag = np.zeros(count, np.bool_)
+        self._link = np.zeros(count, np.bool_)
+        self._held = np.zeros(count, np.bool_)
+        for member, part in zip(self.members, self._parts):
+            self._bounce[part] = member.bounce
+
+    def moved(self, field: ParticleField, dt: float) -> None:
+        bit = 1 << self.members.index(field)
+        # A repeat means the last frame ended early; start over with this one.
+        self._moved = bit if self._moved & bit else self._moved | bit
+        if self._moved != (1 << len(self.members)) - 1:
+            return
+        self._moved = 0
+        self._stand()
+        for member in self.members:
+            member._react()
+        if dt > 0.0:
+            self._meet(dt, vertical=True)
+            self._meet(dt, vertical=False)
+        for member in self.members:
+            member._settle(dt)
+
+    def _stand(self) -> None:
+        order, key, run = self._order, self._key, self._run
+        y, floor, a, b, c, d = self._y, self._floor, self._a, self._b, self._c, self._d
+        flag, link, held = self._flag, self._link, self._held
+        ceiling = self.members[0].height - 1.0
+        for member, part in zip(self.members, self._parts):
+            np.take(member._ground, member.column, out=member._floor, mode="clip")
+            np.take(member._rise, member.column, out=member._lift, mode="clip")
+            np.copyto(self._column[part], member.column)
+            np.copyto(y[part], member.y)
+            np.copyto(floor[part], member._floor)
+            np.copyto(self._rise[part], member._lift)
+        np.less_equal(y, floor, out=held)
+        np.copyto(key, self._column, casting="unsafe")
+        # Ordered as they were before any bar lifts them, so a rising bar's particle
+        # carries the ones above it. The offset keeps those below the floor in order.
+        np.add(y, 16.0, out=b)
+        _sort_into(order, key, b, self._slot, self._whole, a)
+        np.maximum(y, floor, out=y)
+
+        # From the bottom of each column up, every particle is at least one pixel above
+        # the one below: a running maximum of (height - place), kept apart by column.
+        np.take(self._column, order, out=c, mode="clip")
+        np.multiply(c, 4.0 * _SLOTS, out=c)
+        np.subtract(c, self._place, out=c)
+        np.take(y, order, out=b, mode="clip")
+        np.add(b, c, out=b)
+        np.maximum.accumulate(b, out=b)
+        np.subtract(b, c, out=b)  # settled heights, sorted
+
+        # Linked: resting on the one below. The columns' own offsets are far apart.
+        np.take(self._column, order, out=a, mode="clip")
+        np.equal(a[1:], a[:-1], out=link[1:])
+        np.subtract(b[1:], b[:-1], out=d[1:])
+        np.less_equal(d[1:], 1.0 + 1e-6, out=flag[1:])
+        np.logical_and(link[1:], flag[1:], out=link[1:])
+        link[0] = False
+        # Number the linked piles, then carry a bar's speed up each from the ones it
+        # holds. -1 marks a pile no bar holds: it is in the air.
+        np.logical_not(link, out=flag)
+        np.copyto(run, flag)  # converted first: a mixed-type call would copy
+        np.cumsum(run, out=run)
+        np.take(self._rise, order, out=a, mode="clip")
+        np.minimum(a, 1e6, out=a)
+        np.take(held, order, out=flag, mode="clip")
+        np.logical_not(flag, out=flag)
+        np.copyto(a, -1.0, where=flag)
+        np.copyto(c, run)
+        np.multiply(c, 1e7, out=c)
+        np.add(a, c, out=a)
+        np.maximum.accumulate(a, out=a)
+        np.subtract(a, c, out=a)
+
+        np.minimum(b, ceiling, out=b)
+        y[order] = b
+        c[order] = a
+        np.greater_equal(c, 0.0, out=held)
+        np.maximum(c, 0.0, out=c)
+        for member, part in zip(self.members, self._parts):
+            np.copyto(member.y, y[part])
+            np.copyto(member._lift, c[part])
+            np.copyto(member._touch, held[part])
+        # Each member's heaps: the held particles at or above its own bar, per column.
+        np.take(self._column, order, out=a, mode="clip")
+        np.copyto(key, a, casting="unsafe")
+        np.take(held, order, out=link, mode="clip")
+        for member in self.members:
+            np.take(member._ground, key, out=a, mode="clip")
+            np.greater_equal(b, a, out=flag)
+            np.logical_and(flag, link, out=flag)
+            np.copyto(d, flag)
+            np.cumsum(d, out=c)
+            # The count before each column began, carried along the column.
+            np.subtract(c, d, out=d)
+            np.equal(key[1:], key[:-1], out=flag[1:])
+            flag[0] = False
+            np.copyto(d, 0.0, where=flag)
+            np.maximum.accumulate(d, out=d)
+            np.subtract(c, d, out=c)
+            member._heap.fill(0.0)
+            member._heap[key] = c  # the last write per column wins
+
+    def _meet(self, dt: float, *, vertical: bool) -> None:
+        """Trade speed between airborne neighbors about to touch, by column or by row."""
+        order, key, speed, held = self._order, self._key, self._speed, self._held
+        a, b, c, d, flag, link = self._a, self._b, self._c, self._d, self._flag, self._link
+        for member, part in zip(self.members, self._parts):
+            np.copyto(self._y[part], member.y)
+            np.copyto(self._x[part], member.x)
+            np.copyto(speed[part], member.vy if vertical else member.vx)
+        across, along = (self._column, self._y) if vertical else (self._y, self._x)
+        np.copyto(key, across, casting="unsafe")
+        _sort_into(order, key, along, self._slot, self._whole, a)
+        np.take(key, order, out=self._run, mode="clip")
+        np.equal(self._run[1:], self._run[:-1], out=link[1:])
+        np.take(along, order, out=a, mode="clip")
+        np.take(speed, order, out=b, mode="clip")
+        # Closing speed, and the gap that is left after one more step like this one:
+        # looking ahead keeps fast ones from passing through each other.
+        closing, gap = c[1:], d[1:]
+        np.subtract(b[:-1], b[1:], out=closing)
+        np.greater(closing, 0.0, out=flag[1:])
+        np.logical_and(link[1:], flag[1:], out=link[1:])
+        np.subtract(a[1:], a[:-1], out=gap)
+        np.multiply(closing, dt, out=a[1:])
+        np.subtract(gap, a[1:], out=gap)
+        np.less(gap, 1.0, out=flag[1:])
+        np.logical_and(link[1:], flag[1:], out=link[1:])
+        if vertical:
+            # What is held up lands and is thrown in _stand and _react instead.
+            np.take(held, order, out=flag, mode="clip")
+            np.logical_not(flag, out=flag)
+            np.logical_and(link[1:], flag[1:], out=link[1:])
+            np.logical_and(link[1:], flag[:-1], out=link[1:])
+        # Equal masses: each takes half of the closing speed, plus the bounce.
+        np.take(self._bounce, order, out=a, mode="clip")
+        np.add(a[1:], a[:-1], out=gap)
+        np.multiply(gap, 0.25, out=gap)
+        np.add(gap, 0.5, out=gap)
+        np.multiply(closing, gap, out=closing)
+        np.logical_not(link[1:], out=flag[1:])
+        np.copyto(closing, 0.0, where=flag[1:])
+        np.add(b[1:], closing, out=b[1:])
+        np.subtract(b[:-1], closing, out=b[:-1])
+        speed[order] = b
+        for member, part in zip(self.members, self._parts):
+            np.copyto(member.vy if vertical else member.vx, speed[part])
 
 
 def particle_field(
@@ -365,5 +587,6 @@ __all__ = [
     "PARTICLE_COUNT_MAX",
     "PARTICLE_FIELDS",
     "ParticleField",
+    "ParticlePool",
     "particle_field",
 ]

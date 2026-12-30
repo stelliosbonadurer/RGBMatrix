@@ -10,6 +10,7 @@
 // (D-010), and bodies never send one.
 
 import * as fft from './fft.js';
+import {THEME_FIELDS} from './fft_themes.js';
 
 export const DEFAULT_ID = 'default';
 export const DEFAULT_NAME = 'Default';
@@ -383,7 +384,7 @@ export function reconcileNote(subject, changes, {saveTo = null, backend = null, 
     parts.push(`Its output ${changes.backend.from ?? '(none)'} isn't available, so it uses ${changes.backend.to}.`);
   }
   for (const item of changes.unavailable || []) {
-    const from = item.field === 'theme' ? themeLabel(String(item.from)) : String(item.from);
+    const from = THEME_FIELDS.includes(item.field) ? themeLabel(String(item.from)) : String(item.from);
     parts.push(`Its ${item.label.toLowerCase()} ${from} isn't available, so it uses ${String(item.to)}.`);
   }
   if (changes.analyzer) parts.push(`It now uses the ${changes.analyzer} analyzer.`);

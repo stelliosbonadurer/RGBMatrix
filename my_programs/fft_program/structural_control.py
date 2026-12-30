@@ -57,6 +57,10 @@ LAYER_DOCUMENT_FIELDS = frozenset({
 FALLBACK_THEME = "ocean"
 
 
+# The layer settings that name a theme.
+THEME_SETTING_NAMES = ("theme", "particle_theme")
+
+
 def launch_theme_fallbacks(
     document: object,
 ) -> tuple[object, list[dict[str, str]]]:
@@ -77,20 +81,23 @@ def launch_theme_fallbacks(
     for index, layer in enumerate(layers):
         if not isinstance(layer, dict) or not isinstance(layer.get("settings"), dict):
             continue
-        theme = layer["settings"].get("theme")
-        if (
-            not isinstance(theme, str)
-            or theme in registered
-            or not CUSTOM_THEME_NAME.fullmatch(theme)
-        ):
-            continue
-        layers[index] = {**layer, "settings": {**layer["settings"], "theme": FALLBACK_THEME}}
-        layer_id = layer.get("layer_id")
-        fallbacks.append({
-            "path": f"structure.layers[{index}].settings.theme",
-            "layer_id": layer_id if isinstance(layer_id, str) else "",
-            "theme": theme,
-        })
+        settings = layer["settings"]
+        for name in THEME_SETTING_NAMES:
+            theme = settings.get(name)
+            if (
+                not isinstance(theme, str)
+                or theme in registered
+                or not CUSTOM_THEME_NAME.fullmatch(theme)
+            ):
+                continue
+            settings = {**settings, name: FALLBACK_THEME}
+            layers[index] = {**layer, "settings": settings}
+            layer_id = layer.get("layer_id")
+            fallbacks.append({
+                "path": f"structure.layers[{index}].settings.{name}",
+                "layer_id": layer_id if isinstance(layer_id, str) else "",
+                "theme": theme,
+            })
     if not fallbacks:
         return document, []
     return {**document, "layers": layers}, fallbacks

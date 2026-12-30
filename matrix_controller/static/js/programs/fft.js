@@ -411,10 +411,13 @@ export function writeLayerSectionStates(storage, states) {
   }
 }
 
-export function isShown(field, settings) {
+// With the descriptor's `fields`, a field under a hidden one is hidden too.
+export function isShown(field, settings, fields = []) {
   const condition = field.shown_when;
   if (!condition) return true;
-  return (condition.values || []).some(value => sameValue(settings?.[condition.field], value));
+  const above = fields.find(other => other.name === condition.field);
+  return (condition.values || []).some(value => sameValue(settings?.[condition.field], value)) &&
+    (!above || isShown(above, settings, fields));
 }
 
 // The one rule between two settings (normalize_current_bars_settings): the range

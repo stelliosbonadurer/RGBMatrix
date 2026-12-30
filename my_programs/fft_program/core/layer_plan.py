@@ -65,7 +65,7 @@ from core.runtime_graph import (
     compile_runtime_graph,
     thaw_settings,
 )
-from core.particles import PARTICLE_FIELDS, ParticleField, particle_field
+from core.particles import PARTICLE_FIELDS, ParticleField, ParticlePool, particle_field
 from core.scaling import (
     MAX_BOOST_DB_DEFAULT,
     MAX_BOOST_DB_MAX,
@@ -479,6 +479,7 @@ class _CurrentBarsPresentation:
     __slots__ = (
         "clock",
         "particle_color",
+        "particle_theme",
         "particles",
         "peaks",
         "scaler",
@@ -495,6 +496,7 @@ class _CurrentBarsPresentation:
         clock: Callable[[], float] = time.monotonic,
         particles: ParticleField | None = None,
         particle_color: str = "white",
+        particle_theme: Any | None = None,
     ) -> None:
         self.scaler = scaler
         self.visualizer = visualizer
@@ -502,6 +504,8 @@ class _CurrentBarsPresentation:
         self.clock = clock
         self.particles = particles
         self.particle_color = particle_color
+        # The particles' own theme, or the layer's.
+        self.particle_theme = particle_theme or visualizer.theme
         # The scaler's own arrays: stable identities for every frame (D-028).
         self.smoothed = scaler.smoothed_bars
         self.peaks = scaler.peak_heights
@@ -546,7 +550,7 @@ class _DirectBarsExecutor:
             )
         if presentation.particles is not None:
             presentation.particles.draw(
-                canvas, visualizer.theme, presentation.particle_color
+                canvas, presentation.particle_theme, presentation.particle_color
             )
 
 
@@ -796,7 +800,14 @@ def current_bars_settings_descriptor() -> dict[str, object]:
              "type": "number", "min": RESPONSE_CURVE_MIN, "max": RESPONSE_CURVE_MAX,
              "default": RESPONSE_CURVE_DEFAULT,
              "help": "Shapes bar height after auto level and gain (height = level ^ curve). Below 1 lifts quiet bars toward loud ones; above 1 makes loud bars stand out more. 1 is linear."},
-            *(dict(field, group="particles") for field in PARTICLE_FIELDS),
+            *(
+                # No choice_metadata: the page reads the Theme field's, and the
+                # snapshot has no room for it twice (docs/known-issues.md).
+                {**field, "group": "particles", "choices": list_themes()}
+                if field["name"] == "particle_theme"
+                else dict(field, group="particles")
+                for field in PARTICLE_FIELDS
+            ),
         ],
         "backend_constraints": {
             PILLOW_BULK_OUTPUT_PATH: {
@@ -872,6 +883,7 @@ def normalize_current_bars_settings(
     for name in (
         "gradient", "overflow", "bars", "full", "shadow_enabled",
         "peak_enabled", "dynamic_frozen", "auto_level", "particles_enabled",
+        "particle_interact",
     ):
         if not isinstance(normalized[name], bool):
             raise LayerSettingsError(f"{name} must be a boolean", field=name)
@@ -917,7 +929,10 @@ def normalize_current_bars_settings(
     )
     for field in PARTICLE_FIELDS:
         name = field["name"]
-        if field["type"] == "choice":
+        if name == "particle_theme":
+            if not isinstance(normalized[name], str) or normalized[name] not in list_themes():
+                raise LayerSettingsError("particle_theme is not registered", field=name)
+        elif field["type"] == "choice":
             if not isinstance(normalized[name], str) or normalized[name] not in field["choices"]:
                 raise LayerSettingsError(
                     f"{name} must be one of " + ", ".join(field["choices"]), field=name
@@ -1188,6 +1203,8 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
     clock = context.clock
     analyzer_registry = context.analyzer_registry
 
+    particle_pool = ParticlePool()  # this plan's interacting particles
+
     shared_output = None
     if graph.output_backend == PILLOW_BULK_OUTPUT_PATH:
         bars_layers = [
@@ -1229,6 +1246,10 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
             width,
             height,
         )
+        particles = particle_field(normalized, width, height)
+        # A hidden layer isn't prepared, so the pool would wait for it forever.
+        if particles is not None and definition.visible and normalized["particle_interact"]:
+            particle_pool.add(particles)
         presentation = _CurrentBarsPresentation(
             ScalingProcessor(
                 scaling_settings=layer_settings.scaling,
@@ -1239,8 +1260,14 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
             layer_visualizer,
             layer_settings,
             clock,
-            particle_field(normalized, width, height),
+            particles,
             str(normalized["particle_color"]),
+            get_theme(
+                str(normalized["particle_theme"]),
+                brightness_boost=normalized["brightness"],
+            )
+            if normalized["particle_color"] == "theme"
+            else None,
         )
         if output_backend == DIRECT_OUTPUT_PATH:
             executor = _DirectBarsExecutor(presentation, height)

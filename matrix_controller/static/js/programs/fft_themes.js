@@ -74,6 +74,12 @@ export function savedThemeMetadata(snapshot) {
 
 export const savedThemeNames = snapshot => savedThemeMetadata(snapshot).map(theme => theme.name);
 
+// The settings that name a theme: the layer's, and its particles' own.
+export const THEME_FIELDS = Object.freeze(['theme', 'particle_theme']);
+const isThemeField = field => THEME_FIELDS.includes(field.name) && field.type === 'choice';
+
+// The layer's own Theme field. It alone carries choice_metadata; every theme field has
+// the same choices.
 function themeField(descriptor) {
   return (descriptor?.fields || []).find(field => field.name === 'theme' && field.type === 'choice') || null;
 }
@@ -108,7 +114,8 @@ export function withThemeChoices(structure, themes) {
           settings: {
             ...type.settings,
             fields: type.settings.fields.map(other => (
-              other === field ? {...field, choices, choice_metadata} : other
+              other === field ? {...field, choices, choice_metadata}
+                : isThemeField(other) ? {...other, choices} : other
             )),
           },
         };
@@ -136,7 +143,8 @@ function withoutCustomThemes(structure) {
           settings: {
             ...type.settings,
             fields: type.settings.fields.map(other => (
-              other === field ? {...field, choices, choice_metadata} : other
+              other === field ? {...field, choices, choice_metadata}
+                : isThemeField(other) ? {...other, choices} : other
             )),
           },
         };
@@ -378,7 +386,7 @@ export function excludedNote(names) {
 // D-018: a run started with a different saved themes file and a layer uses a
 // custom theme, so only a relaunch shows it (FFT loads themes at launch, D-005).
 export function themesNeedRelaunch(themesChanged, layers) {
-  return Boolean(themesChanged) && layers.some(layer => isCustomName(layer.settings?.theme));
+  return Boolean(themesChanged) && layers.some(layer => THEME_FIELDS.some(name => isCustomName(layer.settings?.[name])));
 }
 
 const listText = items => (items.length === 1 ? items[0]

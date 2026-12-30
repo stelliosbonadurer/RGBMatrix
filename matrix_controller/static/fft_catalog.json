@@ -92,12 +92,14 @@
      "particles_enabled": false,
      "particle_count": 48,
      "particle_color": "white",
+     "particle_theme": "ocean",
      "particle_gravity": 4.0,
-     "particle_kick": 1.0,
-     "particle_bounce": 0.45,
+     "particle_kick": 0.6,
+     "particle_bounce": 0.1,
      "particle_slide": 1.0,
      "particle_scatter": 0.4,
-     "particle_respawn_seconds": 3.0
+     "particle_respawn_seconds": 3.0,
+     "particle_interact": false
     }
    }
   ],
@@ -2203,11 +2205,46 @@
          "white",
          "bar",
          "contrast",
-         "peak"
+         "peak",
+         "theme"
         ],
         "default": "white",
-        "help": "White, the theme's color at the particle's height (bar), the opposite of that color (contrast), or the theme's top color (peak).",
+        "help": "White, the layer theme's color at the particle's height (bar), the opposite of that color (contrast), the theme's top color (peak), or a theme of the particles' own (theme).",
         "group": "particles"
+       },
+       {
+        "name": "particle_theme",
+        "label": "Particle theme",
+        "shown_when": {
+         "field": "particle_color",
+         "values": [
+          "theme"
+         ]
+        },
+        "type": "choice",
+        "default": "ocean",
+        "help": "Color theme for the particles alone: each takes its color at the particle's height.",
+        "group": "particles",
+        "choices": [
+         "amethyst",
+         "aurora",
+         "autumn",
+         "blossom",
+         "dynamic",
+         "dynamic_lateral_gradient",
+         "forest",
+         "moonlight",
+         "ocean",
+         "rainbow",
+         "vice_city",
+         "vice_orange",
+         "vice_pink",
+         "vice_purple",
+         "vice_skyline",
+         "vice_teal",
+         "vu_meter",
+         "warm"
+        ]
        },
        {
         "name": "particle_gravity",
@@ -2237,7 +2274,7 @@
         "type": "number",
         "min": 0.0,
         "max": 4.0,
-        "default": 1.0,
+        "default": 0.6,
         "help": "How much of a rising bar's speed its particles leave with. 1 is the bar's own speed, higher throws them further, 0 only lifts them.",
         "group": "particles"
        },
@@ -2253,7 +2290,7 @@
         "type": "number",
         "min": 0.0,
         "max": 0.95,
-        "default": 0.45,
+        "default": 0.1,
         "help": "Speed kept after landing or hitting a side. 0 lands dead; 0.95 keeps bouncing.",
         "group": "particles"
        },
@@ -2303,6 +2340,20 @@
         "max": 30.0,
         "default": 3.0,
         "help": "A particle that has lain still this long drops in again from the top, over a bar that is up. Nothing drops while every bar is down. 0 turns it off, so particles gather where the music is quiet.",
+        "group": "particles"
+       },
+       {
+        "name": "particle_interact",
+        "label": "Interact with other particles",
+        "shown_when": {
+         "field": "particles_enabled",
+         "values": [
+          true
+         ]
+        },
+        "type": "boolean",
+        "default": false,
+        "help": "These particles bounce off and stack on each other and those of every other visible layer that has this on. They still stand on and are thrown by this layer's bars only.",
         "group": "particles"
        }
       ],

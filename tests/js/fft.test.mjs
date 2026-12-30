@@ -138,6 +138,10 @@ test('the seven descriptor groups become the four authoring sections without los
   assert.deepEqual([...new Set(sections[2].fields.map(field => field.group))], ['look', 'peaks', 'motion', 'dynamic']);
   assert.deepEqual(sections.flatMap(section => section.fields.map(field => field.name)).sort(),
     descriptor.fields.map(field => field.name).sort());
+  // The particle theme needs both particles on and their color set to theme.
+  const particleTheme = descriptor.fields.find(field => field.name === 'particle_theme');
+  const shows = (on, color) => fft.isShown(particleTheme, {particles_enabled: on, particle_color: color}, descriptor.fields);
+  assert.deepEqual([shows(true, 'theme'), shows(false, 'theme'), shows(true, 'white')], [true, false, false]);
   // An unknown group in a bars descriptor stays editable under Appearance.
   const barsPlus = {...descriptor, groups: [...descriptor.groups, {id: 'sparkle', label: 'Sparkle'}],
     fields: [...descriptor.fields, {name: 'twinkle', label: 'Twinkle', group: 'sparkle', type: 'boolean', default: false}]};

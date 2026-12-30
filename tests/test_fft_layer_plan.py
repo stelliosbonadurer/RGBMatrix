@@ -684,12 +684,14 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
                 "spread_falloff": "spread_radius",
                 "particle_count": "particles_enabled",
                 "particle_color": "particles_enabled",
+                "particle_theme": "particle_color",
                 "particle_gravity": "particles_enabled",
                 "particle_kick": "particles_enabled",
                 "particle_bounce": "particles_enabled",
                 "particle_slide": "particles_enabled",
                 "particle_scatter": "particles_enabled",
                 "particle_respawn_seconds": "particles_enabled",
+                "particle_interact": "particles_enabled",
             },
         )
         for name, condition in conditional.items():
@@ -697,7 +699,9 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
                 self.assertEqual(set(condition), {"field", "values"})
                 target = fields[condition["field"]]
                 self.assertNotEqual(condition["field"], name)
-                self.assertNotIn("shown_when", target)
+                # One chain, which the page follows: a hidden condition hides both.
+                if name != "particle_theme":
+                    self.assertNotIn("shown_when", target)
                 self.assertTrue(condition["values"])
                 if target["type"] == "boolean":
                     allowed = [True, False]
@@ -997,7 +1001,7 @@ class LayerBrightnessFieldTests(unittest.TestCase):
     def test_the_launch_default_is_full_and_the_range_validates(self) -> None:
         self.assertEqual(Settings().color.brightness_boost, 1.0)
         self.assertEqual(self.defaults["brightness"], 1.0)
-        self.assertEqual(len(self.defaults), 40)
+        self.assertEqual(len(self.defaults), 42)
         for value in (0.1, 0.37, 0.55, 1.0, 1):
             with self.subTest(value=value):
                 normalized = normalize_current_bars_settings(

@@ -28,6 +28,18 @@ export default async function ({ page, step, check, api, base, run }) {
     await setNumber("Count", "90");
     await setNumber("Gravity (heights/s²)", "2.5");
     await layers.getByRole("combobox", { name: "Particle color" }).selectOption("contrast");
+    await layers.getByRole("checkbox", { name: "Interact with other particles" }).check();
+    return layers;
+  });
+
+  await step("give them their own theme", async () => {
+    const picker = layers.getByRole("button", { name: /^Particle theme/ });
+    check(!(await picker.isVisible()), "Particle theme shows before the color is theme");
+    await layers.getByRole("combobox", { name: "Particle color" }).selectOption("theme");
+    await picker.click();
+    await layers.locator('.theme-picker-panel:visible input[value="warm"]').evaluate((radio) => radio.click());
+    await picker.click();
+    check(/warm/.test(await picker.innerText()), "the picker doesn't show warm");
     return layers;
   });
 
@@ -48,6 +60,6 @@ export default async function ({ page, step, check, api, base, run }) {
     const layer = stored.find((l) => l.layer_type === "current-bars");
     const s = layer.settings;
     check(s.particles_enabled === true && s.particle_count === 90 && s.particle_gravity === 2.5 && s.particle_kick === 2 &&
-      s.particle_color === "contrast", `stored ${JSON.stringify(s)}`);
+      s.particle_color === "theme" && s.particle_interact === true && s.particle_theme === "warm" && s.theme === "ocean", `stored ${JSON.stringify(s)}`);
   });
 }

@@ -40,12 +40,16 @@ Turn on **Particles** in a bars layer's Particles section to put loose particles
 the bars. A rising bar throws the ones resting on it; they fall, bounce, stack, and slide
 off toward shorter bars.
 
-- **Count** and **Particle color:** 1 to 128, in white or a theme color.
+- **Count** and **Particle color:** 1 to 128, in white or a color of the layer's theme.
+  Choose `theme` to give the particles a theme of their own, built-in or custom.
 - **Gravity, Kick, Bounce:** how fast they fall, how hard a rising bar throws them, and
   how much speed they keep when they land.
 - **Slide, Scatter:** how strongly they run downhill, and how far they spray sideways.
 - **Respawn:** one that has lain still this long drops in again over a bar that is up. At
   0 they gather where the music is quiet.
+- **Interact with other particles:** they bounce off and stack on each other and on those
+  of every other visible layer that has this on. Off, they pass through other layers'
+  particles. Either way, only their own layer's bars move them.
 
 They work with `direct` output only.
 

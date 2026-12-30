@@ -187,7 +187,7 @@ export function layerDetail(layer, structure, labelOf = id => id) {
     id: section.id,
     label: section.label,
     rows: section.fields
-      .filter(field => fft.isShown(field, {...defaults(descriptor), ...settings}))
+      .filter(field => fft.isShown(field, {...defaults(descriptor), ...settings}, descriptor.fields))
       .map(field => {
         const missing = !hasOwn(settings, field.name);
         const value = missing ? field.default : settings[field.name];
@@ -195,7 +195,7 @@ export function layerDetail(layer, structure, labelOf = id => id) {
         return {
           name: field.name,
           label,
-          text: field.name === 'theme' && typeof value === 'string' ? labelOf(value) : settingText(field, value),
+          text: themes.THEME_FIELDS.includes(field.name) && typeof value === 'string' ? labelOf(value) : settingText(field, value),
           changed: !missing && !sameSetting(field, value, field.default),
           missing,
         };
@@ -249,12 +249,12 @@ export function keepThemeLabels(labels, view) {
 export const stopText = stop => `${typeof stop?.position === 'number' ? numberText(stop.position) : '?'} · ${
   Array.isArray(stop?.color) ? themes.colorText(stop.color) : '?'}`;
 
-// Every layer of a saved scene or layer whose Theme is `name`: [{preset_id, name, kind, layers}],
+// Every layer of a saved scene or layer whose Theme or particle theme is `name`: [{preset_id, name, kind, layers}],
 // in list order, `layers` named in the editor's order.
 export function themeReferences(entries, name) {
   const result = [];
   for (const entry of entries || []) {
-    const layers = layerRows(entry).filter(layer => layer?.settings?.theme === name).map(layerName);
+    const layers = layerRows(entry).filter(layer => themes.THEME_FIELDS.some(field => layer?.settings?.[field] === name)).map(layerName);
     if (layers.length) result.push({preset_id: entry.preset_id, name: entry.name, kind: presets.isLayerPreset(entry) ? presets.LAYER_KIND : 'preset', layers});
   }
   return result;

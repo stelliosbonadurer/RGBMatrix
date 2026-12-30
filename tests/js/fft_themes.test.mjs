@@ -85,6 +85,11 @@ test('a run\'s loaded custom themes are choices only while it runs (review findi
   assert.deepEqual(themes.themeMetadata(afterStop, layerType).map(item => item.name),
     [...builtins, 'my_both', 'my_new']);
   assert.deepEqual(themes.themeChoices(themes.themeInfo(structure, [], false), layerType), builtins);
+  // The particles' theme field follows, without a second copy of the metadata.
+  const particle = info => info.capabilities.layer_types[0].settings.fields.find(field => field.name === 'particle_theme');
+  assert.deepEqual(particle(whileLive).choices, [...builtins, 'my_loaded', 'my_both', 'my_new']);
+  assert.deepEqual(particle(afterStop).choices, [...builtins, 'my_both', 'my_new']);
+  assert.ok(!('choice_metadata' in particle(whileLive)));
 });
 
 test('reconcile sets a theme the choices lack to the default and says so (D-013)', () => {
@@ -117,6 +122,7 @@ test('the relaunch rule needs both a themes change and a custom-themed layer (D-
   assert.equal(themes.themesNeedRelaunch(true, layers(['ocean', 'my_a'])), true);
   assert.equal(themes.themesNeedRelaunch(true, layers(['ocean', 'warm'])), false);
   assert.equal(themes.themesNeedRelaunch(false, layers(['my_a'])), false);
+  assert.equal(themes.themesNeedRelaunch(true, [{settings: {theme: 'ocean', particle_theme: 'my_a'}}]), true);
   const reasons = fft.relaunchReasons({status: {parameters: {}}, source: 'usb-mic', matrixChanged: false, themes: true});
   assert.deepEqual(reasons, ['the custom themes changed since launch']);
 });
