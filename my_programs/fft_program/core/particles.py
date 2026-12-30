@@ -2,8 +2,9 @@
 
 They are one-pixel bodies: gravity pulls them down, a rising bar throws the ones
 resting on it, they bounce, stack one per pixel, and slide off toward lower
-neighbors. One that has lain still for a while drops in again over a lit bar, or they
-would all end up where the music is quiet.
+neighbors. Each has a home column, spread evenly across the panel: one that has settled
+elsewhere rolls back, hopping over taller bars, or they would all end up where the
+music is quiet.
 
 Layers' particles ignore each other unless ``particle_interact`` puts them in one
 ``ParticlePool``. Bars only ever move their own layer's.
@@ -36,7 +37,11 @@ MAX_RISE = 4.0  # panel heights per second
 MAX_DRIFT = 1.0  # panel widths per second
 GROUND_DRAG, AIR_DRAG = 6.0, 0.5  # sideways speed lost, per second
 SLOPE_LIMIT = 4.0  # pixels of drop beyond which a slope gets no steeper
-CLIMB = 1.0  # pixels a particle can step up into the next column
+CLIMB = 1.5  # pixels a particle can step up into the next column
+SETTLED_SECONDS = 1.0  # on its feet this long since a bar threw it, it starts home
+RETURN_SPEED = 12.0  # columns per second at a Return of 1
+HOP_SPEED = 16.0  # least sideways speed in a hop, enough to cross onto the bar
+STEER_RATE = 15.0  # how fast a returning one takes up its speed, per second
 
 _WHEN_PARTICLES = {"field": "particles_enabled", "values": [True]}
 
@@ -79,10 +84,10 @@ PARTICLE_FIELDS: tuple[dict[str, Any], ...] = (
      "shown_when": _WHEN_PARTICLES,
      "type": "number", "min": 0.0, "max": 2.0, "default": 0.4,
      "help": "Random sideways speed added when a bar throws a particle, as a share of the bar's speed. 0 throws straight up."},
-    {"name": "particle_respawn_seconds", "label": "Respawn (s)",
+    {"name": "particle_return", "label": "Return",
      "shown_when": _WHEN_PARTICLES,
-     "type": "number", "min": 0.0, "max": 30.0, "default": 3.0,
-     "help": "A particle that has lain still this long drops in again from the top, over a bar that is up. Nothing drops while every bar is down. 0 turns it off, so particles gather where the music is quiet."},
+     "type": "number", "min": 0.0, "max": 4.0, "default": 1.0,
+     "help": "How fast particles that settle go back to their own places, spread evenly across the panel, hopping over bars in the way. 0 turns it off, so they gather where the music is quiet."},
     {"name": "particle_interact", "label": "Interact with other particles",
      "shown_when": _WHEN_PARTICLES,
      "type": "boolean", "default": False,
@@ -135,7 +140,7 @@ class ParticleField:
         bounce: float,
         slide: float,
         scatter: float,
-        respawn_seconds: float = 0.0,
+        return_strength: float = 0.0,
         width: int = 64,
         height: int = 64,
         seed: int | None = None,
@@ -145,19 +150,23 @@ class ParticleField:
         self.kick, self.bounce = kick, bounce
         self.slide = slide * self.gravity / SLOPE_LIMIT
         self.scatter = scatter
-        self.respawn_seconds = respawn_seconds
-        self._next_drop = 0.0  # seconds until another one may drop
+        self.return_speed = return_strength * RETURN_SPEED
+        # Fast enough to hop the panel's height, whatever the gravity.
+        self._top_speed = max(MAX_RISE * height, 1.1 * math.sqrt(2 * self.gravity * height))
         self._rng = np.random.default_rng(seed)
         self.last_time: float | None = None
         self.pool: ParticlePool | None = None  # set by ParticlePool.add
 
-        # Everyone starts at rest near the top and falls in.
-        self.x = self._rng.uniform(0.0, width, count)
-        np.minimum(self.x, width - 0.001, out=self.x)
+        # Everyone starts at rest near the top, over its home, and falls in.
+        # A home is a column's center: on the line between two, a particle would tip
+        # off the taller bar and climb back for ever.
+        self.home = np.floor((np.arange(count) + 0.5) * width / count) + 0.5
+        self.x = self.home.copy()
         self.y = self._rng.uniform(height * 0.6, height - 1.0, count)
         self.vx = np.zeros(count)
         self.vy = np.zeros(count)
-        self.idle = np.zeros(count)  # seconds since it last left the ground
+        self.idle = np.zeros(count)  # seconds on its feet since a bar threw it
+        self.returning = np.zeros(count, np.bool_)
         # Each particle's own leaning, so an even heap falls to both sides.
         self._lean_right = self._rng.uniform(0.5, 1.5, count)
         self._lean_left = 2.0 - self._lean_right
@@ -171,7 +180,6 @@ class ParticleField:
         self._heap = np.zeros(width)
         self._drop_right = np.zeros(width)
         self._drop_left = np.zeros(width)
-        self._share = np.zeros(width)
         # Per particle scratch.
         self.column = self.x.astype(np.int64)
         self._target = np.zeros(count, np.int64)
@@ -188,6 +196,9 @@ class ParticleField:
         self._drag = np.zeros(count)
         self._flag = np.zeros(count, np.bool_)
         self._touch = np.zeros(count, np.bool_)
+        self._rest = np.zeros(count, np.bool_)
+        self._near = np.zeros(count, np.bool_)
+        self._way = np.zeros(count)
 
     def step(self, bars: np.ndarray, now: float) -> None:
         """Advance to monotonic time ``now`` over ``bars`` (1.0 is the full panel)."""
@@ -207,9 +218,12 @@ class ParticleField:
             self._settle(dt)
 
     def _settle(self, dt: float) -> None:
-        self._slide(dt)
-        if self.respawn_seconds > 0.0:
-            self._respawn(dt)
+        if self.return_speed > 0.0:
+            self._look_home(dt)
+            self._slide(dt)
+            self._go_home(dt)
+        else:
+            self._slide(dt)
 
     def _read_bars(self, bars: np.ndarray, gap: float | None) -> None:
         tops, rise = self._tops, self._rise
@@ -230,7 +244,7 @@ class ParticleField:
     def _move(self, dt: float) -> None:
         x, y, vx, vy = self.x, self.y, self.vx, self.vy
         a, b, flag, column = self._a, self._b, self._flag, self.column
-        limit = MAX_RISE * self.height
+        limit = self._top_speed
         np.subtract(vy, self.gravity * dt, out=vy)
         np.maximum(vy, -limit, out=vy)
         np.minimum(vy, limit, out=vy)
@@ -247,7 +261,8 @@ class ParticleField:
         np.floor(a, out=b)
         np.copyto(self._target, b, casting="unsafe")
         np.take(self._ground, self._target, out=self._floor, mode="clip")
-        np.add(y, CLIMB, out=b)
+        # One at rest has just sunk by a step's gravity: that is no part of the climb.
+        np.add(y, CLIMB + self.gravity * dt * dt, out=b)
         np.greater(self._floor, b, out=flag)
         np.not_equal(self._target, column, out=self._touch)
         np.logical_and(flag, self._touch, out=flag)
@@ -330,32 +345,69 @@ class ParticleField:
         np.multiply(b, self._lean_left, out=b)
         np.subtract(a, b, out=a)
         np.multiply(a, self.slide * dt, out=a)
+        if self.return_speed > 0.0:  # at home it holds its place, and on the way back
+            np.logical_or(self.returning, self._near, out=self._flag)
+            np.copyto(a, 0.0, where=self._flag)
         np.add(vx, a, out=vx, where=touch)
         self._drag.fill(math.exp(-AIR_DRAG * dt))
         np.copyto(self._drag, math.exp(-GROUND_DRAG * dt), where=touch)
         np.multiply(vx, self._drag, out=vx)
 
-    def _respawn(self, dt: float) -> None:
-        """Drop the longest-lying particle in again, one at a time as a thin rain."""
-        idle = self.idle
-        np.add(idle, dt, out=idle)
-        np.logical_not(self._touch, out=self._flag)
-        np.copyto(idle, 0.0, where=self._flag)
-        self._next_drop -= dt
-        if self._next_drop > 0.0 or self._ground.max() < 1.0:
-            return
-        oldest = int(idle.argmax())
-        if idle[oldest] < self.respawn_seconds:
-            return
-        self._next_drop = self.respawn_seconds / self.count
-        # Over a column picked in proportion to its bar's height.
-        np.cumsum(self._ground, out=self._share)
-        pick = self._rng.random() * self._share[-1]
-        column = min(int(self._share.searchsorted(pick, side="right")), self.width - 1)
-        self.column[oldest] = column
-        self.x[oldest] = column + 0.5
-        self.y[oldest] = self.height - 1.0
-        self.vx[oldest] = self.vy[oldest] = idle[oldest] = 0.0
+    def _look_home(self, dt: float) -> None:
+        """Find who is at rest, who is at home, and who is on the way back."""
+        way, near, rest, idle, flag = self._way, self._near, self._rest, self.idle, self._flag
+        np.subtract(self.home, self.x, out=way)
+        np.abs(way, out=self._a)
+        np.less(self._a, 0.5, out=near)
+        # At rest: held up, and not leaving faster than one step's fall gives back.
+        np.less_equal(self.vy, max(0.1 * self.height, self.gravity * dt), out=rest)
+        np.logical_and(rest, self._touch, out=rest)
+        # Time on its feet since a bar last threw it. Not time at rest: a few can tumble
+        # between two low bars for ever, and never lie still.
+        np.add(idle, dt, out=idle, where=self._touch)
+        np.multiply(self._lift, self.kick, out=self._a)
+        np.greater(self._a, 0.1 * self.height, out=flag)
+        np.logical_and(flag, self._touch, out=flag)
+        np.copyto(idle, 0.0, where=flag)
+        np.greater_equal(idle, SETTLED_SECONDS, out=flag)
+        np.logical_or(self.returning, flag, out=self.returning)
+        # Home only once it lies there: one still in the air needs steering to land.
+        np.logical_and(near, rest, out=flag)
+        np.logical_not(flag, out=flag)
+        np.logical_and(self.returning, flag, out=self.returning)
+
+    def _go_home(self, dt: float) -> None:
+        """Steer the returning ones, hold the ones at home, and hop taller bars."""
+        way, rest, flag, target = self._way, self._rest, self._flag, self._target
+        a, b, speed = self._a, self._b, self._drag
+        speed.fill(max(self.return_speed, HOP_SPEED))
+        np.copyto(speed, self.return_speed, where=self._touch)
+        # Slower over the last stretch, so it stops at home.
+        np.multiply(way, 6.0, out=a)
+        np.minimum(a, speed, out=a)
+        np.negative(speed, out=speed)
+        np.maximum(a, speed, out=a)
+        np.subtract(a, self.vx, out=a)
+        np.multiply(a, 1.0 - math.exp(-STEER_RATE * dt), out=a)
+        np.logical_and(self._near, rest, out=flag)
+        np.logical_or(flag, self.returning, out=flag)
+        np.add(self.vx, a, out=self.vx, where=flag)
+
+        # The bar in the way: thrown just high enough to clear it.
+        np.sign(way, out=a)
+        np.copyto(target, a, casting="unsafe")
+        np.add(self.column, target, out=target)
+        np.take(self._ground, target, out=b, mode="clip")
+        np.subtract(b, self.y, out=b)
+        np.greater(b, CLIMB, out=flag)
+        np.logical_and(flag, rest, out=flag)
+        np.logical_and(flag, self.returning, out=flag)
+        np.add(b, 1.5, out=b)
+        np.maximum(b, 0.0, out=b)
+        np.multiply(b, 2.0 * self.gravity, out=b)
+        np.sqrt(b, out=b)
+        np.add(b, self.gravity * dt, out=b)
+        np.copyto(self.vy, b, where=flag)
 
     def draw(self, canvas: Any, theme: Any, color_mode: str) -> None:
         """Color by ``theme`` at each particle's height; "theme" reads it as "bar" does."""
@@ -375,7 +427,7 @@ class ParticleField:
         if (previous.width, previous.height) != (self.width, self.height):
             return
         shared = min(self.count, previous.count)
-        for name in ("x", "y", "vx", "vy", "idle"):
+        for name in ("x", "y", "vx", "vy", "idle", "returning"):
             getattr(self, name)[:shared] = getattr(previous, name)[:shared]
         np.copyto(self._last_tops, previous._last_tops)
         np.copyto(self.column, self.x, casting="unsafe")
@@ -415,6 +467,7 @@ class ParticlePool:
         self._flag = np.zeros(count, np.bool_)
         self._link = np.zeros(count, np.bool_)
         self._held = np.zeros(count, np.bool_)
+        self._solid = np.zeros(count, np.bool_)
         for member, part in zip(self.members, self._parts):
             self._bounce[part] = member.bounce
 
@@ -524,6 +577,8 @@ class ParticlePool:
             np.copyto(self._y[part], member.y)
             np.copyto(self._x[part], member.x)
             np.copyto(speed[part], member.vy if vertical else member.vx)
+            # One on its way home slips by, or it would knock the settled ones off theirs.
+            np.logical_not(member.returning, out=self._solid[part])
         across, along = (self._column, self._y) if vertical else (self._y, self._x)
         np.copyto(key, across, casting="unsafe")
         _sort_into(order, key, along, self._slot, self._whole, a)
@@ -548,6 +603,9 @@ class ParticlePool:
             np.logical_not(flag, out=flag)
             np.logical_and(link[1:], flag[1:], out=link[1:])
             np.logical_and(link[1:], flag[:-1], out=link[1:])
+        np.take(self._solid, order, out=flag, mode="clip")
+        np.logical_and(link[1:], flag[1:], out=link[1:])
+        np.logical_and(link[1:], flag[:-1], out=link[1:])
         # Equal masses: each takes half of the closing speed, plus the bounce.
         np.take(self._bounce, order, out=a, mode="clip")
         np.add(a[1:], a[:-1], out=gap)
@@ -576,7 +634,7 @@ def particle_field(
         bounce=settings["particle_bounce"],
         slide=settings["particle_slide"],
         scatter=settings["particle_scatter"],
-        respawn_seconds=settings["particle_respawn_seconds"],
+        return_strength=settings["particle_return"],
         width=width,
         height=height,
     )

@@ -98,7 +98,7 @@
      "particle_bounce": 0.1,
      "particle_slide": 1.0,
      "particle_scatter": 0.4,
-     "particle_respawn_seconds": 3.0,
+     "particle_return": 1.0,
      "particle_interact": false
     }
    }
@@ -2327,8 +2327,8 @@
         "group": "particles"
        },
        {
-        "name": "particle_respawn_seconds",
-        "label": "Respawn (s)",
+        "name": "particle_return",
+        "label": "Return",
         "shown_when": {
          "field": "particles_enabled",
          "values": [
@@ -2337,9 +2337,9 @@
         },
         "type": "number",
         "min": 0.0,
-        "max": 30.0,
-        "default": 3.0,
-        "help": "A particle that has lain still this long drops in again from the top, over a bar that is up. Nothing drops while every bar is down. 0 turns it off, so particles gather where the music is quiet.",
+        "max": 4.0,
+        "default": 1.0,
+        "help": "How fast particles that settle go back to their own places, spread evenly across the panel, hopping over bars in the way. 0 turns it off, so they gather where the music is quiet.",
         "group": "particles"
        },
        {

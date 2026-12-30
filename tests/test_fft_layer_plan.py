@@ -690,7 +690,7 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
                 "particle_bounce": "particles_enabled",
                 "particle_slide": "particles_enabled",
                 "particle_scatter": "particles_enabled",
-                "particle_respawn_seconds": "particles_enabled",
+                "particle_return": "particles_enabled",
                 "particle_interact": "particles_enabled",
             },
         )

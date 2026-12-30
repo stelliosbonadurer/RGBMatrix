@@ -238,7 +238,7 @@ class SettingsReferenceTests(unittest.TestCase):
             **{name: ("particles_enabled", [True]) for name in (
                 "particle_count", "particle_color", "particle_gravity", "particle_kick",
                 "particle_bounce", "particle_slide", "particle_scatter",
-                "particle_respawn_seconds", "particle_interact",
+                "particle_return", "particle_interact",
             )},
         }
         self.assertEqual(

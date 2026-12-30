@@ -546,7 +546,7 @@ runtime snapshot.
 | `particle_bounce` | number, 0-0.95 | `0.1` | Speed kept after landing or hitting a side. 0 lands dead; 0.95 keeps bouncing. Used only when `particles_enabled` is `true`. |
 | `particle_slide` | number, 0-4 | `1` | How strongly resting particles run downhill to shorter bars. 0 keeps them where they land. Used only when `particles_enabled` is `true`. |
 | `particle_scatter` | number, 0-2 | `0.4` | Random sideways speed added when a bar throws a particle, as a share of the bar's speed. 0 throws straight up. Used only when `particles_enabled` is `true`. |
-| `particle_respawn_seconds` | number, 0-30 | `3` | A particle that has lain still this long drops in again from the top, over a bar that is up. Nothing drops while every bar is down. 0 turns it off, so particles gather where the music is quiet. Used only when `particles_enabled` is `true`. |
+| `particle_return` | number, 0-4 | `1` | How fast particles that settle go back to their own places, spread evenly across the panel, hopping over bars in the way. 0 turns it off, so they gather where the music is quiet. Used only when `particles_enabled` is `true`. |
 | `particle_interact` | boolean | `false` | These particles bounce off and stack on each other and those of every other visible layer that has this on. They still stand on and are thrown by this layer's bars only. Used only when `particles_enabled` is `true`. |
 
 The `particle_theme` choices are `amethyst`, `aurora`, `autumn`, `blossom`, `dynamic`, `dynamic_lateral_gradient`, `forest`, `moonlight`, `ocean`, `rainbow`, `vice_city`, `vice_orange`, `vice_pink`, `vice_purple`, `vice_skyline`, `vice_teal`, `vu_meter`, and `warm`.

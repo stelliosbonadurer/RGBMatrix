@@ -76,7 +76,7 @@ class SettingsTests(unittest.TestCase):
             ("particle_count", 4.0), ("particle_count", True), ("particle_color", "mauve"),
             ("particle_color", ["bar"]), ("particle_theme", "nope"), ("particle_theme", ["warm"]), ("particle_gravity", 0.0),
             ("particle_gravity", float("nan")), ("particle_bounce", 1.0),
-            ("particle_kick", "1"), ("particle_interact", 0), ("particle_respawn_seconds", -1),
+            ("particle_kick", "1"), ("particle_interact", 0), ("particle_return", -1),
         ):
             with self.subTest(name=name, value=value):
                 with self.assertRaises(LayerSettingsError) as caught:
@@ -183,7 +183,7 @@ class PhysicsTests(unittest.TestCase):
     def test_everything_stays_on_the_panel_above_the_bars(self) -> None:
         rng = np.random.default_rng(3)
         particles = field(count=PARTICLE_COUNT_MAX, kick=4.0, bounce=0.95, slide=4.0,
-                          scatter=2.0, respawn_seconds=0.5)
+                          scatter=2.0, return_strength=2.0)
         now = 0.0
         for frame in range(1500):
             now += rng.choice([0.0, 0.005, 0.0125, 0.05, 0.4])
@@ -204,20 +204,44 @@ class PhysicsTests(unittest.TestCase):
         particles.step(flat(0.5), particles.last_time + 5.0)  # hidden, then shown
         self.assertEqual((particles.y[0], particles.vy[0]), (32.0, 0.0))
 
-    def test_respawn_drops_the_still_ones_over_a_bar_that_is_up(self) -> None:
-        bars = flat(0.0)
-        bars[10:14] = 0.5
-        for seconds, moved in ((0.0, False), (1.0, True)):
-            particles = field(count=8, respawn_seconds=seconds)
-            particles.x[:] = np.arange(8) + 40.5
-            run(particles, bars, 4.0)
-            above = (particles.column >= 10) & (particles.column < 14)
-            self.assertEqual(bool(above.all()), moved)
-        quiet = field(count=8, respawn_seconds=1.0)
-        run(quiet, flat(0.0), 6.0)
-        settled = quiet.y.copy()
-        run(quiet, flat(0.0), 2.0)
-        np.testing.assert_array_equal(quiet.y, settled)
+    def test_settled_particles_go_home_over_a_bar_in_the_way(self) -> None:
+        for top, gravity, strength in (
+            (0.0, 4.0, 1.0), (0.5, 4.0, 1.0), (1.0, 0.5, 1.0), (1.0, 20.0, 0.1), (0.9, 3.0, 4.0),
+        ):
+            with self.subTest(top=top, gravity=gravity, strength=strength):
+                bars = flat(0.0)
+                bars[30:34] = top
+                particles = field(count=8, gravity=gravity, return_strength=strength)
+                np.testing.assert_allclose(particles.home, np.arange(8) * 8 + 4.5)
+                particles.x[:] = 60.5
+                run(particles, bars, 90.0 if strength < 1 else 25.0)
+                self.assertLess(np.abs(particles.x - particles.home).max(), 0.6)
+
+    def test_with_return_off_they_stay_where_they_settle(self) -> None:
+        particles = field(count=8)
+        particles.x[:] = np.arange(8) + 40.5
+        run(particles, flat(0.0), 5.0)
+        np.testing.assert_array_equal(particles.x, np.arange(8) + 40.5)
+
+    def test_bars_that_stop_moving_leave_the_particles_still(self) -> None:
+        # Audio that stops arriving freezes the bars at their last heights.
+        for count, seed, gravity in (
+            (48, 4, 3.0), (48, 5, 3.0), (128, 5, 3.0), (128, 7, 3.0), (128, 9, 20.0),
+        ):
+            with self.subTest(count=count, seed=seed, gravity=gravity):
+                rng = np.random.default_rng(seed)
+                particles = field(count=count, kick=0.6, bounce=0.1, slide=1.0, scatter=0.4,
+                                  gravity=gravity, return_strength=1.0)
+                run(particles, lambda t: rng.random(SIZE).astype(np.float32), 3.0)
+                frozen = rng.random(SIZE).astype(np.float32)
+                run(particles, frozen, 30.0)
+                drawn = set()
+                for _ in range(160):
+                    run(particles, frozen, 1 / FPS)
+                    drawn.add(tuple(sorted(zip(
+                        particles.column.tolist(), particles.y.astype(int).tolist()))))
+                self.assertEqual(len(drawn), 1)
+                np.testing.assert_array_equal(particles.column, particles.home.astype(int))
 
     def test_a_step_allocates_no_arrays(self) -> None:
         # NumPy's own fixed call overhead shows up in any trace, so compare 16
@@ -237,7 +261,7 @@ class PhysicsTests(unittest.TestCase):
         bars = np.random.default_rng(1).random(SIZE).astype(np.float32)
         costs = []
         for count in (16, PARTICLE_COUNT_MAX):
-            particles = field(count=count, slide=1.0, scatter=1.0, respawn_seconds=0.1)
+            particles = field(count=count, slide=1.0, scatter=1.0, return_strength=2.0)
             run(particles, bars, 0.5)
             costs.append([
                 peak(lambda: particles._read_bars(bars, 0.01)),
@@ -245,7 +269,8 @@ class PhysicsTests(unittest.TestCase):
                 peak(particles._stand),
                 peak(particles._react),
                 peak(lambda: particles._slide(0.01)),
-                peak(lambda: particles._respawn(0.01)),
+                peak(lambda: particles._look_home(0.01)),
+                peak(lambda: particles._go_home(0.01)),
             ])
         for few, most in zip(*costs):
             self.assertLess(most - few, 512, costs)
@@ -277,6 +302,27 @@ class InteractionTests(unittest.TestCase):
             heights = sorted(np.concatenate([item.y for item in fields]).tolist())
             expected = range(10) if interacting else sorted([*range(5), *range(5)])
             np.testing.assert_allclose(heights, [16.0 + rank for rank in expected], atol=0.01)
+
+    def test_a_crowd_on_bars_that_stop_moving_settles(self) -> None:
+        # Two past failures: ones going home knocked the settled ones away, and a few
+        # tumbled between two low bars for ever.
+        for count, layers, seed in ((64, 3, 2), (128, 2, 0)):
+            with self.subTest(count=count, layers=layers):
+                rng = np.random.default_rng(seed)
+                fields = crowd(*(
+                    field(count=count, kick=0.6, bounce=0.1, slide=1.0, scatter=0.4,
+                          gravity=3.0, return_strength=1.0)
+                    for _ in range(layers)))
+                for _ in range(round(3 * FPS)):
+                    run_all(fields, [rng.random(SIZE).astype(np.float32) for _ in fields], 1 / FPS)
+                frozen = [(rng.random(SIZE) * 0.5).astype(np.float32) for _ in fields]
+                run_all(fields, frozen, 30.0)
+                before = [(item.column.copy(), item.y.astype(int)) for item in fields]
+                run_all(fields, frozen, 2.0)
+                for item, (column, y) in zip(fields, before):
+                    np.testing.assert_array_equal(item.column, item.home.astype(int))
+                    np.testing.assert_array_equal(item.column, column)
+                    np.testing.assert_array_equal(item.y.astype(int), y)
 
     def test_another_layers_bars_never_hold_or_throw(self) -> None:
         low, high = crowd(field(count=4), field(count=4, seed=2))
@@ -315,6 +361,7 @@ class InteractionTests(unittest.TestCase):
                     for item, place, sign in zip(pair, start, (1, -1)):
                         item.x[:], item.y[:] = 20.5, 30.0
                         getattr(item, axis)[:] = place
+                        item.column[:] = item.x.astype(int)
                         getattr(item, "v" + axis)[:] = sign * speed
                     run_all(pair, (flat(0.0), flat(0.0)), seconds)
                     first, second = (getattr(item, "v" + axis)[0] for item in pair)
@@ -327,7 +374,7 @@ class InteractionTests(unittest.TestCase):
     def test_a_full_crowd_stays_sound(self) -> None:
         rng = np.random.default_rng(5)
         fields = crowd(*(field(count=PARTICLE_COUNT_MAX, kick=3.0, bounce=0.9, slide=2.0,
-                               scatter=2.0, respawn_seconds=0.5, seed=n) for n in range(8)))
+                               scatter=2.0, return_strength=2.0, seed=n) for n in range(8)))
         now = 0.0
         for frame in range(400):
             now += rng.choice([0.0, 0.0125, 0.05, 0.4])
