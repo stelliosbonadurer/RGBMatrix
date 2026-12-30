@@ -12,7 +12,7 @@ Treat them as history: re-measure before using one to justify a new change.
 | [2026-11-19-output-path-direct-vs-pillow.md](2026-11-19-output-path-direct-vs-pillow.md) | Is one Pillow `SetImage` faster than many `SetPixel` calls? | No: −2.3% swap FPS on one sparse layer. Direct stays the default |
 | [2026-11-20-matrix-process-split.md](2026-11-20-matrix-process-split.md) | Does a separate matrix process help? | No: FPS within 1%, +5.5 ms median result age, +33 MiB. Rejected and removed |
 | [2026-12-30-multi-layer-frame-rate.md](2026-12-30-multi-layer-frame-rate.md) | Why do three FFT layers run at half speed, and does an adaptive pause help? | One-call analysis and line drawing kept. Adaptive takes three layers from 76–95 to 134 FPS; its first version failed with particles, the corrected one passed. `adaptive` is now the default |
-| [pi-check-results.md](pi-check-results.md) | Report-only numbers from later Pi checks | Multi-layer, multi-projection, analysis-window, and layer-type costs |
+| [pi-check-results.md](pi-check-results.md) | Report-only numbers from later Pi checks | Multi-layer, multi-projection, analysis-window, and layer-type costs; on the USB mic 4–10% of blocks go unanalyzed on two commits alike |
 
 ## Reference environment
 

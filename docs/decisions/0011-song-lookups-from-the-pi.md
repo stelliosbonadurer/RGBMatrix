@@ -60,3 +60,8 @@ afterwards it had decoded a cover within 14 s. One run each, so small difference
 chance. The first lookup fell mostly in the 12 s warm-up: its CPU time is in the cores
 figure, but its effect on frames isn't measured. Not tested: whether that cover was the right one, hours of normal use against
 Shazam's limits, and the USB mic in a room.
+
+The album themes and the switch, at `08e6e5f`: with both unused, the user's layers on the
+USB mic ran as they did at `117380c`, and both commits analyzed less than the 95% limit
+([results](../benchmarks/pi-check-results.md#album-themes-and-the-song-recognition-switch-08e6e5f-2026-12-30)).
+Not measured on the Pi: either one in use.

@@ -1,4 +1,4 @@
-# Pi check results, 2026-11-21 to 2026-12-22
+# Pi check results, 2026-11-21 to 2026-12-30
 
 Numbers from routine Pi checks and small measurements after the modular runtime was
 built. Most are **report-only**: they came from a check meant to prove a commit runs,
@@ -75,6 +75,42 @@ in the 2026-12-02 pending cleanup. Bluetooth above 512 is unverified.
   27.6 ms, over the 23.2 ms gate. Kept by the user.
 - Process-tree CPU rose from 0.75 to about 0.9 cores; the detector's own cost isn't
   separable.
+
+## Album themes and the Song recognition switch (`08e6e5f`, 2026-12-30)
+
+The first check of `08e6e5f` failed `analyzed_published` (limit 95%), so it was compared
+with `117380c`, the commit before. USB mic, `direct`, adaptive pause, window 512, the
+user's own layers: three `current-bars` visible, one hidden, and a hidden `album-art`
+layer. Song recognition off. Runs are in the order they were made.
+
+| Commit | Seconds | Swap FPS | Unique FPS | Analyzed | Result-age p95 | Evidence |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `08e6e5f` | 30 | 134.8 | 55.0 | **92.15%** | 21.5 ms | `20261230T190711Z-08e6e5f` |
+| `117380c` | 30 | 134.7 | 55.2 | 96.21% | 21.5 ms | `20261230T191118Z-117380c` |
+| `08e6e5f` | 30 | 134.8 | 55.0 | **94.07%** | 21.5 ms | `20261230T191201Z-08e6e5f` |
+| `08e6e5f` | 30 | 134.3 | 55.0 | **89.78%** | 21.5 ms | same |
+| `117380c` | 30 | 134.5 | 55.2 | **94.93%** | 21.5 ms | `20261230T191321Z-117380c` |
+| `117380c` | 120 | 134.6 | 54.8 | **92.30%** | 21.5 ms | `20261230T191953Z-117380c` |
+| `08e6e5f` | 120 | 134.9 | 54.9 | **94.58%** | 21.5 ms | `20261230T192206Z-08e6e5f` |
+
+- **Rule set beforehand** for the four middle runs: the new commit averages within one
+  point of the old. **Failed:** 91.9% against 95.6%. The 120 s runs, added afterwards,
+  came out the other way.
+- **All runs, weighted by time:** 93.4% for `117380c`, 93.5% for `08e6e5f`. No
+  difference shows, and both miss the limit in this setup.
+- **Too noisy for 30 s runs:** 30 s stretches of the `117380c` runs range from 89.7% to
+  96.2%, and those of `08e6e5f` from 89.8% to 96.4%.
+- **Same work per frame:** on the Mac both commits make the same function calls per
+  frame with these layers, and `audio.py` and `pacing.py` didn't change.
+- **Likely cause (inference):** USB blocks reach the program in pairs. Of the frames
+  that showed a new result, 45% and 48% (the 120 s runs) were two or more results
+  further on, against 8% on Bluetooth (`20261230T143127Z-117380c`). `SwapOnVSync` holds
+  the GIL until the refresh, and the worker analyzes only the newest block, so the first
+  of a pair is lost when the second gets in before the worker runs.
+- **Decision:** kept by the user. The missed limit is a
+  [known issue](../known-issues.md#fft-runtime-open-defects).
+- **Not measured:** the cost of Song recognition or an album theme in use, and how the
+  themes look on the panel.
 
 ## Not yet measured
 
