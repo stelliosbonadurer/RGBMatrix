@@ -765,27 +765,37 @@ class RealHostTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             host.remove_run_dir(Path("/home/user"))
 
+    def _runs_out_after_a_line_in(self, log):
+        """A clock that passes a 1 s limit once the child has printed a line.
+
+        A real second is sometimes too short for Python to start on a busy machine.
+        """
+        return lambda: 2.0 if log.exists() and "\n" in log.read_text() else 0.0
+
     def test_run_foreground_stops_a_child_that_overruns(self):
         host = remote.PiHost(self.root)
+        log = self.root / "child.log"
+        host.clock = self._runs_out_after_a_line_in(log)
         script = ("import os, time; print(os.environ['RGBMATRIX_FFT_OUTPUT_PATH'], "
-                  "os.environ.get('RGBMATRIX_FFT_STEP6_X')); time.sleep(30)")
+                  "os.environ.get('RGBMATRIX_FFT_STEP6_X'), flush=True); time.sleep(30)")
         os.environ["RGBMATRIX_FFT_STEP6_X"] = "1"
         try:
             outcome = host.run_foreground(
                 [sys.executable, "-c", script], cwd=self.root,
                 env={"RGBMATRIX_FFT_OUTPUT_PATH": "direct"}, timeout=1.0,
-                log_path=self.root / "child.log",
+                log_path=log,
             )
         finally:
             del os.environ["RGBMATRIX_FFT_STEP6_X"]
         self.assertTrue(outcome["timed_out"])
         self.assertFalse(outcome["kill_escalated"], "SIGINT was enough")
         self.assertNotEqual(outcome["returncode"], 0)
-        self.assertIn("direct None", (self.root / "child.log").read_text())
+        self.assertIn("direct None", log.read_text())
 
     def test_group_stop_reaches_a_grandchild_that_ignores_signals(self):
         host = remote.PiHost(self.root)
         host.STOP_GRACE_SECONDS = (0.3, 0.3, 5.0)
+        host.clock = self._runs_out_after_a_line_in(self.root / "child.log")
         stubborn = ("import signal, subprocess, sys, time;"
                     "signal.signal(signal.SIGINT, signal.SIG_IGN);"
                     "signal.signal(signal.SIGTERM, signal.SIG_IGN);"

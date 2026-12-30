@@ -140,3 +140,29 @@ apart; range of four 6 s runs, two for each spacing:
 - Cellular automata on the Pi: the gate (p95 total ≤ 33.3 ms and ≥ 29.5 generations/s
   per automaton at speed 30) never ran. Dense cyclic and 1-D boards go through the
   Python `SetPixel` loop and are the first suspects.
+
+## Analysis methods and the 2048-sample mic fault (`3ae7365`, 2026-12-30)
+
+USB mic, `direct`, window 2048, 30 s each, the user's own layers with one `current-bars`
+visible. Both passed every gate, with no callback or worker failures.
+
+| Method | Swap FPS | Unique FPS | Analyses/s (expected) | Analyzed | Result-age p95 (limit) | CPU cores | Evidence |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `overlapping` | 134.4 | 55.4 | 84.3 (86.1) | 97.95% | 21.4 ms (23.2) | 0.50 | `20261230T225417Z-3ae7365` |
+| `separate` | 134.3 | 21.6 | 21.5 (21.5) | 100.00% | 53.7 ms (92.9) | 0.44 | `20261230T225458Z-3ae7365` |
+
+The mic was also opened on its own, without the visualizer, for 5 s per setting:
+
+| Callback block | Requested latency | ALSA period / buffer | Sound received | Input overflows |
+| ---: | --- | --- | ---: | ---: |
+| 512 | high (default) | 512 / 2048 | 100% | 0 |
+| 1024 | high | 1024 / 3072 | 100% | 0 |
+| 2048 | high | 2048 / 4096 | **31.6%** | 40 of 41 callbacks |
+| 2048 | low | 2048 / 4096 | **31.6%** | 40 of 41 callbacks |
+| 2048 | 0.2 s | 4096 / 12288 | 100% | 0 |
+| 4096 | high | 4096 / 8192 | 100% | 0 |
+
+So the M5 fault above is in the capture setup, not the analysis: it comes with a
+2048-sample period in a 4096-sample buffer. Why that pair fails while 4096 / 8192, also
+two periods, doesn't is not known. Neither method can hit it, because callbacks stay at
+512 samples (since `128c662`).
