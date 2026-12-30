@@ -11,6 +11,7 @@ import threading
 import time
 from types import ModuleType
 import unittest
+from types import SimpleNamespace
 
 try:
     import numpy as np
@@ -803,7 +804,7 @@ class StructuralCoordinatorTests(unittest.TestCase):
             plan=plan, commit=prepared.commit, rollback=prepared.rollback
         )
 
-    def _coordinator(self, compiler=None, deadline=0.9):
+    def _coordinator(self, compiler=None, deadline=0.9, song_finder=None):
         return StructuralRuntimeCoordinator(
             controller=self.controller,
             active_plan=self.owner,
@@ -812,6 +813,7 @@ class StructuralCoordinatorTests(unittest.TestCase):
             compile_definition=compiler or self._compiler,
             bridge=self.bridge,
             deadline_seconds=deadline,
+            song_finder=song_finder,
         )
 
     def _exchange(self, coordinator, payload):
@@ -847,6 +849,22 @@ class StructuralCoordinatorTests(unittest.TestCase):
         self.assertEqual(self.controller.revision, 0)
         self.assertEqual(self.registry.projection_count, 1)
         self.assertEqual(self.analyzer.projections, [])
+
+    def test_song_recognition_is_answered_off_the_render_thread(self):
+        finder = SimpleNamespace(allowed=[], status=lambda: "listening")
+        finder.allow = finder.allowed.append
+        coordinator = self._coordinator(song_finder=finder)
+        for enabled in (True, False):
+            self.assertEqual(
+                coordinator.handle_runtime_operation("song_recognition", {"enabled": enabled}),
+                {"state": "listening"},
+            )
+        for payload in (None, {}, {"enabled": 1}):
+            with self.assertRaises(RuntimeControlError):
+                coordinator.handle_runtime_operation("song_recognition", payload)
+        self.assertEqual(finder.allowed, [True, False])
+        with self.assertRaises(RuntimeControlError):
+            self._coordinator().handle_runtime_operation("song_recognition", {"enabled": True})
 
     def test_stats_is_answered_without_queueing_render_work(self) -> None:
         # fft-live-fps D-007: nobody drains the bridge here, so a bridged

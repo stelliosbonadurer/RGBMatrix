@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import io
 import json
 import math
@@ -34,7 +35,8 @@ from core.album_art_layer import (  # noqa: E402
 from core.layer_plan import LayerSettingsError  # noqa: E402
 from core.output import DIRECT_OUTPUT_PATH, PILLOW_BULK_OUTPUT_PATH  # noqa: E402
 from core.song_finder import (  # noqa: E402
-    FOUND, LISTENING, OFF, UNAVAILABLE, Cover, LookupSchedule, SongFinder, SongHelper, level_db,
+    FOUND, LISTENING, NOT_ALLOWED, OFF, UNAVAILABLE, Cover, LookupSchedule, SongFinder,
+    SongHelper, level_db,
 )
 from structural_control import StructuralValidationError  # noqa: E402
 
@@ -151,6 +153,7 @@ class DrawingTests(unittest.TestCase):
         self.assertTrue(listening)
         self.assertLess(listening, set(missing))
         self.assertIn((150, 0, 0), missing.values())
+        self.assertEqual(shown(state=NOT_ALLOWED)[2].pixels, missing)
         self.assertFalse(shown(state=OFF)[2].pixels)
         self.assertFalse(shown(show_listening=False)[2].pixels)
         self.assertFalse(shown(Cover("1", "T", "A", None), FOUND)[2].pixels)
@@ -229,6 +232,7 @@ class FinderTests(unittest.TestCase):
     def finder(self, *replies: dict) -> SongFinder:
         finder = SongFinder(self.audio, helper=FakeHelper(*replies), clock=lambda: self.now)
         finder._thread = object()  # want() starts no thread; the test calls step()
+        finder.allow(True)
         return finder
 
     def play(self, finder: SongFinder, seconds: float, level: float = 0.3, want=True) -> None:
@@ -279,6 +283,59 @@ class FinderTests(unittest.TestCase):
         finder._helper.there = True
         self.play(finder, 8)
         self.assertEqual(finder.state, FOUND)
+
+    def test_nothing_is_heard_or_sent_unless_the_switch_is_on(self) -> None:
+        finder = SongFinder(self.audio, helper=FakeHelper(match()), clock=lambda: self.now)
+        self.play(finder, 60)
+        self.assertIsNone(finder._thread)
+        self.assertEqual((finder.state, finder.status()), (NOT_ALLOWED, OFF))
+        self.assertEqual((self.audio._recent, finder._helper.asked), (None, []))
+
+        finder._thread = object()
+        finder.allow(True)
+        self.assertEqual(finder.status(), LISTENING)
+        self.play(finder, 8)
+        self.assertEqual((finder.state, finder.status()), (FOUND, FOUND))
+        finder.allow(False)
+        self.play(finder, 0.25)
+        self.assertEqual((finder.state, finder.status(), finder.cover), (NOT_ALLOWED, OFF, None))
+        self.assertEqual((self.audio._recent, finder._helper.closed), (None, 1))
+        self.play(finder, 120)
+        self.assertEqual(len(finder._helper.asked), 1)
+        finder.allow(True)  # nothing shows it now
+        self.now += 60
+        self.assertEqual(finder.status(), OFF)
+
+    def test_turned_off_during_a_lookup_its_answer_is_dropped(self) -> None:
+        finder = self.finder(match())
+        ask = finder._helper.ask
+
+        def answer(*request):
+            finder.allow(False)
+            return ask(*request)
+
+        finder._helper.ask = answer
+        self.play(finder, 8)
+        self.assertEqual((len(finder._helper.asked), finder.cover, finder.colors), (1, None, None))
+
+    def test_the_status_says_why_there_is_no_song(self) -> None:
+        finder = self.finder({"status": "limited"}, {"status": "error"}, match())
+        self.play(finder, 7)
+        self.assertEqual((finder.state, finder.status()), (LISTENING, "limited"))
+        self.play(finder, 16)
+        self.assertEqual(finder.status(), "error")
+        self.play(finder, 60)
+        self.assertEqual(finder.status(), FOUND)
+        finder._helper.there = False
+        self.play(finder, 1)
+        self.assertEqual(finder.status(), UNAVAILABLE)
+
+    def test_a_crash_is_reported_as_stopped(self) -> None:
+        finder = self.finder()
+        finder.step = lambda: 1 / 0
+        with contextlib.redirect_stdout(io.StringIO()):
+            finder._run()
+        self.assertEqual((finder.state, finder.status()), (UNAVAILABLE, "stopped"))
 
     def test_a_bad_reply_keeps_the_cover_and_waits(self) -> None:
         finder = self.finder(match("1"), match("2", b"short"), {"status": "limited"})

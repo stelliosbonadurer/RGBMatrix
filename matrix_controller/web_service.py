@@ -54,6 +54,12 @@ from .presets import DEFAULT_PRESET_FILE, PresetError, PresetStore
 from .registry import Registry, build_default_registry
 from .runtime_transport import MAX_LAUNCH_STRUCTURE_BYTES, RuntimeRunMismatch
 from .schema import ValidationError
+from .song_recognition import (
+    DEFAULT_SONG_RECOGNITION_FILE,
+    SongRecognitionStore,
+    parse_change,
+    song_recognition_status,
+)
 from .supervisor import VisualizationSupervisor
 
 
@@ -78,6 +84,7 @@ FRAME_RATE_HISTORY_PATH = "/api/v1/telemetry/frame-rate-periods"
 # One running layer's live levels for the FFT page's meter (fft-frequency-projection
 # D-016); polled about 4 Hz while a floor graph is open.
 RUNTIME_LEVELS_PATH = "/api/v1/runtime/levels"
+SONG_RECOGNITION_PATH = "/api/v1/song-recognition"
 # fft-authoring-workflow D-031: the FFT Library's one paired read of saved state.
 FFT_LIBRARY_PATH = "/api/v1/fft-library"
 FFT_LIBRARY_THEMES = ("fft", "themes")
@@ -134,6 +141,7 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/fft_graph.js": ("js/fft_graph.js", _JAVASCRIPT),
     "/static/js/fft_preset_controls.js": ("js/fft_preset_controls.js", _JAVASCRIPT),
     "/static/js/fft_bluetooth_controls.js": ("js/fft_bluetooth_controls.js", _JAVASCRIPT),
+    "/static/js/fft_song_controls.js": ("js/fft_song_controls.js", _JAVASCRIPT),
     "/static/js/fft_theme_picker.js": ("js/fft_theme_picker.js", _JAVASCRIPT),
     "/static/js/fft_themes_editor.js": ("js/fft_themes_editor.js", _JAVASCRIPT),
     "/static/js/fft_library.js": ("js/fft_library.js", _JAVASCRIPT),
@@ -142,6 +150,7 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/programs/fft_layout.js": ("js/programs/fft_layout.js", _JAVASCRIPT),
     "/static/js/programs/fft_presets.js": ("js/programs/fft_presets.js", _JAVASCRIPT),
     "/static/js/programs/fft_bluetooth.js": ("js/programs/fft_bluetooth.js", _JAVASCRIPT),
+    "/static/js/programs/fft_song.js": ("js/programs/fft_song.js", _JAVASCRIPT),
     "/static/js/programs/fft_themes.js": ("js/programs/fft_themes.js", _JAVASCRIPT),
     "/static/js/programs/fft_library.js": ("js/programs/fft_library.js", _JAVASCRIPT),
     "/static/js/programs/cellular_automata.js": (
@@ -430,6 +439,7 @@ def build_handler(
     require_pairing: bool = True,
     allowed_hosts: frozenset[str] = frozenset(),
     network_watcher: NetworkWatchService | None = None,
+    song_recognition: SongRecognitionStore | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """Bind one supervisor and token policy to an HTTP handler class.
 
@@ -439,7 +449,7 @@ def build_handler(
     without ``program_files`` the program-file routes do. ``frame_rate`` supplies
     the status ``frame_rate`` field (fft-live-fps D-011); without it the field is
     null. ``frame_rate_history`` supplies the bounded read-only telemetry route;
-    without it that route answers 503.
+    without it that route answers 503. Without ``song_recognition`` its route answers 503.
     ``require_pairing=False`` opens visualization control to every request
     (web-control-refactor D-036); network administration still needs the token.
     Every request's ``Host`` must be an IP literal, ``localhost``, or one of
@@ -584,6 +594,11 @@ def build_handler(
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
                 else:
                     self._handle_runtime_levels(request_target.query)
+            elif path == SONG_RECOGNITION_PATH:
+                if not self._is_control_authorized():
+                    self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
+                else:
+                    self._handle_song_recognition()
             elif path == "/api/v1/presets" or path.startswith("/api/v1/presets/"):
                 preset_id = self._preset_id_from_path(path)
                 if path != "/api/v1/presets" and preset_id is None:
@@ -644,6 +659,7 @@ def build_handler(
                             "GET /api/v1/programs/{visualization_id}/files/{name}",
                             "GET /api/v1/runtime",
                             "GET /api/v1/runtime/levels",
+                            "GET /api/v1/song-recognition",
                             "POST /api/v1/runtime/actions",
                             "GET /api/v1/presets",
                             "GET /api/v1/presets/{preset_id}",
@@ -660,6 +676,7 @@ def build_handler(
                             "PATCH /api/v1/presets/{preset_id}",
                             "DELETE /api/v1/presets/{preset_id}",
                             "PUT /api/v1/matrix-settings",
+                            "PUT /api/v1/song-recognition",
                             "PUT /api/v1/programs/{visualization_id}/files/{name}",
                             "DELETE /api/v1/programs/{visualization_id}/files/{name}",
                             "POST /api/v1/bluetooth/actions",
@@ -880,7 +897,7 @@ def build_handler(
 
         def do_PUT(self) -> None:  # noqa: N802 - HTTP handler API name
             """Replace one whole preset (D-025), the matrix settings (D-035), or a
-            program file (D-044)."""
+            program file (D-044), or set the song recognition switch (ADR-0011)."""
 
             if self._refuse_cross_site_mutation():
                 return
@@ -904,6 +921,16 @@ def build_handler(
                     self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
                     return
                 self._handle_matrix_settings_request("replace", payload=payload)
+                return
+            if path == SONG_RECOGNITION_PATH:
+                if not self._authorize_control_mutation():
+                    return
+                try:
+                    enabled = parse_change(self._read_json_object())
+                except ValueError as exc:
+                    self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
+                    return
+                self._handle_song_recognition(enabled)
                 return
             preset_id = self._preset_id_from_path(path)
             if preset_id is None:
@@ -1159,6 +1186,25 @@ def build_handler(
                 )
                 return
             self._send_json(HTTPStatus.OK, result)
+
+        def _handle_song_recognition(self, enabled: bool | None = None) -> None:
+            """Report the switch, saving it first when ``enabled`` is given."""
+
+            if song_recognition is None:
+                self._send_error_json(
+                    HTTPStatus.SERVICE_UNAVAILABLE, "song recognition is unavailable"
+                )
+                return
+            if enabled is not None:
+                try:
+                    song_recognition.set(enabled)
+                except OSError:
+                    self._send_error_json(
+                        HTTPStatus.SERVICE_UNAVAILABLE,
+                        "the song recognition switch couldn't be saved",
+                    )
+                    return
+            self._send_json(HTTPStatus.OK, song_recognition_status(song_recognition, supervisor))
 
         def _handle_runtime_snapshot(self) -> None:
             try:
@@ -1589,6 +1635,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="State directory holding program config files saved from the web pages",
     )
     parser.add_argument(
+        "--song-recognition-file",
+        type=Path,
+        default=DEFAULT_SONG_RECOGNITION_FILE,
+        help="JSON file holding the Song recognition switch",
+    )
+    parser.add_argument(
         "--frame-rate-log-file",
         type=Path,
         default=DEFAULT_FRAME_RATE_LOG_FILE,
@@ -1705,6 +1757,7 @@ def main() -> int:
         config_values=config_matrix_values(controller_config.matrix_defaults),
     )
     program_files = ProgramFileStore(registry, args.program_files_dir)
+    song_recognition = SongRecognitionStore(args.song_recognition_file)
     supervisor = VisualizationSupervisor(
         registry,
         python_executable=python_executable,
@@ -1713,6 +1766,7 @@ def main() -> int:
         runtime_dir=os.environ.get("RGBMATRIX_RUNTIME_DIR"),
         matrix_settings=matrix_settings.effective_values,
         program_files=program_files.launch_files,
+        song_recognition=song_recognition.enabled,
     )
     source_commit = _source_commit()
     if source_commit is None:
@@ -1756,6 +1810,7 @@ def main() -> int:
             require_pairing=controller_config.require_pairing,
             allowed_hosts=allowed_hosts_for_config(controller_config),
             network_watcher=network_watcher,
+            song_recognition=song_recognition,
         ),
     )
 

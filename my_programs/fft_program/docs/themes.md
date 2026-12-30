@@ -26,6 +26,18 @@ Themes control the colors used to render the visualization.
 | `vice_teal` | Ocean teal, dark → light | One layer of a multi-layer Miami look |
 | `vice_city` | Purple → Pink → Orange → Peach by height | Single-layer Miami sunset |
 | `vice_skyline` | Teal → Purple → Pink → Orange across columns | Single-layer Miami skyline |
+| `album` | The playing song's cover: its most used colors, dark → bright | Matching the music |
+| `album_vivid` | The cover's most colorful colors, even small ones | Dull covers with an accent |
+| `album_contrast` | The cover's two most different colors | Two-tone looks |
+| `album_skyline` | The cover's main colors across columns | Covers with several colors |
+
+The `album*` themes change with each song, over about a second, with or without an
+album-art layer. They need ShazamIO on the Pi and the Song recognition switch (under
+Analyzer; choosing one asks), and send Shazam an audio fingerprint while
+a visible layer (its bars or its particles) uses one; see
+[Album art layer](visualizers.md#album-art-layer). They show `ocean` until the first song
+is found and keep the last song's colors through silence and misses. A black and white
+cover gives grays.
 
 The `vice_*` themes use the GTA VI Miami-sunset palette (approximate hex values in
 `themes/palettes.py`). Each single-color `vice_*` theme stays in its own hue, and its
@@ -40,7 +52,7 @@ Each layer's `theme` setting picks its theme: the Theme field on the FFT page, o
 `settings.theme` in a `structure.set` document. There is no `--theme` option.
 
 On the page, the Theme field shows the current theme's color badge and category.
-Pressing it opens the themes grouped by category (Default, Default Vice, Custom,
+Pressing it opens the themes grouped by category (Default, Default Vice, Album Cover, Custom,
 then custom categories), each with its badge. Each category opens and closes on its
 own, and this browser remembers which are open for every layer's picker. Categories
 whose names differ only in capitalization show as one group.

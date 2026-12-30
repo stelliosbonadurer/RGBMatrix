@@ -81,7 +81,9 @@ from core.scaling import (
     SPREAD_RADIUS_MIN,
     ScalingProcessor,
 )
+from core.song_finder import finder_for
 from themes import get_theme, get_theme_metadata, list_themes
+from themes.album import ALBUM_THEMES, AlbumTheme
 from visualizers.bars_unified import BarsUnifiedVisualizer
 from visualizers.peaks import draw_peaks
 
@@ -89,6 +91,7 @@ from visualizers.peaks import draw_peaks
 CURRENT_BARS_LAYER_ID = "current-bars"
 CURRENT_BARS_LAYER_TYPE = "current-bars"
 _ORDERED_PLAN_CONSTRUCTION_TOKEN = object()
+_ALBUM_THEME_NAMES = frozenset(theme.name for theme in ALBUM_THEMES)
 # Gain bounds and default (fft-level-controls D-001, D-021, D-022). The default
 # matches the retired overflow multiplier 1.5 over sensitivity scalar 1.0.
 GAIN_MIN = 0.1
@@ -502,6 +505,7 @@ class _CurrentBarsPresentation:
     """Mutable scaling, peak, particle, and visual state owned by a bars layer."""
 
     __slots__ = (
+        "album_themes",
         "clock",
         "particle_color",
         "particle_theme",
@@ -510,6 +514,7 @@ class _CurrentBarsPresentation:
         "scaler",
         "settings",
         "smoothed",
+        "song_finder",
         "visualizer",
     )
 
@@ -522,6 +527,7 @@ class _CurrentBarsPresentation:
         particles: ParticleField | None = None,
         particle_color: str = "white",
         particle_theme: Any | None = None,
+        song_finder: Any | None = None,
     ) -> None:
         self.scaler = scaler
         self.visualizer = visualizer
@@ -531,6 +537,12 @@ class _CurrentBarsPresentation:
         self.particle_color = particle_color
         # The particles' own theme, or the layer's.
         self.particle_theme = particle_theme or visualizer.theme
+        # Themes that follow the playing song, and what finds it: both empty without one.
+        self.album_themes = tuple(
+            theme for theme in (visualizer.theme, particle_theme)
+            if isinstance(theme, AlbumTheme)
+        )
+        self.song_finder = song_finder
         # The scaler's own arrays: stable identities for every frame (D-028).
         self.smoothed = scaler.smoothed_bars
         self.peaks = scaler.peak_heights
@@ -540,6 +552,11 @@ class _CurrentBarsPresentation:
         self.scaler.process(magnitudes, now)
         if self.particles is not None:
             self.particles.step(self.smoothed, now)
+        finder = self.song_finder
+        if finder is not None:
+            finder.want()
+            for theme in self.album_themes:
+                theme.update(finder.colors, now)
 
     def adopt_state(self, previous: object) -> None:
         """Keep a surviving layer's level, bars, peaks, and particles (D-007)."""
@@ -1275,6 +1292,9 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
         # A hidden layer isn't prepared, so the pool would wait for it forever.
         if particles is not None and definition.visible and normalized["particle_interact"]:
             particle_pool.add(particles)
+        shown_themes = {normalized["theme"]}
+        if particles is not None and normalized["particle_color"] == "theme":
+            shown_themes.add(normalized["particle_theme"])
         presentation = _CurrentBarsPresentation(
             ScalingProcessor(
                 scaling_settings=layer_settings.scaling,
@@ -1292,6 +1312,10 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
                 brightness_boost=normalized["brightness"],
             )
             if normalized["particle_color"] == "theme"
+            else None,
+            # The capture's owner, whatever projection this layer reads.
+            finder_for(analyzer_registry.resolve(definition.analyzer))
+            if shown_themes & _ALBUM_THEME_NAMES
             else None,
         )
         if output_backend == DIRECT_OUTPUT_PATH:

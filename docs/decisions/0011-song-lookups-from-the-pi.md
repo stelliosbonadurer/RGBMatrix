@@ -16,8 +16,11 @@ ShazamIO is an unofficial one with 17 packages behind it, some native.
 - One exception: a helper process owned by the FFT child
   (`my_programs/fft_program/core/song_helper.py`) may reach Shazam and Apple's artwork
   servers. The controller and the FFT process itself still make no internet request.
-- It runs only while an `album-art` layer is visible. Adding the layer is the consent;
-  its help says what is sent (an audio fingerprint, never a recording).
+- It runs only while an `album-art` layer, or a layer whose bars or particles use an
+  `album*` theme, is visible, and only with the saved Song recognition switch on. The
+  switch is the consent: off by default, and the page asks when an edit or a loaded scene
+  newly needs it. Hiding the layers still stops the lookups by itself. What is sent is an
+  audio fingerprint, never a recording.
 - The packages are pinned, live in their own environment under `/opt`, and run only as
   the matrix library's `daemon` account, with an empty environment and only pipes to the
   FFT process. Covers are fetched only over https from `*.mzstatic.com`, with size

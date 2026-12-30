@@ -30,7 +30,7 @@ from core.layer_plan import (
 )
 from core.output import DIRECT_OUTPUT_PATH
 from core.runtime_graph import thaw_settings
-from core.song_finder import COVER_SIZE, LISTENING, UNAVAILABLE, SongFinder
+from core.song_finder import COVER_SIZE, LISTENING, NOT_ALLOWED, UNAVAILABLE, finder_for
 
 
 ALBUM_ART_LAYER_TYPE = "album-art"
@@ -40,7 +40,7 @@ HORIZONTALS = ("left", "center", "right")
 VERTICALS = ("top", "middle", "bottom")
 _PLACED = {"field": "size", "values": ["large", "medium", "small"]}
 
-# An eighth note, 5x8, and the slash over it when ShazamIO isn't installed.
+# An eighth note, 5x8, and the slash over it when no song can be looked up.
 _NOTE = tuple(
     (x, y)
     for y, row in enumerate("..#.. ..##. ..#.# ..#.. ..#.. ###.. ###.. .#...".split())
@@ -62,7 +62,7 @@ def album_art_settings_descriptor() -> dict[str, object]:
         "fields": [
             {"name": "size", "label": "Size", "group": "cover_look",
              "type": "choice", "choices": list(SIZES), "default": "full",
-             "help": "The cover is 64, 48, 32, or 24 pixels wide. It hides the layers below it, so put a full one at the bottom. While this layer shows, the Pi sends a fingerprint of the sound (not a recording) to Shazam about once a minute."},
+             "help": "The cover is 64, 48, 32, or 24 pixels wide. It hides the layers below it, so put a full one at the bottom. It needs Song recognition, a switch under Analyzer: while this layer shows, the Pi sends a fingerprint of the sound (not a recording) to Shazam about once a minute."},
             {"name": "brightness", "label": "Layer brightness", "group": "cover_look",
              "type": "number", "min": BRIGHTNESS_MIN, "max": BRIGHTNESS_MAX,
              "default": BRIGHTNESS_DEFAULT,
@@ -70,7 +70,7 @@ def album_art_settings_descriptor() -> dict[str, object]:
              "help": "Dims the cover, so bars over it stand out. The panel's LED brightness still applies on top."},
             {"name": "show_listening", "label": "Listening note", "group": "cover_look",
              "type": "boolean", "default": True,
-             "help": "A small gray note while no song is found. A red slash through it means ShazamIO isn't installed on the Pi."},
+             "help": "A small gray note while no song is found. A red slash through it means Song recognition is off, or ShazamIO isn't installed on the Pi."},
             {"name": "horizontal", "label": "Across", "group": "cover_placement",
              "type": "choice", "choices": list(HORIZONTALS), "default": "center",
              "shown_when": _PLACED,
@@ -180,21 +180,14 @@ class AlbumArtPresentation:
             canvas.SetImage(image, *self._place)
         elif self._note:
             state = self._finder.state
-            if state == LISTENING or state == UNAVAILABLE:
+            blocked = state == UNAVAILABLE or state == NOT_ALLOWED
+            if blocked or state == LISTENING:
                 left, top = self._note_at
                 for x, y in _NOTE:
                     canvas.SetPixel(left + x, top + y, *_NOTE_COLOR)
-                if state == UNAVAILABLE:
+                if blocked:
                     for x, y in _SLASH:
                         canvas.SetPixel(left + x, top + y, *_SLASH_COLOR)
-
-
-def finder_for(audio: Any) -> SongFinder:
-    """The one finder of this capture, shared by its layers and kept across updates."""
-    finder = audio.song_finder
-    if finder is None:
-        finder = audio.song_finder = SongFinder(audio)
-    return finder
 
 
 def _build_album_art(context: LayerBuildContext) -> LayerTypeRuntime:
@@ -243,6 +236,5 @@ __all__ = [
     "SIZES",
     "album_art_settings_descriptor",
     "default_album_art_settings",
-    "finder_for",
     "normalize_album_art_settings",
 ]

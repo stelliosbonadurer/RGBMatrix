@@ -171,6 +171,7 @@ before launching the replacement.
 - `matrix_controller/web_service.py`: standard-library HTTP and authentication layer.
 - `matrix_controller/network_watch.py`: the background network observer.
 - `matrix_controller/presets.py`: the FFT preset file (`PresetStore`).
+- `matrix_controller/song_recognition.py`: the saved Song recognition switch
 - `matrix_controller/matrix_settings.py`: the shared matrix settings file
   (`MatrixSettingsStore`, D-035).
 - `matrix_controller/program_files.py`: program config overrides
@@ -471,6 +472,25 @@ PUT /api/v1/matrix-settings   {expected_revision, values}   (all 18 values) -> t
   rewritten; fix or remove it by hand.
 - `launch_rgbmatrix.py` still reads the config file's `matrix` block, not this file.
   `pi_cycle check` builds its FFT argv from this file when the checkout has it.
+
+### Song recognition
+
+Whether Music FFT may look up the playing song ([ADR-0011](../decisions/0011-song-lookups-from-the-pi.md)).
+Off until someone turns it on, on the Music FFT page under Analyzer.
+
+```text
+GET /api/v1/song-recognition              -> {enabled, state}
+PUT /api/v1/song-recognition   {enabled}  -> {enabled, state}
+```
+
+- Both need control access. A change applies to a running Music FFT at once, and both
+  send it the saved value, so a run that was starting catches up at the page's next read.
+- `state` is `not_running`, `starting`, `unknown`, `off` (nothing visible uses it),
+  `listening`, `found`, `limited` (Shazam refuses for now), `error`, `unavailable`
+  (ShazamIO isn't installed), or `stopped`. Song names are never sent.
+- Storage: `$RGBMATRIX_STATE_DIR/song-recognition.json` (`--song-recognition-file`),
+  `{version: 1, enabled}`, mode 0600. A missing or unreadable file means off.
+- `pi_cycle check` follows the saved switch.
 
 ### Program config files
 

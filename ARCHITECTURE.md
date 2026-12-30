@@ -493,7 +493,7 @@ when it is switched back on.
 | `spread_radius` | integer, 0-16 | `0` | How many columns to each side a bar lifts its neighbors toward its height. Higher spreads wider; 0 is off. |
 | `spread_falloff` | number, 0-1 | `0.5` | Fraction of a bar's visible height kept per column of distance, 0 to 1. Higher gives broader, flatter shoulders; 0 lifts nothing. Used only when `spread_radius` is 1-16. |
 
-The `theme` choices are `amethyst`, `aurora`, `autumn`, `blossom`, `dynamic`, `dynamic_lateral_gradient`, `forest`, `moonlight`, `ocean`, `rainbow`, `vice_city`, `vice_orange`, `vice_pink`, `vice_purple`, `vice_skyline`, `vice_teal`, `vu_meter`, and `warm`.
+The `theme` choices are `album`, `album_contrast`, `album_skyline`, `album_vivid`, `amethyst`, `aurora`, `autumn`, `blossom`, `dynamic`, `dynamic_lateral_gradient`, `forest`, `moonlight`, `ocean`, `rainbow`, `vice_city`, `vice_orange`, `vice_pink`, `vice_purple`, `vice_skyline`, `vice_teal`, `vu_meter`, and `warm`.
 <!-- END GENERATED fft-settings:look -->
 
 Besides the built-in choices above, a layer can name a custom theme by its `my_*` ID,
@@ -549,7 +549,7 @@ runtime snapshot.
 | `particle_fade_seconds` | number, 0-30 | `1` | Particles that have settled this long fade out, and come back when a rising bar throws them. 0 keeps them where they settle. Used only when `particles_enabled` is `true`. |
 | `particle_interact` | boolean | `false` | These particles bounce off and stack on each other and those of every other visible layer that has this on. They still stand on and are thrown by this layer's bars only. Used only when `particles_enabled` is `true`. |
 
-The `particle_theme` choices are `amethyst`, `aurora`, `autumn`, `blossom`, `dynamic`, `dynamic_lateral_gradient`, `forest`, `moonlight`, `ocean`, `rainbow`, `vice_city`, `vice_orange`, `vice_pink`, `vice_purple`, `vice_skyline`, `vice_teal`, `vu_meter`, and `warm`.
+The `particle_theme` choices are `album`, `album_contrast`, `album_skyline`, `album_vivid`, `amethyst`, `aurora`, `autumn`, `blossom`, `dynamic`, `dynamic_lateral_gradient`, `forest`, `moonlight`, `ocean`, `rainbow`, `vice_city`, `vice_orange`, `vice_pink`, `vice_purple`, `vice_skyline`, `vice_teal`, `vu_meter`, and `warm`.
 <!-- END GENERATED fft-settings:particles -->
 
 Particles follow the bars as presented, so they move the same with `bars` off. They are

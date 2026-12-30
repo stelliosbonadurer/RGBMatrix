@@ -70,6 +70,7 @@ THROTTLE_STICKY_MASK = 0xF0000
 # hold them equal.
 LAUNCH_STRUCTURE_ENV = "RGB_MATRIX_LAUNCH_STRUCTURE"
 MAX_LAUNCH_STRUCTURE_BYTES = 32 * 1024
+SONG_RECOGNITION_ENV = "RGB_MATRIX_SONG_RECOGNITION"  # the saved switch (ADR-0011)
 LAUNCH_APPLIED_LINE = "Applied the launch layer structure"
 LAUNCH_REJECTED_PREFIX = "Launch structure rejected"
 
@@ -206,11 +207,18 @@ else:
         config_values=config_matrix_values(config.matrix_defaults)
     ).effective_values()
     argv = spec.build_argv(python, {}, command_prefix=prefix, matrix_values=matrix)
+try:
+    from matrix_controller.song_recognition import SongRecognitionStore
+except ImportError:
+    song_recognition = False
+else:
+    song_recognition = SongRecognitionStore().enabled()
 window = next((p for p in spec.parameters if p.name == "analysis_window"), None)
 print(json.dumps({
     "argv": argv,
     "cwd": str(spec.working_directory),
     "python": python,
+    "song_recognition": song_recognition,
     "analysis_window_choices": (
         list(getattr(window, "choices", ()) or ()) or None if window is not None else None
     ),
@@ -1420,7 +1428,8 @@ def fft_launch(host: PiHost) -> dict[str, Any]:
     except (ValueError, KeyError, TypeError) as exc:
         raise Refused(f"unexpected FFT argv output: {exc}") from exc
     return {"argv": argv, "cwd": cwd, "python": launch.get("python"),
-            "window_choices": choices}
+            "window_choices": choices,
+            "song_recognition": launch.get("song_recognition") is True}
 
 
 def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
@@ -1527,6 +1536,8 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
                        "RGBMATRIX_STATE_DIR": str(run_dir / "state")}
                 if launch_structure is not None:
                     env[LAUNCH_STRUCTURE_ENV] = launch_structure
+                if launch.get("song_recognition"):
+                    env[SONG_RECOGNITION_ENV] = "1"
                 if pacing is not None:
                     env[PACING_ENV] = pacing
                 commands[label] = {"argv": argv, "env": env}

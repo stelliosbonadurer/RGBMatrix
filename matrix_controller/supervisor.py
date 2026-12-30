@@ -17,6 +17,7 @@ from .runtime_transport import (
     LAUNCH_STRUCTURE_ENVIRONMENT,
     MAX_LAUNCH_STRUCTURE_BYTES,
     PROGRAM_CONFIG_ENVIRONMENT,
+    SONG_RECOGNITION_ENVIRONMENT,
     RuntimeControlServer,
     RuntimeNotReady,
     RuntimeRunMismatch,
@@ -45,6 +46,8 @@ STATS_OPERATION = "stats"
 # D-016). Each read starts a new window in the child.
 LEVELS_OPERATION = "levels"
 LEVELS_TIMEOUT_SECONDS = 0.5
+# The saved Song recognition switch, given to a running FFT (ADR-0011).
+SONG_RECOGNITION_OPERATION = "song_recognition"
 # A whole FFT structure can compile up to eight distinct projection plans before
 # the child replies. Calibrate all commonly makes those projections distinct by
 # giving every layer its own floor curve, so it needs more than the generic 1 s
@@ -95,11 +98,14 @@ class VisualizationSupervisor:
         runtime_request_timeout: float = 1.0,
         matrix_settings: Callable[[], Mapping[str, Any]] | None = None,
         program_files: ProgramFilesProvider | None = None,
+        song_recognition: Callable[[], bool] | None = None,
     ):
         """``matrix_settings`` returns the shared panel values for each launch
         (web-control-refactor D-035); without it, launches use the code defaults.
         ``program_files`` returns a program's saved config overrides for each
         launch (D-043); without it, every program reads its tracked file.
+        ``song_recognition`` returns the saved switch for each launch (ADR-0011);
+        without it, the switch is off.
         """
 
         self.registry = registry
@@ -114,6 +120,7 @@ class VisualizationSupervisor:
         self._runtime_request_timeout = runtime_request_timeout
         self._matrix_settings = matrix_settings
         self._program_files = program_files
+        self._song_recognition = song_recognition
         self._lock = threading.RLock()
 
         self._state = "idle"
@@ -233,6 +240,9 @@ class VisualizationSupervisor:
                 child_environment.pop(PROGRAM_CONFIG_ENVIRONMENT, None)
                 if encoded_program_config is not None:
                     child_environment[PROGRAM_CONFIG_ENVIRONMENT] = encoded_program_config
+                child_environment.pop(SONG_RECOGNITION_ENVIRONMENT, None)
+                if self._song_recognition is not None and self._song_recognition():
+                    child_environment[SONG_RECOGNITION_ENVIRONMENT] = "1"
                 if runtime_control is not None:
                     child_environment.update(runtime_control.endpoint.environment())
                 # stdin is closed so a missed non-interactive adapter fails instead of
@@ -406,6 +416,29 @@ class VisualizationSupervisor:
                 {"layer_id": layer_id},
                 run_id=run_id,
                 timeout=LEVELS_TIMEOUT_SECONDS if timeout is None else timeout,
+            )
+
+    def runtime_song_recognition(
+        self,
+        enabled: bool,
+        *,
+        run_id: int | str | None = None,
+    ) -> Any:
+        """Give a running FFT the saved switch and read what its song finder is doing.
+
+        Raises :class:`RuntimeNotReady` at once while the child hasn't connected, like
+        :meth:`runtime_levels`: the page polls this too.
+        """
+
+        with self._lock:
+            self._reconcile_locked()
+            self._require_runtime_run_locked(run_id)
+            runtime_control = self._runtime_control
+            if runtime_control is None or not runtime_control.ready():
+                raise RuntimeNotReady("visualization runtime control is not ready")
+            return self._runtime_request(
+                SONG_RECOGNITION_OPERATION, {"enabled": enabled}, run_id=run_id,
+                timeout=LEVELS_TIMEOUT_SECONDS,
             )
 
     def _runtime_request(

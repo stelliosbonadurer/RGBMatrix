@@ -99,5 +99,8 @@ export const api = {
   bluetooth: () => request('GET', '/api/v1/bluetooth'),
   bluetoothAction: body => request('POST', '/api/v1/bluetooth/actions', body),
   audioSources: () => request('GET', '/api/v1/audio/sources'),
+  // The Song recognition switch (ADR-0011): saved on the Pi, off by default.
+  songRecognition: () => request('GET', '/api/v1/song-recognition'),
+  setSongRecognition: enabled => request('PUT', '/api/v1/song-recognition', {enabled}),
   stop: () => request('POST', '/api/v1/stop', {}),
 };

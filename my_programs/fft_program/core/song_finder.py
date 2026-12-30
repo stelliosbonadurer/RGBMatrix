@@ -1,6 +1,7 @@
-"""Finds the song that is playing and its cover, for the album-art layer.
+"""Finds the song that is playing and its cover, for album-art layers and album themes.
 
-``SongFinder`` runs one thread while a layer keeps calling ``want()``. The thread keeps
+``SongFinder`` works only while the Song recognition switch allows it (``allow``) and a
+visible layer keeps calling ``want()``, in one thread of its own. The thread keeps
 references to the last 12 s of captured blocks (``AudioProcessor.keep_recent``, no
 second capture and no copy in the audio callback), decides when to look a song up
 (``LookupSchedule``), and asks the helper process (``core/song_helper.py``). ShazamIO,
@@ -8,8 +9,8 @@ the network, and image decoding stay in that process, so none of them can hold t
 one's GIL. See ADR-0011.
 
 The thread's own work here is a level reading four times a second and, per lookup, one
-join and conversion of those blocks. The render thread only reads ``cover`` and
-``state``, which are replaced whole.
+join and conversion of those blocks. The render thread only reads ``cover``,
+``colors``, and ``state``, which are replaced whole.
 """
 
 from __future__ import annotations
@@ -29,6 +30,8 @@ from typing import Any, Callable
 
 import numpy as np
 
+from core.album_palette import ThemeColors, album_themes
+
 HELPER_PYTHON = "/opt/rgb-matrix-album-art/bin/python"
 HELPER_PYTHON_ENVIRONMENT = "RGBMATRIX_ALBUM_ART_PYTHON"
 # Read now: once the matrix library drops to its own account, the checkout is closed.
@@ -40,8 +43,9 @@ TICK_SECONDS = 0.25
 UNWANTED_SECONDS = 5.0  # no visible layer for this long: stop listening
 REPLY_TIMEOUT = 40.0  # the helper gives up at 20 s, plus its slow first import
 
-# States a layer can show.
+# States a layer can show. NOT_ALLOWED: wanted, but the switch is off.
 OFF, LISTENING, FOUND, UNAVAILABLE = "off", "listening", "found", "unavailable"
+NOT_ALLOWED = "not_allowed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,7 +235,7 @@ def _cover(reply: dict[str, Any]) -> Cover | None:
 
 
 class SongFinder:
-    """One per AudioProcessor. Works only while ``want()`` keeps being called."""
+    """One per AudioProcessor. Works only while allowed and ``want()`` keeps being called."""
 
     def __init__(
         self,
@@ -241,7 +245,14 @@ class SongFinder:
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.cover: Cover | None = None
+        # The album themes' colors by theme name. They outlive the cover: silence or
+        # a miss leaves the bars as they were.
+        self.colors: dict[str, ThemeColors] | None = None
         self.state = OFF
+        self._allowed = False
+        # Why the last lookup got no answer ("limited", "error"), or None.
+        self._trouble: str | None = None
+        self._crashed = False
         self._audio = audio
         self._helper = SongHelper() if helper is None else helper
         self._clock = clock
@@ -250,10 +261,31 @@ class SongFinder:
         self._thread: threading.Thread | None = None
         self._told: str | None = None
 
+    def allow(self, allowed: bool) -> None:
+        """The Song recognition switch. A lookup under way finishes and is dropped."""
+        self._allowed = allowed
+
+    def status(self) -> str:
+        """For the page: a state, or the reason there is no song. Any thread."""
+        state = self.state
+        if not self._allowed or state == OFF:
+            return OFF
+        if state == NOT_ALLOWED:  # just turned on: the next frame or pass starts it
+            wanted = self._clock() - self._wanted_at <= UNWANTED_SECONDS
+            return LISTENING if wanted else OFF
+        if self._crashed:
+            return "stopped"
+        if state == LISTENING and self._trouble is not None:
+            return self._trouble
+        return state
+
     def want(self) -> None:
         """A visible layer shows the song: called every frame by the render thread."""
         self._wanted_at = self._clock()
         if self._thread is None:
+            if not self._allowed:
+                self.state = NOT_ALLOWED
+                return
             self._thread = threading.Thread(target=self._run, name="song-finder", daemon=True)
             self._thread.start()
 
@@ -262,6 +294,7 @@ class SongFinder:
             try:
                 self.step()
             except Exception as exc:  # never takes the display down
+                self._crashed = True
                 self._rest(UNAVAILABLE)
                 self._tell(f"Album art stopped: {type(exc).__name__}: {exc}")
                 return
@@ -274,12 +307,16 @@ class SongFinder:
             if self.state != OFF:
                 self._rest(OFF)
             return
+        if not self._allowed:
+            if self.state != NOT_ALLOWED:
+                self._rest(NOT_ALLOWED)
+            return
         if not self._helper.installed():
             if self.state != UNAVAILABLE:
                 self._rest(UNAVAILABLE)
                 self._tell("Album art needs ShazamIO: run deploy/album-art/install.sh")
             return
-        if self.state in (OFF, UNAVAILABLE):
+        if self.state in (OFF, UNAVAILABLE, NOT_ALLOWED):
             self._schedule = LookupSchedule()
             self._audio.keep_recent(SAMPLE_SECONDS)
             self.state = LISTENING
@@ -292,6 +329,8 @@ class SongFinder:
         samples = np.clip(self._audio.recent(seconds), -1.0, 1.0)
         pcm = (samples * 32767.0).astype("<i2").tobytes()
         reply = self._helper.ask(pcm, int(self._audio.sample_rate))
+        if not self._allowed:  # turned off meanwhile
+            return
         status = reply["status"]
         if status == "match":
             cover = _cover(reply)
@@ -302,18 +341,22 @@ class SongFinder:
         if schedule.answered(self._clock(), status):
             self._show(None)
         if status in ("match", "none"):
-            self._told = None
+            self._told = self._trouble = None
         else:
+            self._trouble = "limited" if status == "limited" else "error"
             self._tell(f"Album art lookup failed, trying again later: {reply.get('message')}")
 
     def _show(self, cover: Cover | None) -> None:
         shown = self.cover
         if cover is None or shown is None or cover.key != shown.key:
+            if cover is not None and cover.rgb is not None:
+                self.colors = album_themes(cover.rgb)
             self.cover = cover
         self.state = LISTENING if cover is None else FOUND
 
     def _rest(self, state: str) -> None:
         self.cover = None
+        self._trouble = None
         self.state = state
         self._audio.keep_recent(0.0)
         self._helper.close()
@@ -325,7 +368,15 @@ class SongFinder:
             print(message, flush=True)
 
 
+def finder_for(audio: Any) -> SongFinder:
+    """The one finder of this capture, shared by its layers and kept across updates."""
+    finder = audio.song_finder
+    if finder is None:
+        finder = audio.song_finder = SongFinder(audio)
+    return finder
+
+
 __all__ = [
-    "COVER_SIZE", "Cover", "FOUND", "LISTENING", "LookupSchedule", "OFF", "SongFinder",
-    "SongHelper", "UNAVAILABLE", "level_db",
+    "COVER_SIZE", "Cover", "FOUND", "LISTENING", "LookupSchedule", "NOT_ALLOWED", "OFF",
+    "SongFinder", "SongHelper", "UNAVAILABLE", "finder_for", "level_db",
 ]

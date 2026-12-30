@@ -288,8 +288,8 @@ short `label`, and a `group` from the descriptor's ordered `groups` list; a fiel
 that applies only sometimes carries `shown_when` (`{"field", "values"}`), for
 example peak color while `peak_enabled` is on (web-control-refactor D-053).
 
-`album-art` layers share one `SongFinder` per `AudioProcessor` (`core/song_finder.py`).
-It works only while a visible layer's `prepare` calls `want()` each frame: a hidden or
+`album-art` layers and album themes share one `SongFinder` per `AudioProcessor` (`core/song_finder.py`).
+It works only while the Song recognition switch allows it (below) and a visible layer's `prepare` calls `want()` each frame: a hidden or
 removed layer stops the listening, frees the kept sound, and ends the helper within 5 s.
 Its thread has `AudioProcessor.keep_recent` hold references to the last 12 s of captured
 blocks (one `deque.append` in the callback, no copy), reads the level four times a
@@ -301,6 +301,12 @@ The helper runs from `/opt/rgb-matrix-album-art` (`deploy/album-art/install.sh`;
 `RGBMATRIX_ALBUM_ART_PYTHON` names another interpreter), gets its source as an argument
 because the `daemon` account can't read the checkout, and gets none of the run's
 environment. The layer makes one Pillow image per cover and draws it with one `SetImage`.
+
+The switch is saved by the controller (`matrix_controller/song_recognition.py`, off by
+default). A launch gets it in `RGB_MATRIX_SONG_RECOGNITION`; a running FFT gets it in the
+`song_recognition` runtime operation, which the listener thread answers with the finder's
+status. Without it, a direct run looks nothing up. A lookup under way when it goes off
+finishes and its answer is dropped.
 
 Identities are deliberately separate (fft-modular-runtime M7 D-001/D-002):
 
@@ -426,6 +432,11 @@ and `contrast` peaks by it too (fft-frequency-projection D-017). Pillow-bulk fix
 it at 1.0, because it paints every layer from one table compiled from layer 0's
 theme (D-038). The color-stop built-ins (six `vice_*` and five Default themes) live in
 `themes/palettes.py`.
+The four `album*` themes (`themes/album.py`) follow the playing song: when a bars layer's
+theme or particle theme is one, its presentation calls `SongFinder.want()` and
+`AlbumTheme.update(finder.colors, now)` each frame. The finder's thread works the colors
+out once per song (`core/album_palette.py`); a theme swaps its 64-entry tables whole and
+fades between songs in 0.05 s steps.
 Adding a theme means defining it (a class, or a `color_stop_theme(...)` in
 `palettes.py`) and registering it in `themes/registry.py`; `test_fft_catalog` then
 prints the command that regenerates the page catalog. Only the FFT process validates theme names (`core/layer_plan.py`); the

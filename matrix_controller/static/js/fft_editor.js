@@ -13,6 +13,7 @@ import {announceSaved} from './fft_saved_assets.js';
 import {createBluetoothControls} from './fft_bluetooth_controls.js';
 import {createLayerGraph} from './fft_graph.js';
 import {createPresetControls} from './fft_preset_controls.js';
+import {createSongControls} from './fft_song_controls.js';
 import {createThemePicker} from './fft_theme_picker.js';
 import {createThemesEditor} from './fft_themes_editor.js';
 import {filesChangedSinceLaunch, parseValue} from './model.js';
@@ -20,6 +21,7 @@ import * as fft from './programs/fft.js';
 import * as bluetoothRules from './programs/fft_bluetooth.js';
 import * as fftLayout from './programs/fft_layout.js';
 import * as presetRules from './programs/fft_presets.js';
+import * as songRules from './programs/fft_song.js';
 import * as fftThemes from './programs/fft_themes.js';
 import {createField, h} from './ui.js';
 
@@ -114,6 +116,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   let matrixValues = null; // the stored matrix settings, for the bar count before launch
   let contextKey = ''; // the bin context the page last drew
   let refreshFrame = 0;
+  let songMayAsk = false; // the next redraw follows an edit, not a load
   let submitCount = 0; // so a preset reply that outlived a submit is dropped
 
   // ---- Analyzer row (D-065) -------------------------------------------------
@@ -186,13 +189,22 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       if (loaded) refreshAnalyzer();
     },
   });
+  const song = createSongControls({
+    rowOpen: () => analyzerRow.open,
+    changed: () => {
+      if (loaded) refreshAnalyzer();
+    },
+  });
   const analyzerRow = h('details', {className: 'panel analyzer-row'},
     h('summary', {}, h('span', {className: 'summary-title'}, 'Analyzer'), analyzerSummary),
-    h('div', {className: 'fields'}, sourceField, windowField, h('div', {className: 'field'}, restoreAnalyzer)),
+    h('div', {className: 'fields'}, sourceField, windowField, h('div', {className: 'field'}, restoreAnalyzer), song.element),
     h('h3', {className: 'subsection-title'}, 'Analysis · read-only'),
     factsTable,
     bluetooth.element);
-  analyzerRow.addEventListener('toggle', () => bluetooth.setRowOpen(analyzerRow.open));
+  analyzerRow.addEventListener('toggle', () => {
+    bluetooth.setRowOpen(analyzerRow.open);
+    song.setRowOpen(analyzerRow.open);
+  });
 
   // ---- Output backend (D-061) -------------------------------------------------
 
@@ -1260,6 +1272,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     });
     buildRows(layers);
     setOpen(null);
+    songMayAsk = true;
     refresh();
   }
 
@@ -1459,6 +1472,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       stopCalibration('Calibration cancelled because the draft changed.');
     }
     serverError = null;
+    songMayAsk = true;
     refresh();
   }
 
@@ -1610,6 +1624,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       rateAssumed ? `${rate} assumed` : rate,
       facts.fftSize ? `FFT ${facts.fftSize}` : null,
       windowSpec && Number.isFinite(analysisWindow) ? `${analysisWindow}-sample window` : null,
+      ...song.summaryParts(),
       ...bluetoothRules.summaryParts(btStatus),
     ].filter(Boolean).join(' · ');
   }
@@ -1622,6 +1637,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const count = draft.layers.length;
     const limit = fft.maxLayers(info);
 
+    song.noticeLayers(draft.layers.filter(layer => songRules.needsSong(layer, info)).map(layer => layer.uid),
+      {edited: songMayAsk});
+    songMayAsk = false;
     refreshAnalyzer();
 
     outputSelect.value = backend ?? '';
@@ -1757,6 +1775,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     async load(status) {
       lastStatus = status;
       const listing = presetControls.load(); // the preset list, alongside the catalog; never throws
+      song.load();
       bluetooth.load(); // once on page open (D-065); redraws the analyzer row when it answers
       catalog = await api.fftCatalog();
       setInfo(catalog.structure, false);

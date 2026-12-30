@@ -18,7 +18,7 @@ export const MAX_DISPLAY_NAME = 40;
 export const MAX_DOCUMENT_BYTES = 48 * 1024;
 export const AXES = ['height', 'column'];
 export const AXIS_LABELS = {height: 'By height (bottom to top)', column: 'By column (left to right)'};
-export const CATEGORY_LABELS = {default: 'Default', default_vice: 'Default Vice', custom: 'Custom'};
+export const CATEGORY_LABELS = {default: 'Default', default_vice: 'Default Vice', album: 'Album Cover', custom: 'Custom'};
 
 const NAME_PATTERN = /^my_[a-z0-9_]{1,29}$/;
 const NEW_STOPS = [{position: 0, color: [0, 64, 255]}, {position: 1, color: [255, 0, 128]}];
@@ -192,7 +192,7 @@ const LEADING_KEYS = Object.values(CATEGORY_LABELS).map(label => label.toLowerCa
 export const categoryKey = category => categoryLabel(categoryValue(category) || 'custom').toLowerCase();
 
 // `items` are {name, category, ...} in display order. Returns [{key, label, themes}]
-// with Default, Default Vice, and Custom first, then the rest by key; items keep
+// with Default, Default Vice, Album Cover, and Custom first, then the rest by key; items keep
 // their order inside a group. A heading is the built-in label when one applies,
 // otherwise the first item's spelling.
 export function groupThemes(items) {

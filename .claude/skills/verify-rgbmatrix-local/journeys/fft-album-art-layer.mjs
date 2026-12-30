@@ -3,7 +3,8 @@
 //
 //   bin/rgbm-browser journey journeys/fft-album-art-layer.mjs --name fft-album-art-layer
 
-export default async function ({ page, step, check, api, base, run }) {
+export default async function (ctx) {
+  const { page, step, check, api, base, run } = ctx;
   const sceneName = `Album art scene ${run.run_id}`;
   const layers = page.getByRole("region", { name: "Layers" });
   const scenes = page.getByRole("region", { name: "Scenes" });
@@ -11,6 +12,8 @@ export default async function ({ page, step, check, api, base, run }) {
   await step("add an album-art layer", async () => {
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
     await layers.locator("select").filter({ hasText: "music-automata" }).first().selectOption("album-art");
+    // It needs Song recognition, which asks; fft-song-recognition covers the switch.
+    ctx.answerDialogs = "dismiss";
     await layers.getByRole("button", { name: "+ Add layer" }).click();
     await layers.getByRole("button", { name: "Close art 2" }).waitFor();
     return layers;

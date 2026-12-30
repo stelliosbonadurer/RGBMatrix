@@ -129,6 +129,9 @@ class OriginalThemesUnchangedTests(unittest.TestCase):
         self.assertEqual(theme_field["default"], "ocean")
 
 
+ALBUM_THEMES = ("album", "album_contrast", "album_skyline", "album_vivid")
+
+
 class BuiltinPaletteThemeTests(unittest.TestCase):
     def test_registry_metadata_categorizes_badges_and_copy_sources(self) -> None:
         records = {record["name"]: record for record in get_theme_metadata()}
@@ -139,6 +142,8 @@ class BuiltinPaletteThemeTests(unittest.TestCase):
         self.assertEqual(
             {records[name]["category"] for name in VICE_THEMES}, {"default_vice"}
         )
+        self.assertEqual({records[name]["category"] for name in ALBUM_THEMES}, {"album"})
+        self.assertEqual(records["album"]["category_label"], "Album Cover")
         self.assertEqual(records["ocean"]["category_label"], "Default")
         self.assertEqual(records["vice_city"]["category_label"], "Default Vice")
         for name, record in records.items():
@@ -146,7 +151,7 @@ class BuiltinPaletteThemeTests(unittest.TestCase):
                 self.assertEqual(record["badge"][0]["position"], 0.0)
                 self.assertEqual(record["badge"][-1]["position"], 1.0)
                 self.assertTrue(all(len(stop["color"]) == 3 for stop in record["badge"]))
-                if name in ORIGINAL_THEMES:
+                if name in (*ORIGINAL_THEMES, *ALBUM_THEMES):
                     self.assertIsNone(record["copy_source"])
                 else:
                     source = record["copy_source"]

@@ -1444,6 +1444,19 @@ class LaunchStructureCheckTests(TempHostCase):
         self.assertIn("Launch structure: 2 layer(s): music-automata, current-bars",
                       result["results_markdown"])
 
+    def test_runs_follow_the_saved_song_recognition_switch(self):
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled):
+                host = FakeHost(Path(tempfile.mkdtemp(dir=self.root)))
+                host.argv_result = remote.Result(0, json.dumps({
+                    "argv": BASE_ARGV, "cwd": "/checkout/my_programs/fft_program",
+                    "python": PYTHON, "song_recognition": enabled}))
+                code, result, _ = _check(host)
+                self.assertEqual(code, remote.EXIT_OK, result.get("errors"))
+                for call in (c for c in host.calls if c[0] == "foreground"):
+                    self.assertEqual(call[3].get(remote.SONG_RECOGNITION_ENV),
+                                     "1" if enabled else None)
+
     def test_a_rejected_structure_fails_its_gate_with_the_reason(self):
         rejected = ("Launch structure rejected; running the default layer: "
                     "structure.layers[0].settings.bass_color: unknown color\n")
@@ -1492,6 +1505,8 @@ class LaunchStructureCheckTests(TempHostCase):
             sys.path.remove(str(REPO_ROOT))
         self.assertEqual(remote.LAUNCH_STRUCTURE_ENV,
                          runtime_transport.LAUNCH_STRUCTURE_ENVIRONMENT)
+        self.assertEqual(remote.SONG_RECOGNITION_ENV,
+                         runtime_transport.SONG_RECOGNITION_ENVIRONMENT)
         self.assertEqual(remote.MAX_LAUNCH_STRUCTURE_BYTES,
                          runtime_transport.MAX_LAUNCH_STRUCTURE_BYTES)
         self.assertEqual(pi_cycle.MAX_LAUNCH_STRUCTURE_BYTES,

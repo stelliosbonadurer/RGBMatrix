@@ -1,6 +1,7 @@
 """Theme registry and authoritative page metadata for FFT themes."""
 from typing import Any, Dict, Type, List
 
+from .album import ALBUM_THEMES
 from .base import BaseTheme
 from .color_stops import ColorStopTheme
 from .gradients import (
@@ -20,6 +21,7 @@ _THEME_REGISTRY: Dict[str, Type[BaseTheme]] = {}
 CATEGORY_LABELS = {
     "default": "Default",
     "default_vice": "Default Vice",
+    "album": "Album Cover",
     "custom": "Custom",
 }
 
@@ -76,6 +78,7 @@ def _register_builtin_themes():
         DynamicTheme,
         DynamicLateralGradientTheme,
         *PALETTE_THEMES,
+        *ALBUM_THEMES,
     ]
     for theme_class in builtin_themes:
         _THEME_REGISTRY[theme_class.name] = theme_class

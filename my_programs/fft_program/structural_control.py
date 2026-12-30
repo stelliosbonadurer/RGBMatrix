@@ -378,6 +378,7 @@ class StructuralRuntimeCoordinator:
         ],
         bridge: FrameBoundaryRuntimeBridge,
         deadline_seconds: float = 4.0,
+        song_finder: Any = None,
     ) -> None:
         self._controller = controller
         self._active_plan = active_plan
@@ -385,6 +386,7 @@ class StructuralRuntimeCoordinator:
         self._capabilities = capabilities
         self._compile_definition = compile_definition
         self._bridge = bridge
+        self._song_finder = song_finder
         self._deadline_seconds = float(deadline_seconds)
         if not self._deadline_seconds > 0:
             raise ValueError("structural deadline must be greater than zero")
@@ -532,6 +534,19 @@ class StructuralRuntimeCoordinator:
             raise RuntimeControlError("unavailable", str(exc)) from exc
         return {"layer_id": layer_id, **window}
 
+    def _song_recognition(self, payload: Any) -> dict[str, object]:
+        """Take the saved switch and answer what the song finder is doing (ADR-0011).
+
+        Here on the listener thread: the finder's own thread acts on it.
+        """
+
+        finder = self._song_finder
+        enabled = payload.get("enabled") if isinstance(payload, Mapping) else None
+        if finder is None or not isinstance(enabled, bool):
+            raise RuntimeControlError("invalid_value", "enabled must be true or false")
+        finder.allow(enabled)
+        return {"state": finder.status()}
+
     def handle_runtime_operation(self, operation: str, payload: Any) -> Any:
         """Run structural compilation here; bridge ordinary work to rendering."""
 
@@ -543,6 +558,8 @@ class StructuralRuntimeCoordinator:
             # Read and reset one projection's meter here, off the render thread
             # (fft-frequency-projection D-016).
             return self._levels(payload)
+        if operation == "song_recognition":
+            return self._song_recognition(payload)
         if operation != "command" or not isinstance(payload, Mapping):
             return self._bridge.handle(operation, payload)
         command = payload.get("command")

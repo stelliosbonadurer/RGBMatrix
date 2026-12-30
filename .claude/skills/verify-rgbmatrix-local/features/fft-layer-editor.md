@@ -40,6 +40,11 @@ Preconditions:
   settings, moves it under the bars, and reads the saved scene back.
 - **Album art layer.** `journeys/fft-album-art-layer.mjs` does the same for `album-art`
   (named `art 2`; Placement shows only for a smaller size). Finding a song needs audio.
+- **Album themes.** `journeys/fft-album-themes.mjs` opens the theme picker's Album Cover
+  group, picks `album_skyline`, and reads the saved scene back.
+- **Song recognition.** `journeys/fft-song-recognition.mjs` checks the switch under
+  Analyzer: off in a fresh run, a confirm when a layer or scene newly needs it, and kept
+  across a reload. It needs a fresh run.
 - **Particles.** `journeys/fft-particles.mjs` turns them on in `current-bars`, changes
   their settings, checks that a bad value is refused, and reads the saved scene back.
 - **Hide.** `layers.getByRole("checkbox", { name: "Show current-bars" }).uncheck()`. The

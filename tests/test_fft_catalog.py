@@ -169,7 +169,7 @@ class CatalogTests(unittest.TestCase):
         records = theme["choice_metadata"]
         self.assertEqual([record["name"] for record in records], theme["choices"])
         self.assertEqual(
-            {record["category"] for record in records}, {"default", "default_vice"}
+            {record["category"] for record in records}, {"album", "default", "default_vice"}
         )
         self.assertTrue(all(record["badge"] for record in records))
         copyable_defaults = {

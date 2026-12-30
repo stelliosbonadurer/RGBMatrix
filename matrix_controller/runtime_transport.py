@@ -49,6 +49,9 @@ MAX_LAUNCH_STRUCTURE_BYTES = 32 * 1024
 # tracked file when the variable is absent (D-043). The supervisor always strips an
 # inherited value, so only the store can supply one.
 PROGRAM_CONFIG_ENVIRONMENT = "RGB_MATRIX_PROGRAM_CONFIG"
+# "1" while the saved Song recognition switch is on (ADR-0011); absent means off. The
+# supervisor strips an inherited value, so only the saved switch can turn it on.
+SONG_RECOGNITION_ENVIRONMENT = "RGB_MATRIX_SONG_RECOGNITION"
 # The RGB matrix native library initializes GPIO as root, then deliberately drops
 # the visualization to the system ``daemon`` account. That child must be able to
 # traverse to and connect to the supervisor-owned endpoint after the UID change.

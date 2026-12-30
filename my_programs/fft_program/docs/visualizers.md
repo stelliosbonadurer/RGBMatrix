@@ -75,8 +75,10 @@ listens to the same sound as the visualizer (USB mic or Bluetooth), so it works 
 speaker or source. A full-size cover hides what is below it: move it under the bars.
 
 Install ShazamIO on the Pi once, from the checkout: `deploy/album-art/install.sh`
-(`uninstall.sh` removes it). Until then the layer shows a gray note with a red slash. A
-plain gray note means it is listening.
+(`uninstall.sh` removes it). Then turn on **Song recognition** under Analyzer on the
+Music FFT page: it is off at first, and adding this layer asks about it. Until both are
+done the layer shows a gray note with a red slash. A plain gray note means it is
+listening. The page's line under the switch says which it is.
 
 - **Look:** size (64, 48, 32, or 24 pixels), brightness, and the listening note.
 - **Placement:** for the smaller sizes, left, center, or right; top, middle, or bottom.

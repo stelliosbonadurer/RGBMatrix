@@ -52,6 +52,7 @@ from core import (
     current_bars_settings_from_runtime,
     resolve_audio_source,
 )
+from core.song_finder import finder_for
 from core.analysis_window import AnalysisWindowError, resolve_analysis_window
 from core.analyzer_registry import STANDARD_ANALYZER_TYPE
 from core.pacing import (
@@ -67,6 +68,7 @@ from matrix_controller.definitions import application_parameters
 from matrix_controller.runtime_transport import (
     LAUNCH_STRUCTURE_ENVIRONMENT,
     PROGRAM_CONFIG_ENVIRONMENT,
+    SONG_RECOGNITION_ENVIRONMENT,
     FrameBoundaryRuntimeBridge,
     RuntimeControlClient,
 )
@@ -241,6 +243,10 @@ def main():
         # AudioProcessor that owns capture and the FFT (and that telemetry reads).
         audio = cast(AudioProcessor, initial_layer_plan.primary_analyzer)
 
+        # The Song recognition switch; it can change later over the control channel.
+        song_finder = finder_for(audio)
+        song_finder.allow(os.environ.get(SONG_RECOGNITION_ENVIRONMENT) == "1")
+
         controller = FftRuntimeController(
             run_id=os.environ.get("RGB_MATRIX_RUN_ID", "local"),
         )
@@ -287,6 +293,7 @@ def main():
             capabilities=capabilities,
             compile_definition=compile_structural_definition,
             bridge=runtime_bridge,
+            song_finder=song_finder,
         )
         runtime_stop_event = threading.Event()
         runtime_thread = None

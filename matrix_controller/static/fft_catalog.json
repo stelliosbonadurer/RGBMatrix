@@ -226,6 +226,10 @@
         "group": "look",
         "type": "choice",
         "choices": [
+         "album",
+         "album_contrast",
+         "album_skyline",
+         "album_vivid",
          "amethyst",
          "aurora",
          "autumn",
@@ -247,6 +251,154 @@
         ],
         "default": "ocean",
         "choice_metadata": [
+         {
+          "name": "album",
+          "description": "The playing song's cover: its most used colors. Asks Shazam for the song",
+          "category": "album",
+          "category_label": "Album Cover",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             84,
+             78,
+             118
+            ]
+           },
+           {
+            "position": 0.5,
+            "color": [
+             136,
+             128,
+             195
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             196,
+             188,
+             255
+            ]
+           }
+          ],
+          "copy_source": null
+         },
+         {
+          "name": "album_contrast",
+          "description": "The playing song's cover: its two most different colors. Asks Shazam for the song",
+          "category": "album",
+          "category_label": "Album Cover",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             131,
+             146,
+             180
+            ]
+           },
+           {
+            "position": 0.3,
+            "color": [
+             131,
+             146,
+             180
+            ]
+           },
+           {
+            "position": 0.7,
+            "color": [
+             250,
+             208,
+             88
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             250,
+             208,
+             88
+            ]
+           }
+          ],
+          "copy_source": null
+         },
+         {
+          "name": "album_skyline",
+          "description": "The playing song's cover: its main colors from left to right. Asks Shazam for the song",
+          "category": "album",
+          "category_label": "Album Cover",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             60,
+             90,
+             255
+            ]
+           },
+           {
+            "position": 0.35,
+            "color": [
+             235,
+             70,
+             80
+            ]
+           },
+           {
+            "position": 0.7,
+            "color": [
+             225,
+             170,
+             110
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             250,
+             215,
+             120
+            ]
+           }
+          ],
+          "copy_source": null
+         },
+         {
+          "name": "album_vivid",
+          "description": "The playing song's cover: its most colorful colors. Asks Shazam for the song",
+          "category": "album",
+          "category_label": "Album Cover",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             36,
+             57,
+             255
+            ]
+           },
+           {
+            "position": 0.5,
+            "color": [
+             255,
+             78,
+             110
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             255,
+             190,
+             90
+            ]
+           }
+          ],
+          "copy_source": null
+         },
          {
           "name": "amethyst",
           "description": "Indigo (low) -> Violet -> Lavender (high)",
@@ -2226,6 +2378,10 @@
         "help": "Color theme for the particles alone: each takes its color at the particle's height.",
         "group": "particles",
         "choices": [
+         "album",
+         "album_contrast",
+         "album_skyline",
+         "album_vivid",
          "amethyst",
          "aurora",
          "autumn",
@@ -2877,7 +3033,7 @@
          "small"
         ],
         "default": "full",
-        "help": "The cover is 64, 48, 32, or 24 pixels wide. It hides the layers below it, so put a full one at the bottom. While this layer shows, the Pi sends a fingerprint of the sound (not a recording) to Shazam about once a minute."
+        "help": "The cover is 64, 48, 32, or 24 pixels wide. It hides the layers below it, so put a full one at the bottom. It needs Song recognition, a switch under Analyzer: while this layer shows, the Pi sends a fingerprint of the sound (not a recording) to Shazam about once a minute."
        },
        {
         "name": "brightness",
@@ -2900,7 +3056,7 @@
         "group": "cover_look",
         "type": "boolean",
         "default": true,
-        "help": "A small gray note while no song is found. A red slash through it means ShazamIO isn't installed on the Pi."
+        "help": "A small gray note while no song is found. A red slash through it means Song recognition is off, or ShazamIO isn't installed on the Pi."
        },
        {
         "name": "horizontal",

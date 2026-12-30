@@ -48,12 +48,14 @@ def _validate_stops(stops: Sequence[ColorStop], where: str) -> Tuple[ColorStop, 
     return tuple(checked)
 
 
-def build_lut(stops: Sequence[ColorStop], brightness_boost: float = 1.0) -> Tuple[RGB, ...]:
-    """Interpolate stops linearly in RGB into ``LUT_SIZE`` boosted colors."""
+def build_lut(
+    stops: Sequence[ColorStop], brightness_boost: float = 1.0, size: int = LUT_SIZE
+) -> Tuple[RGB, ...]:
+    """Interpolate stops linearly in RGB into ``size`` boosted colors."""
     table = []
     segment = 0
-    for index in range(LUT_SIZE):
-        ratio = index / _LUT_LAST
+    for index in range(size):
+        ratio = index / (size - 1)
         while segment < len(stops) - 2 and ratio > stops[segment + 1][0]:
             segment += 1
         (start, low), (end, high) = stops[segment], stops[segment + 1]
