@@ -1540,6 +1540,79 @@ class MacLaunchStructureTests(MacCommandTests):
         self.assertEqual(popen.calls, [])
 
 
+class PacingCheckTests(TempHostCase):
+    LOG = {"log": "Adaptive pacing: refresh 7.35 ms\n"}
+
+    def test_the_whole_sequence_runs_once_per_pacing_in_one_stop(self):
+        labels = ["direct-1-fixed", "pillow-bulk-1-fixed", "direct-2-fixed",
+                  "direct-1-adaptive", "pillow-bulk-1-adaptive", "direct-2-adaptive"]
+        host = self.host(behaviour={label: self.LOG for label in labels[3:]})
+        code, result, _ = _check(host, "--pacing", "fixed,adaptive")
+        self.assertEqual(code, remote.EXIT_OK, result.get("errors"))
+        runs = [call for call in host.calls if call[0] == "foreground"]
+        self.assertEqual([call[1] for call in runs], labels)
+        self.assertEqual([call[3][remote.PACING_ENV] for call in runs],
+                         ["fixed"] * 3 + ["adaptive"] * 3)
+        self.assertEqual([item["pacing"] for item in result["runs"]],
+                         ["fixed"] * 3 + ["adaptive"] * 3)
+        self.assertEqual(host.names().count("stop"), 1)
+
+    def test_repeated_pacings_get_their_own_labels(self):
+        paced = remote.paced_runs([("direct-1", "direct", None, 30.0, None)],
+                                  ["fixed", "adaptive", "adaptive", "fixed"])
+        self.assertEqual([run[0] for run, _ in paced],
+                         ["direct-1-fixed", "direct-1-adaptive",
+                          "direct-1-adaptive-2", "direct-1-fixed-2"])
+
+    def test_an_adaptive_run_that_never_took_hold_fails(self):
+        host = self.host(behaviour={"direct-1-adaptive": {
+            "log": "Adaptive pacing off: no steady refresh to aim at\n"}})
+        code, result, _ = _run(host, "check", HEAD[:7], "--modes", "direct", "--settle", "5",
+                               "--duration", "30", "--max-samples", "10000",
+                               "--pacing", "adaptive")
+        self.assertEqual(code, remote.EXIT_GATE_FAILED)
+        self.assertEqual(result["runs"][0]["failed_gates"], ["pacing_applied"])
+
+    def test_without_the_option_nothing_changes(self):
+        host = self.host()
+        code, result, _ = _check(host)
+        self.assertEqual(code, remote.EXIT_OK, result.get("errors"))
+        for call in (c for c in host.calls if c[0] == "foreground"):
+            self.assertNotIn(remote.PACING_ENV, call[3])
+        for item in result["runs"]:
+            self.assertNotIn("pacing_applied", item["gates"])
+
+    def test_an_unknown_pacing_is_refused_before_changes(self):
+        host = self.host()
+        for bad in ("quick", "", "fixed,"):
+            with self.subTest(bad=bad):
+                code, result, _ = _check(host, "--pacing", bad)
+                self.assertEqual(code, remote.EXIT_REFUSED)
+                self.assertIn("pacing must be", result["refused"])
+                self.assertNotIn("stop", host.names())
+
+    def test_the_tool_and_the_program_agree(self):
+        root = Path(__file__).resolve().parents[1] / "my_programs/fft_program"
+        source = (root / "core/pacing.py").read_text()
+        self.assertIn(f'PACING_ENVIRONMENT = "{remote.PACING_ENV}"', source)
+        for name in remote.PACINGS:
+            self.assertIn(f'_PACING = "{name}"', source)
+        self.assertIn(f'print(f"{remote.ADAPTIVE_APPLIED_PREFIX}',
+                      (root / "main.py").read_text())
+
+
+class MacPacingArgumentTests(MacCommandTests):
+    def test_check_forwards_the_pacings_and_rejects_unknown_ones(self):
+        popen = FakePopen(result={"command": "check"})
+        code, _ = self.main(["check", HEAD[:7], "--pacing", "fixed,adaptive"], popen)
+        self.assertEqual(code, 0)
+        self.assertTrue(popen.calls[0][0][-1].endswith("--pacing fixed,adaptive"))
+        popen = FakePopen()
+        with self.assertRaises(SystemExit), unittest.mock.patch("sys.stderr", io.StringIO()):
+            self.main(["check", HEAD, "--pacing", "quick"], popen)
+        self.assertEqual(popen.calls, [])
+
+
 class MacWindowArgumentTests(MacCommandTests):
     def test_check_forwards_the_window_and_run_plan_windows(self):
         popen = FakePopen(result={"command": "check"})

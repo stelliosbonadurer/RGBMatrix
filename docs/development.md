@@ -303,6 +303,11 @@ choices (read with the argv), a checkout that has no such parameter (before
 `631b8a2`), or an argv without the flag. Without a window, runs use the controller's
 value (512 by default).
 
+**Pacing.** `check --pacing fixed,adaptive` repeats all the runs once per value, in
+order, under one service stop, with `RGBMATRIX_FFT_PACING` set and the value added to
+each label (`direct-1-adaptive`). An adaptive run also has a `pacing_applied` gate on
+the run log's "Adaptive pacing: refresh" line, so a checkout without it fails.
+
 **Exit codes** are in the `pi_cycle.py` module docstring. Nothing rolls back
 automatically. `deploy` prints `restore <previous>` for you to run
 if you choose.

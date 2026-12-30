@@ -77,6 +77,10 @@ LAUNCH_REJECTED_PREFIX = "Launch structure rejected"
 # unchanged parts of measurement-plan.md, A-1 to A-3 and A-6 to A-8).
 EXPERIMENT_ENV = "RGBMATRIX_FFT_MATRIX_PROCESS_EXPERIMENT"
 OUTPUT_PATH_ENV = "RGBMATRIX_FFT_OUTPUT_PATH"
+# How the FFT pauses between frames, and the log line that shows adaptive took hold.
+PACING_ENV = "RGBMATRIX_FFT_PACING"
+PACINGS = ("fixed", "adaptive")
+ADAPTIVE_APPLIED_PREFIX = "Adaptive pacing: refresh "
 MEASURE_EVIDENCE_PREFIX = "fft-step4-matrix-process-v2-"
 # (label, topology, backend), in the approved symmetric order.
 MEASURE_SEQUENCE = (
@@ -853,6 +857,32 @@ def planned_runs(
     return runs
 
 
+def paced_runs(
+    runs: Sequence[PlannedRun], pacings: Optional[Sequence[str]]
+) -> list[tuple[PlannedRun, Optional[str]]]:
+    """The whole sequence once per pacing, in order, with the pacing in each label."""
+
+    if not pacings:
+        return [(run, None) for run in runs]
+    counts: dict[str, int] = {}
+    paced = []
+    for pacing in pacings:
+        for label, *rest in runs:
+            base = f"{label}-{pacing}"
+            counts[base] = counts.get(base, 0) + 1
+            suffix = f"-{counts[base]}" if counts[base] > 1 else ""
+            paced.append(((f"{base}{suffix}", *rest), pacing))
+    return paced
+
+
+def adaptive_pacing_applied(log_path: Path) -> bool:
+    try:
+        lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return False
+    return any(line.strip().startswith(ADAPTIVE_APPLIED_PREFIX) for line in lines)
+
+
 def _throttle_gate(value: Optional[int], baseline: Optional[int]) -> tuple[bool, str]:
     if value is None:
         return False, "throttle state unknown"
@@ -951,6 +981,10 @@ def evaluate_run(run: dict[str, Any], summary: Optional[dict[str, Any]],
         gates["launch_structure_applied"] = run["launch_structure_applied"] is True
         if run.get("launch_structure_rejected"):
             notes.append(run["launch_structure_rejected"])
+    if "pacing_applied" in run:
+        gates["pacing_applied"] = run["pacing_applied"] is True
+        if not gates["pacing_applied"]:
+            notes.append("adaptive pacing not confirmed in the run log")
 
     return {
         "label": run["label"],
@@ -958,6 +992,7 @@ def evaluate_run(run: dict[str, Any], summary: Optional[dict[str, Any]],
         "source": run.get("source"),
         "duration": run.get("duration"),
         "window": run.get("window"),
+        "pacing": run.get("pacing"),
         "block_size": block_size,
         "window_mismatch": window_mismatch,
         "returncode": run.get("returncode"),
@@ -1256,9 +1291,12 @@ def parse_run_plan(text: str) -> list[RunPlanEntry]:
 def _validate_check_args(modes: Sequence[str], settle: float, duration: float,
                          max_samples: int,
                          run_plan: Optional[Sequence[RunPlanEntry]] = None,
-                         analysis_window: Optional[int] = None) -> None:
+                         analysis_window: Optional[int] = None,
+                         pacings: Optional[Sequence[str]] = None) -> None:
     if not modes:
         raise Refused("no modes given")
+    if pacings is not None and (not pacings or set(pacings) - set(PACINGS)):
+        raise Refused(f"pacing must be a comma list of: {', '.join(PACINGS)}")
     unknown = sorted(set(modes) - set(OUTPUT_MODES))
     if unknown:
         raise Refused(f"unknown modes: {', '.join(unknown)}")
@@ -1390,11 +1428,12 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
               run_plan: Optional[Sequence[RunPlanEntry]] = None,
               analysis_window: Optional[int] = None,
               launch_structure: Optional[str] = None,
+              pacings: Optional[Sequence[str]] = None,
               install_signals: bool = True) -> int:
     payload: dict[str, Any] = {"command": "check"}
     try:
         _validate_check_args(modes, settle, duration, max_samples, run_plan,
-                             analysis_window)
+                             analysis_window, pacings)
         structure_document = (
             parse_launch_structure(launch_structure)
             if launch_structure is not None else None
@@ -1414,6 +1453,8 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
         if run_plan is not None:
             _with_audio_source(launch["argv"], run_plan[0][0])
         _check_windows(launch, runs_to_execute)
+        paced = paced_runs(runs_to_execute, pacings)
+        runs_to_execute = [run for run, _ in paced]
     except Refused as exc:
         payload["refused"] = str(exc)
         report.line(f"refused: {exc}")
@@ -1461,11 +1502,11 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
             if stopped.returncode != 0:
                 raise RuntimeError(f"service stop failed: {stopped.stderr.strip()}")
             report.line(f"stopped   {host.unit}")
-            for label, mode, source, run_duration, window in runs_to_execute:
+            for (label, mode, source, run_duration, window), pacing in paced:
                 if report.stdout_broken:
                     runs.append({"label": label, "mode": mode, "source": source,
                                  "duration": run_duration, "window": window,
-                                 "skipped": True,
+                                 "pacing": pacing, "skipped": True,
                                  "error": "skipped: the Mac side disconnected"})
                     continue
                 base_argv = (
@@ -1486,6 +1527,8 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
                        "RGBMATRIX_STATE_DIR": str(run_dir / "state")}
                 if launch_structure is not None:
                     env[LAUNCH_STRUCTURE_ENV] = launch_structure
+                if pacing is not None:
+                    env[PACING_ENV] = pacing
                 commands[label] = {"argv": argv, "env": env}
                 write_commands()
                 report.line(
@@ -1497,6 +1540,7 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
                     "source": source,
                     "duration": run_duration,
                     "window": window,
+                    "pacing": pacing,
                 }
                 runs.append(record)
                 record.update(host.run_foreground(
@@ -1509,6 +1553,9 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
                     record["launch_structure_applied"] = applied
                     if rejected is not None:
                         record["launch_structure_rejected"] = rejected
+                if pacing == "adaptive":
+                    record["pacing_applied"] = adaptive_pacing_applied(
+                        evidence_dir / f"{label}.log")
                 record["throttled"] = _parse_throttled(
                     host.run(["vcgencmd", "get_throttled"]).stdout
                 )
@@ -1568,7 +1615,8 @@ def cmd_check(host: PiHost, report: Reporter, *, sha: str, modes: Sequence[str],
         evaluations.append(evaluate_run(record, summary, before["throttled"]))
 
     passed = healthy and not errors and all(not item["failed_gates"] for item in evaluations)
-    comparison = window_comparison(evaluations)
+    # Its reference runs would mix pacings.
+    comparison = [] if pacings else window_comparison(evaluations)
     context = {
         "sha": target, "stamp": stamp, "settle": settle, "duration": duration,
         "duration_detail": (
@@ -2615,6 +2663,7 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--analysis-window", type=int)
     check.add_argument("--max-samples", type=int, required=True)
     check.add_argument("--launch-structure")
+    check.add_argument("--pacing")
     measure = sub.add_parser("measure-split")
     measure.add_argument("baseline")
     measure.add_argument("candidate")
@@ -2650,6 +2699,7 @@ def main(argv: Optional[Sequence[str]] = None,
         settle=args.settle, duration=args.duration, max_samples=args.max_samples,
         run_plan=args.run_plan, analysis_window=args.analysis_window,
         launch_structure=args.launch_structure,
+        pacings=None if args.pacing is None else args.pacing.split(","),
     )
 
 

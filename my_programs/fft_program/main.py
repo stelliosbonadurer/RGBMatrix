@@ -54,6 +54,13 @@ from core import (
 )
 from core.analysis_window import AnalysisWindowError, resolve_analysis_window
 from core.analyzer_registry import STANDARD_ANALYZER_TYPE
+from core.pacing import (
+    ADAPTIVE_PACING,
+    PACING_ENVIRONMENT,
+    AdaptivePacer,
+    PacingError,
+    resolve_pacing,
+)
 from themes import list_themes
 from themes.custom import load_custom_themes
 from matrix_controller.definitions import application_parameters
@@ -155,6 +162,10 @@ def main():
     # Validate telemetry before touching audio or the matrix. Telemetry is
     # None unless --telemetry-out is given; configuration errors exit with code 2.
     output_path = os.environ.get(OUTPUT_PATH_ENVIRONMENT, DIRECT_OUTPUT_PATH)
+    try:
+        pacing = resolve_pacing(os.environ.get(PACING_ENVIRONMENT))
+    except PacingError as exc:
+        app.parser.error(str(exc))
     try:
         check_retired_environment(os.environ)
         telemetry = telemetry_from_args(args, output_mode=output_path)
@@ -301,6 +312,14 @@ def main():
                         "Launch structure rejected; running the default layer: "
                         f"{error['path']}: {error['message']}"
                     )
+            pacer = None
+            if pacing == ADAPTIVE_PACING:
+                pacer = AdaptivePacer(settings.audio.sleep_delay)
+                pacer.measure(app.swap_canvas)
+                if pacer.refresh > 0.0:
+                    print(f"Adaptive pacing: refresh {pacer.refresh * 1000:.2f} ms")
+                else:
+                    print("Adaptive pacing off: no steady refresh to aim at")
             if telemetry is not None:
                 telemetry.arm(audio)
             if runtime_client is not None:
@@ -367,9 +386,13 @@ def main():
                     draw_completed_ns = time.perf_counter_ns()
                 
                 # Swap buffers
+                if pacer is not None:
+                    pacer.drawn()
                 if measure_frame:
                     swap_started_ns = time.perf_counter_ns()
                 app.swap_canvas()
+                if pacer is not None:
+                    pacer.swapped()
                 if measure_frame:
                     swap_completed_ns = time.perf_counter_ns()
                     if telemetry.record_frame(
@@ -388,8 +411,11 @@ def main():
                 # After telemetry's swap timestamps, so its latencies stay unchanged.
                 frame_counter.record_swap(audio.last_acquired_analysis_sequence)
 
-                # Frame delay
-                time.sleep(settings.audio.sleep_delay)
+                # Frame delay: the audio threads' window, as a swap holds the GIL
+                if pacer is not None:
+                    pacer.pause()
+                else:
+                    time.sleep(settings.audio.sleep_delay)
 
 
     except KeyboardInterrupt:

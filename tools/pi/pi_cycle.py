@@ -9,6 +9,7 @@
                                               [--analysis-window <samples>]
                                               [--run-plan source:mode:s[:window],...]
                                               [--launch-structure <file.json>]
+                                              [--pacing fixed,adaptive]
     python3 tools/pi/pi_cycle.py restore <ref>
     python3 tools/pi/pi_cycle.py measure-split <baseline> <candidate> \
         --expect-start <sha> --audio-note "..."
@@ -245,6 +246,13 @@ def _modes(text: str) -> list[str]:
     return modes
 
 
+def _pacings(text: str) -> list[str]:
+    pacings = [pacing.strip() for pacing in text.split(",")]
+    if set(pacings) - {"fixed", "adaptive"}:
+        raise argparse.ArgumentTypeError("pacing must be a comma list of fixed, adaptive")
+    return pacings
+
+
 def _run_plan(text: str) -> list[tuple[str, str, float, Optional[int]]]:
     """Parse ``source:mode:seconds[:window]`` entries for one check (D-017).
 
@@ -357,6 +365,13 @@ def build_parser() -> argparse.ArgumentParser:
              " a run fails unless the FFT log shows it was applied. Default: the"
              " controller's default layer.",
     )
+    check.add_argument(
+        "--pacing",
+        type=_pacings,
+        help="Comma list of RGBMATRIX_FFT_PACING values (fixed, adaptive). All the runs"
+             " repeat once per value, in order, under one service stop. Default: unset,"
+             " which is fixed.",
+    )
     check.add_argument("--settle", type=_nonnegative_float, default=5.0,
                        help="Unmeasured warm-up seconds per run.")
     check.add_argument("--max-samples", type=_positive_int, default=100000,
@@ -442,6 +457,8 @@ def main(argv: Optional[Sequence[str]] = None, *,
         if args.launch_structure is not None:
             check_args.extend(["--launch-structure",
                                load_launch_structure(args.launch_structure)])
+        if args.pacing is not None:
+            check_args.extend(["--pacing", ",".join(args.pacing)])
         code, result = run_remote(target, check_args, popen=popen, out=out)
         if result and result.get("results_markdown"):
             _print(out)

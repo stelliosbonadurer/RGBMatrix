@@ -184,8 +184,16 @@ render thread (main loop)
          each visible layer runs its own ScalingProcessor, release
     -> frame_plan.draw_frame(canvas): backend begin, layers bottom→top, backend end
     -> SwapOnVSync(); [telemetry record]; frame_counter.record_swap(seq)
-    -> sleep(settings.audio.sleep_delay = 5 ms)
+    -> sleep(settings.audio.sleep_delay = 5 ms)                 [or AdaptivePacer.pause()]
 ```
+
+The sleep is the audio threads' one sure window, because `SwapOnVSync` holds the GIL
+until the refresh. `RGBMATRIX_FFT_PACING=adaptive` (`core/pacing.py`; default `fixed`)
+sizes it instead: it times the panel's refresh with a few swaps at launch, then sleeps
+as long as it can while the frame, going by the third longest of the last 32, is ready
+1 ms before a refresh, and never less than 1 ms. It takes one more refresh a frame at
+once when the work needs it, and one fewer only after 60 roomy frames. If the swaps
+show no steady refresh it keeps the fixed sleep and prints "Adaptive pacing off".
 
 Properties that the tests and lessons depend on:
 
