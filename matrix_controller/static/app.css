@@ -1353,7 +1353,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 /* ---- Color Driver (ADR-0016) ------------------------------------------------------------- */
 
 .wheel-box { position: relative; width: min(100%, 340px); margin: 8px auto; }
-.wheel-box canvas { display: block; width: 100%; touch-action: none; cursor: crosshair; }
+.wheel-box canvas { display: block; width: 100%; cursor: crosshair; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } /* color_wheel.js says which touch scrolls */
 .wheel-box svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .wheel-box circle { stroke: #fff; stroke-width: 3; paint-order: stroke; }
 .wheel-box text { fill: #000; font-size: 12px; font-weight: 800; text-anchor: middle; }
@@ -1364,6 +1364,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .wheel-box .mark-running circle { stroke-width: 1.5; opacity: 0.75; }
 .wheel-box line { stroke: rgb(255 255 255 / 35%); stroke-width: 1.5; }
 .driver-wide { width: 100%; margin-top: 12px; }
+.driver-slider input { touch-action: pan-y; }
 .driver-page { display: flex; flex-direction: column; } /* a bar that sticks needs a tall parent */
 /* Two lines high whatever it says, so the wheel under it never moves. */
 .wheel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 48px; margin-top: 10px; }
@@ -1400,7 +1401,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .line-head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; color: var(--muted); font-size: 13px; }
 .line { position: relative; height: 22px; }
 .line i { position: absolute; inset: 0; border-radius: 5px; }
-.line b { position: absolute; top: -9px; width: 40px; height: 40px; margin-left: -20px; touch-action: none; cursor: ew-resize; }
+.line b { position: absolute; top: -9px; width: 40px; height: 40px; margin-left: -20px; touch-action: pan-y; cursor: ew-resize; }
 .line b::before { content: ''; position: absolute; inset: 6px 13px; border: 2px solid #fff; border-radius: 6px; background: var(--dot); box-shadow: 0 0 0 1px #000; }
 .line b.half::before { inset: 12px; border-radius: 3px; transform: rotate(45deg); }
 .line-saved { margin-bottom: 10px; font-size: 14px; overflow-wrap: anywhere; }

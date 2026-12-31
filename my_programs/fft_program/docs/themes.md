@@ -121,6 +121,8 @@ a theme and back keeps the color where it was steered.
   Color 1's bars; a legend under the wheel names them. The disc has the shade of all of them: softer to
   stronger from left to right, bright to deep from top to bottom. Tap a color or drag a dot. Dragging
   Color 2, 3, or 4 changes the distance; one that the scheme fixes turns the whole wheel.
+  On a phone only the dots can be dragged; a swipe that starts anywhere else on the wheel scrolls the page, as does
+  one up or down over a line's handle or a slider.
 - **The lines** show each color from the bottom of the bars to the top, with three handles to drag, or places
   from 0 to 100 to type. The bottom color is solid up to the left handle and the top color from the right
   one. The middle one is the crossover, where they are mixed half and half; it keeps its share of the way when

@@ -59,6 +59,25 @@ export default async function (ctx) {
     check((await running()).layers[0].settings.theme === theme, `the layer hasn't got ${theme}`);
   }
 
+  // A finger that starts at a place in an element (0 to 1 across and down) and goes so far.
+  const touch = await page.context().newCDPSession(page);
+  async function swipe(selector, [across, down], [x, y]) {
+    const target = page.locator(selector).first();
+    await target.evaluate((one) => one.scrollIntoView({ block: "center" }));
+    const box = await target.boundingBox();
+    const from = { x: box.x + box.width * across, y: box.y + box.height * down };
+    const send = (type, touchPoints) => touch.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const before = await page.evaluate(() => scrollY);
+    await send("touchStart", [from]);
+    for (let part = 1; part <= 8; part += 1) {
+      await send("touchMove", [{ x: from.x + (x * part) / 8, y: from.y + (y * part) / 8 }]);
+      await page.waitForTimeout(16);
+    }
+    await send("touchEnd", []);
+    await page.waitForTimeout(200);
+    return (await page.evaluate(() => scrollY)) - before; // how far the page scrolled
+  }
+
   const field = (name) => page.locator(`#source-fields [data-name="${name}"]`);
   // Until the running structure's colors are so.
   async function shared(what, holds) {
@@ -234,6 +253,42 @@ export default async function (ctx) {
     check(!(await go.isVisible()), "the pick is still there");
     check(hues(await colors())[0] === 250, "it was sent");
     return page.locator("#driver");
+  });
+
+  await step("a finger scrolls the page over the wheel, a line, and a slider, and changes nothing", async () => {
+    const summary = page.locator("#driver .driver-fine summary");
+    await summary.click();
+    const hue = await page.locator("#hue").inputValue();
+    for (const [what, selector, at] of [["the ring", "#wheel", [0.5, 0.06]], ["the disc", "#wheel", [0.4, 0.6]],
+      ["the corner", "#wheel", [0.03, 0.97]], ["a handle", "#preview-color1", [0.01, 0.5]], ["a slider", "#hue", [0.3, 0.5]]]) {
+      const far = await swipe(selector, at, [0, -120]);
+      check(far > 60, `${what} let the page scroll only ${far}`);
+      check(!(await go.isVisible()) && (await page.locator("#hue").inputValue()) === hue, `${what} changed something`);
+    }
+    return page.locator("#driver");
+  });
+
+  await step("a finger drags a dot, a handle, and a slider, and a tap picks", async () => {
+    const place = (hueAt, track) => { // on the wheel, 0 to 1
+      const angle = ((hueAt - 119) * Math.PI) / 180;
+      return [0.5 + (track / 320) * Math.cos(angle), 0.5 + (track / 320) * Math.sin(angle)];
+    };
+    const undone = async (what) => {
+      check(await go.isVisible(), `${what} changed nothing`);
+      await button("Undo").click();
+    };
+    check(Math.abs(await swipe("#wheel", place(250, BARS), [40, -60])) < 2, "the page scrolled under a dot");
+    await undone("the dot");
+    await swipe("#preview-color1", [0.01, 0.5], [80, 0]);
+    check(Number(await page.getByLabel("Solid up to").inputValue()) > 15, "the handle stayed");
+    await undone("the handle");
+    await swipe("#hue", [0.7, 0.5], [30, 0]);
+    await undone("the slider");
+    await swipe("#wheel", place(70, BARS), [0, 0]);
+    await go.filter({ hasText: "Transition: orange" }).waitFor();
+    await undone("the tap");
+    await page.locator("#driver .driver-fine summary").click();
+    return page.locator("#wheel-box");
   });
 
   await step("the top of the bars follows in a scheme of its own", async () => {

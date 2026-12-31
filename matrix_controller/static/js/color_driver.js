@@ -9,7 +9,7 @@ import {api} from './api.js';
 import {createQuickChange} from './fft_quick_change.js';
 import {createThemeList, createThemePicker} from './fft_theme_picker.js';
 import {announceSaved} from './fft_saved_assets.js';
-import {CENTER, DISC, RING_IN, createWheel, dial, mark, onDisc, onRing, svg} from './color_wheel.js';
+import {CENTER, DISC, RING_IN, createWheel, dial, isNear, mark, onDisc, onRing, svg} from './color_wheel.js';
 import * as map from './programs/color_map.js';
 import {descriptorFor, isShown, lockedNames, settingParameter} from './programs/fft.js';
 import {colorsDescriptor, layerThemes, partThemes, plainChoices, plainMetadata, takesPart} from './programs/fft_colors.js';
@@ -141,7 +141,6 @@ function take({x, y}) {
   }).filter(([far, , reach]) => far <= reach).sort((one, other) => one[0] - other[0]);
   if (!near.length) return 'tap';
   const name = near[0][1];
-  if (free() && (name === 'top' || name === 'bottom')) chosen = name === 'top' ? 1 : 0;
   return name;
 }
 
@@ -261,6 +260,12 @@ function buildSliders() {
   for (const [name, {label, min = 0, max, write, host = 'sliders'}] of Object.entries(SLIDERS)) {
     const input = h('input', {id: name, type: 'range', min: String(min), max: String(max), step: '1',
       onInput: () => pick(write(Number(input.value)))});
+    // A swipe that scrolls the page may have moved it first: then it goes back.
+    let from = null;
+    input.addEventListener('pointerdown', () => { from = look(); });
+    input.addEventListener('pointercancel', () => {
+      if (!same(look(), from)) pick(from);
+    });
     $(host).append(h('div', {className: 'field driver-slider', id: `${name}-row`},
       h('div', {className: 'field-head'}, h('label', {className: 'field-label', for: name}, label),
         h('span', {id: `${name}-value`, className: 'meta'})), input));
@@ -318,6 +323,10 @@ function drawLines() {
   $('place-even').hidden = map.isEven(shown);
 }
 
+// A finger that goes up or down scrolls the page instead, and puts a handle back.
+$('previews').addEventListener('pointercancel', () => {
+  if (sliding) pick(sliding.from);
+});
 // The handle nearest the finger moves. Of some at one place, the way the finger goes says which.
 const SAME_PLACE = 2;
 let sliding = null;
@@ -773,9 +782,15 @@ buildDials();
 buildLines();
 
 const steering = {
+  grabs(place) {
+    if (!report) return false;
+    const what = take(place);
+    return what === 'shade' ? isNear(onDisc(point()), place) : what !== 'tap';
+  },
   down(place) {
     if (!report) return;
     held = take(place);
+    if (free() && (held === 'top' || held === 'bottom')) chosen = held === 'top' ? 1 : 0;
     if (held === 'tap' || held === 'shade') drag(place); // a dot only moves when dragged
     else refresh();
   },

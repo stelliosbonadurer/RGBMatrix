@@ -4,7 +4,7 @@
 // The page's one wheel is lent to it (color_wheel.js) while it shows.
 
 import {api} from './api.js';
-import {CENTER, DISC, RING_IN, dial, isDark, mark, onDisc, onRing, svg} from './color_wheel.js';
+import {CENTER, DISC, RING_IN, dial, isDark, isNear, mark, onDisc, onRing, svg} from './color_wheel.js';
 import {announceSaved, onSaved, onShownAgain} from './fft_saved_assets.js';
 import {badgeTile, categoryDisclosures, categoryMemory} from './fft_theme_picker.js';
 import * as map from './programs/color_map.js';
@@ -207,6 +207,10 @@ function buildSliders() {
         during(write(Number(input.value)));
       },
       onChange: finish});
+    input.addEventListener('pointercancel', () => { // the page scrolls instead
+      if (before) setDraft(before);
+      before = null;
+    });
     $('sliders').append(h('div', {className: 'field driver-slider', id: `theme-${name}-field`},
       h('div', {className: 'field-head'}, h('label', {className: 'field-label', for: `theme-${name}`}, label),
         h('span', {id: `theme-${name}-value`, className: 'meta'})), input));
@@ -374,22 +378,26 @@ function drag({x, y}) {
     : {hue: map.hueAt(x, y), strength: Math.max(0.3, color().strength)};
   during(maker.recolored(list(), chosen, change));
 }
+const onShades = place => Math.hypot(place.x, place.y) < (DISC + RING_IN) / 2;
+// The color whose dot on the ring is at a place, or -1.
+function dotAt(place) {
+  const [near] = list().colors.map((item, index) => {
+    const dot = onRing(item.hue, TRACK);
+    const far = Math.hypot(dot.x - CENTER - place.x, dot.y - CENTER - place.y);
+    return [item.strength < 0.08 ? Infinity : far - (index === chosen ? 6 : 0), index];
+  }).sort((one, other) => one[0] - other[0]);
+  return near[0] <= REACH ? near[1] : -1;
+}
 const picking = {
+  grabs: place => (onShades(place) ? isNear(onDisc(color(), maker.DARKEST), place) : dotAt(place) >= 0),
   down(place) {
     begin();
-    if (Math.hypot(place.x, place.y) < (DISC + RING_IN) / 2) held = 'shade';
-    else {
-      held = 'hue';
-      const [near] = list().colors.map((item, index) => {
-        const dot = onRing(item.hue, TRACK);
-        const far = Math.hypot(dot.x - CENTER - place.x, dot.y - CENTER - place.y);
-        return [item.strength < 0.08 ? Infinity : far - (index === chosen ? 6 : 0), index];
-      }).sort((one, other) => one[0] - other[0]);
-      if (near[0] <= REACH) { // a dot only moves when dragged
-        [, chosen] = near;
-        refresh();
-        return;
-      }
+    held = onShades(place) ? 'shade' : 'hue';
+    const dot = held === 'hue' ? dotAt(place) : -1;
+    if (dot >= 0) { // it only moves when dragged
+      chosen = dot;
+      refresh();
+      return;
     }
     drag(place);
   },

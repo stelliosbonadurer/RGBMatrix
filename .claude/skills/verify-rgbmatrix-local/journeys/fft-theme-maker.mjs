@@ -74,6 +74,38 @@ export default async function (ctx) {
     return page.getByRole("main");
   });
 
+  await step("a finger scrolls the page over the wheel and a slider, and a tap picks", async () => {
+    const touch = await page.context().newCDPSession(page);
+    const send = (type, touchPoints) => touch.send("Input.dispatchTouchEvent", { type, touchPoints });
+    async function swipe(selector, across, down, y) {
+      await page.locator(selector).evaluate((one) => one.scrollIntoView({ block: "center" }));
+      const box = await page.locator(selector).boundingBox();
+      const at = { x: box.x + box.width * across, y: box.y + box.height * down };
+      const before = await page.evaluate(() => scrollY);
+      await send("touchStart", [at]);
+      for (let part = 1; y && part <= 8; part += 1) {
+        await send("touchMove", [{ x: at.x, y: at.y + (y * part) / 8 }]);
+        await page.waitForTimeout(16);
+      }
+      await send("touchEnd", []);
+      await page.waitForTimeout(200);
+      return (await page.evaluate(() => scrollY)) - before;
+    }
+    const fine = page.locator("#theme .driver-fine summary", { hasText: "Fine tune" });
+    await fine.click();
+    const before = await codes();
+    for (const [selector, across, down] of [["#wheel", 0.03, 0.97], ["#wheel", 0.5, 0.5], ["#theme-hue", 0.3, 0.5]]) {
+      check((await swipe(selector, across, down, -120)) > 60, `${selector} holds the page`);
+      check(same(await codes(), before), `a swipe over ${selector} changed ${before} to ${await codes()}`);
+    }
+    await swipe("#wheel", 0.5, 0.5, 0);
+    check(!same(await codes(), before), "a tap on the disc picks nothing");
+    await button("Undo").click();
+    check(same(await codes(), before), "the tap wasn't one step of Undo");
+    await fine.click();
+    return page.locator("#wheel-box");
+  });
+
   await step("a code, a white top, more and fewer colors, another order", async () => {
     await pick(1);
     await code.fill("#12zz");

@@ -22,6 +22,10 @@ const spot = ({x, y}, radius) => ({x: CENTER + x * radius, y: CENTER + y * radiu
 export const onRing = (hue, track) => spot(map.placeOnRing(hue), track);
 export const onDisc = (point, darkest) => spot(map.placeOnDisc(point, darkest), DISC);
 
+// Whether a place, from the center, is on the dot at `spot`, for a finger.
+const REACH = 20;
+export const isNear = (dot, {x, y}) => Math.hypot(dot.x - CENTER - x, dot.y - CENTER - y) <= REACH;
+
 // Whether text on a color must be white to be read.
 export const isDark = ([r, g, b]) => 0.3 * r + 0.6 * g + 0.1 * b < 90;
 
@@ -72,8 +76,10 @@ function discPlaces(darkest) {
 }
 
 // The page's one wheel: a canvas of SIZE by SIZE with the dots over it and a list that
-// explains them. Who `take`s it gets
-// the pointer: `down`, `move` (each with the place from the center), and `up`.
+// explains them. Who `take`s it gets the pointer: `down`, `move` (each with the place from the
+// center), and `up`. A mouse may start anywhere. A finger drags only what `grabs(place)`
+// says is a dot: elsewhere a swipe scrolls the page, and a tap is a `down` and an `up`.
+const TAP = 10; // a finger that moves less is a tap
 export function createWheel(canvas, marks, legend) {
   let image = null;
   let user = null;
@@ -108,14 +114,40 @@ export function createWheel(canvas, marks, legend) {
     return {x: (event.clientX - box.left) * scale - CENTER, y: (event.clientY - box.top) * scale - CENTER};
   }
 
+  let dragging = null; // the pointer that drags
+  let tap = null; // a finger that may be a tap
+  // The browser scrolls unless a touch is refused as it starts.
+  canvas.addEventListener('touchstart', event => {
+    if (event.touches.length === 1 && user?.grabs(placeOf(event.touches[0]))) event.preventDefault();
+  }, {passive: false});
   canvas.addEventListener('pointerdown', event => {
-    canvas.setPointerCapture(event.pointerId);
-    user?.down(placeOf(event));
+    if (dragging !== null) return;
+    const place = placeOf(event);
+    tap = null;
+    if (event.pointerType === 'touch' && !user?.grabs(place)) {
+      if (event.isPrimary) tap = {place, id: event.pointerId, x: event.clientX, y: event.clientY};
+      return;
+    }
+    dragging = event.pointerId;
+    canvas.setPointerCapture(dragging);
+    user?.down(place);
   });
   canvas.addEventListener('pointermove', event => {
-    if (canvas.hasPointerCapture(event.pointerId)) user?.move(placeOf(event));
+    if (event.pointerId === dragging) user?.move(placeOf(event));
+    else if (event.pointerId === tap?.id && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > TAP) tap = null;
   });
-  for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, () => user?.up());
+  canvas.addEventListener('pointerup', event => {
+    if (event.pointerId === tap?.id) user?.down(tap.place);
+    else if (event.pointerId !== dragging) return;
+    dragging = tap = null;
+    user?.up();
+  });
+  canvas.addEventListener('pointercancel', event => {
+    tap = null;
+    if (event.pointerId !== dragging) return;
+    dragging = null;
+    user?.up();
+  });
 
   // Whoever uses the wheel next starts without dots. Not `usable`: dimmed, and still.
   function take(next) {
