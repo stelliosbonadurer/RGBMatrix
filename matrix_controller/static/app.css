@@ -1362,7 +1362,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .wheel-box .mark-part circle { stroke-width: 2; }
 .wheel-box .mark-part text { font-size: 10px; }
 .wheel-box .mark-running circle { stroke-width: 1.5; opacity: 0.75; }
-.trail path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.trail path { fill: none; stroke-linecap: butt; stroke-linejoin: round; }
 .trail-edge { stroke: rgb(0 0 0 / 60%); stroke-width: 5; }
 .trail-line { stroke: #fff; stroke-width: 2.5; }
 .wheel-box line { stroke: rgb(255 255 255 / 35%); stroke-width: 1.5; }
@@ -1381,6 +1381,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .legend i { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid #fff; border-radius: 50%; color: #000; font-size: 12px; font-style: normal; font-weight: 800; }
 .legend i.on-dark { color: #fff; }
 .legend i.small { width: 10px; height: 10px; border-width: 1.5px; }
+.legend i.line { width: 22px; height: 3px; border: 0; border-radius: 0; }
 .driver-slider input { width: 100%; min-height: 32px; accent-color: var(--cyan); }
 .driver-choice { margin: 16px 0 0; padding: 0; border: 0; min-width: 0; }
 .dials { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 8px; }
@@ -1444,6 +1445,8 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .maker-tiles { margin-top: 12px; }
 .maker-tiles > .maker-tile { width: 88px; margin-bottom: 8px; }
 .maker-tiles .theme-choices { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); grid-auto-flow: dense; gap: 8px; }
+.mood-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-flow: dense; gap: 8px; margin: 12px 0; }
+.mood-tiles .maker-tile i { height: 44px; }
 /* Under the row of the tile it belongs to; the tiles after it fill that row. */
 .maker-actions { grid-column: 1 / -1; padding: 0 10px 10px; border-left: 2px solid var(--cyan); }
 .maker-actions .maker-row { margin-top: 0; }

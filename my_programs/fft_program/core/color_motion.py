@@ -21,7 +21,11 @@ from themes.color_map import COOL_HUE, WARM_HUE, ColorMap, point_of, turn_betwee
 
 STEP_SECONDS = 1 / 60  # at 30 a second, the shortest window would miss most of a beat
 NOW_SECONDS = 0.4  # each of the two stages of "now": two, so that single beats don't show
-USUAL_SECONDS = 10.0  # "the last seconds"
+# How long the colors take to come back, which the user sets. A big moment's jump takes just
+# that. Loudness and tone come back as "the last seconds" get used to the sound: an average
+# over two thirds of it, so that most of the way is done by then.
+RETURN_SECONDS_MIN, RETURN_SECONDS_MAX, RETURN_SECONDS_DEFAULT = 3.0, 60.0, 15.0
+USUAL_PART = 2 / 3
 SILENCE_POWER = 10.0 ** (-65.0 / 10.0)  # of full scale; the bars' own floor
 START_SECONDS = 1.5  # until "now" has forgotten how the sound began
 REST_SECONDS = 0.5  # a shorter gap in the music isn't silence
@@ -44,7 +48,6 @@ BASS_COLUMNS = 4  # up to about 180 Hz
 KNOWN_SECONDS = 3.0  # of sound before the first
 MOMENT_SPACING = 8.0  # seconds, at least
 JUMP_MIN, JUMP_MAX = 90.0, 180.0  # degrees either way, with the influence at 1
-DRIFT_SECONDS = 15.0  # back again
 
 COLUMNS = 16
 MIN_HZ, MAX_HZ = 40.0, 16000.0
@@ -69,6 +72,7 @@ class Hearing:
         self._octaves_apart = octaves / COLUMNS
         self._stages = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]  # power, level, level times place
         self._usual = [0.0, 0.0]
+        self.usual_seconds = RETURN_SECONDS_DEFAULT * USUAL_PART  # "the last seconds"
         self._heard = 0.0  # seconds of sound so far
         self._silent = 0.0
         self.now = (0.0, 0.0)  # dB and octaves; to be trusted once ``known``
@@ -105,7 +109,7 @@ class Hearing:
         now = self.now = (10.0 * math.log10(new[0]), new[2] / new[1] * self._octaves_apart)
         # First whatever it is now, then a plain mean until there are enough seconds for a running one.
         known = self._heard - START_SECONDS
-        part = 1.0 if known <= elapsed else 1.0 - math.exp(-elapsed / min(known, USUAL_SECONDS))
+        part = 1.0 if known <= elapsed else 1.0 - math.exp(-elapsed / min(known, self.usual_seconds))
         for index, value in enumerate(now):
             self._usual[index] += (value - self._usual[index]) * part
         self.change = (now[0] - self._usual[0], now[1] - self._usual[1])
@@ -172,6 +176,7 @@ class ColorMotion:
         self._loudness_returns = settings["music_loudness_returns"]
         self._hue_returns = settings["music_tone_returns"]
         self._jumps_return = settings["music_moments_return"]
+        self._return_seconds = float(settings["music_return_seconds"])
         self.wanted = self._influence > 0.0 and bool(self._loudness or self._hue or self._jumps)
         self.by_notes = self.wanted and self._hue and settings["music_hue"] == "notes"
         self.view: Any = None  # none: nothing is read
@@ -197,6 +202,7 @@ class ColorMotion:
             self.view = registry.resolve_projection(
                 definition, {**_READING, "max_freq": highest}, columns=COLUMNS)
             self._hearing = Hearing(math.log2(highest / MIN_HZ))
+            self._hearing.usual_seconds = self._return_seconds * USUAL_PART
         if (moments or self._jumps) and self._moments is None:
             self._moments = Moments()
 
@@ -204,6 +210,7 @@ class ColorMotion:
         """Go on from the previous plan's, so an edit doesn't move the colors."""
         if previous.view is not None:
             self._hearing = previous._hearing
+            self._hearing.usual_seconds = self._return_seconds * USUAL_PART
         if self._moments is not None and previous._moments is not None:
             self._moments = previous._moments
         self.moments, self.last_moment = previous.moments, previous.last_moment
@@ -211,7 +218,8 @@ class ColorMotion:
             self.notes.adopt(previous.notes)
         self._next, self._last = previous._next, previous._last
         self._strength, self._turn = previous._strength, previous._turn
-        self._jump, self._drift = previous._jump, previous._drift
+        self._jump = previous._jump
+        self._drift = previous._drift * self._return_seconds / previous._return_seconds  # the same part of the way
         self._from, self._placed = previous._from, previous._placed
         self._map.shift = previous._map.shift
 
@@ -308,8 +316,8 @@ class ColorMotion:
     def _jumped(self, elapsed: float, jumps: bool) -> float:
         """The degrees that big moments add now, on their way back to none."""
         # Turned off it is gone within a second.
-        self._drift = max(0.0, self._drift - elapsed * (1.0 if self._jumps else DRIFT_SECONDS))
-        left = self._drift / DRIFT_SECONDS
+        self._drift = max(0.0, self._drift - elapsed * (1.0 if self._jumps else self._return_seconds))
+        left = self._drift / self._return_seconds
         jump = self._jump * left * left * (3.0 - 2.0 * left)
         if jumps:
             way = 1.0 if self._pick(-1.0, 1.0) >= 0.0 else -1.0
@@ -317,10 +325,12 @@ class ColorMotion:
             if self._jumps_return:
                 # Back the shorter way.
                 self._jump = jump = turn_between(0.0, jump + far)
-                self._drift = DRIFT_SECONDS
+                self._drift = self._return_seconds
             else:
                 self._map.state = turned_round(self._map.state, far)
         return jump
 
 
-__all__ = ["ColorMotion", "Hearing", "Moments"]
+__all__ = [
+    "RETURN_SECONDS_DEFAULT", "RETURN_SECONDS_MAX", "RETURN_SECONDS_MIN", "ColorMotion", "Hearing", "Moments",
+]

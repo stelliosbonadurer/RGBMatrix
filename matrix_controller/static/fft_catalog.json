@@ -157,6 +157,7 @@
    "music_tone_returns": true,
    "music_moments": false,
    "music_moments_return": true,
+   "music_return_seconds": 15.0,
    "rotation_enabled": false,
    "rotation_themes": [],
    "rotation_change": "time",
@@ -3784,7 +3785,8 @@
      "music_hue": "tone",
      "music_tone_returns": true,
      "music_moments": false,
-     "music_moments_return": true
+     "music_moments_return": true,
+     "music_return_seconds": 15.0
     },
     "fields": [
      {

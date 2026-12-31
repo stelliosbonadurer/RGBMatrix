@@ -125,7 +125,7 @@ test('what the Color Driver placed travels with the colors, and its theme asks f
   const placed = {points: [{hue: 10, strength: 1, light: 1}, {hue: 200, strength: 0.5, light: 0.6}], top: 'free',
     top_distance: 30, angles: [-10, 20, 30], bottom_dim: 0.3, blend: [0.1, 0.2, 0.9], own_blends: [null, [0, 0.2, 1], null, null], top_white: 0.6,
     music_influence: 0.4, music_loudness: false, music_loudness_returns: false, music_tone: true, music_hue: 'notes', music_tone_returns: false,
-    music_moments: true, music_moments_return: false};
+    music_moments: true, music_moments_return: false, music_return_seconds: 5};
   assert.deepEqual(colors.placedNames(info).sort(), Object.keys(placed).sort());
   const kept = value => colors.reconcileColors({...info.colors, ...value}, info).colors;
   assert.deepEqual(kept(placed), {...info.colors, ...placed});

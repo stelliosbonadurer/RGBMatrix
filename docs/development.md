@@ -76,7 +76,7 @@ sys.argv = ["web_service", *sys.argv[1:]]
 raise SystemExit(web_service.main())
 ' --config config/matrix-controller.json \
   --port 8765 --no-sudo --no-boot-display --boot-code-file $S/boot-code \
-  --preset-file $S/presets.json --matrix-settings-file $S/matrix-settings.json \
+  --preset-file $S/presets.json --mood-file $S/moods.json --matrix-settings-file $S/matrix-settings.json \
   --song-recognition-file $S/song-recognition.json \
   --program-files-dir $S/program-files --frame-rate-log-file $S/fft-frame-rate.jsonl
 ```

@@ -65,12 +65,12 @@ export default async function (ctx) {
 
   await step("a line on the ring shows where Color 1 has been", async () => {
     const line = page.locator("#marks .trail-line");
-    check((await line.count()) >= 1, "no line");
+    check((await line.count()) === 1, "not one line");
     const now = () => line.first().getAttribute("d");
     const before = await now();
     await page.waitForTimeout(1200);
     check((await now()) !== before, "the line stands still");
-    await page.getByText("White line: where Color 1 was in the last 30 seconds").waitFor();
+    await page.getByText("Where Color 1 was in the last 30 seconds").waitFor();
     return page.locator(".driver-page > .panel").first();
   });
 
@@ -121,8 +121,14 @@ export default async function (ctx) {
   const shared = async () => (await running()).structure.colors;
 
   await step("loudness and hue can stay where the music took them", async () => {
+    const time = page.locator("#music-return");
+    check((await page.locator("#music-return-value").textContent()) === "15 s", "coming back doesn't take 15 s at first");
+    await time.fill("5");
+    await page.waitForFunction(async () => (await (await fetch("/api/v1/runtime")).json()).structure.colors.music_return_seconds === 5);
+    await page.waitForTimeout(400); // the page's own change is done
     await set("loudness-after", "stays");
     await set("tone-after", "stays");
+    await page.waitForFunction(() => document.querySelector("#music-return").disabled); // nothing comes back
     await until("both stay", (r) => r.heard !== null);
     await page.waitForTimeout(400);
     const colors = await shared();

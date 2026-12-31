@@ -14,7 +14,7 @@ from tests.test_fft_layer_analysis import _Runtime, _test_input  # noqa: E402
 from tests.test_fft_shared_colors import apart  # noqa: E402
 from color_steering import SteeringReport, apply_steering, parse_steering  # noqa: E402
 from core.color_motion import (  # noqa: E402
-    COLUMNS, DRIFT_SECONDS, HUE_SHIFT, JUMP_MAX, JUMP_MIN, MOMENT_SPACING, STRENGTH_SHIFT, Hearing, Moments,
+    COLUMNS, HUE_SHIFT, JUMP_MAX, JUMP_MIN, MOMENT_SPACING, RETURN_SECONDS_DEFAULT, STRENGTH_SHIFT, Hearing, Moments,
 )
 from core.shared_colors import MUSIC_DEFAULTS, default_shared_colors, look_settings, preview  # noqa: E402
 from structural_control import StructuralValidationError  # noqa: E402
@@ -296,6 +296,18 @@ class StayingTests(_Playing):
         self.play(plan, music(4, 0.5))
         self.assertLess(abs(plan.colors.map.shift[1]), 0.12)
 
+    def test_loudness_comes_back_in_the_time_that_is_set(self) -> None:
+        left = {}
+        for seconds in (3.0, 15.0, 60.0):
+            plan = self.commit(self.layer("a", COLOR1), music_tone=False, music_return_seconds=seconds)
+            self.play(plan, music(30, 0.5))  # before that, the last seconds are all of them
+            most = max(strength for _, strength in self.play(plan, music(6, 1.0)))
+            left[seconds] = plan.colors.map.shift[1] / STRENGTH_SHIFT
+            self.assertGreater(most, 0.3 * STRENGTH_SHIFT)
+        self.assertLess(left[3.0], 0.2)
+        self.assertLess(left[3.0] + 0.2, left[15.0])
+        self.assertLess(left[15.0] + 0.1, left[60.0])
+
     def test_a_far_louder_one_turns_back_as_soon_as_it_gets_quieter(self) -> None:
         plan = self.commit(self.layer("a", COLOR1), music_tone=False, music_loudness_returns=False)
         self.play(plan, music(5, 0.1))
@@ -352,10 +364,25 @@ class JumpTests(_Playing):
         self.assertGreater(abs(plan.colors.map.shift[0]), JUMP_MIN - 3)
         self.assertLessEqual(abs(plan.colors.map.shift[0]), JUMP_MAX)
         self.assertEqual(plan.colors.map.state.look, plan.colors.map.state.home)
-        turns = [abs(turn) for turn, _ in self.play(plan, music(DRIFT_SECONDS + 1, start=8))]
+        turns = [abs(turn) for turn, _ in self.play(plan, music(RETURN_SECONDS_DEFAULT + 1, start=8))]
         self.assertTrue(all(b <= a + 1e-9 for a, b in zip(turns, turns[1:])))
         self.assertLess(max(a - b for a, b in zip(turns, turns[1:])), 4.0)
         self.assertEqual(plan.colors.map.shift, color_map.STILL)
+
+    def test_the_time_back_is_the_one_that_is_set_also_on_the_way(self) -> None:
+        plan = self.jumped(music_return_seconds=4.0)
+        self.play(plan, music(2.5, start=8))
+        self.assertNotEqual(plan.colors.map.shift, color_map.STILL)
+        self.play(plan, music(2, start=10.5))
+        self.assertEqual(plan.colors.map.shift, color_map.STILL)
+        plan = self.jumped()
+        before = plan.colors.map.shift
+        quicker = self.commit(self.layer("a", COLOR1), previous=plan, music_loudness=False, music_tone=False,
+                              music_moments=True, music_return_seconds=3.0)
+        first = self.play(quicker, music(0.1, start=8))
+        self.assertLess(max(abs(turn - before[0]) for turn, _ in first), 8.0)  # no step
+        self.play(quicker, music(3.5, start=8.1))
+        self.assertEqual(quicker.colors.map.shift, color_map.STILL)
 
     def test_with_stay_the_center_itself_goes_there_and_home_is_known(self) -> None:
         plan = self.jumped(music_moments_return=False)
@@ -539,7 +566,8 @@ class DocumentTests(_Playing):
     def test_bad_settings_name_their_path(self) -> None:
         for name, value in (("music_influence", 1.1), ("music_influence", True), ("music_influence", -0.1),
                             ("music_loudness", 1), ("music_tone", None), ("music_moments", 1),
-                            ("music_hue", "beat"), ("music_hue", True), ("music_tone_returns", "yes")):
+                            ("music_hue", "beat"), ("music_hue", True), ("music_return_seconds", 2.9), ("music_return_seconds", 61), ("music_return_seconds", True),
+                            ("music_tone_returns", "yes")):
             with self.subTest(name=name, value=value), self.assertRaises(StructuralValidationError) as caught:
                 self.commit(self.layer("a", COLOR1), **{name: value})
             self.assertIn(name, str(caught.exception.path))

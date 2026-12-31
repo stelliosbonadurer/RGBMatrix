@@ -23,19 +23,22 @@ const ago = seconds => (seconds < 60 ? `${Math.round(seconds)} s` : `${Math.roun
 // `change(colors, wait)` sends the settings, `freeze(on)` the command.
 export function createMusic({change, freeze}) {
   const slider = $('music-influence');
-  const wait = 200; // the slider may still be moving
+  const time = $('music-return');
+  const wait = 200; // a slider may still be moving
   let colors = null;
   let report = null;
-  let from = 0; // the slider before a touch
   let shift = NONE; // on its way to the report's
   let glidedAt = 0;
 
-  slider.addEventListener('input', () => change({music_influence: Number(slider.value) / 100}, wait));
-  slider.addEventListener('pointerdown', () => { from = colors?.music_influence ?? 0; });
-  // A swipe that scrolls the page may have moved it first: then it goes back.
-  slider.addEventListener('pointercancel', () => {
-    if (colors && colors.music_influence !== from) change({music_influence: from}, wait);
-  });
+  for (const [input, setting, scale] of [[slider, 'music_influence', 100], [time, 'music_return_seconds', 1]]) {
+    let from = 0; // before a touch
+    input.addEventListener('input', () => change({[setting]: Number(input.value) / scale}, wait));
+    input.addEventListener('pointerdown', () => { from = colors?.[setting] ?? 0; });
+    // A swipe that scrolls the page may have moved it first: then it goes back.
+    input.addEventListener('pointercancel', () => {
+      if (colors && colors[setting] !== from) change({[setting]: from}, wait);
+    });
+  }
   for (const [name, [setting, returns]] of Object.entries(PARTS)) {
     $(`music-${name}`).addEventListener('change', ({target}) => change({[setting]: target.checked}, 0));
     for (const input of radios(`${name}-after`)) {
@@ -87,6 +90,11 @@ export function createMusic({change, freeze}) {
       slider.disabled = !usable;
       slider.value = String(Math.round(colors.music_influence * 100));
       $('music-influence-value').textContent = Number(slider.value) ? `${slider.value} %` : 'off';
+      time.value = String(Math.round(colors.music_return_seconds));
+      $('music-return-value').textContent = `${time.value} s`;
+      // Toward notes, the hue comes back when the music stops.
+      time.disabled = !Object.entries(PARTS).some(([name, [setting, returns]]) =>
+        colors[setting] && colors[returns] && !(name === 'tone' && colors.music_hue === 'notes'));
       const isUsed = usable && colors.music_influence > 0;
       $('music-parts').hidden = !isUsed;
       for (const [name, [setting, returns]] of Object.entries(PARTS)) {

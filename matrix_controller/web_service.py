@@ -50,6 +50,7 @@ from .matrix_settings import (
 )
 from .pairing import PairingError, PairingManager
 from .program_files import DEFAULT_PROGRAM_FILES_DIRECTORY, ProgramFileError, ProgramFileStore
+from .moods import DEFAULT_MOOD_FILE, MoodError, MoodStore
 from .presets import DEFAULT_PRESET_FILE, PresetError, PresetStore
 from .registry import Registry, build_default_registry
 from .runtime_transport import MAX_LAUNCH_STRUCTURE_BYTES, RuntimeRunMismatch
@@ -86,6 +87,8 @@ FRAME_RATE_HISTORY_PATH = "/api/v1/telemetry/frame-rate-periods"
 # D-016); polled about 4 Hz while a floor graph is open.
 RUNTIME_LEVELS_PATH = "/api/v1/runtime/levels"
 SONG_RECOGNITION_PATH = "/api/v1/song-recognition"
+# The saved moods, the display colors without layers (ADR-0019): read or replaced whole.
+MOODS_PATH = "/api/v1/moods"
 # The color map's points: GET reads them, POST steers them (ADR-0016).
 RUNTIME_COLORS_PATH = "/api/v1/runtime/colors"
 COLOR_DRIVER_PAGE = "/color-driver"
@@ -143,6 +146,7 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/file_editor.js": ("js/file_editor.js", _JAVASCRIPT),
     "/static/js/fft_editor.js": ("js/fft_editor.js", _JAVASCRIPT),
     "/static/js/color_driver.js": ("js/color_driver.js", _JAVASCRIPT),
+    "/static/js/color_moods.js": ("js/color_moods.js", _JAVASCRIPT),
     "/static/js/color_music.js": ("js/color_music.js", _JAVASCRIPT),
     "/static/js/color_wheel.js": ("js/color_wheel.js", _JAVASCRIPT),
     "/static/js/theme_maker.js": ("js/theme_maker.js", _JAVASCRIPT),
@@ -156,6 +160,7 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/fft_saved_assets.js": ("js/fft_saved_assets.js", _JAVASCRIPT),
     "/static/js/programs/fft.js": ("js/programs/fft.js", _JAVASCRIPT),
     "/static/js/programs/fft_layout.js": ("js/programs/fft_layout.js", _JAVASCRIPT),
+    "/static/js/programs/fft_moods.js": ("js/programs/fft_moods.js", _JAVASCRIPT),
     "/static/js/programs/fft_presets.js": ("js/programs/fft_presets.js", _JAVASCRIPT),
     "/static/js/programs/fft_bluetooth.js": ("js/programs/fft_bluetooth.js", _JAVASCRIPT),
     "/static/js/programs/fft_colors.js": ("js/programs/fft_colors.js", _JAVASCRIPT),
@@ -361,6 +366,14 @@ def validate_launch_structure(structure: Any) -> dict[str, Any]:
     return bounded
 
 
+def validate_mood_colors(colors: Any) -> dict[str, Any]:
+    """The same bounds for a mood's ``colors``, which go into such a structure."""
+
+    if not isinstance(colors, dict):
+        raise ValidationError("a mood's colors must be a JSON object")
+    return _bounded_runtime_value(colors, label="colors")
+
+
 def _parse_runtime_action(payload: dict[str, Any]) -> dict[str, Any]:
     """Validate an allowlisted semantic action envelope."""
 
@@ -451,6 +464,7 @@ def build_handler(
     allowed_hosts: frozenset[str] = frozenset(),
     network_watcher: NetworkWatchService | None = None,
     song_recognition: SongRecognitionStore | None = None,
+    moods: MoodStore | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """Bind one supervisor and token policy to an HTTP handler class.
 
@@ -460,7 +474,8 @@ def build_handler(
     without ``program_files`` the program-file routes do. ``frame_rate`` supplies
     the status ``frame_rate`` field (fft-live-fps D-011); without it the field is
     null. ``frame_rate_history`` supplies the bounded read-only telemetry route;
-    without it that route answers 503. Without ``song_recognition`` its route answers 503.
+    without it that route answers 503. Without ``song_recognition`` or ``moods``
+    its route answers 503.
     ``require_pairing=False`` opens visualization control to every request
     (web-control-refactor D-036); network administration still needs the token.
     Every request's ``Host`` must be an IP literal, ``localhost``, or one of
@@ -612,6 +627,11 @@ def build_handler(
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
                 else:
                     self._handle_runtime_colors(None)
+            elif path == MOODS_PATH:
+                if not self._is_control_authorized():
+                    self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
+                else:
+                    self._handle_moods()
             elif path == SONG_RECOGNITION_PATH:
                 if not self._is_control_authorized():
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
@@ -680,6 +700,7 @@ def build_handler(
                             "GET /api/v1/runtime/levels",
                             f"GET {RUNTIME_COLORS_PATH}",
                             "GET /api/v1/song-recognition",
+                            f"GET {MOODS_PATH}",
                             "POST /api/v1/runtime/actions",
                             f"POST {RUNTIME_COLORS_PATH}",
                             "GET /api/v1/presets",
@@ -698,6 +719,7 @@ def build_handler(
                             "DELETE /api/v1/presets/{preset_id}",
                             "PUT /api/v1/matrix-settings",
                             "PUT /api/v1/song-recognition",
+                            f"PUT {MOODS_PATH}",
                             "PUT /api/v1/programs/{visualization_id}/files/{name}",
                             "DELETE /api/v1/programs/{visualization_id}/files/{name}",
                             "POST /api/v1/bluetooth/actions",
@@ -926,7 +948,8 @@ def build_handler(
 
         def do_PUT(self) -> None:  # noqa: N802 - HTTP handler API name
             """Replace one whole preset (D-025), the matrix settings (D-035), or a
-            program file (D-044), or set the song recognition switch (ADR-0011)."""
+            program file (D-044), or the moods (ADR-0019), or set the song recognition
+            switch (ADR-0011)."""
 
             if self._refuse_cross_site_mutation():
                 return
@@ -950,6 +973,16 @@ def build_handler(
                     self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
                     return
                 self._handle_matrix_settings_request("replace", payload=payload)
+                return
+            if path == MOODS_PATH:
+                if not self._authorize_control_mutation():
+                    return
+                try:
+                    payload = self._read_json_object()
+                except ValueError as exc:
+                    self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
+                    return
+                self._handle_moods(payload)
                 return
             if path == SONG_RECOGNITION_PATH:
                 if not self._authorize_control_mutation():
@@ -1213,6 +1246,19 @@ def build_handler(
                     HTTPStatus.INTERNAL_SERVER_ERROR,
                     {"error": "Bluetooth request failed", "code": "bluetooth_failed"},
                 )
+                return
+            self._send_json(HTTPStatus.OK, result)
+
+        def _handle_moods(self, payload: dict[str, Any] | None = None) -> None:
+            """Answer the saved moods, or replace them first."""
+
+            try:
+                if moods is None:
+                    raise MoodError("mood_store_unavailable", "the mood store is unavailable",
+                                    HTTPStatus.SERVICE_UNAVAILABLE)
+                result = moods.snapshot() if payload is None else moods.replace(payload)
+            except MoodError as exc:
+                self._send_json(exc.status, exc.as_body())
                 return
             self._send_json(HTTPStatus.OK, result)
 
@@ -1674,6 +1720,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="State file holding the FFT scenes and layers saved from the web pages",
     )
     parser.add_argument(
+        "--mood-file",
+        type=Path,
+        default=DEFAULT_MOOD_FILE,
+        help="State file holding the moods saved from the Color Driver page",
+    )
+    parser.add_argument(
         "--matrix-settings-file",
         type=Path,
         default=DEFAULT_MATRIX_SETTINGS_FILE,
@@ -1862,6 +1914,7 @@ def main() -> int:
             allowed_hosts=allowed_hosts_for_config(controller_config),
             network_watcher=network_watcher,
             song_recognition=song_recognition,
+            moods=MoodStore(args.mood_file, validate_colors=validate_mood_colors),
         ),
     )
 

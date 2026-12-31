@@ -518,6 +518,23 @@ PUT /api/v1/song-recognition   {enabled}  -> {enabled, state}
   `{version: 1, enabled}`, mode 0600. A missing or unreadable file means off.
 - `pi_cycle check` follows the saved switch.
 
+### Moods
+
+The display's shared colors and how the music moves them, saved without layers
+([ADR-0019](../decisions/0019-moods.md)). The Color Driver page saves and loads them.
+
+```text
+GET /api/v1/moods                               -> {revision, moods: [{name, colors}]}
+PUT /api/v1/moods   {expected_revision, moods}  -> the same document
+```
+
+- Both need control access. `PUT` replaces the whole list; a mismatch is 409 `revision_conflict` with
+  `current_revision`. At most 32 moods, each with a name of its own. Bad ones are 400 `invalid_mood`.
+- `colors` is bounded here, and its values are checked by the running FFT when the page loads one.
+- Storage: `$RGBMATRIX_STATE_DIR/fft-moods.json` (`--mood-file`), `{version: 1, revision, moods}`, mode 0600,
+  replaced atomically. A file that can't be used answers 503 `mood_store_unavailable` and is
+  never rewritten; fix or move it by hand.
+
 ### Program config files
 
 A program may register one config file (a `ProgramFileSpec`, defined in `schema.py`

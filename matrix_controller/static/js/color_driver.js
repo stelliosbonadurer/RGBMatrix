@@ -10,10 +10,12 @@ import {createQuickChange} from './fft_quick_change.js';
 import {createThemeList, createThemePicker} from './fft_theme_picker.js';
 import {announceSaved} from './fft_saved_assets.js';
 import {CENTER, DISC, RING_IN, createTrail, createWheel, dial, isNear, mark, onDisc, onRing, svg} from './color_wheel.js';
+import {createMoods} from './color_moods.js';
 import {createMusic} from './color_music.js';
 import * as map from './programs/color_map.js';
 import {descriptorFor, isShown, lockedNames, settingParameter} from './programs/fft.js';
-import {colorsDescriptor, layerThemes, partThemes, plainChoices, plainMetadata, takesPart} from './programs/fft_colors.js';
+import {colorsDescriptor, layerThemes, partThemes, plainChoices, plainMetadata, reconcileColors, takesPart} from './programs/fft_colors.js';
+import {alike} from './programs/fft_moods.js';
 import {presetBody} from './programs/fft_presets.js';
 import {QUESTION, needsSong} from './programs/fft_song.js';
 import * as fftThemes from './programs/fft_themes.js';
@@ -130,8 +132,8 @@ function explain() {
     ...list.filter(([, , track]) => track === PART_TRACK).map(([name, hue]) =>
       [[{rgb: map.colorOf({...bottom, hue}), label: numberOf(name)}], `Color ${numberOf(name)}`]),
     ...(free() ? [] : [[[{rgb: map.colorOf(bottom)}], 'Shade of all of them']]),
-    ...(draft || music.isOn() || moves().some(moving) ? [[[{rgb: map.colorOf(report.bottom.to), small: true}], 'On the panel now']] : []),
-    ...(music.isOn() ? [[[{rgb: [255, 255, 255], small: true}], 'White line: where Color 1 was in the last 30 seconds, the newest outside']] : []),
+    ...(draft || music.isOn() || moves().some(moving) ? [[[{rgb: map.colorOf(report.bottom.to), kind: 'small'}], 'On the panel now']] : []),
+    ...(music.isOn() ? [[[{rgb: [255, 255, 255], kind: 'line'}], 'Where Color 1 was in the last 30 seconds, the newest outside']] : []),
   ]);
 }
 
@@ -483,11 +485,47 @@ $('saved-color-open').addEventListener('click', () => {
 
 const music = createMusic({change: setShared, freeze: on => steer({do: 'freeze', on})});
 
+// ---- Moods --------------------------------------------------------------------------------
+
+const moods = createMoods({
+  now: () => (themed() ? shared() : {...shared(), ...look()}),
+  run: () => snapshot.run_id,
+  fit: colors => reconcileColors(colors, snapshot.structure).colors,
+  stopsOf: name => plainMetadata(snapshot.structure).find(theme => theme.name === name)?.badge || [],
+  nameOf: name => nameOf({name}),
+  load: loadMood,
+  say,
+  busy: () => busy,
+});
+
+// Its colors become the start colors. On the wheel they go there first, with the time and way
+// that are set: a structure whose colors are where a move already goes lets it run on.
+async function loadMood({name, colors: saved}) {
+  const {colors, unavailable} = reconcileColors(saved, snapshot.structure);
+  const target = Object.fromEntries(Object.keys(report.look).map(key => [key, colors[key]]));
+  const fromMap = colors.source === 'map';
+  clearTimeout(waitTimer);
+  waiting = null;
+  forget();
+  if (report.frozen && !await steer({do: 'freeze', on: false})) return;
+  if (fromMap && !themed() && !await steer({do: 'go', look: target, ...timing()})) return;
+  const before = songLayers();
+  if (!await send({colors})) return;
+  // From a theme, the wheel may still be where it was steered before.
+  if (fromMap && !alike(report.look, target) && !await steer({do: 'go', look: target, seconds: 0, way: 'cut'})) return;
+  const {structure} = snapshot;
+  say([`Started from ${name}.`,
+    ...unavailable.map(({label, from, to}) => `${label}: ${nameOf({name: from})} isn't there now${to ? `, so it is ${nameOf({name: to})}` : ''}.`),
+    structure.layers.some(layer => layer.visible && takesPart(layer, structure)) ? '' : 'No layer shows the display colors yet: give one a theme from Display Colors, under Quick change.',
+  ].filter(Boolean).join(' '));
+  await askForSong(before);
+}
+
 // ---- Drawing the page ------------------------------------------------------------------
 
 function refresh() {
   const on = report?.source === 'map';
-  $('driver').hidden = $('music').hidden = $('match').hidden = !snapshot;
+  $('driver').hidden = $('music').hidden = $('moods').hidden = $('match').hidden = !snapshot;
   if (!snapshot) $('freeze').hidden = true;
   maker.drawUse();
   if (steers()) {
@@ -527,6 +565,7 @@ function refresh() {
   for (const button of all('[data-nudge], #home, #save, #freeze')) button.disabled = busy;
   drawLines();
   drawLayers();
+  moods.draw();
   drawMarks();
   if (on && steers()) explain();
 }
@@ -966,6 +1005,7 @@ $('save-form').addEventListener('submit', saveScene);
 async function start() {
   const linked = window.location.hash.slice(1); // a theme's name, or `themes`
   setMode(linked ? 'theme' : 'display', linked);
+  moods.read();
   await load();
   if (!linked && !snapshot) setMode('theme'); // nothing runs to be steered
   // More often while the music moves the colors, for the meters and the lines.

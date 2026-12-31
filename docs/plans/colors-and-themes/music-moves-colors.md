@@ -1,7 +1,7 @@
 # The music moves the colors: plan
 
 Status: part A is built, 2026-12-31, and runs on the Pi ([ADR-0017](../../decisions/0017-music-moves-the-colors.md)).
-Part B is built, 2026-12-31, tested on the Mac only ([ADR-0018](../../decisions/0018-big-moments-and-staying.md)).
+Part B is built, 2026-12-31, and runs on the Pi ([ADR-0018](../../decisions/0018-big-moments-and-staying.md)).
 Part C is designed, not built, and needs the user's go-ahead. These are steps 5
 and 6 of the [colors plan](proposal.md#order), now split in three so each can be judged on
 the panel before the next.
@@ -100,7 +100,7 @@ full influence three layers first lost up to 30 of 133 FPS, and since `6d54f04` 
 *Built 2026-12-31. The user found part A's strength right and asked that coming back be an option. So loudness, hue,
 and big moments each have Come back or Stay; Stay for big moments is the free roam below. Settled: quiet moments
 don't count; the jump is 90° to 180° at random, times the influence; the bass coming back counts too.
-The page also shows where Color 1 has been, on the ring.*
+How long coming back takes is a setting. The page also shows where Color 1 has been, on the ring.*
 
 - **What counts:** the short loudness average rises well above the long one within about two
   seconds, after a quieter passage. At most one in about 8 s.

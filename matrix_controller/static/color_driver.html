@@ -129,6 +129,11 @@
           <li><b>Come back:</b> once the music goes on the same, the colors are where you put them again.</li>
           <li><b>Stay:</b> they stay where the music took them until it changes again, or you pick a color.</li>
         </ul>
+        <div class="field driver-slider">
+          <div class="field-head"><label class="field-label" for="music-return">Come back in</label><span id="music-return-value" class="meta"></span></div>
+          <input id="music-return" type="range" min="3" max="60" step="1">
+          <p class="field-help">For whatever is set to Come back. With a short time, loudness and tone move the colors less far, as they soon get used to the sound. Toward notes, the colors come back when the music stops.</p>
+        </div>
         <div class="music-part">
           <label class="driver-switch">Loudness<input id="music-loudness" class="switch" type="checkbox"></label>
           <div id="music-loudness-meter" class="music-meter" aria-hidden="true"><i></i></div>
@@ -157,15 +162,31 @@
         </div>
         <div class="music-part">
           <label class="driver-switch">Big moments<input id="music-moments" class="switch" type="checkbox"></label>
-          <p class="field-help">When the music gets much louder at once, or the bass comes back, the colors jump to another part of the wheel. At most every 8 seconds. <span id="music-moment"></span></p>
+          <p class="field-help">When the music gets much louder at once, or the bass comes back, all the colors turn 90 to 180° round the wheel, either way, or less with less influence. At most every 8 seconds. <span id="music-moment"></span></p>
           <div class="picks" role="radiogroup" aria-label="Big moments: afterwards the colors">
             <label><input type="radio" name="moments-after" value="returns"> <span>Come back</span></label>
             <label><input type="radio" name="moments-after" value="stays"> <span>Stay</span></label>
           </div>
-          <p class="field-help">Come back takes 15 seconds. With Stay the dots on the wheel move too.</p>
+          <p class="field-help">With Stay the dots on the wheel move too.</p>
         </div>
         <p class="field-help">The meters compare the sound now with its last seconds.</p>
       </div>
+    </section>
+
+    <section id="moods" class="panel" aria-labelledby="moods-title" hidden>
+      <h2 class="section-title" id="moods-title">Moods</h2>
+      <p class="field-help">A mood keeps the colors to start from and how the music moves them: Color 1, the scheme, the top, the handles, and Follow the music. The layers aren't in it, nor their Gradient switches. Tap one to start from it.</p>
+      <div id="mood-trouble" class="banner" role="status" hidden></div>
+      <p id="mood-none" class="meta" hidden>None saved yet.</p>
+      <div id="mood-tiles" class="mood-tiles"></div>
+      <form id="mood-form" class="field">
+        <label class="field-label" for="mood-name">Save the colors now as a mood</label>
+        <div class="driver-save">
+          <input id="mood-name" type="text" maxlength="64" autocomplete="off" placeholder="Name">
+          <button id="mood-save" class="button secondary" type="submit" aria-label="Save as a mood">Save</button>
+        </div>
+        <p class="field-help">It keeps the dots as they are on the wheel, without the music's shift.</p>
+      </form>
     </section>
 
     <section id="match" class="panel" aria-labelledby="match-title" hidden>

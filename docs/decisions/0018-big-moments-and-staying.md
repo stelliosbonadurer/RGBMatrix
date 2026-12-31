@@ -1,6 +1,6 @@
 # 0018: Big moments move the colors, and each effect comes back or stays
 
-Status: Accepted 2026-12-31, not yet run on the Pi or seen on the panel
+Status: Accepted 2026-12-31. On the Pi since `be7e9ae`, where the user found it good
 Source: user request; part B of [the music moves the colors](../plans/colors-and-themes/music-moves-colors.md)
 
 ## Context
@@ -17,6 +17,8 @@ big moments, notes as a guide for the hue, and themes that change with the music
 - **Come back** measures against the last seconds, as before. **Stay** measures loudness and tone against a
   fixed point, which moves along only when the sound goes further than the whole effect. So a loud
   passage stays bold for as long as it lasts, silence changes nothing, and the way back starts at once.
+- **One time for all that comes back**, 3 to 60 s, 15 at first: a jump takes just that long, and loudness and tone are
+  measured against an average over two thirds of it. So a short time also makes those two act less.
 - **The hue goes by tone or by the strongest note**, not both: they would pull against each other. Notes use
   the reading and the colors of [ADR-0014](0014-color-from-notes.md). With Stay the hue walks from note to
   note round the wheel, at up to 40° a second.
@@ -24,7 +26,7 @@ big moments, notes as a guide for the hue, and themes that change with the music
   one second ago. Or the bass (up to about 180 Hz) rises 6 dB over its own while the whole isn't quieter, as in a drop. At
   most one in 8 s. A passage getting quieter is none: loudness already softens the colors then.
 - It turns all the colors by 90° to 180°, either way at random, times the influence. With Come back they
-  drift home in 15 s. With Stay the center itself moves, like a dot moved by hand, so Start color still goes back.
+  drift home. With Stay the center itself moves, like a dot moved by hand, so Start color still goes back.
 - **Picking a color wins:** what stayed starts again from the color that was picked, and so does Start color.
 - **A rotation can go on at a big moment**, for the display's colors and for a layer's own, also with no
   influence and with a theme as Color 1. Only the reading runs then.

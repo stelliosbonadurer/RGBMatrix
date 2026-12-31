@@ -22,7 +22,7 @@ be steered from the phone.
 | Layers that match | Layers respond to each other and stay complementary | One place that knows every layer's colors |
 | Steering | Phone controls that push the colors live: hue, warmth, speed, next, hold | A quick message to the running program |
 | Calm and busy *(added)* | Quiet passages lose saturation, loud ones gain it | Loudness over a few seconds |
-| Saved looks *(added)* | Save a rotation or a set of matched colors, as scenes save layers | Rotation or matching |
+| Saved looks *(added)* | Save a rotation or a set of matched colors, as scenes save layers. *Built 2026-12-31 as moods ([ADR-0019](../../decisions/0019-moods.md)), with the music's part* | Rotation or matching |
 
 ## The shape
 
@@ -46,7 +46,7 @@ common: the current colors, the rotation, and the steering. Layers take a part f
 | 2 | Rotation: a list, a time, and an optional change at a new song. Built 2026-12-30 inside one layer (`themes/rotation.py`) | Needs no new analysis |
 | 3 | Shared colors, with layers taking a part (main, support, accent), from themes or a rotation. Built 2026-12-30 ([ADR-0015](../../decisions/0015-shared-colors.md)) | Rotation gives it something to coordinate |
 | 4 | The dynamic source: points on a color map, transitions, and buttons, steered from the phone. Built 2026-12-30 on a page of its own ([ADR-0016](../../decisions/0016-color-map-steering.md)) | Its controls act on the shared colors |
-| 5 | The music moves the points: loudness and tone color ([part A](music-moves-colors.md#part-a-slow-movement)), then notes and big moments ([part B](music-moves-colors.md#part-b-big-moments)), both built 2026-12-31 | Part B tested on the Mac only |
+| 5 | The music moves the points: loudness and tone color ([part A](music-moves-colors.md#part-a-slow-movement)), then notes and big moments ([part B](music-moves-colors.md#part-b-big-moments)), both built 2026-12-31 | Needs two small analyzers |
 | 6 | Beat and BPM ([part C](music-moves-colors.md#part-c-beat-and-bpm)) | Waits for that analyzer; adds more ways to choose the next point |
 
 Step 2 can start inside one layer, but its state should be easy to move into the director.

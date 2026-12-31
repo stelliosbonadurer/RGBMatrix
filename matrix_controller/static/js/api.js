@@ -102,6 +102,9 @@ export const api = {
   bluetooth: () => request('GET', '/api/v1/bluetooth'),
   bluetoothAction: body => request('POST', '/api/v1/bluetooth/actions', body),
   audioSources: () => request('GET', '/api/v1/audio/sources'),
+  // The moods (ADR-0019): the display colors saved without layers, always the whole list.
+  moods: () => request('GET', '/api/v1/moods'),
+  saveMoods: (expectedRevision, moods) => request('PUT', '/api/v1/moods', {expected_revision: expectedRevision, moods}),
   // The Song recognition switch (ADR-0011): saved on the Pi, off by default.
   songRecognition: () => request('GET', '/api/v1/song-recognition'),
   setSongRecognition: enabled => request('PUT', '/api/v1/song-recognition', {enabled}),

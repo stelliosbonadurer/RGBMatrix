@@ -11,7 +11,9 @@ from collections.abc import Callable, Mapping, Sequence
 import time
 from typing import Any
 
-from core.color_motion import ColorMotion
+from core.color_motion import (
+    RETURN_SECONDS_DEFAULT, RETURN_SECONDS_MAX, RETURN_SECONDS_MIN, ColorMotion,
+)
 from core.setting_checks import LayerSettingsError, exact_fields, number_setting
 from themes import get_theme, list_themes
 from themes.album import AlbumTheme
@@ -134,6 +136,7 @@ MUSIC_DEFAULTS: dict[str, object] = {
     "music_loudness": True, "music_loudness_returns": True,
     "music_tone": True, "music_hue": BY_TONE, "music_tone_returns": True,
     "music_moments": False, "music_moments_return": True,
+    "music_return_seconds": RETURN_SECONDS_DEFAULT,
 }
 
 
@@ -220,10 +223,12 @@ def normalize_shared_colors(value: Mapping[str, object]) -> dict[str, object]:
         raise LayerSettingsError("the shared colors can't come from themselves", field="theme")
     check_look(settings)
     settings["music_influence"] = number_setting(settings, "music_influence", 0.0, 1.0)
+    settings["music_return_seconds"] = number_setting(
+        settings, "music_return_seconds", RETURN_SECONDS_MIN, RETURN_SECONDS_MAX)
     if not isinstance(settings["music_hue"], str) or settings["music_hue"] not in MUSIC_HUES:
         raise LayerSettingsError("music_hue must be one of " + ", ".join(MUSIC_HUES), field="music_hue")
     for name in MUSIC_DEFAULTS:
-        if name not in ("music_influence", "music_hue") and not isinstance(settings[name], bool):
+        if name not in ("music_influence", "music_hue", "music_return_seconds") and not isinstance(settings[name], bool):
             raise LayerSettingsError(f"{name} must be a boolean", field=name)
     check_rotation(settings)
     return settings

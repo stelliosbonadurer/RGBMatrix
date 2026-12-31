@@ -196,6 +196,7 @@ def cmd_launch(args: argparse.Namespace) -> int:
         "--network-watcher-runtime-dir", str(state / "runtime"),
         "--boot-code-file", str(state / "boot-code"),
         "--preset-file", str(state / "presets.json"),
+        "--mood-file", str(state / "moods.json"),
         "--matrix-settings-file", str(state / "matrix-settings.json"),
         "--song-recognition-file", str(state / "song-recognition.json"),
         "--program-files-dir", str(state / "program-files"),
