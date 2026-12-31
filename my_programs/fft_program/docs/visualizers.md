@@ -38,13 +38,14 @@ default layer starts with gradient off and overflow from the settings file
 
 Turn on **Particles** in a bars layer's Particles section to put loose particles on top of
 the bars. A rising bar throws the ones resting on it; they fall, bounce, stack, and slide
-off toward shorter bars.
+off toward shorter bars. A hard throw carries them out over the top; they fall back in.
 
 - **Count** and **Particle color:** 1 to 128, in white or a color of the layer's theme.
   Choose `theme` to give the particles a theme of their own, built-in or custom.
-- **Radius:** 1 is a single pixel (the default); 2, 3, and 4 are balls 3, 5, and 7 pixels
-  across. Balls rest across the bars under them, pile up, and roll off each other. They
-  take more time to draw, so use fewer: 13 of radius 3 already fill the panel's width.
+- **Radius:** 1 is a single pixel (the default); more makes balls, up to 15. Radius 3 is 5
+  pixels across, and 15 is 29. Balls rest across the bars under them, drop only into gaps
+  wide enough for them, pile up, and roll off each other. Use fewer of bigger ones: 13 of
+  radius 3, or 2 of radius 15, already fill the panel's width.
 - **Gravity, Kick, Bounce:** how fast they fall, how hard a rising bar throws them, and
   how much speed they keep when they land.
 - **Slide, Scatter:** how strongly they run downhill, and how far they spray sideways.

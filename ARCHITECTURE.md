@@ -557,7 +557,7 @@ runtime snapshot.
 | --- | --- | --- | --- |
 | `particles_enabled` | boolean | `false` | Loose particles on top of the bars: rising bars throw them, and they fall, bounce, and slide downhill. |
 | `particle_count` | integer, 1-128 | `48` | How many particles there are. 64 would cover a flat panel one deep. Used only when `particles_enabled` is `true`. |
-| `particle_radius` | integer, 1-4 | `1` | 1 is a single pixel; 2, 3, and 4 are balls 3, 5, and 7 pixels across that pile up and roll off each other. Bigger balls take more time to draw, so use fewer. Used only when `particles_enabled` is `true`. |
+| `particle_radius` | integer, 1-15 | `1` | 1 is a single pixel. More makes balls that rest across the bars, pile up, and roll off each other: 3 is 5 pixels across, 15 is 29. Use fewer of bigger ones. Used only when `particles_enabled` is `true`. |
 | `particle_color` | `white`, `bar`, `contrast`, `peak`, or `theme` | `white` | White, the layer theme's color at the particle's height (bar), the opposite of that color (contrast), the theme's top color (peak), or a theme of the particles' own (theme). Used only when `particles_enabled` is `true`. |
 | `particle_theme` | one of the choices below | `ocean` | Color theme for the particles alone: each takes its color at the particle's height. Used only when `particle_color` is `theme`. |
 | `particle_gravity` | number, 0.2-20 | `3` | How hard particles are pulled down, in panel heights per second squared. Low floats; high snaps back to the bars. Used only when `particles_enabled` is `true`. |

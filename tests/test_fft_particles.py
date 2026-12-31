@@ -85,7 +85,7 @@ class SettingsTests(unittest.TestCase):
     def test_a_bad_value_names_its_field(self) -> None:
         for name, value in (
             ("particles_enabled", 1), ("particle_count", 0), ("particle_count", 129),
-            ("particle_radius", 0), ("particle_radius", 5), ("particle_radius", 2.0),
+            ("particle_radius", 0), ("particle_radius", 16), ("particle_radius", 2.0),
             ("particle_count", 4.0), ("particle_count", True), ("particle_color", "mauve"),
             ("particle_color", ["bar"]), ("particle_theme", "nope"), ("particle_theme", ["warm"]), ("particle_gravity", 0.0),
             ("particle_gravity", float("nan")), ("particle_bounce", 1.0),
@@ -207,9 +207,24 @@ class PhysicsTests(unittest.TestCase):
             self.assertTrue(np.isfinite(particles.y).all() and np.isfinite(particles.x).all())
             self.assertGreaterEqual(particles.x.min(), 0.0)
             self.assertLess(particles.x.max(), SIZE)
-            self.assertLessEqual(particles.y.max(), SIZE - 1)
+            self.assertLessEqual(particles.y.max(), 3 * SIZE)
             self.assertGreaterEqual(particles.y.min(), 0.0)
             np.testing.assert_array_equal(particles.column, particles.x.astype(int))
+
+    def test_a_throw_goes_out_over_the_top_and_comes_back(self) -> None:
+        for radius, pooled in ((1, False), (1, True), (5, False), (5, True)):
+            with self.subTest(radius=radius, pooled=pooled):
+                particles = field(count=2, radius=radius, kick=4.0, gravity=2.0)
+                if pooled:
+                    crowd(particles)
+                run(particles, flat(0.0), 3.0)
+                rise(particles, 0.0, 0.5)
+                run(particles, flat(0.5), 0.3)
+                self.assertGreater(particles.y.min(), SIZE)
+                self.assertEqual(drawn(particles), {})
+                run(particles, flat(0.5), 5.0)
+                self.assertEqual(particles.y.min(), 32.0)
+                self.assertTrue(drawn(particles))
 
     def test_a_long_gap_throws_nothing(self) -> None:
         particles = field(kick=4.0)
@@ -218,7 +233,7 @@ class PhysicsTests(unittest.TestCase):
         self.assertEqual((particles.y[0], particles.vy[0]), (32.0, 0.0))
 
     def test_settled_particles_fade_out_and_the_next_rise_throws_them_from_home(self) -> None:
-        particles = field(count=8, gravity=8.0, fade_seconds=1.0)
+        particles = field(count=8, gravity=8.0, kick=0.5, fade_seconds=1.0)
         self.assertEqual(drawn(particles), {})  # nothing falls in at the start
         rise(particles, 0.0, 0.5)
         self.assertEqual(len(drawn(particles)), 8)
@@ -414,7 +429,7 @@ class InteractionTests(unittest.TestCase):
             for item in fields:
                 self.assertTrue(np.isfinite(item.y).all() and np.isfinite(item.vy).all())
                 self.assertTrue(((item.x >= 0) & (item.x < SIZE)).all())
-                self.assertTrue(((item.y >= 0) & (item.y <= SIZE - 1)).all())
+                self.assertTrue(((item.y >= 0) & (item.y <= 3 * SIZE)).all())
 
     def test_a_frame_that_ends_early_does_not_stall_the_crowd(self) -> None:
         first, second = crowd(field(), field(seed=2))
@@ -470,7 +485,7 @@ class BallTests(unittest.TestCase):
 
     def test_a_ball_rests_across_the_bars_without_touching_them(self) -> None:
         rng = np.random.default_rng(2)
-        for radius in (2, 3, 4):
+        for radius in (2, 3, 4, 9, 15):
             for _ in range(20):
                 bars = rng.integers(0, 40, SIZE).astype(np.float32) / SIZE
                 ball = field(radius=radius)
@@ -480,9 +495,9 @@ class BallTests(unittest.TestCase):
                 self.assertEqual(min(gaps), 0)
 
     def test_balls_pile_up_without_overlapping(self) -> None:
-        for radius in (2, 3, 4):
+        for radius in (2, 3, 4, 9, 15):
             with self.subTest(radius=radius):
-                balls = field(count=24, radius=radius, slide=1.0, gravity=3.0)
+                balls = field(count=24 if radius < 9 else 5, radius=radius, slide=1.0, gravity=3.0)
                 run(balls, flat(0.1), 8.0)
                 self.assertGreater(closest([balls]), -0.75)
                 self.assertGreaterEqual(balls.y.min(), 6.0)
@@ -496,6 +511,33 @@ class BallTests(unittest.TestCase):
         start = lone.x[0]
         run(lone, flat(0.3), 3.0)
         self.assertEqual(lone.x[0], start)
+
+    def test_a_ball_falls_only_into_a_hole_it_fits(self) -> None:
+        for radius in (3, 6, 15):
+            across = 2 * radius - 1
+            for hole in (across - 1, across):
+                with self.subTest(radius=radius, hole=hole):
+                    bars = flat(0.5)
+                    bars[32 - hole // 2:32 - hole // 2 + hole] = 0.0
+                    ball = field(radius=radius, slide=1.0)
+                    ball.x[:] = 32 - hole // 2 + radius - 0.5
+                    run(ball, bars, 4.0)
+                    if hole == across:
+                        self.assertEqual(ball.y[0], 0.0)
+                    else:
+                        self.assertGreater(ball.y[0], 32.0 - radius)
+
+    def test_a_ball_held_by_two_bars_stays_though_it_is_lower_farther_on(self) -> None:
+        bars = flat(0.1)
+        bars[[29, 35]] = 0.5
+        ball = field(radius=5, slide=4.0)
+        ball.x[:] = 32.5
+        run(ball, bars, 5.0)
+        self.assertEqual(ball.column[0], 32)
+        self.assertGreater(ball.y[0], 28.0)
+        bars[35] = 0.1  # with one of them gone there is nothing on that side
+        run(ball, bars, 3.0)
+        self.assertLess(ball.y[0], 10.0)
 
     def test_a_rising_bar_throws_the_pile(self) -> None:
         balls = field(count=2, radius=3, gravity=8.0)
@@ -520,7 +562,7 @@ class BallTests(unittest.TestCase):
         rng = np.random.default_rng(7)
         for pooled in (False, True):
             fields = [field(count=40, radius=n, kick=4.0, bounce=0.95, slide=4.0, scatter=2.0,
-                            fade_seconds=0.2, seed=n) for n in (1, 2, 3, 4)]
+                            fade_seconds=0.2, seed=n) for n in (1, 2, 4, 15)]
             if pooled:
                 crowd(*fields)
             now = 0.0
@@ -531,7 +573,7 @@ class BallTests(unittest.TestCase):
                 for item in fields:
                     edge = item.radius - 1
                     self.assertTrue((item.column >= edge).all() and (item.column < SIZE - edge).all())
-                    self.assertTrue((item.y >= 0).all() and (item.y <= SIZE - 1 - 2 * edge).all())
+                    self.assertTrue((item.y >= 0).all() and (item.y <= 3 * SIZE).all())
                     self.assertTrue(np.isfinite(item.vy).all() and np.isfinite(item.vx).all())
 
     def test_a_new_radius_keeps_the_balls_on_the_panel(self) -> None:

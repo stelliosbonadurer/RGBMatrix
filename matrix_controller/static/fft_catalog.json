@@ -2434,9 +2434,9 @@
         },
         "type": "integer",
         "min": 1,
-        "max": 4,
+        "max": 15,
         "default": 1,
-        "help": "1 is a single pixel; 2, 3, and 4 are balls 3, 5, and 7 pixels across that pile up and roll off each other. Bigger balls take more time to draw, so use fewer.",
+        "help": "1 is a single pixel. More makes balls that rest across the bars, pile up, and roll off each other: 3 is 5 pixels across, 15 is 29. Use fewer of bigger ones.",
         "group": "particles"
        },
        {

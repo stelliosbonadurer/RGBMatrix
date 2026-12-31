@@ -26,7 +26,7 @@ export default async function ({ page, step, check, api, base, run }) {
 
   await step("change them", async () => {
     await setNumber("Count", "90");
-    await setNumber("Radius", "3");
+    await setNumber("Radius", "15");
     await setNumber("Gravity (heights/s²)", "2.5");
     await setNumber("Fade after (s)", "0.5");
     await layers.getByRole("combobox", { name: "Particle color" }).selectOption("contrast");
@@ -61,7 +61,7 @@ export default async function ({ page, step, check, api, base, run }) {
     const stored = (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json.structure.layers;
     const layer = stored.find((l) => l.layer_type === "current-bars");
     const s = layer.settings;
-    check(s.particles_enabled === true && s.particle_count === 90 && s.particle_radius === 3 && s.particle_gravity === 2.5 && s.particle_kick === 2 && s.particle_fade_seconds === 0.5 &&
+    check(s.particles_enabled === true && s.particle_count === 90 && s.particle_radius === 15 && s.particle_gravity === 2.5 && s.particle_kick === 2 && s.particle_fade_seconds === 0.5 &&
       s.particle_color === "theme" && s.particle_interact === true && s.particle_theme === "warm" && s.theme === "ocean", `stored ${JSON.stringify(s)}`);
   });
 }

@@ -2,7 +2,7 @@
 
 They are one-pixel bodies: gravity pulls them down, a rising bar throws the ones
 resting on it, they bounce, stack one per pixel, and slide off toward lower
-neighbors. One that has settled fades out and waits, unseen and out of everyone's way,
+neighbors. The sides turn them back, but they can fly out over the top and fall in again. One that has settled fades out and waits, unseen and out of everyone's way,
 at its home column until the bar there rises and throws it. Homes are spread evenly
 across the panel, or they would all end up where the music is quiet.
 
@@ -24,6 +24,7 @@ seconds.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import lru_cache
 import math
 from typing import Any
 
@@ -34,7 +35,7 @@ from visualizers.lines import line_drawer
 
 PARTICLE_COUNT_MAX = 128
 _SLOTS = 1024  # the most particles one sort can hold: 8 layers of 128
-PARTICLE_RADIUS_MAX = 4
+PARTICLE_RADIUS_MAX = 15
 PARTICLE_COLORS = ("white", "bar", "contrast", "peak", "theme")
 
 # Longest interval one step moves the particles by; a longer stall counts as this.
@@ -42,6 +43,7 @@ MAX_STEP_SECONDS = 0.05
 # After a longer gap (a hidden layer shown again) bar motion is old: throw nothing.
 STALE_SECONDS = 0.25
 MAX_RISE = 4.0  # panel heights per second
+CEILING = 3.0  # panel heights: far out of sight, and within what _sort_into can order
 MAX_DRIFT = 1.0  # panel widths per second
 GROUND_DRAG, AIR_DRAG = 6.0, 0.5  # sideways speed lost, per second
 SLOPE_LIMIT = 4.0  # pixels of drop beyond which a slope gets no steeper
@@ -69,7 +71,7 @@ PARTICLE_FIELDS: tuple[dict[str, Any], ...] = (
     {"name": "particle_radius", "label": "Radius",
      "shown_when": _WHEN_PARTICLES,
      "type": "integer", "min": 1, "max": PARTICLE_RADIUS_MAX, "default": 1,
-     "help": "1 is a single pixel; 2, 3, and 4 are balls 3, 5, and 7 pixels across that pile up and roll off each other. Bigger balls take more time to draw, so use fewer."},
+     "help": "1 is a single pixel. More makes balls that rest across the bars, pile up, and roll off each other: 3 is 5 pixels across, 15 is 29. Use fewer of bigger ones."},
     {"name": "particle_color", "label": "Particle color",
      "shown_when": _WHEN_PARTICLES,
      "type": "choice", "choices": list(PARTICLE_COLORS), "default": "white",
@@ -150,6 +152,7 @@ def _ball(radius: int) -> tuple[int, ...]:
     )
 
 
+@lru_cache(maxsize=None)  # filled as fields are made, before their first frame
 def _contact(lower: int, upper: int) -> tuple[tuple[int, float], ...]:
     """How far above the lower ball's y the upper one rests, per column between them."""
     reach = lower + upper - 1  # between their centers when they touch
@@ -159,10 +162,6 @@ def _contact(lower: int, upper: int) -> tuple[tuple[int, float], ...]:
     )
 
 
-_CONTACTS = {
-    (lower, upper): _contact(lower, upper)
-    for lower in range(1, PARTICLE_RADIUS_MAX + 1) for upper in range(1, PARTICLE_RADIUS_MAX + 1)
-}
 _PAD = 2 * PARTICLE_RADIUS_MAX  # columns past each side that a contact can reach
 
 
@@ -205,21 +204,27 @@ def _pile(fields: "tuple[ParticleField, ...]", dt: float, *, together: bool) -> 
             elif not held:
                 _collide(field, ball, y, below, other)
             y = min(mine[under], y + (ROLL_UP * field.height + other_lift) * dt)
-        y = min(y, field._top)
+        y = min(y, field._ceiling)
         heights[ball], lifts[ball], touch[ball] = y, lift, held
         if held and field.slide > 0.0:
             # How far it would drop one radius to each side, among what is already placed.
+            # Anything higher on the way holds it: a dip too narrow for it is no hole.
             beside = column + radius
-            if beside <= field.width - radius:
-                right[ball] = y - max(ground[beside], mine[beside + _PAD])
+            if beside <= field.width - radius and (
+                max(ground[column + 1:beside + 1]) <= y
+                and max(mine[under + 1:under + radius + 1]) <= y
+            ):
+                right[ball] = y - max(ground[beside], mine[under + radius])
             beside = column - radius
-            if beside >= radius - 1:
-                left[ball] = y - max(ground[beside], mine[beside + _PAD])
+            if beside >= radius - 1 and (
+                max(ground[beside:column]) <= y and max(mine[under - radius:under]) <= y
+            ):
+                left[ball] = y - max(ground[beside], mine[under - radius])
         if held or together:
             owner = (field, ball, held, lift)
             for upper, top in tops.items():
                 owned = owners[upper]
-                for across, above in _CONTACTS[radius, upper]:
+                for across, above in _contact(radius, upper):
                     if y + above > top[under + across]:
                         top[under + across] = y + above
                         owned[under + across] = owner
@@ -265,9 +270,9 @@ class ParticleField:
         seed: int | None = None,
     ) -> None:
         self.count, self.width, self.height = count, width, height
-        self.radius = radius
+        self.radius = radius = max(1, min(radius, (min(width, height) + 1) // 2))
         self._rows = _ball(radius)
-        self._top = height - len(self._rows) + 0.0  # the highest y that shows all of it
+        self._ceiling = CEILING * height
         # x stays in [_x_low, _x_high), so a ball is never cut off by the panel's sides.
         self._x_low, self._x_high = radius - 1.0, width - radius + 1.0
         # A ball stands on every bar under it, each as far above its lowest pixel.
@@ -286,11 +291,11 @@ class ParticleField:
 
         # Everyone starts over its home: waiting unseen for a bar to throw it, or, when
         # they never fade, falling in from near the top.
-        self.home = np.floor((np.arange(count) + 0.5) * width / count) + 0.5
-        np.clip(self.home, self._x_low + 0.5, self._x_high - 0.5, out=self.home)
+        room = self._x_high - self._x_low
+        self.home = np.floor(self._x_low + (np.arange(count) + 0.5) * room / count) + 0.5
         self._home_column = self.home.astype(np.int64)
         self.x = self.home.copy()
-        self.y = self._rng.uniform(height * 0.6, self._top, count)
+        self.y = self._rng.uniform(height * 0.6, height - 1.0, count)
         self.vx = np.zeros(count)
         self.vy = np.zeros(count)
         self.idle = np.zeros(count)  # seconds on its feet since its bar last stirred
@@ -439,9 +444,8 @@ class ParticleField:
             np.divide(rise, gap, out=rise)
             np.maximum(rise, 0.0, out=rise)
         np.copyto(self._last_tops, tops)
-        # The first free pixel above the bar as drawn; the top row on a full bar.
+        # The first free pixel above the bar as drawn; just out of sight on a full bar.
         np.floor(tops, out=self._ground)
-        np.minimum(self._ground, self._top, out=self._ground)
 
     def _move(self, dt: float) -> None:
         x, y, vx, vy = self.x, self.y, self.vx, self.vy
@@ -499,16 +503,16 @@ class ParticleField:
         y, floor = self.y, self._floor
         np.take(self._ground, self.column, out=floor, mode="clip")
         np.add(floor, self._rank, out=floor)
-        np.minimum(floor, self.height - 1.0, out=floor)
+        np.minimum(floor, self._ceiling, out=floor)
         np.less_equal(y, floor, out=self._touch)
         np.maximum(y, floor, out=y)
         np.take(self._rise, self.column, out=self._lift, mode="clip")
 
     def _react(self) -> None:
-        """Bounce or throw the ones that touch something, and turn back at the top."""
+        """Bounce or throw the ones that touch something, and turn back at the ceiling."""
         y, vx, vy = self.y, self.vx, self.vy
         a, b, lift, touch = self._a, self._b, self._lift, self._touch
-        ceiling = self._top
+        ceiling = self._ceiling
         # Leaving speed: the bar's share plus what the fall gives back.
         np.multiply(lift, self.kick, out=a)
         np.minimum(vy, 0.0, out=b)
@@ -582,6 +586,8 @@ class ParticleField:
         for x, y, light in zip(self.column.tolist(), self.y.tolist(), self.light.tolist()):
             if light < FAINTEST:
                 continue
+            if y >= height:  # above the panel
+                continue
             row = int(y)
             across = x / width
             color = theme.get_peak_color(
@@ -594,6 +600,8 @@ class ParticleField:
                 set_pixel(x, row, *color)
                 continue
             for up, half in enumerate(ball):
+                if up > row:  # the rest is above the panel
+                    break
                 if line is not None:
                     line(canvas, x - half, row - up, x + half, row - up, color)
                     continue
@@ -609,7 +617,6 @@ class ParticleField:
             getattr(self, name)[:shared] = getattr(previous, name)[:shared]
         if self.radius != previous.radius:  # it may not fit where the old one was
             np.clip(self.x, self._x_low, self._x_high - 0.5, out=self.x)
-            np.minimum(self.y, self._top, out=self.y)
             np.copyto(self.x, self.home, where=self.hidden)
         np.copyto(self.column, self.x, casting="unsafe")
         if self.fade_seconds <= 0.0:  # nothing would bring them back
@@ -699,7 +706,7 @@ class ParticlePool:
         order, key, run = self._order, self._key, self._run
         y, floor, a, b, c, d = self._y, self._floor, self._a, self._b, self._c, self._d
         flag, link, held = self._flag, self._link, self._held
-        ceiling = self.members[0].height - 1.0
+        ceiling = self.members[0]._ceiling
         for member, part in zip(self.members, self._parts):
             if not member.awake:  # out of everyone's way; the rest can stay as it was
                 self._hidden[part] = True
