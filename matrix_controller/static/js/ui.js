@@ -25,24 +25,42 @@ export function h(tag, props = {}, ...children) {
 
 const ONE_LINE = 52; // characters of help that fit about one line on a phone
 let foldsHelp = false;
+let allOpen = false; // how help starts, also in a layer that is added or drawn again later
+const tipSetters = new WeakMap(); // tip button -> opens or closes its help
 let tipCounter = 0;
 
-// Evolvi Music's pages call it before they build their fields; other programs' help stays open.
+// Evolvi Music's pages call it once, before they build their fields; other programs' help stays open.
 export function foldLongHelp() {
   foldsHelp = true;
+  wireAllTips(document.getElementById('all-tips'));
 }
 
 // `button` opens and closes `parts`, which start closed. It uses a class, as some of them are
-// also hidden and shown for reasons of their own.
+// also hidden and shown for reasons of their own. A hidden button's help is a rule, which stays.
 export function wireTip(button, parts) {
   for (const part of parts) part.id ||= `tip-${++tipCounter}`;
   button.setAttribute('aria-controls', parts.map(part => part.id).join(' '));
   const setOpen = open => {
     button.setAttribute('aria-expanded', String(open));
-    for (const part of parts) part.classList.toggle('tip-closed', !open);
+    for (const part of parts) part.classList.toggle('tip-closed', !open && !button.hidden);
   };
+  tipSetters.set(button, setOpen);
   button.addEventListener('click', () => setOpen(button.getAttribute('aria-expanded') !== 'true'));
-  setOpen(false);
+  setOpen(allOpen);
+}
+
+// The button at the top right opens or closes all the help on the page, and what is in view stays where it is.
+function wireAllTips(button) {
+  button.addEventListener('click', () => {
+    const tips = [...document.querySelectorAll('.tip-button')].filter(tip => tipSetters.has(tip));
+    const middle = tip => Math.abs(tip.getBoundingClientRect().top - innerHeight / 2);
+    const inView = tips.filter(tip => tip.checkVisibility()).sort((a, b) => middle(a) - middle(b))[0];
+    const top = inView?.getBoundingClientRect().top;
+    allOpen = !allOpen;
+    button.setAttribute('aria-expanded', String(allOpen));
+    for (const tip of tips) tipSetters.get(tip)(allOpen);
+    if (inView) scrollBy({top: inView.getBoundingClientRect().top - top, behavior: 'instant'});
+  });
 }
 
 // The buttons that a page's HTML has, each with the IDs of its help in aria-controls.

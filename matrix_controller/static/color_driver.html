@@ -21,6 +21,7 @@
     <a href="/programs/fft">Layers</a>
     <span aria-current="page">Colors</span>
     <a href="/fft-library">Library</a>
+    <button id="all-tips" class="tip-button" type="button" aria-label="All help on this page" aria-expanded="false"></button>
   </nav>
 
   <main class="page driver-page">
@@ -66,8 +67,8 @@
           <div id="sliders"></div>
           <div class="wheel-only">
             <div class="field-pair">
-              <div class="field"><div class="field-head"><label class="field-label" for="time">Time</label><button type="button" class="tip-button" aria-label="About Time and Way" aria-controls="time-help"></button></div><select id="time"></select></div>
-              <div class="field"><label class="field-label" for="way">Way</label>
+              <div class="field"><label class="field-label" for="time">Time</label><select id="time"></select></div>
+              <div class="field"><div class="field-head"><label class="field-label" for="way">Way</label><button type="button" class="tip-button" aria-label="About Time and Way" aria-controls="time-help"></button></div>
                 <select id="way">
                   <option value="around">Around</option>
                   <option value="dip">Through dark</option>
@@ -231,10 +232,7 @@
     <div id="theme" class="driver-mode" hidden>
     <div id="theme-trouble" class="banner" role="status" hidden></div>
     <section class="panel" aria-labelledby="theme-colors-title">
-      <div class="section-head">
-        <div class="section-title tip-head"><h2 id="theme-colors-title">Colors</h2><button type="button" class="tip-button" aria-label="About the colors" aria-controls="theme-stage-help"></button></div>
-        <span id="theme-count" class="section-hint"></span>
-      </div>
+      <div class="section-title tip-head"><h2 id="theme-colors-title">Colors</h2><span id="theme-count" class="section-hint"></span><button type="button" class="tip-button" aria-label="About the colors" aria-controls="theme-stage-help"></button></div>
       <div id="theme-lists" class="picks" role="radiogroup" aria-label="Colors to change" hidden></div>
       <div id="theme-stage" class="maker-stage">
         <canvas id="theme-bars" width="256" height="416" role="img" aria-label="Simulated bars in the theme's colors"></canvas>

@@ -120,7 +120,7 @@ h1, h2, p { margin: 0; }
   top: 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   padding: 0 max(var(--gutter), calc((100% - 44rem) / 2 + var(--gutter)));
   border-bottom: 1px solid var(--line-strong);
   background: rgb(9 11 18 / 94%);
@@ -472,19 +472,26 @@ h1 {
 .field input[aria-invalid="true"] { border-color: var(--danger); }
 .field input[type="text"]:disabled, .field select:disabled { opacity: .55; }
 .field-help { color: var(--muted); font-size: 13px; }
-/* Longer help is behind an i in a circle (ui.js). The button is bigger than it looks. */
+/* Longer help is behind an i in a circle (ui.js), at the right edge of its box, after a value or
+   a switch. The button is 9px bigger than it looks on each side. */
 .tip-closed, .field-help:has(> .tip-closed:only-child) { display: none !important; }
-.tip-button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -10px auto -10px -8px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.tip-button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; order: 1; margin: -10px -9px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .tip-button::before { content: 'i'; display: grid; place-items: center; width: 19px; height: 19px; border: 1.5px solid currentColor; border-radius: 50%; font: 700 12px/1 Georgia, serif; }
 .tip-button[aria-expanded="true"] { color: var(--cyan); }
 .tip-button[hidden] { display: none; }
-.field-head:has(> .tip-button) > .field-label { flex: 0 1 auto; }
 .tip-head { display: flex; align-items: center; gap: 8px; }
+.tip-head > .tip-button { margin-left: auto; }
+.music-nav > .tip-button { align-self: center; margin: 0 -9px 0 4px; }
+.tip-head .section-hint { font-weight: 400; letter-spacing: normal; text-transform: none; }
+.driver-switch > label { flex: 1; }
+/* Switches line up, also where there is no tip after one. */
+:is(.fft-editor, .driver-page) .field-bool > .field-head:not(:has(> .tip-button:not([hidden]))) { padding-right: 30px; }
+.music-part > .driver-switch:not(:has(> .tip-button)) { padding-right: 34px; }
 .tip-head > :is(h2, h3, h4) { margin: 0; font: inherit; }
 .driver-fold, .layer-section, .colors-row { position: relative; }
-:is(.driver-fold, .layer-section, .colors-row) > .tip-button { position: absolute; right: 0; margin: 0; }
-:is(.driver-fold, .colors-row) > .tip-button { top: 6px; right: 6px; }
-.layer-section > .tip-button { top: 10px; }
+:is(.driver-fold, .layer-section, .colors-row) > .tip-button { position: absolute; right: -9px; margin: 0; }
+:is(.driver-fold, .colors-row) > .tip-button { top: 6px; right: 5px; }
+.layer-section > .tip-button { top: -1px; }
 .help-list { display: grid; gap: 3px; margin: 0; padding-left: 18px; line-height: 1.4; }
 .field-range { color: var(--faint); white-space: nowrap; }
 /* A program's longer explanation under a field's help (cellular automata). */
@@ -1120,7 +1127,6 @@ details.panel[open] > summary { margin-bottom: 12px; }
 .graph-wrap { position: relative; min-width: 0; }
 .graph { display: block; width: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .graph-caption { color: var(--faint); font-size: 12px; }
-.graph-caption .tip-button { margin-left: -12px; }
 
 .strip-track { fill: var(--surface-raised); stroke: var(--line); }
 .strip-band { fill: rgb(77 231 255 / 18%); stroke: var(--cyan); stroke-width: 1; }
@@ -1422,6 +1428,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .legend-fold:has(.legend:empty) { display: none; }
 .legend-fold > .legend { margin-top: 8px; }
 .music-after { margin: 8px 0 4px; }
+.music-after > .field-help { flex: 1; }
 #music-influence-help { margin-top: 4px; }
 .picks.picks-four { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
 .wheel-buttons .button { min-width: 0; padding: 0 4px; }

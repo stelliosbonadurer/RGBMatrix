@@ -38,6 +38,7 @@ Preconditions:
   picker, …). Change one and press Tab. The bottom bar's unsent-change count rises.
 - **Help.** Help longer than about one line is behind the circled i beside its label (`About <name>`), on all three
   Evolvi Music pages. `journeys/fft-tips.mjs` opens and closes some, and looks for long help that isn't folded.
+  The circled i at the top right, beside the three pages' links (`All help on this page`) opens or closes all of it.
 - **Clock layer.** `journeys/fft-clock-layer.mjs` adds one (named `clock 2`), changes its
   settings, moves it under the bars, and reads the saved scene back.
 - **Album art layer.** `journeys/fft-album-art-layer.mjs` does the same for `album-art`
