@@ -349,3 +349,25 @@ cores, no audio failures, 56.0 °C, throttled `0x0`. Evidence: `20261231T023028Z
 user's eight layers, restored after it with two visible, read 134.6 swap FPS and 117.1 unique
 FPS, slowest frame 7.6 ms: one reading. Not measured: more than eight layers. The user kept
 this version.
+
+**Theme rotation** (`f3f4f67`): the standard check (default layer, so no rotation, 512
+window, 30 s) passed every gate: 134.8 swap FPS, 117.7 unique FPS, 169.8 analyses/s,
+result-age p95 11.53 ms, 0.61 cores, no audio failures, 54.5 °C, throttled `0x0`. Evidence:
+`20261231T024820Z-f3f4f67`. The user's nine layers, restored after it with one visible and no
+rotation, read 133.2 swap FPS and 116.9 unique FPS, slowest frame 15.9 ms: one reading.
+
+Then one `warm` bars layer with Gradient on, launched six ways through the web service, with
+the user's audio settings (overlapping 2048 window, step 256) and the live microphone. The
+rotating ones had a 5 s fade every 5 s, so they were always fading. Swap FPS from the
+service's status, three readings over about 9 s, from 11 s after launch:
+
+| | No shadows | Shadows |
+|---|---:|---:|
+| One theme | 134.3-134.6 | 59.8-89.7 |
+| Blend with `ocean` | 134.5-134.7 | 59.9-76.8 |
+| Dip through dark to `rainbow` | 134.2-134.4 | 67.7-68.6 |
+
+Without shadows a fade doesn't lower the frame rate. With them the rate is about half even
+without a rotation, and it moved with the room's sound, which wasn't controlled, so these
+runs can't show what a fade adds. Not measured: several rotating layers at once, or a change
+at a new song with real music. The user kept this version.
