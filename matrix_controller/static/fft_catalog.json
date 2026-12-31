@@ -3749,7 +3749,7 @@
        "theme": "A theme",
        "map": "The color map"
       },
-      "help": "A theme, or a color map that the Color Driver page moves."
+      "help": "A theme, set here, or the color map, which is set and moved on the Color Driver page."
      },
      {
       "name": "theme",
@@ -3777,6 +3777,12 @@
        "free"
       ],
       "default": "neighbors",
+      "shown_when": {
+       "field": "source",
+       "values": [
+        "theme"
+       ]
+      },
       "choice_labels": {
        "family": "One hue",
        "neighbors": "Adjacent",

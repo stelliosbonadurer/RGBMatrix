@@ -1424,6 +1424,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .dial svg { width: 34px; height: 34px; }
 .dial svg circle { fill: currentColor; }
 .dial svg .rim { fill: none; stroke: currentColor; opacity: 0.35; }
+.dial svg .white { fill: #fff; }
 .dial svg line { stroke: currentColor; stroke-width: 2; }
 .dial:has(input:checked) { border-color: var(--cyan); color: var(--cyan); }
 .dial:has(input:focus-visible) { outline: 2px solid var(--cyan); outline-offset: 2px; }
@@ -1436,7 +1437,8 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .driver-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 6px; }
 .driver-previews { display: grid; grid-template-columns: max-content 1fr; align-items: center; gap: 6px 12px; margin: 10px 0; color: var(--muted); font-size: 13px; }
 .driver-previews i { height: 18px; border-radius: 5px; }
-.driver-go { position: sticky; bottom: 10px; z-index: 5; display: grid; grid-template-columns: max-content 1fr; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: #10141f; }
+.driver-go { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 5; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: #10141f; }
+.driver-go .button { white-space: normal; line-height: 1.25; }
 .driver-save { display: flex; gap: 8px; }
 .driver-save input { flex: 1; min-width: 0; }
 .driver-help { margin-bottom: 12px; }

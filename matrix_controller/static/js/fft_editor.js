@@ -257,7 +257,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     h('summary', {}, h('span', {className: 'summary-title'}, 'Display colors'), colorsMarker, colorsSummary),
     h('p', {className: 'field-help'}, 'One set of colors for the layers that pick a theme from Display Colors, so they match.'),
     colorsNote, colorsBox,
-    h('a', {className: 'library-link driver-link', href: '/color-driver'}, 'Color Driver ›'));
+    h('a', {className: 'library-link driver-link', href: '/color-driver'}, 'Open the Color Driver ›'));
   let placed = {}; // what only the Color Driver page sets, carried along
   const colorFields = new Map(); // setting name -> its field
 

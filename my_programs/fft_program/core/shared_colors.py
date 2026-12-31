@@ -155,13 +155,14 @@ def shared_colors_descriptor() -> dict[str, object]:
             {"name": "source", "label": "Colors from", "type": "choice", "choices": list(SOURCES),
              "default": FROM_THEME,
              "choice_labels": {"theme": "A theme", "map": "The color map"},
-             "help": "A theme, or a color map that the Color Driver page moves."},
+             "help": "A theme, set here, or the color map, which is set and moved on the Color Driver page."},
             # The page gives it the choices of a layer's Theme, without the parts.
             {"name": "theme", "label": "Theme", "type": "choice", "default": "ocean",
              "shown_when": dict(_WHEN_THEME),
              "help": "What layers with the Main part show, exactly. The other parts are worked out from it."},
+            # With the map, the Color Driver page has this and what depends on it.
             {"name": "scheme", "label": "Scheme", "type": "choice", "choices": list(SCHEMES),
-             "default": NEIGHBORS,
+             "default": NEIGHBORS, "shown_when": dict(_WHEN_THEME),
              "choice_labels": {
                  "family": "One hue", "neighbors": "Adjacent", "opposite": "Opposite",
                  "triad": "Triad", "tetrad": "Tetrad", "free": "Free",

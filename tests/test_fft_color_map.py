@@ -22,7 +22,7 @@ from matrix_controller.runtime_transport import FrameBoundaryRuntimeBridge, Runt
 from structural_control import StructuralRuntimeCoordinator, StructuralValidationError  # noqa: E402
 from themes import color_map, harmony, oklab  # noqa: E402
 from themes.color_map import AROUND, BOTH, BOTTOM, CUT, DIP, TOP, Look  # noqa: E402
-from themes.harmony import FREE, NEIGHBORS, OPPOSITE, SCHEMES, TETRAD, TOPS, TRIAD, Harmony  # noqa: E402
+from themes.harmony import FREE, NEIGHBORS, OPPOSITE, SCHEMES, TETRAD, TOPS, TRIAD, WHITE, Harmony  # noqa: E402
 from themes.parts import ACCENT, ACCENT2, MAIN, PART_NAMES, SUPPORT  # noqa: E402
 
 VECTORS = Path(__file__).resolve().parent / "fixtures" / "color_map_vectors.json"
@@ -223,7 +223,7 @@ class LayerTests(unittest.TestCase):
         plan = self.commit(*(self.layer(part, part) for part in PART_NAMES), scheme="opposite")
         main, support, accent, _accent2 = self.frame(plan, 0.0)
         self.assertLess(apart(hue_of(main), 250), 5)
-        self.assertLess(support[..., 0].max(), main[..., 0].max() * 0.6)
+        self.assertLess(support[..., 0].max(), main[..., 0].max() * 0.75)
         self.assertGreater(apart(hue_of(accent), 250), 165)
         self.steer(plan, 2, "around", hue=55, scheme="opposite")
         hues = []
@@ -263,6 +263,25 @@ class LayerTests(unittest.TestCase):
         main, *parts = self.frame(plan, 3.1)
         self.assertGreater(main[..., 0].max(), 0.5)  # only what changes goes dark
         self.assertLess(max(part[..., 0].max() for part in parts), 0.1)
+
+    def test_a_white_top_fades_from_the_bottoms_color_whatever_its_shade(self) -> None:
+        plan = self.commit(self.layer("a", MAIN), self.layer("b", ACCENT), self.layer("c", SUPPORT),
+                           points=((250.0, 1.0, 0.5),), top=WHITE)
+        main, accent, support = self.frame(plan, 0.0)
+        self.assertGreater(main[-1, 0, 0], 0.98)
+        self.assertLess(np.hypot(*main[-1, 0, 1:]), 0.01)
+        self.assertLess(apart(hue_of(main[:4]), 250), 6)
+        self.assertGreater(np.diff(main[:, 0, 0]).min(), 0.0)  # brighter all the way up
+        plan = self.commit(self.layer("c", SUPPORT), points=((250.0, 1.0, 0.5),))
+        np.testing.assert_allclose(support, self.frame(plan, 0.0)[0], atol=0.01)  # that one keeps its color
+        self.assertGreater(np.hypot(accent[..., 1], accent[..., 2]).mean(), 0.08)
+
+    def test_a_look_without_color_has_white_accents(self) -> None:
+        for strength, low, high in ((0.0, 0.0, 0.01), (0.2, 0.02, 0.08), (0.4, 0.08, 0.2)):
+            plan = self.commit(self.layer("a", ACCENT), points=((250.0, strength, 1.0),))
+            accent, = self.frame(plan, 0.0)
+            chroma = np.hypot(accent[..., 1], accent[..., 2]).mean()
+            self.assertTrue(low <= chroma <= high, (strength, chroma))
 
     def test_the_accent_keeps_its_color_however_far_the_bars_go(self) -> None:
         for top in TOPS:

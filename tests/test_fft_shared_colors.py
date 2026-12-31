@@ -79,7 +79,7 @@ class ColorTests(unittest.TestCase):
                 with self.subTest(theme=name, scheme=scheme):
                     support = grid(shared(name, scheme).theme(SUPPORT, 1.0))
                     lit = main[..., 0] > 0.3  # darker than this, neither shows much
-                    self.assertLess((support[..., 0] / main[..., 0])[lit].max(), 0.72)
+                    self.assertLess((support[..., 0] / main[..., 0])[lit].max(), 0.88)
                     self.assertGreater(support[..., 0].min(), 0.1)
 
     def test_the_accent_stands_out_from_main_and_from_support(self) -> None:
@@ -91,7 +91,7 @@ class ColorTests(unittest.TestCase):
                     accent = grid(colors.theme(ACCENT, 1.0))
                     support = grid(colors.theme(SUPPORT, 1.0))
                     self.assertGreater(accent[..., 0].min(), 0.7)
-                    self.assertGreater(np.linalg.norm(accent - support, axis=-1).min(), 0.25)
+                    self.assertGreater(np.linalg.norm(accent - support, axis=-1).min(), 0.24)
                     # Over most of the panel; a theme's own bright tip may come close.
                     distance = np.linalg.norm(accent - main, axis=-1)
                     self.assertGreater(np.quantile(distance, 0.2), 0.075)

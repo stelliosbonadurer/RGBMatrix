@@ -85,9 +85,9 @@ export function colorsSummary(colors, info, count, labelOf = name => name) {
   const scheme = colorsDescriptor(info)?.fields.find(field => field.name === 'scheme');
   const fromMap = colors.source === 'map';
   const listed = !fromMap && colors.rotation_enabled ? colors.rotation_themes.filter(name => name !== colors.theme).length : 0;
-  return [
+  return [ // the map's scheme is the Color Driver's, which may have moved it since
     fromMap ? 'Color map' : listed ? `${labelOf(colors.theme)} + ${listed}` : labelOf(colors.theme),
-    scheme?.choice_labels?.[colors.scheme] || colors.scheme,
+    ...(fromMap ? [] : [scheme?.choice_labels?.[colors.scheme] || colors.scheme]),
     count ? plural(count, 'layer') : 'not used',
   ].join(' · ');
 }

@@ -74,7 +74,7 @@ export default async function (ctx) {
     const box = await page.locator("#wheel").boundingBox();
     await page.mouse.click(box.x + box.width * 0.62, box.y + box.height * 0.5); // the disc's right half
     check((await colors()).look.points[0].hue === 250, "it moved before the button");
-    await go.filter({ hasText: "Transition to orange · Adjacent" }).click();
+    await go.filter({ hasText: "Transition: orange · Adjacent" }).click();
     const report = await until("moving", (r) => r.bottom.seconds === 3);
     const [picked] = report.look.points;
     check(near(picked.hue, 70, 2) && picked.strength > 0.6 && picked.strength < 0.9 && near(picked.light * 100, 70, 4), JSON.stringify(picked));
@@ -121,7 +121,7 @@ export default async function (ctx) {
 
   await step("the opposite's dot turns the whole wheel, and Undo drops a pick", async () => {
     await drag(250 + 180, 250 + 220, PARTS);
-    await go.filter({ hasText: "Transition to violet · Triad" }).waitFor();
+    await go.filter({ hasText: "Transition: violet · Triad" }).waitFor();
     await button("Undo").click();
     check(!(await go.isVisible()), "the pick is still there");
     check(hues(await colors())[0] === 250, "it was sent");
@@ -137,6 +137,25 @@ export default async function (ctx) {
     await go.click();
     report = await until("both", (r) => near(hues(r)[0], 100, 2));
     check(report.top.to.hue - report.bottom.to.hue === 50, "the top stayed behind");
+    return main;
+  });
+
+  await step("a white top, and a long name on a small phone", async () => {
+    await radio("top", "white").check();
+    await go.filter({ hasText: / to white · Triad/ }).click();
+    await until("the white top", (r) => r.look.top === "white" && r.top.to.strength === 0);
+    await page.setViewportSize({ width: 340, height: 700 });
+    await radio("top", "opposite").check();
+    await radio("scheme", "neighbors").check();
+    const bar = await page.locator("#go-bar").boundingBox();
+    const [wide, high, seen] = await page.evaluate(() => [document.documentElement.scrollWidth, innerHeight, innerWidth]);
+    check(wide <= 340 && seen === 340, `the page is ${wide} wide`);
+    check(bar.x >= 0 && bar.x + bar.width <= 340 && bar.y + bar.height <= high, JSON.stringify(bar));
+    const text = await go.evaluate((button) => button.scrollWidth <= button.clientWidth);
+    check(text, "the button's text is cut off");
+    await page.screenshot({ path: `${process.env.TMPDIR || "/tmp"}/driver_small.png` });
+    await button("Undo").click();
+    await page.setViewportSize({ width: 390, height: 844 });
     return main;
   });
 

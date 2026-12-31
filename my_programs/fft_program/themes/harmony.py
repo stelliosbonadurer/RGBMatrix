@@ -7,12 +7,14 @@ same rules for the page, held to the same test vectors.
 
 No NumPy here: the web service imports this package.
 """
-from typing import NamedTuple, Tuple
+from typing import NamedTuple, Sequence, Tuple
+
+from .color_stops import ColorStop
 
 SAME, SAME_FAMILY, NEIGHBORS, OPPOSITE = "same", "family", "neighbors", "opposite"
-TRIAD, TETRAD, FREE = "triad", "tetrad", "free"
+TRIAD, TETRAD, FREE, WHITE = "triad", "tetrad", "free", "white"
 SCHEMES = (SAME_FAMILY, NEIGHBORS, OPPOSITE, TRIAD, TETRAD, FREE)  # for the parts
-TOPS = (SAME, NEIGHBORS, TRIAD, OPPOSITE, FREE)  # for the bars' top color
+TOPS = (SAME, WHITE, NEIGHBORS, TRIAD, OPPOSITE, FREE)  # for the bars' top color
 DISTANCE, DISTANCE_MAX = 50.0, 90.0  # nearer, an accent is lost in some themes
 ANGLES = (-50.0, 50.0, 180.0)
 
@@ -51,7 +53,7 @@ def turns_of(harmony: Harmony, side: float = 1.0) -> Turns:
 
 def top_angle(top: str, distance: float) -> float:
     """The top color's hue, from the bottom one's; not for ``FREE``."""
-    return {SAME: 0.0, NEIGHBORS: distance, OPPOSITE: 180.0,
+    return {SAME: 0.0, WHITE: 0.0, NEIGHBORS: distance, OPPOSITE: 180.0,
             TRIAD: (180.0 - distance if distance >= 0.0 else -180.0 - distance)}[top]
 
 
@@ -60,11 +62,13 @@ class Steered(NamedTuple):
 
     hue: float  # what the turns count from: midway between the two points
     turns: Turns
+    strength: float  # of the stronger point
     light: float  # of Main in a dip through dark, 1 to 0 and back
     parts_light: float  # of the parts' own dip, while a scheme changes
+    under: Tuple[Sequence[ColorStop], ...]  # Main's colors as the support takes them
 
 
 __all__ = [
     "ANGLES", "DISTANCE", "DISTANCE_MAX", "FREE", "Harmony", "NEIGHBORS", "OPPOSITE", "SAME",
-    "SAME_FAMILY", "SCHEMES", "Steered", "TETRAD", "TOPS", "TRIAD", "Turns", "top_angle", "turns_of",
+    "SAME_FAMILY", "SCHEMES", "Steered", "TETRAD", "TOPS", "TRIAD", "Turns", "WHITE", "top_angle", "turns_of",
 ]

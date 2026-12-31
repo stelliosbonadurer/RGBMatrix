@@ -1,7 +1,7 @@
 """Colors from points on a color map, and how the points move (ADR-0016).
 
 The map is a wheel of hue (OKLab's, in degrees), with a disc of shades: the strength, from
-near white, 0, to the strongest color the panel has, 1, and the light, down to a deep tone.
+white, 0, to the strongest color the panel has, 1, and the light, down to a deep tone.
 The bars run from the bottom point's color to the top point's. A ``Look`` is all that can be
 chosen: the bottom point, how the top one follows from it (or a point of its own), and the
 scheme that places the parts (``harmony.py``).
@@ -19,7 +19,9 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tu
 
 from .base import BaseTheme
 from .color_stops import ColorStop, build_lut
-from .harmony import DISTANCE, FREE, OPPOSITE, SAME, Harmony, Steered, Turns, top_angle, turns_of
+from .harmony import (
+    DISTANCE, FREE, OPPOSITE, SAME, WHITE, Harmony, Steered, Turns, top_angle, turns_of,
+)
 from .live import LUT_SIZE, LiveTheme, RGB, Table
 from .notes import OVERFLOW_WHITE
 from .oklab import Lab, to_lab, to_rgb
@@ -37,7 +39,7 @@ MOVE_SECONDS_MAX = 600.0
 STEP_SECONDS = 0.05  # between two looks at points that move
 FOOT = 0.6  # lightness at the foot of the bars, of the point's own: about a fifth of the light
 LIGHT_MIN = 0.4  # deeper than this the foot of the bars is about black
-SOFT_LIGHTNESS = 0.9  # without any strength
+SOFT_LIGHTNESS = 1.0  # without any strength: white
 DARKEST_RIM = 0.52  # pure blue is darker than this; the panel shows it better a little lighter
 WIDEST = 270.0  # degrees of hue between the two points, at rest
 WARM_HUE, COOL_HUE = 55.0, 245.0  # orange and blue
@@ -142,10 +144,15 @@ def _clear(hue: float, other: float, way: str) -> float:
     return other + _turn(apart) if abs(apart) > (WIDEST if way == AROUND else 180.0) else hue
 
 
+def _top_shade(look: Look) -> Tuple[float, ...]:
+    """The top's strength and light: its own when free, else the bottom's, or white."""
+    return (0.0, 1.0) if look.top == WHITE else look.points[-1][1:]
+
+
 def at_rest(home: Look) -> State:
     bottom = home.points[0]
     turn = _turn(home.points[1][0] - bottom[0]) if home.top == FREE else top_angle(home.top, home.top_distance)
-    top = (bottom[0] + turn, *home.points[-1][1:])
+    top = (bottom[0] + turn, *_top_shade(home))
     turns = turns_of(home.harmony)
     return State(Move(bottom, bottom), Move(top, top), Move(turns, turns), home, home)
 
@@ -170,7 +177,7 @@ def go(state: State, now: float, look: Look, seconds: float, way: str) -> State:
         angle = top_angle(look.top, look.top_distance)
         if look.top == OPPOSITE and state.top.end[0] < state.bottom.end[0]:
             angle = -angle  # the same place, on the side where the top is already
-        end = (bottom.end[0] + angle, *base[1:])
+        end = (bottom.end[0] + angle, *_top_shade(look))
         if any(abs(a - b) > 0.001 for a, b in zip(end, top.end)):
             top = Move(top.at(now)[0], end, now, seconds, way)
     target = turns_of(look.harmony)
@@ -228,13 +235,32 @@ def carried_over(home: Look, previous: State, now: float) -> State:
     return go(previous, now, look, 0.0, CUT)._replace(home=home)
 
 
+def _gradient(bottom: Point, top: Point, shown: Tuple[float, float]) -> Tuple[Sequence[ColorStop], ...]:
+    """The colors from the foot of the bars to their top, and of each overflow layer."""
+    (h0, s0, light0), (h1, s1, light1) = bottom, top
+    light0, light1 = light0 * shown[0], light1 * shown[1]
+    count = 3 if h0 == h1 else 9  # RGB between two far hues would be grayish
+    colors = []
+    for index in range(count):
+        place = index / (count - 1)
+        lightness, a, b = color_at(h0 + (h1 - h0) * place, s0 + (s1 - s0) * place)
+        light = light0 + (light1 - light0) * place
+        level = (FOOT + (1.0 - FOOT) * place) * light
+        colors.append((place, (lightness * level, a * level, b * level), light))
+    return tuple(
+        tuple((place, to_rgb((l + (light - l) * white, a * (1.0 - white), b * (1.0 - white))))
+              for place, (l, a, b), light in colors)
+        for white in OVERFLOW_WHITE
+    )
+
+
 class ColorMap:
     """What one plan's layers draw from the points. The render thread calls it."""
 
     def __init__(self, home: Look, clock: Callable[[], float]) -> None:
         self.state = at_rest(home)
         self.clock = clock
-        self.steered = Steered(0.0, Turns(0.0, 0.0, 0.0), 1.0, 1.0)  # for the parts worked out from these
+        self.steered = Steered(0.0, Turns(0.0, 0.0, 0.0), 1.0, 1.0, 1.0, ())  # for the parts worked out from these
         self.stops: Tuple[Sequence[ColorStop], ...] = ()
         self._drawn: Optional[State] = None  # the state the stops are of
         self._next = 0.0  # when to look again; never once the points have arrived
@@ -250,21 +276,15 @@ class ColorMap:
         self._drawn, self._next = state, math.inf if resting else now + STEP_SECONDS
         ((h0, s0, light0), shown0), ((h1, s1, light1), shown1) = state.bottom.at(now), state.top.at(now)
         turns, parts_light = state.turns.at(now)
-        self.steered = Steered((h0 + h1) / 2, Turns(*turns), max(shown0, shown1), parts_light)
-        light0, light1 = light0 * shown0, light1 * shown1
-        count = 3 if h0 == h1 else 9  # RGB between two far hues would be grayish
-        colors = []
-        for index in range(count):
-            place = index / (count - 1)
-            lightness, a, b = color_at(h0 + (h1 - h0) * place, s0 + (s1 - s0) * place)
-            level = (FOOT + (1.0 - FOOT) * place) * (light0 + (light1 - light0) * place)
-            colors.append((place, (lightness * level, a * level, b * level),
-                           light0 + (light1 - light0) * place))
-        self.stops = tuple(
-            tuple((place, to_rgb((l + (light - l) * white, a * (1.0 - white), b * (1.0 - white))))
-                  for place, (l, a, b), light in colors)
-            for white in OVERFLOW_WHITE
-        )
+        shown = shown0, shown1
+        self.stops = _gradient((h0, s0, light0), (h1, s1, light1), shown)
+        # The support keeps the stronger point's color where the bars go soft or white.
+        strong = max(s0, s1)
+        part0, part1 = (s0 / strong, s1 / strong) if strong else (1.0, 1.0)
+        under = self.stops if s0 == s1 else _gradient(
+            (h0, strong, light1 + (light0 - light1) * part0),
+            (h1, strong, light0 + (light1 - light0) * part1), shown)
+        self.steered = Steered((h0 + h1) / 2, Turns(*turns), strong, max(shown), parts_light, under)
         self._built.clear()
 
     def tables(self, brightness: float) -> Tuple[Table, ...]:

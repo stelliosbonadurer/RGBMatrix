@@ -65,7 +65,7 @@ test('a dragged handle ends under the finger, or turns everything with it', () =
     for (const [top] of map.TOPS) {
       for (const complement of [false, true]) {
         const start = map.withTop(look({scheme, complement}), top);
-        for (const handle of ['bottom', ...(top === 'same' ? [] : ['top']), ...map.partHues(start).map(([name]) => name)]) {
+        for (const handle of ['bottom', ...(['same', 'white'].includes(top) ? [] : ['top']), ...map.partHues(start).map(([name]) => name)]) {
           for (const by of [-12, 7, 25]) {
             const result = map.dragged(start, handle, hueOf(start, handle) + by);
             assert.ok(apart(hueOf(result, handle), hueOf(start, handle) + by) <= 1, `${scheme} ${top} ${handle} ${by}`);
@@ -96,7 +96,8 @@ test('names say the hue, the strength, and the light', () => {
   assert.equal(map.nameOf(point(630)), 'blue');
   assert.equal(map.nameOf(point(55, 0.3)), 'soft orange');
   assert.equal(map.nameOf(point(55, 0.3, 0.5)), 'deep soft orange');
-  assert.equal(map.nameOf(point(55, 0)), 'near white');
+  assert.equal(map.nameOf(point(55, 0)), 'white');
+  assert.equal(map.describe(look({top: 'white'})), 'blue to white · Adjacent');
   assert.equal(map.describe(look({top: 'opposite', scheme: 'triad'})), 'blue to orange · Triad');
 });
 

@@ -165,6 +165,8 @@ function drawMarks() {
   }
   shown.points.forEach((point, index) => marks.push(
     mark(onDisc(point), 'mark-now', 11, map.colorOf(point), free() ? 'BT'[index] : '')));
+  // White has no place on the ring: its dot is only on the disc, and stays there.
+  if (shown.top === 'white') marks.push(mark(onDisc(map.topPoint(shown)), 'mark-part', 9, [255, 255, 255], 'T'));
   if (some || draft) marks.push(...runningMarks());
   $('marks').replaceChildren(...marks);
   paintWheel(Math.round(shown.points[free() ? chosen : 0].hue) % 360);
@@ -297,13 +299,13 @@ function buildSliders() {
 // ---- The dials -------------------------------------------------------------------------
 
 // A small wheel with the main color at the top and a hand to each other one.
-function dial(hands) {
+function dial(hands, white = false) {
   const at = degrees => ({x: 17 + 11 * Math.sin(degrees * Math.PI / 180), y: 17 - 11 * Math.cos(degrees * Math.PI / 180)});
   return svg('svg', {viewBox: '0 0 34 34', 'aria-hidden': 'true'}, svg('circle', {class: 'rim', cx: 17, cy: 17, r: 15}),
     ...[0, ...hands].flatMap((degrees, index) => {
       const {x, y} = at(degrees);
       return [svg('line', {x1: 17, y1: 17, x2: x, y2: y}), svg('circle', {cx: x, cy: y, r: index ? 2.6 : 3.8})];
-    }));
+    }), ...(white ? [svg('circle', {class: 'white', cx: 17, cy: 17, r: 5})] : []));
 }
 
 const DIAL_LOOK = {distance: 42, complement: false, angles: [-75, 30, 150], top_distance: 42,
@@ -312,7 +314,7 @@ const DIAL_LOOK = {distance: 42, complement: false, angles: [-75, 30, 150], top_
 function buildDials() {
   const build = (box, name, list, hands, change) => box.replaceChildren(...list.map(([value, label]) =>
     h('label', {className: 'dial'},
-      h('input', {type: 'radio', name, value, onChange: () => pick(change(look(), value))}), dial(hands(value)), h('span', {}, label))));
+      h('input', {type: 'radio', name, value, onChange: () => pick(change(look(), value))}), dial(hands(value), value === 'white'), h('span', {}, label))));
   build($('schemes'), 'scheme', map.SCHEMES, scheme => map.turnsOf({...DIAL_LOOK, scheme}), map.withScheme);
   build($('tops'), 'top', map.TOPS, top => [map.topAngle({...DIAL_LOOK, top})], map.withTop);
 }
@@ -342,7 +344,7 @@ function refresh() {
   $('time').disabled = way() === 'cut';
   $('go-bar').hidden = !draft || live();
   $('go').disabled = $('undo').disabled = busy;
-  $('go').textContent = draft ? `Transition to ${map.describe(draft)}` : '';
+  $('go').textContent = draft ? `Transition: ${map.describe(draft)}` : '';
   for (const button of all('[data-nudge], #home, #turn-on, #turn-off, #save')) button.disabled = busy;
   const colors = (draft && draftPreview?.colors) || report.preview;
   for (const [part, strip] of Object.entries(colors)) {

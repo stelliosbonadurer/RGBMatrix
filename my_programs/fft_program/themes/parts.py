@@ -1,7 +1,7 @@
 """The display's shared colors, as themes a layer can pick: main, support, and two accents.
 
 The display has one source theme (or a rotation through several) and a scheme. **Main** is
-the source exactly. **Support** is the source at about half its brightness, for what sits
+the source exactly. **Support** is the source, darker and softer, for what sits
 behind. **Accent** is one bright color that stands out from the source; the **second accent**
 is another, in the schemes that have four colors, and the same in the others.
 
@@ -28,13 +28,16 @@ PART_NAMES = (MAIN, SUPPORT, ACCENT, ACCENT2)
 
 STEP_SECONDS = 0.05  # between two looks at a source that moves
 STILL_SAMPLES, MOVING_SAMPLES = 16, 8  # colors read along a source
-SUPPORT_LIGHTNESS = 0.5  # of the source's at the same place: about an eighth of the light
+SUPPORT_LIGHTNESS = 0.66  # of the source's at the same place: a bit over a quarter of the light
 SUPPORT_DARKEST = 0.2  # below this the panel shows about nothing
+SUPPORT_SEEN = 0.32  # and from here it is easy to see. Dark sources give it this if they are
+SUPPORT_NEXT_TO = 0.85  # lighter themselves, by this much
 SUPPORT_CHROMA = 0.85  # of what the darker color would keep
 ACCENT_LIGHTNESS = (0.76, 0.9)  # at the foot and the top of the bars
 FAMILY_CHROMA, ACCENT_CHROMA = 0.07, 0.17
 OVERFLOW_WHITE = (0.0, 0.35, 0.65)  # how far each overflow layer of the accent goes toward white
 GRAY = 0.035  # chroma below this has no hue worth following
+FAINT = 0.15  # and on the color map, strength; the accents have all of theirs from twice this
 # How much a source's hues agree, 0 to 1: a rainbow about 0.2, most themes over 0.8. Below
 # the first it has no main hue and the accent is near white; above the second it is full.
 NO_HUE, ONE_HUE = 0.35, 0.65
@@ -87,26 +90,30 @@ class PartSource:
 
     def _work_out(self, covers: Optional[Mapping[str, Any]]) -> None:
         self._read = getattr(self.theme, "_shown", None)
-        count = MOVING_SAMPLES if self.moves else STILL_SAMPLES
-        places = [index / (count - 1) for index in range(count)]
-        up = self.axis == "height"
-        layers = [
-            [to_lab(self.theme.get_overflow_color(layer, place if up else 0.5, 0.5 if up else place))
-             for place in places]
-            for layer in range(OVERFLOW_LAYERS + 1)
-        ]
+        steered: Optional[Steered] = getattr(self.theme, "steered", None)
+        if steered is not None:
+            places = [place for place, _rgb in steered.under[0]]
+            layers = [[to_lab(rgb) for _place, rgb in stops] for stops in steered.under]
+        else:
+            count = MOVING_SAMPLES if self.moves else STILL_SAMPLES
+            places = [index / (count - 1) for index in range(count)]
+            up = self.axis == "height"
+            layers = [
+                [to_lab(self.theme.get_overflow_color(layer, place if up else 0.5, 0.5 if up else place))
+                 for place in places]
+                for layer in range(OVERFLOW_LAYERS + 1)
+            ]
         a = sum(color[1] for color in layers[0])
         b = sum(color[2] for color in layers[0])
         chroma = sum(math.hypot(color[1], color[2]) for color in layers[0])
         main = math.degrees(math.atan2(b, a)) % 360.0
         # Fades in above the limit, so a source that softens doesn't lose its accent at once.
-        colored = min(1.0, max(0.0, chroma / count / GRAY - 1.0))
+        colored = min(1.0, max(0.0, chroma / len(places) / GRAY - 1.0))
         agree = math.hypot(a, b) / chroma if colored else 0.0
-        steered: Optional[Steered] = getattr(self.theme, "steered", None)
         light = parts_light = 1.0
         if steered is not None:  # the accents' hues are chosen, however wide the bars' range is
-            main, turns, light, parts_light = steered
-            agree = 1.0
+            main, turns, strength, light, parts_light, _under = steered
+            agree, colored = 1.0, min(1.0, max(0.0, (strength - FAINT) / FAINT))
         else:
             if self.harmony.scheme == NEIGHBORS and not self.moves:
                 self._side = self._clearer_side(layers[0], main)
@@ -139,7 +146,8 @@ class PartSource:
 
 
 def _support(color: Lab, turn: float, light: float, parts_light: float) -> Lab:
-    lightness = max(SUPPORT_DARKEST * light, color[0] * SUPPORT_LIGHTNESS)
+    lightness = max(SUPPORT_DARKEST * light, color[0] * SUPPORT_LIGHTNESS,
+                    min(SUPPORT_SEEN * light, color[0] * SUPPORT_NEXT_TO))
     part = SUPPORT_CHROMA * min(1.0, lightness / color[0]) * parts_light if color[0] > 0.0 else 0.0
     return turned((lightness * parts_light, color[1] * part, color[2] * part), turn)
 

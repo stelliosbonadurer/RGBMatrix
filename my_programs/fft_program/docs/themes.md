@@ -79,7 +79,7 @@ Colors** group, then set the shared theme in the **Display colors** section abov
 | Theme | Colors | Meant for |
 | --- | --- | --- |
 | `display_main` | The shared theme, exactly | The main bars |
-| `display_support` | The same colors, darker and softer | What sits behind |
+| `display_support` | The same colors, darker and softer. A layer's Brightness dims it more | What sits behind |
 | `display_accent` | One bright color that stands out | Small or quick things: solos, particles |
 | `display_accent2` | Another one, in schemes with four colors; else the same as Accent | A second solo or particles |
 
@@ -111,7 +111,7 @@ from the Display colors section while Music FFT runs, and turn the map on.
   right, bright to deep from top to bottom. Tap a color or drag a dot. Dragging a part's dot
   changes the distance; one that the scheme fixes turns the whole wheel.
 - **Scheme of the parts** and **Top of the bars** are chosen the same way. The top can be the
-  same color, follow the bottom in a scheme, or be free, with a color and shade of its own.
+  same color, fade to white, follow the bottom in a scheme, or be free, with a color and shade of its own.
 - **Transition:** what you pick waits for the button. Choose a time and a way: Around goes
   through the hues between, Through dark dims and comes back, Cut changes at once.
 - **Live:** the panel follows your finger instead.

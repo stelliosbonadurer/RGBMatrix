@@ -68,6 +68,18 @@ export default async function (ctx) {
     return colors;
   });
 
+  await step("the color map leaves only a link to the Color Driver", async () => {
+    await field("source").locator("select").selectOption("map");
+    const shown = await colors.locator("[data-name]").evaluateAll((all) =>
+      all.filter((one) => one.offsetParent).map((one) => one.dataset.name));
+    check(shown.join() === "source", `it shows ${shown}`);
+    check((await summary()) === "Color map · 2 layers", `summary ${await summary()}`);
+    check(await colors.getByRole("link", { name: "Open the Color Driver" }).isVisible(), "no link");
+    await field("source").locator("select").selectOption("theme");
+    check((await summary()) === "warm + 1 · Opposite · 2 layers", `summary ${await summary()}`);
+    return colors;
+  });
+
   await step("a bad number is refused", async () => {
     await field("rotation_seconds").locator("input").fill("1");
     check(await field("rotation_seconds").locator(".field-error").isVisible(), "no error shows");

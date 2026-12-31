@@ -11,7 +11,7 @@ its journey has its own runner with a stand-in.
   Fine tune sliders. A pick shows in the strips and waits for Transition, or Undo.
 - `driver-scheme` places the parts: One hue, Adjacent, Opposite, Triad, Tetrad, Free, a distance,
   and the opposite as Accent 2.
-- `driver-top` makes the top of the bars follow the bottom in a scheme, or be free.
+- `driver-top` makes the top of the bars white, follow the bottom in a scheme, or be free.
 - `driver-live` sends picks while the finger moves.
 - `driver-nudge` moves at once: Warmer, Cooler, Softer, Bolder, Surprise me, Start color.
 - `driver-match` sets each visible bars layer's part.

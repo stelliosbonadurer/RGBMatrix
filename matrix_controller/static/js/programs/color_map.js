@@ -7,7 +7,7 @@ import * as fft from './fft.js';
 import {partThemes} from './fft_colors.js';
 import {themeChoices} from './fft_themes.js';
 
-const SOFT_LIGHTNESS = 0.9;
+const SOFT_LIGHTNESS = 1;
 const DARKEST_RIM = 0.52;
 const DEGREES = 180 / Math.PI;
 
@@ -79,7 +79,7 @@ const RIM = (() => {
 
 export const wrap = hue => ((hue % 360) + 360) % 360;
 
-// A color as [r, g, b]: its strength runs from near white to the strongest, its light down to deep.
+// A color as [r, g, b]: its strength runs from white to the strongest, its light down to deep.
 export function colorAt(hue, strength, light = 1) {
   const turn = wrap(hue);
   const first = Math.floor(turn) % 360;
@@ -143,7 +143,7 @@ export function shadeAt(x, y) {
 
 export const SCHEMES = [['family', 'One hue'], ['neighbors', 'Adjacent'], ['opposite', 'Opposite'],
   ['triad', 'Triad'], ['tetrad', 'Tetrad'], ['free', 'Free']];
-export const TOPS = [['same', 'Same'], ['neighbors', 'Adjacent'], ['triad', 'Triad'],
+export const TOPS = [['same', 'Same'], ['white', 'White'], ['neighbors', 'Adjacent'], ['triad', 'Triad'],
   ['opposite', 'Opposite'], ['free', 'Free']];
 export const PARTS = ['support', 'accent', 'accent2'];
 export const DISTANCE = [10, 90];
@@ -169,11 +169,11 @@ export function turnsOf({scheme, distance, complement, angles}) {
 export function topAngle({top, top_distance: distance, points}) {
   if (top === 'free') return turn(points[1].hue - points[0].hue);
   if (top === 'triad') return distance >= 0 ? 180 - distance : -180 - distance;
-  return {same: 0, neighbors: distance, opposite: 180}[top];
+  return {same: 0, white: 0, neighbors: distance, opposite: 180}[top];
 }
 
-export const topPoint = look => look.points[1] ||
-  {...look.points[0], hue: wrap(look.points[0].hue + topAngle(look))};
+export const topPoint = look => look.points[1] || {...look.points[0], ...(look.top === 'white' ? {strength: 0, light: 1} : {}),
+  hue: wrap(look.points[0].hue + topAngle(look))};
 // What the parts' turns count from: midway between the two points.
 export const middleHue = look => look.points[0].hue + topAngle(look) / 2;
 
@@ -237,7 +237,7 @@ const NAMES = [[22, 'red'], [45, 'orange-red'], [72, 'orange'], [112, 'yellow'],
 
 export function nameOf({hue, strength = 1, light = 1}) {
   const deep = light < 0.7 ? 'deep ' : '';
-  if (strength < 0.08) return deep ? 'gray' : 'near white';
+  if (strength < 0.08) return deep ? 'gray' : 'white';
   const name = NAMES.find(([end]) => wrap(hue) < end)[1];
   return `${deep}${strength < 0.45 ? 'soft ' : ''}${name}`;
 }

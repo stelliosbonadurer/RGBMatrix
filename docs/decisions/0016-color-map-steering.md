@@ -18,7 +18,8 @@ structure documents, which compile a new plan and change the revision for every 
 - **Schemes work as on paletton.com** (the user's choice): one hue, adjacent, opposite, triad,
   tetrad, or free, with a **distance** in degrees; a negative one mirrors the scheme. Adjacent
   and triad can add the opposite. The top color has the same kinds of rule: same, adjacent,
-  triad, opposite, or free. Only a free top has a point of its own.
+  triad, opposite, or free. Only a free top has a point of its own. It can also be white
+  (the user's wish after seeing the panel); Support keeps its color then.
 - Four-color schemes need a fourth part, so there is a **second accent**
   (`display_accent2`). In a scheme with three colors it is the same as the accent. Themes
   use the schemes too, not only the map.
@@ -57,7 +58,8 @@ structure documents, which compile a new plan and change the revision for every 
   `themes/color_map.py` and `themes/harmony.py`. One set of test vectors holds both.
 - Moving colors are worked out at most every 0.05 s on the render thread, with new tables.
 - A preview works the parts' colors out on the listener thread, about 1 ms on the Mac.
-- Music FFT's own page has the scheme, distance, and opposite; it only carries the rest.
+- With a theme, Music FFT's own page has all the settings. With the map it shows only that
+  the map is on and a link here, so nothing can be set in two places at once.
   Saving a scene there stores the start.
 - Not built: music moving the colors, free roam, limits on the colors allowed, and Paletton's
   shades for each part.

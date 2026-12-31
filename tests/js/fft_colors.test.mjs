@@ -105,11 +105,11 @@ test('what the Color Driver placed travels with the colors, and its theme asks f
   const {theme, scheme} = info.colors; // a scene from before the map
   assert.deepEqual(colors.reconcileColors({theme, scheme}, info).colors, info.colors);
   const mapped = {...info.colors, source: 'map', theme: 'album', rotation_enabled: true, rotation_themes: ['warm'], rotation_change: 'song'};
-  assert.equal(colors.colorsSummary(mapped, info, 1), 'Color map · Adjacent · 1 layer');
+  assert.equal(colors.colorsSummary(mapped, info, 1), 'Color map · 1 layer');
   assert.equal(song.needsSong(bars({theme: 'display_main'}), info, mapped), false);
   assert.equal(song.needsSong(bars({theme: 'display_main'}), info, {...mapped, source: 'theme'}), true);
   const {fields} = colors.colorsDescriptor(info);
-  assert.deepEqual(fields.filter(field => fft.isShown(field, mapped, fields)).map(field => field.name), ['source', 'scheme', 'distance', 'complement']);
+  assert.deepEqual(fields.filter(field => fft.isShown(field, mapped, fields)).map(field => field.name), ['source']);
   assert.deepEqual(library.presetFacts({structure: {colors: mapped, layers: []}}).find(([label]) => label === 'Display colors'),
     ['Display colors', 'Color map']);
 });
