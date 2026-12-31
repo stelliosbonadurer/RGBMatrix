@@ -56,5 +56,7 @@ as they allow, and a button that stops it where it is. The colors come from the 
   influence, about 103 at 100 %, down to 70 at times; about 130 at an influence of 12 %.
 - So the colors now follow one a frame. Mac, the same test as above: 0.045 to 0.052 ms on average with
   influence, and 0.13 to 0.23 ms for the slowest 1 %. If every overflow layer shows too, the average is as before and the
-  slowest 1 % takes about 0.2 ms, not 0.34. Not yet run on the Pi.
+  slowest 1 % takes about 0.2 ms, not 0.34.
+- The Pi, the user's three bar layers at 100 %, live page, minutes apart and not the same passage of music: `68d43cf`
+  121 FPS on average (111–128), `6d54f04` 132 (130–135).
 - Not known: how it looks with real music.

@@ -75,7 +75,7 @@ microphone matters. In silence the averages hold and the colors go back to their
 ### Done when
 
 Built and checked on the Mac: 1 to 7. Point 8 was looked at on the Pi, without the standard check: at
-full influence three layers lose about 30 of 133 FPS. A fix is built and not yet run there.
+full influence three layers first lost up to 30 of 133 FPS, and since `6d54f04` they run at about 132.
 
 1. With influence 0, colors and analysis work are the same as before.
 2. On generated sound, a passage 6 dB louder makes the colors bolder within 2 s, and they are back

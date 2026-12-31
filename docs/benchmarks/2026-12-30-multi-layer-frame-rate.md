@@ -15,7 +15,7 @@ a pause sized to each frame (`RGBMATRIX_FFT_PACING=adaptive`) beat the fixed 5 m
   sound age, measured later at `194a64a`, is within the limit. The user made `adaptive`
   the default on 2026-12-30; `RGBMATRIX_FFT_PACING=fixed` goes back.
 - A launch could leave four layers at 67 FPS for up to a minute (2026-12-31). The pause now
-  tries the faster speed by itself; [simulated](#stuck-at-half-speed-after-a-launch-2026-12-31), not yet run on the Pi.
+  tries the faster speed by itself; [in one short run on the Pi](#stuck-at-half-speed-after-a-launch-2026-12-31) it got there but did not stay.
 
 ## Conditions
 
@@ -210,9 +210,17 @@ A frame that doesn't fit takes two refreshes in a trial too, so a failed one har
 the audio threads get the 1 ms pause for those frames. At first a trial needed only half its frames
 to fit: at 6.0 ms that gave 41 % short pauses for no more FPS, so it became three quarters.
 
+**On the Pi** (`6d54f04`, 2026-12-31, live page, one launch of the four bar layers and album art, FPS about once a
+second from the fifth second): 116, 116, 74, 74, 66, 67, 67, 65, 65, 74, 125, 125, 69, 69, 66, 66, 66, 92, 129,
+129, 126, 126, 80. Then the settings were changed from the page and the run stopped; a second launch was not done.
+So the trials reach full speed within seconds but this scene doesn't hold it: it **fails** the pass condition
+set before (full speed within a few seconds, at each launch). It started fast and slowed after about six seconds, so
+"the first seconds are slow" doesn't explain it. Not known: what makes its frames longer then, and whether it settles later.
+
 ## Still open
 
-- Whether the trials end the slow state on the Pi, and its cause there.
+- Why the four layers slow down seconds after a launch, and whether switching between the two speeds looks
+  worse than staying at the slower one. Needs the work per frame, which the live page doesn't have.
 
 - A scene that only just fits its refreshes gets pauses near the 1 ms minimum (the
   11 ms row above). None of the setups run on the Pi was that close.
