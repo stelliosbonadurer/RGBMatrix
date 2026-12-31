@@ -3051,6 +3051,30 @@
         "help": "Dims the cover, so bars over it stand out. The panel's LED brightness still applies on top."
        },
        {
+        "name": "new_only",
+        "label": "Only show new albums",
+        "group": "cover_look",
+        "type": "boolean",
+        "default": false,
+        "help": "The cover shows for a while when a different album is found, then clears. Another song from the same album doesn't bring it back."
+       },
+       {
+        "name": "new_seconds",
+        "label": "Show for (s)",
+        "group": "cover_look",
+        "type": "number",
+        "min": 1.0,
+        "max": 300.0,
+        "default": 10.0,
+        "shown_when": {
+         "field": "new_only",
+         "values": [
+          true
+         ]
+        },
+        "help": "Seconds a new album's cover stays, from when it is found."
+       },
+       {
         "name": "show_listening",
         "label": "Listening note",
         "group": "cover_look",

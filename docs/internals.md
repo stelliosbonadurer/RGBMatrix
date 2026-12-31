@@ -307,6 +307,8 @@ The helper runs from `/opt/rgb-matrix-album-art` (`deploy/album-art/install.sh`;
 `RGBMATRIX_ALBUM_ART_PYTHON` names another interpreter), gets its source as an argument
 because the `daemon` account can't read the checkout, and gets none of the run's
 environment. The layer makes one Pillow image per cover and draws it with one `SetImage`.
+With `new_only` it stops drawing `new_seconds` after the cover's `album_at`, the time the
+finder last found a cover with different pixels.
 
 The switch is saved by the controller (`matrix_controller/song_recognition.py`, off by
 default). A launch gets it in `RGB_MATRIX_SONG_RECOGNITION`; a running FFT gets it in the

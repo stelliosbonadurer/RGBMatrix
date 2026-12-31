@@ -30,6 +30,15 @@ export default async function (ctx) {
     return layers;
   });
 
+  await step("the seconds show only with Only show new albums", async () => {
+    const seconds = layers.getByRole("textbox", { name: "Show for (s)" });
+    check(!(await seconds.isVisible()), "seconds should hide while it is off");
+    await layers.getByRole("checkbox", { name: "Only show new albums" }).check();
+    check(await seconds.isVisible(), "seconds should show");
+    await seconds.fill("20");
+    return layers;
+  });
+
   await step("move it under the bars", async () => {
     await layers.getByRole("button", { name: "Move art 2 down" }).click();
     return layers;
@@ -44,6 +53,6 @@ export default async function (ctx) {
     const stored = (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json.structure.layers;
     check(stored.map((l) => l.layer_type).join() === "album-art,current-bars", `order ${stored.map((l) => l.layer_type)}`);
     const { settings: s } = stored[0];
-    check(s.size === "medium" && s.horizontal === "right" && s.show_listening === true, `stored ${JSON.stringify(s)}`);
+    check(s.size === "medium" && s.horizontal === "right" && s.show_listening === true && s.new_only === true && s.new_seconds === 20, `stored ${JSON.stringify(s)}`);
   });
 }

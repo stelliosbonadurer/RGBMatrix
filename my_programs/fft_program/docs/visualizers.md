@@ -81,6 +81,11 @@ done the layer shows a gray note with a red slash. A plain gray note means it is
 listening. The page's line under the switch says which it is.
 
 - **Look:** size (64, 48, 32, or 24 pixels), brightness, and the listening note.
+- **Only show new albums** (off at first): the cover shows for a set time (1-300 s, 10 at
+  first) when a different album is found, then clears until the next one. Songs count as
+  one album when their covers are the same picture. The same album coming back after a
+  pause isn't new; showing the layer again after hiding it starts over. Lookups go on
+  while the cover is cleared, as they find the next album.
 - **Placement:** for the smaller sizes, left, center, or right; top, middle, or bottom.
 
 What to expect:

@@ -63,10 +63,11 @@ class Canvas(RecordingCanvas):
 
 class FakeFinder:
     def __init__(self, cover: Cover | None = None, state: str = LISTENING) -> None:
-        self.cover, self.state, self.wants = cover, state, 0
+        self.cover, self.state, self.wants, self.now = cover, state, 0, 0.0
 
-    def want(self) -> None:
+    def want(self) -> float:
         self.wants += 1
+        return self.now
 
 
 class FakeHelper:
@@ -107,7 +108,8 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(normalize_album_art_settings(defaults, DIRECT_OUTPUT_PATH), defaults)
         for field, value in (("size", "huge"), ("size", ["full"]), ("brightness", 0.0),
                              ("brightness", float("nan")), ("brightness", True),
-                             ("show_listening", 1), ("vertical", "left")):
+                             ("show_listening", 1), ("vertical", "left"), ("new_only", 1),
+                             ("new_seconds", 0.5), ("new_seconds", 301)):
             with self.subTest(field=field, value=value):
                 with self.assertRaises(LayerSettingsError) as caught:
                     normalize_album_art_settings({**defaults, field: value}, DIRECT_OUTPUT_PATH)
@@ -146,6 +148,24 @@ class DrawingTests(unittest.TestCase):
         finder.cover = Cover("2", "T", "A", RED)
         layer.prepare(None)
         self.assertIsNot(layer._image, image)
+
+    def test_only_a_new_album_shows_and_only_for_its_seconds(self) -> None:
+        cover = Cover("1", "T", "A", RED, album_at=100.0)
+
+        def images(layer, finder, age):
+            finder.now = 100.0 + age
+            layer.prepare(None)
+            canvas = Canvas()
+            layer.draw(canvas)
+            self.assertFalse(canvas.pixels)  # no listening note in the cover's place
+            return len(canvas.images)
+
+        layer, finder, _canvas = shown(cover, FOUND, new_only=True, new_seconds=15.0)
+        self.assertEqual([images(layer, finder, age) for age in (0, 14.9, 15, 600)], [1, 1, 0, 0])
+        finder.cover = Cover("2", "T", "A", RED[::-1], album_at=700.0)
+        self.assertEqual(images(layer, finder, 600), 1)
+        layer, finder, _canvas = shown(cover, FOUND)  # off, the default: always
+        self.assertEqual(images(layer, finder, 600), 1)
 
     def test_the_note_follows_the_state(self) -> None:
         listening = set(shown()[2].pixels)
@@ -336,6 +356,26 @@ class FinderTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             finder._run()
         self.assertEqual((finder.state, finder.status()), (UNAVAILABLE, "stopped"))
+
+    def test_an_album_is_new_when_its_picture_changes(self) -> None:
+        other = RED[::-1]
+        finder = self.finder(match("1"), match("2"), match("3", other), match("3", other))
+        self.play(finder, 8)
+        self.assertLess(self.now - finder.cover.album_at, 3)
+        self.play(finder, 60)  # another song, same album
+        self.assertEqual(finder.cover.key, "2")
+        self.assertGreater(self.now - finder.cover.album_at, 60)
+        self.play(finder, 60)
+        self.assertEqual(finder.cover.key, "3")
+        self.assertLess(self.now - finder.cover.album_at, 10)
+        self.play(finder, 11, level=0.0)  # silence, then the same album again
+        self.assertIsNone(finder.cover)
+        self.play(finder, 10)
+        self.assertEqual(finder.cover.key, "3")
+        self.assertGreater(self.now - finder.cover.album_at, 20)
+        self.play(finder, 6, want=False)  # the layer was hidden: it starts over
+        self.play(finder, 8)
+        self.assertLess(self.now - finder.cover.album_at, 3)
 
     def test_a_bad_reply_keeps_the_cover_and_waits(self) -> None:
         finder = self.finder(match("1"), match("2", b"short"), {"status": "limited"})

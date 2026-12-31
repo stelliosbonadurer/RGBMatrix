@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import base64
 import binascii
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 import math
 import os
@@ -50,12 +50,16 @@ NOT_ALLOWED = "not_allowed"
 
 @dataclass(frozen=True, slots=True)
 class Cover:
-    """One found song. ``rgb`` is 64x64 RGB bytes, or None when it has no cover."""
+    """One found song. ``rgb`` is 64x64 RGB bytes, or None when it has no cover.
+
+    ``album_at`` is when its album was first found, on the finder's clock.
+    """
 
     key: str
     title: str
     artist: str
     rgb: bytes | None
+    album_at: float = -math.inf
 
 
 class LookupSchedule:
@@ -245,6 +249,11 @@ class SongFinder:
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.cover: Cover | None = None
+        # The last album found, and when, for its covers' ``album_at``. An album is told by
+        # its picture: songs from one share it, whatever their keys. It outlives a miss or
+        # silence, so the same album coming back isn't new.
+        self._album: bytes | None = None
+        self._album_at = -math.inf
         # The album themes' colors by theme name. They outlive the cover: silence or
         # a miss leaves the bars as they were.
         self.colors: dict[str, ThemeColors] | None = None
@@ -279,15 +288,19 @@ class SongFinder:
             return self._trouble
         return state
 
-    def want(self) -> None:
-        """A visible layer shows the song: called every frame by the render thread."""
-        self._wanted_at = self._clock()
+    def want(self) -> float:
+        """A visible layer shows the song: called every frame by the render thread.
+
+        Returns the time, on the clock ``Cover.album_at`` uses.
+        """
+        now = self._wanted_at = self._clock()
         if self._thread is None:
             if not self._allowed:
                 self.state = NOT_ALLOWED
-                return
+                return now
             self._thread = threading.Thread(target=self._run, name="song-finder", daemon=True)
             self._thread.start()
+        return now
 
     def _run(self) -> None:
         while True:
@@ -351,11 +364,14 @@ class SongFinder:
         if cover is None or shown is None or cover.key != shown.key:
             if cover is not None and cover.rgb is not None:
                 self.colors = album_themes(cover.rgb)
+                if cover.rgb != self._album:
+                    self._album, self._album_at = cover.rgb, self._clock()
+                cover = replace(cover, album_at=self._album_at)
             self.cover = cover
         self.state = LISTENING if cover is None else FOUND
 
     def _rest(self, state: str) -> None:
-        self.cover = None
+        self.cover = self._album = None
         self._trouble = None
         self.state = state
         self._audio.keep_recent(0.0)

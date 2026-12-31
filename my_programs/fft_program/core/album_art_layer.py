@@ -38,6 +38,8 @@ ALBUM_ART_LAYER_TYPE = "album-art"
 SIZES = {"full": 64, "large": 48, "medium": 32, "small": 24}
 HORIZONTALS = ("left", "center", "right")
 VERTICALS = ("top", "middle", "bottom")
+_WHEN_NEW_ONLY = {"field": "new_only", "values": [True]}
+NEW_SECONDS_MIN, NEW_SECONDS_MAX, NEW_SECONDS_DEFAULT = 1.0, 300.0, 10.0
 _PLACED = {"field": "size", "values": ["large", "medium", "small"]}
 
 # An eighth note, 5x8, and the slash over it when no song can be looked up.
@@ -68,6 +70,13 @@ def album_art_settings_descriptor() -> dict[str, object]:
              "default": BRIGHTNESS_DEFAULT,
              "display": {"scale": 100, "unit": "%", "step": 5},
              "help": "Dims the cover, so bars over it stand out. The panel's LED brightness still applies on top."},
+            {"name": "new_only", "label": "Only show new albums", "group": "cover_look",
+             "type": "boolean", "default": False,
+             "help": "The cover shows for a while when a different album is found, then clears. Another song from the same album doesn't bring it back."},
+            {"name": "new_seconds", "label": "Show for (s)", "group": "cover_look",
+             "type": "number", "min": NEW_SECONDS_MIN, "max": NEW_SECONDS_MAX,
+             "default": NEW_SECONDS_DEFAULT, "shown_when": _WHEN_NEW_ONLY,
+             "help": "Seconds a new album's cover stays, from when it is found."},
             {"name": "show_listening", "label": "Listening note", "group": "cover_look",
              "type": "boolean", "default": True,
              "help": "A small gray note while no song is found. A red slash through it means Song recognition is off, or ShazamIO isn't installed on the Pi."},
@@ -139,7 +148,7 @@ class AlbumArtPresentation:
     """One album-art layer's settings and the image of the cover it last showed."""
 
     __slots__ = ("_brightness", "_cover", "_finder", "_image", "_note", "_note_at",
-                 "_place", "_size")
+                 "_place", "_seconds", "_size", "_time_up")
 
     def __init__(
         self, settings: Mapping[str, Any], finder: Any, *, width: int = 64, height: int = 64
@@ -147,6 +156,8 @@ class AlbumArtPresentation:
         self._finder = finder
         self._brightness = settings["brightness"]
         self._note = settings["show_listening"]
+        self._seconds = settings["new_seconds"] if settings["new_only"] else None
+        self._time_up = False
         size = self._size = min(SIZES[settings["size"]], width, height)
         column = HORIZONTALS.index(settings["horizontal"])
         row = VERTICALS.index(settings["vertical"])
@@ -158,11 +169,13 @@ class AlbumArtPresentation:
 
     def prepare(self, _result: Any) -> None:
         finder = self._finder
-        finder.want()
+        now = finder.want()
         cover = finder.cover
         if cover is not self._cover:
             self._cover = cover
             self._image = self._render(cover)
+        if self._seconds is not None and cover is not None:
+            self._time_up = now - cover.album_at >= self._seconds
 
     def _render(self, cover: Any) -> Any:
         if cover is None or cover.rgb is None or Image is None:
@@ -177,7 +190,8 @@ class AlbumArtPresentation:
     def draw(self, canvas: Any) -> None:
         image = self._image
         if image is not None:
-            canvas.SetImage(image, *self._place)
+            if not self._time_up:
+                canvas.SetImage(image, *self._place)
         elif self._note:
             state = self._finder.state
             blocked = state == UNAVAILABLE or state == NOT_ALLOWED
