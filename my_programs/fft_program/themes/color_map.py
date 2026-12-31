@@ -22,7 +22,7 @@ from .color_stops import ColorStop, build_lut
 from .harmony import (
     DISTANCE, FREE, SAME, WHITE, Harmony, Turns, top_angle, turns_of,
 )
-from .live import LUT_SIZE, RGB, Table
+from .live import LUT_SIZE, RGB, PerLayer
 from .notes import OVERFLOW_WHITE
 from .oklab import Lab, to_lab, to_rgb
 
@@ -39,6 +39,7 @@ NUDGES = (WARMER, COOLER, SOFTER, BOLDER, SURPRISE)
 MOVE_SECONDS_MAX = 600.0
 
 STEP_SECONDS = 0.05  # between two looks at points that move
+PART_SECONDS = 0.005  # between two colors that follow the music: less than a frame, more than its layers take to ask
 LIGHT_MIN = 0.4  # deeper than this is about black
 DIM_MAX = 0.6  # of the lightness, at the bottom of the bars
 SOFT_LIGHTNESS = 1.0  # without any strength: white
@@ -294,7 +295,7 @@ def carried_over(home: Look, previous: State, now: float) -> State:
 
 def _gradient(
     bottom: Point, top: Point, shown: Tuple[float, float], dim: float, blend: Sequence[float],
-) -> Tuple[Sequence[ColorStop], ...]:
+) -> PerLayer:
     """The colors from the foot of the bars to their top, and of each overflow layer."""
     (h0, s0, light0), (h1, s1, light1) = bottom, top
     light0, light1 = light0 * shown[0], light1 * shown[1]
@@ -314,11 +315,13 @@ def _gradient(
         light = light0 + (light1 - light0) * part
         level = (1.0 - dim * (1.0 - place)) * light
         colors.append((place, (lightness * level, a * level, b * level), light))
-    return tuple(
-        tuple((place, to_rgb((l + (light - l) * white, a * (1.0 - white), b * (1.0 - white))))
-              for place, (l, a, b), light in colors)
-        for white in OVERFLOW_WHITE
-    )
+
+    def layer_stops(layer: int) -> Sequence[ColorStop]:
+        white = OVERFLOW_WHITE[layer]
+        return tuple((place, to_rgb((l + (light - l) * white, a * (1.0 - white), b * (1.0 - white))))
+                     for place, (l, a, b), light in colors)
+
+    return PerLayer(layer_stops)
 
 
 class ColorMap:
@@ -334,24 +337,42 @@ class ColorMap:
         self._shifted = self.shift  # and the shift
         self._next = 0.0  # when to look again; never once the points have arrived
         self._now: Tuple[Any, ...] = ()  # the points, turns, and so on that they are of
-        self._stops: Dict[int, Tuple[Sequence[ColorStop], ...]] = {}
-        self._built: Dict[Tuple[int, float], Tuple[Table, ...]] = {}
+        self._stops: Dict[int, PerLayer] = {}
+        self._built: Dict[Tuple[int, float], PerLayer] = {}
+        self._old: List[int] = []  # the colors still to follow the points, in turn
+        self._next_part = 0.0  # when the next of them may
         self.look(clock())
 
     def look(self, now: float) -> None:
-        """Take the points' new places, if they moved, at most every ``STEP_SECONDS``."""
+        """Take the points' new places, if they moved, at most every ``STEP_SECONDS``.
+
+        The colors follow the music one a frame: it moves them many times a second, and all
+        at once can cost a frame its refresh. For anything else they change together.
+        """
         state, shift = self.state, self.shift
-        if state is self._drawn and shift is self._shifted and now < self._next:
-            return
+        if state is not self._drawn or now >= self._next:
+            self._place(state, shift, now)
+            self._old.clear()
+            self._stops.clear()
+            self._built.clear()
+        elif shift is not self._shifted:
+            self._place(state, shift, now)
+            self._old += [part for part in self._stops if part not in self._old]
+        if self._old and now >= self._next_part:
+            self._next_part = now + PART_SECONDS
+            part = self._old.pop(0)
+            del self._stops[part]  # made anew when a layer asks, so an unused one never is
+            for key in [key for key in self._built if key[0] == part]:
+                del self._built[key]
+
+    def _place(self, state: State, shift: Shift, now: float) -> None:
         resting = all(move.part(now) >= 1.0 for move in state.moves)
         self._drawn, self._next = state, math.inf if resting else now + STEP_SECONDS
         self._shifted = shift
         (bottom, shown0), (top, shown1), *rest = (move.at(now) for move in state.moves)
         self._now = ((shifted(bottom, shift), shown0), (shifted(top, shift), shown1), *rest)
-        self._stops.clear()
-        self._built.clear()
 
-    def stops(self, part: int) -> Tuple[Sequence[ColorStop], ...]:
+    def stops(self, part: int) -> PerLayer:
         """Color ``part`` + 1, worked out when a layer first asks: both points, turned."""
         stops = self._stops.get(part)
         if stops is None:
@@ -363,11 +384,12 @@ class ColorMap:
             self._stops[part] = stops
         return stops
 
-    def tables(self, part: int, brightness: float) -> Tuple[Table, ...]:
+    def tables(self, part: int, brightness: float) -> PerLayer:
         """The lookup tables, built once for all layers of one brightness."""
         built = self._built.get((part, brightness))
         if built is None:
-            built = tuple(build_lut(layer, brightness, LUT_SIZE) for layer in self.stops(part))
+            stops = self.stops(part)
+            built = PerLayer(lambda layer: build_lut(stops[layer], brightness, LUT_SIZE))
             self._built[part, brightness] = built
         return built
 

@@ -7,7 +7,7 @@ compares a reference and a time. Until the first colors it is ``ocean``.
 
 No NumPy here: the web service imports this package.
 """
-from typing import Any, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 
 from .base import BaseTheme
 from .gradients import OceanTheme
@@ -19,6 +19,20 @@ LUT_SIZE = 64  # one per row or column of the panel
 _LUT_LAST = LUT_SIZE - 1
 OVERFLOW_LAYERS = 2
 FADE_STEP_SECONDS = 0.05
+
+
+class PerLayer(Dict[int, Any]):
+    """One thing for the bars (0) and for each overflow layer, made when first asked for."""
+
+    __slots__ = ("_make",)
+
+    def __init__(self, make: Callable[[int], Any]) -> None:
+        super().__init__()
+        self._make = make
+
+    def __missing__(self, layer: int) -> Any:
+        made = self[layer] = self._make(layer)
+        return made
 
 
 def _ocean_tables(brightness: float) -> Tuple[Table, ...]:
@@ -49,6 +63,7 @@ class LiveTheme(BaseTheme):
     def __init__(self, brightness_boost: float = 1.0):
         super().__init__(brightness_boost=brightness_boost)
         self._colors: Optional[Any] = None
+        self._shown: Union[Tuple[Table, ...], PerLayer]
         self._shown = self._old = self._new = _ocean_tables(brightness_boost)
         self._fade_started: Optional[float] = None
         self._next_step = 0.0
@@ -101,4 +116,4 @@ class LiveTheme(BaseTheme):
         return self._shown[layer][_LUT_LAST if ratio >= 1.0 else int(ratio * _LUT_LAST)]
 
 
-__all__ = ["FADE_STEP_SECONDS", "LUT_SIZE", "LiveTheme", "OVERFLOW_LAYERS"]
+__all__ = ["FADE_STEP_SECONDS", "LUT_SIZE", "LiveTheme", "OVERFLOW_LAYERS", "PerLayer"]

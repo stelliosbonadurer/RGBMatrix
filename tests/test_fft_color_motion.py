@@ -17,7 +17,7 @@ from core.color_motion import COLUMNS, HUE_SHIFT, STRENGTH_SHIFT, Hearing  # noq
 from core.shared_colors import MUSIC_DEFAULTS, default_shared_colors, look_settings, preview  # noqa: E402
 from structural_control import StructuralValidationError  # noqa: E402
 from themes import color_map  # noqa: E402
-from themes.parts import COLOR1, COLOR2  # noqa: E402
+from themes.parts import COLOR1, COLOR2, COLOR3  # noqa: E402
 
 RATE = 44_100
 STEP = 1 / 30
@@ -253,6 +253,52 @@ class CostTests(_Playing):
         tables = plan.colors.map.tables(0, 1.0)
         self.play(plan, music(1, 0.1))
         self.assertIs(plan.colors.map.tables(0, 1.0), tables)
+
+    def test_colors_that_follow_the_music_change_one_a_frame(self) -> None:
+        plan = self.commit(self.layer("a", COLOR1), self.layer("b", COLOR2), self.layer("c", COLOR3))
+        source = plan.colors.map
+        themes = [layer.presentation_state.visualizer.theme for layer in plan.layers]
+        self.play(plan, music(0.2))
+        for _ in range(4):  # whatever still follows
+            self.runtime.clock.now += 0.0075
+            plan.prepare_frame()
+        plan.colors.motion.update = lambda now: None
+        before = [theme._shown for theme in themes]
+        source.shift = (30.0, -0.2)
+        changed = []
+        for _ in range(4):
+            self.runtime.clock.now += 0.0075
+            plan.prepare_frame()
+            changed.append(sum(theme._shown is not old for theme, old in zip(themes, before)))
+        self.assertEqual(changed, [1, 2, 3, 3])
+        fresh = color_map.ColorMap(source.state.look, lambda: 0.0)
+        fresh.shift = source.shift
+        fresh.look(0.0)
+        for part, theme in enumerate(themes):
+            self.assertEqual(theme._shown[0], fresh.tables(part, theme.brightness_boost)[0])
+
+    def test_a_command_changes_every_color_at_once(self) -> None:
+        plan = self.commit(self.layer("a", COLOR1), self.layer("b", COLOR2), self.layer("c", COLOR3))
+        self.play(plan, music(0.2))
+        themes = [layer.presentation_state.visualizer.theme for layer in plan.layers]
+        before = [theme._shown for theme in themes]
+        source = plan.colors.map
+        look = source.state.look
+        source.shift = (30.0, -0.2)  # with the music's change on its way
+        source.state = color_map.go(source.state, self.runtime.clock.now,
+                                    look._replace(points=((20.0, 1.0, 1.0),)), 0.0, color_map.CUT)
+        plan.prepare_frame()
+        self.assertTrue(all(theme._shown is not old for theme, old in zip(themes, before)))
+
+    def test_overflow_colors_are_made_when_a_bar_first_overflows(self) -> None:
+        source = self.commit(self.layer("a", COLOR1)).colors.map
+        source.shift = (10.0, 0.0)
+        source.look(source.clock() + 1.0)
+        tables = source.tables(0, 1.0)
+        self.assertEqual(len(tables), 0)
+        self.assertEqual(len(tables[2]), 64)
+        self.assertEqual(list(tables), [2])
+        self.assertIs(tables[2], source.tables(0, 1.0)[2])
 
     def test_steady_music_seldom_needs_new_colors(self) -> None:
         plan = self.commit(self.layer("a", COLOR1))

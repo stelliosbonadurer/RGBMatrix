@@ -194,8 +194,11 @@ until the refresh. `core/pacing.py` sizes it (`RGBMATRIX_FFT_PACING=fixed` goes 
 5 ms every frame): it times the panel's refresh with a few swaps at launch, then sleeps
 as long as it can while the frame, going by the third longest of the last 32, is ready
 1 ms before a refresh, and never less than 1 ms. The middle of those 32 decides how many
-refreshes a frame takes: one more as soon as it no longer fits, one fewer only after 60
-roomy frames ([measurements](benchmarks/2026-12-30-multi-layer-frame-rate.md)). If the swaps
+refreshes a frame takes: one more as soon as it no longer fits, one fewer after 60
+roomy frames. A frame without that much room, or up to 1.5 ms too long, gets a trial of the
+faster speed after 3 s: up to 24 frames, of which 18 must fit. After a trial that fails, or a
+speed that lasts less than 10 s, the next one waits twice as long, up to 24 s
+([measurements](benchmarks/2026-12-30-multi-layer-frame-rate.md)). If the swaps
 show no steady refresh it keeps the fixed sleep and prints "Adaptive pacing off".
 
 Properties that the tests and lessons depend on:
@@ -484,7 +487,7 @@ hands it to the next plan in `adopt_state_from`, whether or not a layer shows it
 The map's `shift` is the music's ([ADR-0017](decisions/0017-music-moves-the-colors.md)). With an influence
 set, the plan's one `ColorMotion` (`core/color_motion.py`) leases a 16-column projection of the launch's
 spectrum at most 60 times a second and replaces the shift when the change can be seen; the map then works its colors
-out again. With no influence, or no visible layer with a part, the projection isn't there.
+out again, one of the four a frame, and the overflow layers' only when a bar overflows. With no influence, or no visible layer with a part, the projection isn't there.
 Adding a theme means defining it (a class, or a `color_stop_theme(...)` in
 `palettes.py`) and registering it in `themes/registry.py`; `test_fft_catalog` then
 prints the command that regenerates the page catalog. Only the FFT process validates theme names (`core/layer_plan.py`); the

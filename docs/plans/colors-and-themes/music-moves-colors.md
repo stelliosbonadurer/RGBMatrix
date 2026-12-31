@@ -1,6 +1,6 @@
 # The music moves the colors: plan
 
-Status: part A is built, 2026-12-31, tested on the Mac only ([ADR-0017](../../decisions/0017-music-moves-the-colors.md)).
+Status: part A is built, 2026-12-31, and runs on the Pi ([ADR-0017](../../decisions/0017-music-moves-the-colors.md)).
 Parts B and C are designed, not built, and each needs the user's go-ahead. These are steps 5
 and 6 of the [colors plan](proposal.md#order), now split in three so each can be judged on
 the panel before the next.
@@ -74,7 +74,8 @@ microphone matters. In silence the averages hold and the colors go back to their
 
 ### Done when
 
-Built and checked on the Mac: 1 to 7. Point 8 is open.
+Built and checked on the Mac: 1 to 7. Point 8 was looked at on the Pi, without the standard check: at
+full influence three layers lose about 30 of 133 FPS. A fix is built and not yet run there.
 
 1. With influence 0, colors and analysis work are the same as before.
 2. On generated sound, a passage 6 dB louder makes the colors bolder within 2 s, and they are back

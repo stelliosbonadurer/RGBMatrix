@@ -1,6 +1,6 @@
 # 0017: The music shifts the color map, read from one small bar view
 
-Status: Accepted 2026-12-31, not yet run on the Pi or seen on the panel
+Status: Accepted 2026-12-31, runs on the Pi since `68d43cf`
 Source: user request; part A of [the music moves the colors](../plans/colors-and-themes/music-moves-colors.md)
 
 ## Context
@@ -36,7 +36,9 @@ as they allow, and a button that stops it where it is. The colors come from the 
 
 - A color at full strength can't get bolder; loudness can then only soften it. The page says so.
 - New colors mean new tables, on the render thread. They are made only for a step that can be seen, and
-  making a table takes half the time it did, with the same result.
+  making a table takes half the time it did, with the same result. The colors follow the music one
+  a frame, so for up to four frames some are a step ahead of others; the overflow layers' tables are made
+  when a bar first overflows. What the user changes still changes all colors at once.
 - The page asks for the report four times a second, not once, while the music is read.
 - How strong the effects are (6 dB or half an octave for all of it; 40 % of the strength and 40°) and
   how long the averages last are first guesses, tested only with generated sound.
@@ -50,4 +52,9 @@ as they allow, and a button that stops it where it is. The colors come from the 
 - The page check `fft-color-music` runs the page against the real code, on noise that alternates.
 - Mac, three layers with parts, 512-sample windows, `prepare_frame` only, music that changes much every
   3 s: 0.035 ms on average without influence, 0.10 ms with it; the slowest 1 % takes 0.09 and 0.56 ms. New colors came 12 times a second.
-- Not known: what that costs on the Pi, and how it looks with real music.
+- The Pi, `68d43cf`, 2026-12-31, the user's three bar layers with music, read from the live page: 133 FPS without
+  influence, about 103 at 100 %, down to 70 at times; about 130 at an influence of 12 %.
+- So the colors now follow one a frame. Mac, the same test as above: 0.045 to 0.052 ms on average with
+  influence, and 0.13 to 0.23 ms for the slowest 1 %. If every overflow layer shows too, the average is as before and the
+  slowest 1 % takes about 0.2 ms, not 0.34. Not yet run on the Pi.
+- Not known: how it looks with real music.

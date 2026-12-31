@@ -14,14 +14,14 @@ every ``STEP_SECONDS``.
 No NumPy here: the web service imports this package.
 """
 import math
-from typing import Any, Dict, Optional, Protocol, Sequence, Tuple
+from typing import Any, Dict, Optional, Protocol, Sequence, Tuple, Union
 
 from .base import BaseTheme
 from .color_map import color_at, point_of
 from .color_stops import ColorStop, build_lut
 from .gradients import DynamicLateralGradientTheme, OceanTheme
 from .harmony import NEIGHBORS, OPPOSITE, SAME_FAMILY, SCHEMES, Harmony, turns_of
-from .live import LUT_SIZE, OVERFLOW_LAYERS, LiveTheme, Table
+from .live import LUT_SIZE, OVERFLOW_LAYERS, LiveTheme, PerLayer, Table
 from .oklab import RGB, to_rgb
 
 COLOR1, COLOR2 = "display_color_1", "display_color_2"
@@ -31,7 +31,7 @@ PART_NAMES = (COLOR1, COLOR2, COLOR3, COLOR4)
 STEP_SECONDS = 0.05  # between two looks at a source that moves
 STILL_SAMPLES, MOVING_SAMPLES = LUT_SIZE, 8  # colors read along a source
 
-Tables = Tuple[Sequence[ColorStop], ...]
+Tables = Union[Tuple[Sequence[ColorStop], ...], PerLayer]  # by overflow layer
 
 
 class Source(Protocol):
@@ -45,7 +45,7 @@ class Source(Protocol):
     def stops(self, part: int) -> Tables:
         """The colors of Color ``part`` + 1; the same object until they change."""
 
-    def tables(self, part: int, brightness: float) -> Tuple[Table, ...]:
+    def tables(self, part: int, brightness: float) -> Union[Tuple[Table, ...], PerLayer]:
         """Its lookup tables, built once for all layers of one brightness."""
 
 

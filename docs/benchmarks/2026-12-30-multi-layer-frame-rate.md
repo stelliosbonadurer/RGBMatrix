@@ -14,6 +14,8 @@ a pause sized to each frame (`RGBMATRIX_FFT_PACING=adaptive`) beat the fixed 5 m
   four layers 67.6 to 134, one layer and particles no slower. The four layers'
   sound age, measured later at `194a64a`, is within the limit. The user made `adaptive`
   the default on 2026-12-30; `RGBMATRIX_FFT_PACING=fixed` goes back.
+- A launch could leave four layers at 67 FPS for up to a minute (2026-12-31). The pause now
+  tries the faster speed by itself; [simulated](#stuck-at-half-speed-after-a-launch-2026-12-31), not yet run on the Pi.
 
 ## Conditions
 
@@ -175,7 +177,42 @@ a strict repeat.
 Evidence: `20261230T140624Z-194a64a` (PASS). There is no `fixed` run to compare the age
 with; it is under the 23.22 ms limit.
 
+## Stuck at half speed after a launch (2026-12-31)
+
+**Seen on the Pi** (`68d43cf`, live page, FPS read once a second, two launches of each). These are
+observations, not a planned comparison.
+
+| Setup | After launch 1 | After launch 2 |
+| --- | --- | --- |
+| Four bar layers and album art | about 67 FPS for 15 s, then 130 | about 67 FPS for 56 s, then 130 |
+| Three bar layers, the music moving the colors | 105–131 FPS at once | 116–132 FPS at once |
+
+**Likely cause** (inferred from the code and a simulation): the first seconds are slow, so
+frames take two refreshes. Taking one again needed 60 frames in a row with 1.5 ms to spare, which a scene
+that fills most of a refresh never has. If long sleeps also end late, that counts as work.
+
+**Fix.** After 3 s at the slower speed, a scene that fits or is within 1.5 ms of it gets a trial of
+the faster one; `core/pacing.py` and [internals](../internals.md) have the rules.
+
+**Simulated:** the real pacer, a 7.45 ms refresh, two minutes, work varying by ±15 % with 3 %
+of frames 3 ms longer, long sleeps ending on time or 1 ms late, with and without 4 s of slow frames at first:
+
+| Usual work | Before | With trials |
+| --- | --- | --- |
+| 3.5 ms | full speed about 1 s after a slow start | the same |
+| 4.5 and 5.0 ms | after a slow start: 1 s, 36 s, or never within two minutes | full speed at most 0.2 s after the slow frames end |
+| 5.5 ms | never after a slow start; with late sleeps never at all | at most 0.2 s, or 3 s after launch |
+| 6.0 ms (the edge) | 66 FPS | 66–69 FPS; the faster speed for up to 14 % of frames |
+| 6.2–7.9 ms | 66 FPS | 66 FPS; 1–2 % of frames in trials, one every 24 s in the end |
+| 9.0 ms | 66 FPS | 66 FPS, never tried |
+
+A frame that doesn't fit takes two refreshes in a trial too, so a failed one hardly shows;
+the audio threads get the 1 ms pause for those frames. At first a trial needed only half its frames
+to fit: at 6.0 ms that gave 41 % short pauses for no more FPS, so it became three quarters.
+
 ## Still open
+
+- Whether the trials end the slow state on the Pi, and its cause there.
 
 - A scene that only just fits its refreshes gets pauses near the 1 ms minimum (the
   11 ms row above). None of the setups run on the Pi was that close.

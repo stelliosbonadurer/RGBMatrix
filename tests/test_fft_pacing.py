@@ -11,6 +11,9 @@ from core.pacing import (
     FASTER_FRAMES,
     FIXED_PACING,
     MIN_PAUSE_SECONDS,
+    TRIAL_FRAMES,
+    TRIAL_WAIT_SECONDS_MAX,
+    TRIAL_WAIT_SECONDS_MIN,
     AdaptivePacer,
     PacingError,
     resolve_pacing,
@@ -25,6 +28,7 @@ class Panel:
 
     def __init__(self, refresh: float = REFRESH) -> None:
         self.now = 0.0
+        self.late = 0.0  # how much later a long pause ends than asked
         self.refresh = refresh
         self.ticks = 0
         self.pauses: list[float] = []
@@ -32,7 +36,7 @@ class Panel:
 
     def sleep(self, seconds: float) -> None:
         self.pauses.append(seconds)
-        self.now += seconds
+        self.now += seconds + (self.late if seconds > 0.004 else 0.0)
 
     def swap(self) -> None:
         self.ticks = math.floor(self.now / self.refresh + 1e-6) + 1
@@ -108,6 +112,58 @@ class AdaptivePacerTests(unittest.TestCase):
         self.assertEqual(set(taken[:FASTER_FRAMES]), {2})
         self.assertEqual(set(taken[-20:]), {1})
         self.assertEqual(sum(a != b for a, b in zip(taken, taken[1:])), 1)
+
+    def test_a_slow_start_does_not_keep_a_scene_that_fits_slow(self):
+        # Four bar layers on the Pi stayed at 67 fps for up to a minute after a launch.
+        for work, late in ((0.0050, 0.0), (0.0050, 0.001), (0.0055, 0.001)):
+            with self.subTest(work=work, late=late):
+                panel = measured()
+                panel.late = late
+                panel.frames(0.0100, 200)
+                self.assertEqual(panel.pacer.refreshes, 2)
+                begun = panel.now
+                while panel.pacer.refreshes > 1 and panel.now < begun + 60:
+                    panel.frame(work)
+                self.assertLess(panel.now - begun, TRIAL_WAIT_SECONDS_MIN + 1)
+                self.assertEqual(set(panel.frames(work, 5000)[TRIAL_FRAMES:]), {1})
+
+    def test_a_scene_that_does_not_fit_is_tried_less_and_less_and_looks_the_same(self):
+        panel = measured()
+        panel.frames(0.0070, 60)
+        trials, trying, begun = [], 0, panel.now
+        while panel.now < begun + 120:
+            was = panel.pacer.refreshes
+            self.assertEqual(panel.frame(0.0070), 2)  # in a trial too
+            trying += panel.pacer.refreshes == 1
+            if was == 2 and panel.pacer.refreshes == 1:
+                trials.append(panel.now)
+        waits = [round(b - a, 3) for a, b in zip(trials, trials[1:])]
+        self.assertEqual(waits, sorted(waits))
+        self.assertGreaterEqual(waits[-1], TRIAL_WAIT_SECONDS_MAX)
+        self.assertLessEqual(len(trials), 8)
+        self.assertLess(trying, 8 * TRIAL_FRAMES)
+
+    def test_a_scene_far_from_fitting_is_never_tried(self):
+        panel = measured()
+        panel.frames(0.0100, 60)
+        for _ in range(4000):
+            panel.frame(0.0100)
+            self.assertEqual(panel.pacer.refreshes, 2)
+
+    def test_a_faster_speed_that_does_not_last_waits_longer_for_the_next(self):
+        panel = measured()
+        panel.frames(0.0070, 60)
+        waits = []
+        for _ in range(3):
+            begun = panel.now
+            while panel.pacer.refreshes > 1:
+                panel.frame(0.0055)
+            waits.append(panel.now - begun)
+            panel.frames(0.0055, 100)
+            panel.frames(0.0070, 40)
+            self.assertEqual(panel.pacer.refreshes, 2)
+        self.assertGreater(waits[1], 1.5 * waits[0])
+        self.assertGreater(waits[2], 1.5 * waits[1])
 
     def test_a_refresh_that_drifts_is_followed(self):
         panel = measured()
