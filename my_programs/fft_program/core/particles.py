@@ -6,14 +6,19 @@ neighbors. One that has settled fades out and waits, unseen and out of everyone'
 at its home column until the bar there rises and throws it. Homes are spread evenly
 across the panel, or they would all end up where the music is quiet.
 
+With ``particle_radius`` above 1 they are balls instead: they rest across the bars under
+them, pile up round, and roll off each other. Their contacts are worked out ball by ball
+in Python (``_pile``), so they cost more than one-pixel particles.
+
 Layers' particles ignore each other unless ``particle_interact`` puts them in one
 ``ParticlePool``. Bars only ever move their own layer's.
 
 ``ParticleField.step`` runs on the render thread with real elapsed time. It works in
-buffers made at construction and allocates no arrays. ``draw`` names one allocation:
-the lists of particle positions it hands to ``SetPixel``.
+buffers made at construction and allocates no arrays. Two allocations are named: the
+lists of particle positions ``draw`` hands to the canvas, and those ``_pile`` reads.
 
-Units: x in columns, y in pixels above the bottom row, time in seconds.
+Units: x in columns, y in pixels above the bottom row (a ball's lowest one), time in
+seconds.
 """
 
 from __future__ import annotations
@@ -24,9 +29,12 @@ from typing import Any
 
 import numpy as np  # type: ignore
 
+from visualizers.lines import line_drawer
+
 
 PARTICLE_COUNT_MAX = 128
 _SLOTS = 1024  # the most particles one sort can hold: 8 layers of 128
+PARTICLE_RADIUS_MAX = 4
 PARTICLE_COLORS = ("white", "bar", "contrast", "peak", "theme")
 
 # Longest interval one step moves the particles by; a longer stall counts as this.
@@ -38,6 +46,8 @@ MAX_DRIFT = 1.0  # panel widths per second
 GROUND_DRAG, AIR_DRAG = 6.0, 0.5  # sideways speed lost, per second
 SLOPE_LIMIT = 4.0  # pixels of drop beyond which a slope gets no steeper
 CLIMB = 1.5  # pixels a particle can step up into the next column
+ROLL_UP = 1.0  # panel heights per second a ball is pushed up off one it overlaps
+ROLL_STEP = 0.5  # pixels of drop beside a ball that still hold it
 DIM_SECONDS = 0.5  # how long a settled one takes to disappear
 FAINTEST = 0.15  # below this share of its color it is not drawn
 # A bar stirs its particles once it has climbed this share of the panel within about
@@ -56,6 +66,10 @@ PARTICLE_FIELDS: tuple[dict[str, Any], ...] = (
      "shown_when": _WHEN_PARTICLES,
      "type": "integer", "min": 1, "max": PARTICLE_COUNT_MAX, "default": 48,
      "help": "How many particles there are. 64 would cover a flat panel one deep."},
+    {"name": "particle_radius", "label": "Radius",
+     "shown_when": _WHEN_PARTICLES,
+     "type": "integer", "min": 1, "max": PARTICLE_RADIUS_MAX, "default": 1,
+     "help": "1 is a single pixel; 2, 3, and 4 are balls 3, 5, and 7 pixels across that pile up and roll off each other. Bigger balls take more time to draw, so use fewer."},
     {"name": "particle_color", "label": "Particle color",
      "shown_when": _WHEN_PARTICLES,
      "type": "choice", "choices": list(PARTICLE_COLORS), "default": "white",
@@ -129,6 +143,109 @@ def _count_in_runs(
     np.subtract(slot, out, out=out)
 
 
+def _ball(radius: int) -> tuple[int, ...]:
+    """Half the width of each row of a ball, from its lowest row up."""
+    return tuple(
+        int(math.sqrt((radius - 0.75) ** 2 - row * row)) for row in range(1 - radius, radius)
+    )
+
+
+def _contact(lower: int, upper: int) -> tuple[tuple[int, float], ...]:
+    """How far above the lower ball's y the upper one rests, per column between them."""
+    reach = lower + upper - 1  # between their centers when they touch
+    return tuple(
+        (across, lower - upper + math.sqrt(reach * reach - across * across))
+        for across in range(1 - reach, reach)
+    )
+
+
+_CONTACTS = {
+    (lower, upper): _contact(lower, upper)
+    for lower in range(1, PARTICLE_RADIUS_MAX + 1) for upper in range(1, PARTICLE_RADIUS_MAX + 1)
+}
+_PAD = 2 * PARTICLE_RADIUS_MAX  # columns past each side that a contact can reach
+
+
+def _pile(fields: "tuple[ParticleField, ...]", dt: float, *, together: bool) -> None:
+    """Find what each ball stands on: its own layer's bars, or a ball that is held up.
+
+    From the lowest up, each is placed over the ones already placed, whose tops are kept
+    per column (one list per radius to rest there). It is pushed up off one it overlaps at
+    ROLL_UP, so rolling into another doesn't make it jump. ``together`` also bounces the
+    ones that meet in the air off each other; otherwise those pass through.
+    """
+    low = -math.inf
+    size = fields[0].width + 2 * _PAD
+    tops = {field.radius: [low] * size for field in fields}
+    owners: dict[int, list] = {radius: [None] * size for radius in tops}
+    reads, balls = [], []
+    for index, field in enumerate(fields):
+        columns, heights = field.column.tolist(), field.y.tolist()
+        reads.append((field, columns, heights, field._ground.tolist(), field._rise.tolist(),
+                      [0.0] * field.count, [False] * field.count,
+                      [0.0] * field.count, [0.0] * field.count))
+        balls += [
+            (height + field.radius, index, ball)
+            for ball, (height, hidden) in enumerate(zip(heights, field.hidden.tolist()))
+            if not hidden
+        ]
+    balls.sort()
+    for _, index, ball in balls:
+        field, columns, heights, ground, rise, lifts, touch, right, left = reads[index]
+        radius, column, y = field.radius, columns[ball], heights[ball]
+        mine, under = tops[radius], column + _PAD
+        lift, held = 0.0, False
+        if y <= ground[column]:
+            y, held, lift = ground[column], True, rise[column]
+        if y <= mine[under]:
+            below, other, other_held, other_lift = owners[radius][under]
+            if other_held:
+                held = True
+                lift = max(lift, other_lift)
+            elif not held:
+                _collide(field, ball, y, below, other)
+            y = min(mine[under], y + (ROLL_UP * field.height + other_lift) * dt)
+        y = min(y, field._top)
+        heights[ball], lifts[ball], touch[ball] = y, lift, held
+        if held and field.slide > 0.0:
+            # How far it would drop one radius to each side, among what is already placed.
+            beside = column + radius
+            if beside <= field.width - radius:
+                right[ball] = y - max(ground[beside], mine[beside + _PAD])
+            beside = column - radius
+            if beside >= radius - 1:
+                left[ball] = y - max(ground[beside], mine[beside + _PAD])
+        if held or together:
+            owner = (field, ball, held, lift)
+            for upper, top in tops.items():
+                owned = owners[upper]
+                for across, above in _CONTACTS[radius, upper]:
+                    if y + above > top[under + across]:
+                        top[under + across] = y + above
+                        owned[under + across] = owner
+    for field, _, heights, _, _, lifts, touch, right, left in reads:
+        field.y[:], field._lift[:], field._touch[:] = heights, lifts, touch
+        field._ball_right[:], field._ball_left[:] = right, left
+
+
+def _collide(field: "ParticleField", ball: int, y: float, below: "ParticleField", other: int) -> None:
+    """Trade speed between two equal balls that overlap in the air, if they are closing."""
+    across = float(field.x[ball] - below.x[other])
+    up = y + field.radius - float(below.y[other]) - below.radius
+    apart = math.hypot(across, up)
+    if apart == 0.0:
+        return
+    across, up = across / apart, up / apart
+    closing = float(below.vx[other] - field.vx[ball]) * across + float(below.vy[other] - field.vy[ball]) * up
+    if closing <= 0.0:
+        return
+    push = closing * (0.5 + 0.25 * (field.bounce + below.bounce))
+    field.vx[ball] += push * across
+    field.vy[ball] += push * up
+    below.vx[other] -= push * across
+    below.vy[other] -= push * up
+
+
 class ParticleField:
     """The particles' positions and speeds, and the ground they last stood on."""
 
@@ -142,11 +259,22 @@ class ParticleField:
         slide: float,
         scatter: float,
         fade_seconds: float = 0.0,
+        radius: int = 1,
         width: int = 64,
         height: int = 64,
         seed: int | None = None,
     ) -> None:
         self.count, self.width, self.height = count, width, height
+        self.radius = radius
+        self._rows = _ball(radius)
+        self._top = height - len(self._rows) + 0.0  # the highest y that shows all of it
+        # x stays in [_x_low, _x_high), so a ball is never cut off by the panel's sides.
+        self._x_low, self._x_high = radius - 1.0, width - radius + 1.0
+        # A ball stands on every bar under it, each as far above its lowest pixel.
+        self._overhang = tuple(
+            (across, float(min(row for row, half in enumerate(self._rows) if half >= across)))
+            for across in range(1, radius)
+        )
         self.gravity = gravity * height
         self.kick, self.bounce = kick, bounce
         self.slide = slide * self.gravity / SLOPE_LIMIT
@@ -159,9 +287,10 @@ class ParticleField:
         # Everyone starts over its home: waiting unseen for a bar to throw it, or, when
         # they never fade, falling in from near the top.
         self.home = np.floor((np.arange(count) + 0.5) * width / count) + 0.5
+        np.clip(self.home, self._x_low + 0.5, self._x_high - 0.5, out=self.home)
         self._home_column = self.home.astype(np.int64)
         self.x = self.home.copy()
-        self.y = self._rng.uniform(height * 0.6, height - 1.0, count)
+        self.y = self._rng.uniform(height * 0.6, self._top, count)
         self.vx = np.zeros(count)
         self.vy = np.zeros(count)
         self.idle = np.zeros(count)  # seconds on its feet since its bar last stirred
@@ -175,6 +304,7 @@ class ParticleField:
         # Per column: bar tops (continuous, then whole pixels as drawn), the last
         # tops, upward speed, heap height, and the drop to each neighbor.
         self._tops = np.zeros(width)
+        self._bare_tops = np.zeros(width)
         self._last_tops = np.zeros(width)
         self._rise = np.zeros(width)
         self._ground = np.zeros(width)
@@ -200,6 +330,8 @@ class ParticleField:
         self._rank = np.zeros(count)
         self._floor = np.zeros(count)
         self._lift = np.zeros(count)
+        self._ball_right = np.zeros(count)
+        self._ball_left = np.zeros(count)
         self._a = np.zeros(count)
         self._b = np.zeros(count)
         self._drag = np.zeros(count)
@@ -224,9 +356,17 @@ class ParticleField:
         if pool is not None:
             pool.moved(self, dt)  # settles every member once all have moved
         elif dt > 0.0 and self.awake:
-            self._stand()
+            if self.piles:
+                _pile((self,), dt, together=False)
+            else:
+                self._stand()
             self._react()
             self._settle(dt)
+
+    @property
+    def piles(self) -> bool:
+        """Whether contacts are worked out ball by ball, for this field or its pool."""
+        return self.radius > 1 if self.pool is None else self.pool.piles
 
     def _settle(self, dt: float) -> None:
         self._slide(dt)
@@ -285,6 +425,13 @@ class ParticleField:
         np.fmax(bars, 0.0, out=tops)  # fmax also turns NaN into 0
         np.minimum(tops, 1.0, out=tops)
         np.multiply(tops, self.height, out=tops)
+        if self._overhang:
+            bare, part = self._bare_tops, self._drop_left  # the slide's, free until then
+            np.copyto(bare, tops)
+            for across, above in self._overhang:
+                np.subtract(bare, above, out=part)
+                np.maximum(tops[across:], part[:-across], out=tops[across:])
+                np.maximum(tops[:-across], part[across:], out=tops[:-across])
         if gap is None:
             rise.fill(0.0)
         else:
@@ -294,7 +441,7 @@ class ParticleField:
         np.copyto(self._last_tops, tops)
         # The first free pixel above the bar as drawn; the top row on a full bar.
         np.floor(tops, out=self._ground)
-        np.minimum(self._ground, self.height - 1.0, out=self._ground)
+        np.minimum(self._ground, self._top, out=self._ground)
 
     def _move(self, dt: float) -> None:
         x, y, vx, vy = self.x, self.y, self.vx, self.vy
@@ -321,9 +468,9 @@ class ParticleField:
         np.greater(self._floor, b, out=flag)
         np.not_equal(self._target, column, out=self._touch)
         np.logical_and(flag, self._touch, out=flag)
-        np.less(a, 0.0, out=self._touch)
+        np.less(a, self._x_low, out=self._touch)
         np.logical_or(flag, self._touch, out=flag)
-        np.greater_equal(a, self.width, out=self._touch)
+        np.greater_equal(a, self._x_high, out=self._touch)
         np.logical_or(flag, self._touch, out=flag)
         np.multiply(vx, -self.bounce, out=b)
         np.copyto(vx, b, where=flag)
@@ -361,7 +508,7 @@ class ParticleField:
         """Bounce or throw the ones that touch something, and turn back at the top."""
         y, vx, vy = self.y, self.vx, self.vy
         a, b, lift, touch = self._a, self._b, self._lift, self._touch
-        ceiling = self.height - 1.0
+        ceiling = self._top
         # Leaving speed: the bar's share plus what the fall gives back.
         np.multiply(lift, self.kick, out=a)
         np.minimum(vy, 0.0, out=b)
@@ -389,7 +536,18 @@ class ParticleField:
     def _slide(self, dt: float) -> None:
         """Push the resting ones downhill, and slow everyone's sideways speed."""
         vx, touch = self.vx, self._touch
-        if self.slide > 0.0:
+        if self.slide > 0.0 and self.piles:
+            right, left, a = self._ball_right, self._ball_left, self._a
+            for drop in (right, left):
+                np.subtract(drop, ROLL_STEP, out=drop)
+                np.maximum(drop, 0.0, out=drop)
+                np.minimum(drop, SLOPE_LIMIT, out=drop)
+            np.multiply(right, self._lean_right, out=right)
+            np.multiply(left, self._lean_left, out=left)
+            np.subtract(right, left, out=a)
+            np.multiply(a, self.slide * dt, out=a)
+            np.add(vx, a, out=vx, where=touch)
+        elif self.slide > 0.0:
             heap, right, left = self._heap, self._drop_right, self._drop_left
             np.add(heap, self._ground, out=heap)
             # The edges have no lower neighbor. A one-pixel step holds.
@@ -419,6 +577,8 @@ class ParticleField:
         mode = "bar" if color_mode == "theme" else color_mode
         width, height = self.width, self.height
         set_pixel = canvas.SetPixel
+        ball = self._rows if self.radius > 1 else None
+        line = line_drawer(canvas) if ball else None
         for x, y, light in zip(self.column.tolist(), self.y.tolist(), self.light.tolist()):
             if light < FAINTEST:
                 continue
@@ -429,7 +589,16 @@ class ParticleField:
             )
             if light < 1.0:
                 color = [int(part * light) for part in color]
-            set_pixel(x, height - 1 - row, *color)
+            row = height - 1 - row
+            if ball is None:
+                set_pixel(x, row, *color)
+                continue
+            for up, half in enumerate(ball):
+                if line is not None:
+                    line(canvas, x - half, row - up, x + half, row - up, color)
+                    continue
+                for column in range(x - half, x + half + 1):
+                    set_pixel(column, row - up, *color)
 
     def adopt(self, previous: "ParticleField") -> None:
         """Keep the particles both fields have; extra new ones start as in a new field."""
@@ -438,6 +607,10 @@ class ParticleField:
         shared = min(self.count, previous.count)
         for name in ("x", "y", "vx", "vy", "idle", "light", "hidden"):
             getattr(self, name)[:shared] = getattr(previous, name)[:shared]
+        if self.radius != previous.radius:  # it may not fit where the old one was
+            np.clip(self.x, self._x_low, self._x_high - 0.5, out=self.x)
+            np.minimum(self.y, self._top, out=self.y)
+            np.copyto(self.x, self.home, where=self.hidden)
         np.copyto(self.column, self.x, casting="unsafe")
         if self.fade_seconds <= 0.0:  # nothing would bring them back
             np.take(previous._ground, self.column, out=self._a, mode="clip")
@@ -445,6 +618,8 @@ class ParticleField:
             self.light.fill(1.0)
             self.hidden.fill(False)
         self.awake = not self.hidden.all()
+        if self.radius != previous.radius:  # its bar tops are another shape: start afresh
+            return
         np.copyto(self._last_tops, previous._last_tops)
         np.copyto(self._low, previous._low)
         self.last_time = previous.last_time
@@ -462,12 +637,14 @@ class ParticlePool:
 
     def __init__(self) -> None:
         self.members: tuple[ParticleField, ...] = ()
+        self.piles = False  # any member's radius is above 1
         self._moved = 0  # one bit per member that has moved this frame
 
     def add(self, field: ParticleField) -> None:
         """Join ``field`` and size the buffers (at compile time, never per frame)."""
         self.members += (field,)
         field.pool = self
+        self.piles = self.piles or field.radius > 1
         starts = np.cumsum([0] + [member.count for member in self.members]).tolist()
         self._parts = tuple(slice(*ends) for ends in zip(starts, starts[1:]))
         count = starts[-1]
@@ -498,11 +675,14 @@ class ParticlePool:
         self._moved = 0
         if not any(member.awake for member in self.members):
             return
-        self._stand()
+        if self.piles:
+            _pile(tuple(member for member in self.members if member.awake), dt, together=True)
+        else:
+            self._stand()
         for member in self.members:
             if member.awake:
                 member._react()
-        if dt > 0.0:
+        if dt > 0.0 and not self.piles:
             # It takes two in view to meet, and two in the air to meet up and down.
             np.logical_not(self._hidden, out=self._flag)
             if np.count_nonzero(self._flag) > 1:
@@ -672,6 +852,7 @@ def particle_field(
         slide=settings["particle_slide"],
         scatter=settings["particle_scatter"],
         fade_seconds=settings["particle_fade_seconds"],
+        radius=settings["particle_radius"],
         width=width,
         height=height,
     )
@@ -681,6 +862,7 @@ __all__ = [
     "PARTICLE_COLORS",
     "PARTICLE_COUNT_MAX",
     "PARTICLE_FIELDS",
+    "PARTICLE_RADIUS_MAX",
     "ParticleField",
     "ParticlePool",
     "particle_field",

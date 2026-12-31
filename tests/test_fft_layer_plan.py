@@ -685,6 +685,7 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
                 "dynamic_frozen": "theme",
                 "spread_falloff": "spread_radius",
                 "particle_count": "particles_enabled",
+                "particle_radius": "particles_enabled",
                 "particle_color": "particles_enabled",
                 "particle_theme": "particle_color",
                 "particle_gravity": "particles_enabled",
@@ -1003,7 +1004,7 @@ class LayerBrightnessFieldTests(unittest.TestCase):
     def test_the_launch_default_is_full_and_the_range_validates(self) -> None:
         self.assertEqual(Settings().color.brightness_boost, 1.0)
         self.assertEqual(self.defaults["brightness"], 1.0)
-        self.assertEqual(len(self.defaults), 45)
+        self.assertEqual(len(self.defaults), 46)
         for value in (0.1, 0.37, 0.55, 1.0, 1):
             with self.subTest(value=value):
                 normalized = normalize_current_bars_settings(

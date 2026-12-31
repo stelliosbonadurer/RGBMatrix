@@ -238,7 +238,7 @@ class SettingsReferenceTests(unittest.TestCase):
             "dynamic_cycle_speed": dynamic, "dynamic_frozen": dynamic,
             "particle_theme": ("particle_color", ["theme"]),
             **{name: ("particles_enabled", [True]) for name in (
-                "particle_count", "particle_color", "particle_gravity", "particle_kick",
+                "particle_count", "particle_radius", "particle_color", "particle_gravity", "particle_kick",
                 "particle_bounce", "particle_slide", "particle_scatter",
                 "particle_fade_seconds", "particle_interact",
             )},

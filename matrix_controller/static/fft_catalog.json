@@ -91,6 +91,7 @@
      "brightness": 1.0,
      "particles_enabled": false,
      "particle_count": 48,
+     "particle_radius": 1,
      "particle_color": "white",
      "particle_theme": "ocean",
      "particle_gravity": 3.0,
@@ -2420,6 +2421,22 @@
         "max": 128,
         "default": 48,
         "help": "How many particles there are. 64 would cover a flat panel one deep.",
+        "group": "particles"
+       },
+       {
+        "name": "particle_radius",
+        "label": "Radius",
+        "shown_when": {
+         "field": "particles_enabled",
+         "values": [
+          true
+         ]
+        },
+        "type": "integer",
+        "min": 1,
+        "max": 4,
+        "default": 1,
+        "help": "1 is a single pixel; 2, 3, and 4 are balls 3, 5, and 7 pixels across that pile up and roll off each other. Bigger balls take more time to draw, so use fewer.",
         "group": "particles"
        },
        {

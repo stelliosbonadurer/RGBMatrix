@@ -42,6 +42,9 @@ off toward shorter bars.
 
 - **Count** and **Particle color:** 1 to 128, in white or a color of the layer's theme.
   Choose `theme` to give the particles a theme of their own, built-in or custom.
+- **Radius:** 1 is a single pixel (the default); 2, 3, and 4 are balls 3, 5, and 7 pixels
+  across. Balls rest across the bars under them, pile up, and roll off each other. They
+  take more time to draw, so use fewer: 13 of radius 3 already fill the panel's width.
 - **Gravity, Kick, Bounce:** how fast they fall, how hard a rising bar throws them, and
   how much speed they keep when they land.
 - **Slide, Scatter:** how strongly they run downhill, and how far they spray sideways.

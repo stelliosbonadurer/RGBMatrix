@@ -85,6 +85,7 @@ class SettingsTests(unittest.TestCase):
     def test_a_bad_value_names_its_field(self) -> None:
         for name, value in (
             ("particles_enabled", 1), ("particle_count", 0), ("particle_count", 129),
+            ("particle_radius", 0), ("particle_radius", 5), ("particle_radius", 2.0),
             ("particle_count", 4.0), ("particle_count", True), ("particle_color", "mauve"),
             ("particle_color", ["bar"]), ("particle_theme", "nope"), ("particle_theme", ["warm"]), ("particle_gravity", 0.0),
             ("particle_gravity", float("nan")), ("particle_bounce", 1.0),
@@ -444,6 +445,104 @@ class InteractionTests(unittest.TestCase):
                           peak(lambda: pool._meet(0.01, vertical=False))])
         for few, most in zip(*costs):
             self.assertLess(most - few, 1024, costs)  # one array would add 3584
+
+
+def closest(fields) -> float:
+    """The least room between two balls in view, in pixels; below 0 they overlap."""
+    balls = [(x, y + item.radius, item.radius) for item in fields
+             for x, y, hidden in zip(item.column.tolist(), item.y.tolist(), item.hidden) if not hidden]
+    return min(np.hypot(a[0] - b[0], a[1] - b[1]) - (a[2] + b[2] - 1)
+               for index, a in enumerate(balls) for b in balls[:index])
+
+
+class BallTests(unittest.TestCase):
+    """particle_radius above 1."""
+
+    def test_each_radius_draws_a_round_ball(self) -> None:
+        for radius, rows in ((1, [1]), (2, [1, 3, 1]), (3, [3, 5, 5, 5, 3]), (4, [3, 5, 7, 7, 7, 5, 3])):
+            ball = field(radius=radius)
+            ball.x[:], ball.y[:] = 20.5, 10.0
+            ball.column[:] = 20
+            pixels = drawn(ball)
+            widths = [sum(y == row for _, y in pixels) for row in sorted({y for _, y in pixels})]
+            self.assertEqual(widths, rows)
+            self.assertEqual(max(y for _, y in pixels), SIZE - 1 - 10)
+
+    def test_a_ball_rests_across_the_bars_without_touching_them(self) -> None:
+        rng = np.random.default_rng(2)
+        for radius in (2, 3, 4):
+            for _ in range(20):
+                bars = rng.integers(0, 40, SIZE).astype(np.float32) / SIZE
+                ball = field(radius=radius)
+                ball.x[:] = rng.integers(radius - 1, SIZE - radius + 1) + 0.5
+                run(ball, bars, 3.0)
+                gaps = [SIZE - 1 - y - round(bars[x] * SIZE) for x, y in drawn(ball)]
+                self.assertEqual(min(gaps), 0)
+
+    def test_balls_pile_up_without_overlapping(self) -> None:
+        for radius in (2, 3, 4):
+            with self.subTest(radius=radius):
+                balls = field(count=24, radius=radius, slide=1.0, gravity=3.0)
+                run(balls, flat(0.1), 8.0)
+                self.assertGreater(closest([balls]), -0.75)
+                self.assertGreaterEqual(balls.y.min(), 6.0)
+
+    def test_a_tower_topples_and_a_lone_ball_stays(self) -> None:
+        balls = field(count=6, radius=3, slide=1.0)
+        balls.x[:] = 32.5
+        run(balls, flat(0.0), 5.0)
+        self.assertLess(balls.y.max(), 10.0)
+        lone = field(radius=3, slide=1.0)
+        start = lone.x[0]
+        run(lone, flat(0.3), 3.0)
+        self.assertEqual(lone.x[0], start)
+
+    def test_a_rising_bar_throws_the_pile(self) -> None:
+        balls = field(count=2, radius=3, gravity=8.0)
+        balls.x[:] = 32.5
+        run(balls, flat(0.0), 2.0)
+        np.testing.assert_allclose(sorted(balls.y), [0.0, 5.0], atol=0.01)
+        rise(balls, 0.0, 0.25)
+        self.assertGreater(balls.y.min(), 18.0)
+
+    def test_interacting_layers_of_two_radii_pile_and_collide(self) -> None:
+        small, large = crowd(field(count=10, slide=1.0), field(count=10, radius=4, slide=1.0, seed=2))
+        run_all((small, large), (flat(0.1), flat(0.1)), 8.0)
+        self.assertGreater(closest([small, large]), -0.75)
+        pair = crowd(*(field(gravity=0.0001, bounce=0.9, radius=3, seed=n) for n in (1, 2)))
+        for ball, place, sign in zip(pair, (15.5, 45.5), (1, -1)):
+            ball.x[:], ball.y[:], ball.column[:], ball.vx[:] = place, 30.0, int(place), sign * 50.0
+        run_all(pair, (flat(0.0), flat(0.0)), 0.6)
+        self.assertLess(pair[0].vx[0], -20.0)
+        self.assertGreater(pair[1].vx[0], 20.0)
+
+    def test_everything_stays_whole_on_the_panel(self) -> None:
+        rng = np.random.default_rng(7)
+        for pooled in (False, True):
+            fields = [field(count=40, radius=n, kick=4.0, bounce=0.95, slide=4.0, scatter=2.0,
+                            fade_seconds=0.2, seed=n) for n in (1, 2, 3, 4)]
+            if pooled:
+                crowd(*fields)
+            now = 0.0
+            for frame in range(300):
+                now += rng.choice([0.0, 0.0125, 0.05, 0.4])
+                for item in fields:
+                    item.step((rng.random(SIZE) * 1.3).astype(np.float32), now)
+                for item in fields:
+                    edge = item.radius - 1
+                    self.assertTrue((item.column >= edge).all() and (item.column < SIZE - edge).all())
+                    self.assertTrue((item.y >= 0).all() and (item.y <= SIZE - 1 - 2 * edge).all())
+                    self.assertTrue(np.isfinite(item.vy).all() and np.isfinite(item.vx).all())
+
+    def test_a_new_radius_keeps_the_balls_on_the_panel(self) -> None:
+        old = field(count=20, fade_seconds=0.0)
+        run(old, flat(0.2), 2.0)
+        old.x[:2] = 0.1, 63.9
+        new = field(count=20, radius=4)
+        new.adopt(old)
+        self.assertTrue((new.column >= 3).all() and (new.column <= 60).all())
+        run(new, flat(0.2), 0.5)
+        self.assertGreaterEqual(new.y.min(), 12.0)
 
 
 class UnusedPhysicsTests(unittest.TestCase):
