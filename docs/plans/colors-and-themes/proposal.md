@@ -1,8 +1,8 @@
 # Colors and themes: rough plan
 
 Status: rough plan, 2026-12-30. Color from notes (step 1) and rotation inside one
-layer (step 2) are built; each later step needs its own approval and design. The ideas are the user's unless marked
-*(added)*.
+layer (step 2) are built; steps 3 to 6 are designed below but not built, and each needs its
+own approval. The ideas are the user's unless marked *(added)*.
 
 ## Goal
 
@@ -43,20 +43,104 @@ common: the current colors, the rotation, and the steering. Layers take a part f
 | --- | --- | --- |
 | 1 | Color from notes, on a fading theme base shared with the album themes. Built 2026-12-30 ([ADR-0014](../../decisions/0014-color-from-notes.md)) | Asked for; its fade is reused by every later step |
 | 2 | Rotation: a list, a time, and an optional change at a new song. Built 2026-12-30 inside one layer (`themes/rotation.py`) | Needs no new analysis |
-| 3 | The color director, with matching layers | Rotation gives it something to coordinate |
-| 4 | Steering from the phone | Its controls act on the director |
-| 5 | Pick by tempo, beat, and tone color | Waits for those analyzers |
+| 3 | Shared colors, with layers taking a part (main, support, accent), from themes or a rotation | Rotation gives it something to coordinate |
+| 4 | The dynamic source: points on a color map, transitions, and buttons, steered from the phone | Its controls act on the shared colors |
+| 5 | The music moves the points: loudness, loudness shifts, tone color, notes | Needs two small analyzers |
+| 6 | Beat and BPM | Waits for that analyzer; adds more ways to choose the next point |
 
 Step 2 can start inside one layer, but its state should be easy to move into the director.
 
 Where this plan and the older audio analysis proposal (2026-12-27) disagree, for example
 on which analyzer to build next, this one wins (the user's decision, 2026-12-30).
 
+## Design for steps 3 to 6
+
+Agreed in outline with the user, 2026-12-30. The pictures are mock-ups drawn for this plan,
+not output of the program.
+
+### Shared colors and parts (step 3)
+
+The display has one set of shared colors. A layer joins by choosing a part, by hand:
+
+| Part | Colors | Meant for |
+| --- | --- | --- |
+| Main | The chosen theme, exactly | The main bars |
+| Support | Related, darker and softer | What sits behind |
+| Accent | Contrasting and bright | Small or quick things: solos, particles |
+
+The parts are three more entries in the theme picker, so a layer needs no new setting,
+any other theme keeps it independent, and particles can take a different part from their
+bars. They can't be the source of the shared colors themselves.
+
+Beside the layers, the structure gains the shared settings: the source (one theme, or a
+rotation through several), the scheme, and the fade time. The scheme sets Support and Accent:
+
+- **Same family:** the main hue at other brightnesses.
+- **Neighbors:** hues close to it.
+- **Opposite:** the accent comes from across the color wheel.
+
+![Four themes, each with unmatched layers and with the three schemes](schemes.png)
+
+What the picture shows:
+
+- Support has to depend on how dark Main is. Ocean's lower half is about as dark as the
+  mock-up's Support, and the bars sink into it. Main stays exact, so Support must move.
+- A rainbow has no main hue, so all three schemes give the same result: Support is the theme
+  dimmed, and Accent is near white.
+- Album covers already give several matching colors; use those for the parts.
+
+### The dynamic source (step 4)
+
+Instead of a theme, Main can be built from points on a color map: hue around the wheel, and
+strong to soft from the edge to the center. One point is the default. A second is optional:
+the points then set the bottom and top colors and move independently.
+
+![One and two points with the colors they give, and four ways to move between colors](points.png)
+
+- **On the page:** tap a target, choose a time, and press Transition. The map shows where the
+  points are now and where they are going. Buttons nudge them: warmer, cooler, softer,
+  bolder, surprise me.
+- **How a point moves:** around the wheel, dip through dark, or cut. Straight across is left
+  out because opposite colors meet in gray.
+- **Where it goes next:** a chosen point, a small drift, or a jump. A jump is random for now,
+  but far enough away to be noticed. Later analyzers add reasons to jump and better targets.
+- **Two points** may pass close to each other or end up opposite, where the bars' middle
+  would turn gray. The gradient between them follows the wheel too.
+- **Allowed colors** *(idea, not settled)*: hues to stay within, or keep out of. It would
+  limit targets, drift, jumps, and calculated accents, but never an exact theme. The simplest
+  form is one or more arcs marked on the map.
+
+Steering sends small commands (go to a point, nudge, set the influence, choose a scheme)
+instead of the whole structure. That needs an ADR, because of ADR-0005. A simpler page for
+everyday use can come later and send the same commands.
+
+### The music moves the points (steps 5 and 6)
+
+The user sets a **home** for each point, and the music moves the colors around it. A music
+influence setting says how far; zero is not at all. A tap on the map moves home, so the
+music and the hand don't compete. After a big jump the colors drift back to home. In **free
+roam**, an option, the place they jumped to becomes home.
+
+| Music | Effect | Speed | Analysis |
+| --- | --- | --- | --- |
+| Loudness | Bolder or softer | Seconds | Level exists; needs smoothing |
+| Loudness shift (a drop, a chorus) | A jump, or another accent | Occasional | Small detector, not built |
+| Tone color | Warmer or cooler | Slow drift | Small analyzer, not built |
+| Notes | Lean toward the note's hue | Seconds | Built |
+| Beat | A short accent pulse, or the moment of a cut | Each beat, limited | Not built |
+| BPM | Drift speed, and fades counted in beats | Slow | Not built |
+| New song | A new home, or the cover's colors | Per song | Built |
+
+With two points, each can follow something different, such as bass for the bottom and high
+notes for the top *(added)*.
+
 ## What the design must respect
 
 - **Settings are bounded.** A layer's settings hold at most 64 fields and 51 are used,
   so shared color settings belong beside the layers in the structure, not in each layer.
-  The launch structure must also fit 64 KiB, and the running snapshot 128 KiB.
+  The launch structure must also fit 64 KiB, and 16 layers at their longest already use
+  62.2 KB, so the shared settings must be small or that limit must rise. The running snapshot
+  must fit 128 KiB.
 - **Edits restart dynamic colors.** An edit rebuilds each layer's theme; bars, peaks,
   particles, and note colors carry over, other theme state doesn't. Rotation survives an edit; steering must too.
 - **Steering and whole-structure updates.** [ADR-0005](../../decisions/0005-whole-structure-updates.md)
@@ -72,14 +156,20 @@ on which analyzer to build next, this one wins (the user's decision, 2026-12-30)
 - **Flashing.** Beat-driven color should shift hue, not flash brightness, and large changes
   should stay under three a second, the usual limit for photosensitive viewers.
 
+## Decided by the user, 2026-12-30
+
+- Three parts, chosen by hand for each layer.
+- Main is exactly the chosen theme. The dynamic source is a separate mode.
+- One point by default, with an optional second so bottom and top move independently.
+- Smooth moves aren't always wanted: colors may also jump to a random or chosen point.
+- The colors return home after a jump; free roam is an option.
+
 ## Open questions
 
-1. Does matching change the layers' colors, or only suggest colors on the page?
-2. When rotation, the music, and a hand on the phone disagree, who wins? Suggested: the
-   phone, for a while, then back to automatic.
-3. Does rotation belong to each layer or to the whole display? Suggested: the display, with
-   a layer able to opt out.
-4. Is steering remembered after a restart, or only when saved as a look?
+1. Is steering remembered after a restart, or only when saved as a look?
+2. What form should allowed colors take, and are they wanted?
+3. How dark should Support go when Main is dark, before it vanishes on the panel? Needs a
+   look at the panel.
 
 ## Related
 
