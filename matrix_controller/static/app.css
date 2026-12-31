@@ -1398,7 +1398,16 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .driver-fine summary { min-height: 44px; display: flex; align-items: center; color: var(--cyan); font-weight: 650; cursor: pointer; }
 .driver-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 6px; }
 .driver-lines { display: grid; gap: 4px; margin: 6px 0 12px; }
-.line-head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; color: var(--muted); font-size: 13px; }
+.line-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 40px; color: var(--muted); font-size: 13px; }
+.line-head .save-color { margin: 0 0 0 auto; padding-right: 0; }
+.chain { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.chain svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chain[aria-pressed="true"] { color: var(--cyan); }
+.line-gradient { display: flex; align-items: center; gap: 6px; min-height: 40px; }
+.places { margin: 10px 0 12px; }
+.places .link-button { margin-left: -4px; }
+#linked-places .places { margin-top: 0; }
+#lines-help { margin: 12px 0 8px; }
 .line { position: relative; height: 22px; }
 .line i { position: absolute; inset: 0; border-radius: 5px; }
 .line b { position: absolute; top: -9px; width: 40px; height: 40px; margin-left: -20px; touch-action: pan-y; cursor: ew-resize; }

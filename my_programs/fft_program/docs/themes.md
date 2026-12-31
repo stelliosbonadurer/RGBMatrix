@@ -126,7 +126,10 @@ a theme and back keeps the color where it was steered.
 - **The lines** show each color from the bottom of the bars to the top, with three handles to drag, or places
   from 0 to 100 to type. The bottom color is solid up to the left handle and the top color from the right
   one. The middle one is the crossover, where they are mixed half and half; it keeps its share of the way when
-  an end moves. All the lines share them. **Even blend** puts them back.
+  an end moves. **Even blend** puts them back.
+- **The chain** beside each color links it to the others: linked colors share their handles and Gradient,
+  as all of them do at first. Tap it, and that color keeps what it has but gets settings of its own; tap again, and it
+  takes the linked ones' settings. Both act at once.
 - **Save as theme**, beside each line, saves that color at once as a custom theme, named after
   its colors, and offers to open it. Like any new theme it shows from the next launch.
 - **Live**, right below the wheel: the panel follows your finger, without the Transition button.
@@ -144,8 +147,8 @@ a theme and back keeps the color where it was steered.
   clearly different color; Start color goes back to the launch's or the scene's.
 - **Fine tune** has the same choices as sliders. **Quick change** is the same list
   as in the Display colors section, but here a change shows on the panel at once.
-- **Gradient**, below the lines: on, the colors run along every bar as on the lines; off, each bar is one
-  color, from its height. It turns the Gradient setting of every layer that has one of these colors on or
+- **Gradient**, beside each color: on, the colors run along every bar as on the line; off, each bar is one
+  color, from its height. It turns the Gradient setting of every layer that has that color, or one linked to it, on or
   off, at once. A layer can still have its own, in its settings.
 - Editing layers keeps the colors where you steered them, and so does **Relaunch with changes** on the Music
   FFT page. Stopping and launching again doesn't; to keep them, save a scene on this page. A scene saved on the Evolvi Music page keeps the start color.

@@ -16,6 +16,7 @@ its journey has its own runner with a stand-in.
   and the opposite as Color 4. Each color is Color 1 turned, with its shade.
 - `driver-top` makes the top of the bars white, follow the bottom in a scheme, or be free.
 - `driver-blend` drags a line's three handles, or types their places: solid ends and the crossover.
+- `driver-link` opens a color's chain, which gives it handles and a Gradient of its own, and links it again.
 - `driver-dim` darkens the bottom of the bars; off at first.
 - `driver-keep` keeps a pick that isn't sent when the page is left or the network is lost, and the steered
   colors when Evolvi Music's page relaunches.

@@ -39,7 +39,7 @@ let drawing = 0;
 
 const say = (text, tone) => showMessage($('message'), text, tone);
 const themed = () => report.source !== 'map';
-const look = () => (themed() ? {...report.look, ...schemeOf(shared())} : draft || report.look);
+const look = () => (themed() ? {...report.look, ...keptOf(shared())} : draft || report.look);
 const free = () => look().top === 'free';
 const live = () => $('live').checked;
 const way = () => $('way').value;
@@ -157,7 +157,7 @@ const same = (one, other) => JSON.stringify(one) === JSON.stringify(other);
 
 function pick(next) {
   if (themed()) {
-    setShared(schemeOf(next), 200); // a slider may still be moving
+    setShared(keptOf(next), 200); // a slider may still be moving
     return;
   }
   // While a command is on its way, the report is of before it: the old look is a pick then.
@@ -294,33 +294,74 @@ const lineColors = () => (themed()
   : (draft && draftPreview?.colors) || report.preview);
 const percent = place => String(Number((place * 100).toFixed(1)));
 
+const COLORS = ['color1', ...map.PARTS];
+const SHARED = 'linked'; // the numbers of the linked colors, beside each other's own
+const CHAIN = 'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.7';
+const BROKEN = 'm18.8 12.3 1.8-1.8a5 5 0 0 0-7.1-7l-1.7 1.7M5.2 11.8l-1.8 1.7a5 5 0 0 0 7.1 7.1l1.7-1.7M8 2v3M2 8h3M16 19v3M19 16h3';
+const listOf = (names, word = 'and') => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${word} ${names.at(-1)}`);
+const linkedParts = () => [0, 1, 2, 3].filter(part => map.isLinked(look(), part));
+// The part whose places a block of numbers has. The linked ones share them, so any does.
+const partOf = key => (key === SHARED ? linkedParts()[0] : Number(key));
+
+function placesBlock(key, name) {
+  const input = (label, index) => h('label', {}, `${label} `, h('input', {type: 'number', min: '0', max: '100', step: '1',
+    inputmode: 'decimal', 'aria-label': `${name}: ${label.toLowerCase()}`, 'data-place': index}));
+  // Backquotes: with others test_web_pages reads the word before them as an import.
+  return h('div', {className: 'places', 'data-places': key, role: 'group', 'aria-label': name},
+    h('div', {className: 'line-places'}, input('Solid up to', 0), input('Crossover at', 1), input(`Solid from`, 2)),
+    h('button', {type: 'button', className: 'link-button', 'data-even': ''}, 'Even blend'));
+}
+
 function buildLines() {
-  $('previews').replaceChildren(...['color1', ...map.PARTS].map(part => h('div', {id: `${part}-row`},
-    h('div', {className: 'line-head'}, h('span', {}, `Color ${numberOf(part)}`),
-      h('button', {type: 'button', className: 'link-button save-color', 'data-color': part, 'aria-label': `Save Color ${numberOf(part)} as a theme`}, 'Save as theme')),
-    h('div', {className: 'line'}, h('i', {id: `preview-${part}`}), ...map.EVEN.map((_place, index) => h('b', {className: index === 1 ? 'half' : ''}))))));
+  $('previews').replaceChildren(...COLORS.map((color, part) => {
+    const name = `Color ${part + 1}`;
+    return h('div', {id: `${color}-row`, className: 'color-row'},
+      h('div', {className: 'line-head'}, h('span', {}, name),
+        h('button', {type: 'button', className: 'chain', 'data-chain': part},
+          svg('svg', {viewBox: '0 0 24 24', 'aria-hidden': 'true'}, svg('path', {}))),
+        h('label', {className: 'line-gradient'}, 'Gradient',
+          h('input', {type: 'checkbox', className: 'switch', 'data-gradient': part, 'aria-label': `${name}: Gradient`})),
+        h('button', {type: 'button', className: 'link-button save-color', 'data-color': color, 'aria-label': `Save ${name} as a theme`}, 'Save as theme')),
+      h('div', {className: 'line', 'data-part': part}, h('i', {id: `preview-${color}`}), ...map.EVEN.map((_place, index) => h('b', {className: index === 1 ? 'half' : ''}))),
+      placesBlock(part, name));
+  }));
+  $('linked-places').replaceChildren(h('p', {className: 'line-head', id: 'linked-names'}), placesBlock(SHARED, 'Linked colors'));
 }
 
 function drawLines() {
   const shown = look();
-  const own = map.partHues(shown).map(([name]) => name); // the others repeat one of these
-  const turns = map.turnsOf(shown);
-  for (const [part, stops] of Object.entries(lineColors())) {
-    const [strip, ...handles] = $(`preview-${part}`).parentElement.children;
+  const angles = [0, ...map.turnsOf(shown)];
+  const linked = linkedParts();
+  Object.values(lineColors()).forEach((stops, part) => {
+    const row = $(`${COLORS[part]}-row`);
+    const [strip, ...handles] = row.querySelector('.line').children;
     strip.style.background = fftThemes.gradientCss(stops);
-    $(`${part}-row`).hidden = part !== 'color1' && !own.includes(part);
-    $(`${part}-row`).querySelector('.save-color').hidden = themed() && !sharedTheme()?.copy_source;
-    const turned = part === 'color1' ? 0 : turns[map.PARTS.indexOf(part)];
+    row.querySelector('.save-color').hidden = themed() && !sharedTheme()?.copy_source;
+    const isLinked = linked.includes(part);
+    const chain = row.querySelector('.chain');
+    chain.setAttribute('aria-pressed', String(isLinked));
+    chain.setAttribute('aria-label', `Color ${part + 1}: linked to the others`);
+    chain.title = isLinked ? 'Linked: changes with the other linked colors' : 'Not linked: has settings of its own';
+    chain.querySelector('path').setAttribute('d', isLinked ? CHAIN : BROKEN);
+    row.querySelector('.places').hidden = themed() || isLinked;
+    const places = map.blendOf(shown, part);
     map.placeColors(shown).forEach((color, index) => {
       handles[index].hidden = themed();
-      handles[index].style.left = `${shown.blend[index] * 100}%`;
-      handles[index].style.setProperty('--dot', map.css(map.colorOf({...color, hue: color.hue + turned})));
+      handles[index].style.left = `${places[index] * 100}%`;
+      handles[index].style.setProperty('--dot', map.css(map.colorOf({...color, hue: color.hue + angles[part]})));
     });
-  }
-  shown.blend.forEach((place, index) => {
-    if (document.activeElement !== $(`place-${index}`)) $(`place-${index}`).value = percent(place);
   });
-  $('place-even').hidden = map.isEven(shown);
+  $('linked-places').hidden = themed() || !linked.length;
+  $('linked-names').textContent = `${linked.length > 1 ? 'Colors' : 'Color'} ${listOf(linked.map(part => part + 1))}, linked`;
+  for (const block of all('[data-places]')) {
+    const part = partOf(block.dataset.places);
+    if (part === undefined) continue;
+    const places = map.blendOf(shown, part);
+    block.querySelectorAll('input').forEach((input, index) => {
+      if (document.activeElement !== input) input.value = percent(places[index]);
+    });
+    block.querySelector('[data-even]').hidden = map.isEven(places);
+  }
 }
 
 // A finger that goes up or down scrolls the page instead, and puts a handle back.
@@ -333,10 +374,11 @@ let sliding = null;
 $('previews').addEventListener('pointerdown', event => {
   if (!event.target.matches('.line b')) return;
   const box = event.target.parentElement.getBoundingClientRect();
-  const {blend} = look();
+  const part = Number(event.target.parentElement.dataset.part);
+  const blend = map.blendOf(look(), part);
   const far = blend.map(place => Math.abs(box.left + place * box.width - event.clientX));
   const nearest = blend[far.indexOf(Math.min(...far))];
-  sliding = {x: event.clientX, wide: box.width, from: look(),
+  sliding = {part, x: event.clientX, wide: box.width, from: look(),
     some: [0, 1, 2].filter(index => Math.abs(blend[index] - nearest) * box.width < SAME_PLACE)};
   $('previews').setPointerCapture(event.pointerId);
 });
@@ -349,18 +391,56 @@ $('previews').addEventListener('pointermove', event => {
   }
   const [index] = sliding.some;
   // From where the finger began, so that the crossover comes back when an end does.
-  const {blend} = map.withPlace(sliding.from, index, sliding.from.blend[index] + by / sliding.wide);
-  pick({...look(), blend});
+  const {from, part} = sliding;
+  pick(map.withPlace(from, part, index, map.blendOf(from, part)[index] + by / sliding.wide));
 });
 for (const end of ['pointerup', 'pointercancel']) $('previews').addEventListener(end, () => { sliding = null; });
-map.EVEN.forEach((_place, index) => $(`place-${index}`).addEventListener('change', event => {
-  const {value} = event.target;
-  if (value.trim() && Number.isFinite(Number(value))) pick(map.withPlace(look(), index, Number(value) / 100));
-  event.target.value = percent(look().blend[index]);
-}));
-$('gradient').addEventListener('change', () =>
-  send({indexes: map.gradientOf(snapshot.structure).indexes, settings: {gradient: $('gradient').checked}}));
-$('place-even').addEventListener('click', () => pick({...look(), blend: [...map.EVEN]}));
+$('driver').addEventListener('change', ({target}) => {
+  if (target.dataset.place) {
+    const part = partOf(target.closest('[data-places]').dataset.places);
+    const index = Number(target.dataset.place);
+    if (target.value.trim() && Number.isFinite(Number(target.value))) pick(map.withPlace(look(), part, index, Number(target.value) / 100));
+    target.value = percent(map.blendOf(look(), part)[index]);
+  } else if (target.dataset.gradient) {
+    send({indexes: gradientOf(Number(target.dataset.gradient)).indexes, settings: {gradient: target.checked}});
+  }
+});
+$('driver').addEventListener('click', event => {
+  const chain = event.target.closest('.chain');
+  if (chain) setLinked(Number(chain.dataset.chain), chain.getAttribute('aria-pressed') !== 'true');
+  if (!event.target.matches('[data-even]')) return;
+  pick(map.withBlend(look(), partOf(event.target.closest('[data-places]').dataset.places), [...map.EVEN]));
+});
+
+// Gradient of the layers with a color, or with any that is linked to it.
+function gradientOf(part) {
+  const linked = linkedParts();
+  const names = partThemes(snapshot.structure);
+  return map.gradientOf(snapshot.structure, (linked.includes(part) ? linked : [part]).map(one => names[one]));
+}
+
+// A color is linked, or gets settings of its own, at once: what is picked and not sent stays so.
+// Linked again it takes the others' places and Gradient.
+async function setLinked(part, linked) {
+  if (busy) return;
+  const others = linkedParts();
+  const {indexes} = gradientOf(part);
+  const theirs = linked && others.length ? gradientOf(others[0]) : null;
+  if (themed()) setShared({own_blends: map.withLink(look(), part, linked).own_blends});
+  else if (live()) pick(map.withLink(look(), part, linked));
+  else {
+    if (draft) {
+      draft = map.withLink(draft, part, linked);
+      keep();
+    }
+    if (!await steer({do: 'go', look: map.withLink(report.look, part, linked), ...timing()})) return;
+    if (draft) preview();
+  }
+  const {length} = theirs?.indexes || [];
+  if (!length || !indexes.length || (theirs.on > 0 && theirs.on < length)) return;
+  const gradient = theirs.on > 0;
+  if (indexes.some(index => snapshot.structure.layers[index].settings.gradient !== gradient)) await send({indexes, settings: {gradient}});
+}
 
 // A color as its line shows it now, saved at once under a name that says what it looks like.
 let savedColor = '';
@@ -439,7 +519,8 @@ function refresh() {
 let waiting = null;
 let waitTimer = 0;
 const shared = () => ({...snapshot.structure.colors, ...waiting});
-const schemeOf = ({scheme, distance, complement, angles}) => ({scheme, distance, complement, angles});
+// What the wheel's look has that also counts with a theme.
+const keptOf = ({scheme, distance, complement, angles, own_blends}) => ({scheme, distance, complement, angles, own_blends});
 // A theme as the pickers name it: Evolvi Music's page has the same names.
 const nameOf = ({name}) => (fftThemes.isCustomName(name) ? maker.nameOf(name) : name);
 const sharedTheme = () => plainMetadata(snapshot.structure).find(theme => theme.name === shared().theme);
@@ -468,7 +549,7 @@ let sourceRun = null;
 function buildSource() {
   const {structure} = snapshot;
   const metadata = () => plainMetadata(structure).map(theme => ({...theme, display_name: nameOf(theme)}));
-  const drawnElsewhere = ['source', ...Object.keys(schemeOf({}))];
+  const drawnElsewhere = ['source', ...Object.keys(keptOf({}))];
   const {fields} = colorsDescriptor(structure);
   sourceFields = new Map(fields.filter(field => !drawnElsewhere.includes(field.name)).map(field => {
     const parameter = settingParameter(field);
@@ -650,7 +731,7 @@ let layersKey = '';
 let layersRun = null;
 function drawLayers() {
   const {structure, run_id: run, revision} = snapshot;
-  const key = JSON.stringify([run, revision, busy, report.source, report.preview]);
+  const key = JSON.stringify([run, revision, busy, report.source, report.preview, look().own_blends]);
   if (key === layersKey) return;
   layersKey = key;
   if (run !== layersRun) quick.clear(); // it may have other custom themes
@@ -665,13 +746,25 @@ function drawLayers() {
   quick.redraw();
   $('no-layers').hidden = items.length > 0;
   $('unused').hidden = !items.length || layers.some(layer => layer.visible && takesPart(layer, structure));
-  const {indexes, on} = map.gradientOf(structure);
-  $('gradient').disabled = busy || !indexes.length;
-  if (busy) return; // it already shows what is on its way
-  $('gradient').checked = on > 0 && on === indexes.length;
-  $('gradient').indeterminate = on > 0 && on < indexes.length;
-  $('gradient-some').textContent = !indexes.length ? 'No layer has one of these colors yet.'
-    : $('gradient').indeterminate ? `On in ${on} of the ${indexes.length} layers with these colors.` : '';
+  drawGradients();
+}
+
+function drawGradients() {
+  const none = [];
+  let some = '';
+  for (const input of all('[data-gradient]')) {
+    const part = Number(input.dataset.gradient);
+    const {indexes, on} = gradientOf(part);
+    input.disabled = busy || !indexes.length;
+    if (busy) continue; // it already shows what is on its way
+    input.checked = on > 0 && on === indexes.length;
+    input.indeterminate = on > 0 && on < indexes.length;
+    if (!indexes.length) none.push(part + 1);
+    if (input.indeterminate) some = `Gradient is on in ${on} of the ${indexes.length} layers with ${map.isLinked(look(), part) ? 'a linked color' : `Color ${part + 1}`}. `;
+  }
+  if (busy) return;
+  $('gradient-some').textContent = some + (none.length ? `No layer has Color ${listOf(none, 'or')} yet, so Gradient does nothing there.` : '');
+  $('gradient-some').hidden = !$('gradient-some').textContent;
 }
 
 // ---- Talking to the running FFT --------------------------------------------------------
@@ -704,7 +797,8 @@ async function load() {
     const next = await api.runtimeColors();
     if (busy || again) return;
     if (!next.preview) throw Object.assign(new Error(), {code: 'unsupported'});
-    if (!snapshot || next.revision !== report?.revision || next.run_id !== report?.run_id) {
+    // Not the last report's: that one may have come with a command, after a change elsewhere.
+    if (!snapshot || next.revision !== snapshot.revision || String(next.run_id) !== String(snapshot.run_id)) {
       const read = await api.runtime();
       if (busy || again) return;
       snapshot = read;

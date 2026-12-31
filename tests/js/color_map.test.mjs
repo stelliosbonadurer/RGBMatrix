@@ -11,7 +11,8 @@ const {structure} = read('../../matrix_controller/static/fft_catalog.json');
 
 const point = (hue, strength = 1, light = 1) => ({hue, strength, light});
 const look = changes => ({points: [point(250)], top: 'same', top_distance: 50, scheme: 'neighbors', distance: 50,
-  complement: false, angles: [-50, 50, 180], bottom_dim: 0, blend: [0, 0.5, 1], top_white: 1, ...changes});
+  complement: false, angles: [-50, 50, 180], bottom_dim: 0, blend: [0, 0.5, 1],
+  own_blends: [null, null, null, null], top_white: 1, ...changes});
 const near = (value, expected, by, message) => assert.ok(Math.abs(value - expected) <= by, `${message}: ${value} for ${expected}`);
 
 test('the wheel has the panel\'s colors', () => {
@@ -129,7 +130,7 @@ test('free starts from the last scheme with no dot on another, and going back dr
 });
 
 test('the ends of a blend stay in order, and the crossover keeps its share between them', () => {
-  const moved = (blend, index, at) => map.withPlace(look({blend}), index, at).blend;
+  const moved = (blend, index, at) => map.withPlace(look({blend}), 0, index, at).blend;
   assert.deepEqual(moved([0, 0.5, 1], 0, 0.4), [0.4, 0.7, 1]);
   assert.deepEqual(moved([0, 0.25, 1], 2, 0.6), [0, 0.15, 0.6]);
   assert.deepEqual(moved([0.2, 0.5, 0.8], 1, 0.7), [0.2, 0.7, 0.8]);
@@ -137,9 +138,23 @@ test('the ends of a blend stay in order, and the crossover keeps its share betwe
   assert.deepEqual(moved([0.2, 0.5, 0.8], 0, 0.9), [0.8, 0.8, 0.8]);
   assert.deepEqual(moved([0.8, 0.8, 0.8], 0, -1), [0, 0.4, 0.8]);
   assert.deepEqual(moved([0.8, 0.8, 0.8], 2, 3), [0.8, 0.9, 1]);
-  assert.ok(map.isEven(look()) && !map.isEven(look({blend: [0, 0.4, 1]})));
+  assert.ok(map.isEven([0, 0.5, 1]) && !map.isEven([0, 0.4, 1]));
   assert.deepEqual(map.placeColors(look({top: 'white'})), [point(250), point(250, 0.5), point(250, 0)]);
   assert.deepEqual(map.placeColors(look({top: 'neighbors'})).map(({hue}) => hue), [250, 275, 300]);
+});
+
+test('linked colors share their places, and any other has its own', () => {
+  const start = look({blend: [0.1, 0.4, 0.9]});
+  const own = map.withLink(start, 2, false);
+  assert.deepEqual(own.own_blends, [null, null, [0.1, 0.4, 0.9], null]); // as it was
+  assert.deepEqual(map.partStops({...own, source: 'map'}, []), map.partStops({...start, source: 'map'}, []));
+  const moved = map.withPlace(map.withPlace(own, 2, 1, 0.8), 0, 1, 0.2);
+  assert.deepEqual([0, 1, 2, 3].map(part => map.blendOf(moved, part)[1]), [0.2, 0.2, 0.8, 0.2]);
+  assert.deepEqual(map.withLink(moved, 2, true), {...start, blend: [0.1, 0.2, 0.9]}); // the others'
+  assert.equal(map.withLink(moved, 2, false), moved);
+  const none = [0, 1, 2, 3].reduce((all, part) => map.withLink(all, part, false), start);
+  const first = map.withLink(map.withPlace(none, 3, 1, 0.7), 3, true);
+  assert.deepEqual([first.blend, map.isLinked(first, 3), map.isLinked(first, 0)], [[0.1, 0.7, 0.9], true, false]);
 });
 
 test('names say the hue, the strength, and the light', () => {
@@ -171,6 +186,7 @@ test('Gradient is for the layers with a shared color, hidden ones too', () => {
   const running = {...structure, layers: [bars('ocean', true), bars('display_color_1', false),
     {...bars('ocean', false), layer_type: 'clock', settings: {}}, bars('display_color_3', true, false)]};
   assert.deepEqual(map.gradientOf(running), {indexes: [1, 3], on: 1});
+  assert.deepEqual(map.gradientOf(running, ['display_color_1', 'display_color_2']), {indexes: [1], on: 0});
   assert.deepEqual(map.gradientOf({...running, output_backend: 'pillow-bulk'}), {indexes: [], on: 0});
   const {layers} = map.changedDocument(running, {indexes: [1, 3], settings: {gradient: true}});
   assert.deepEqual(layers.map(layer => layer.settings.gradient), [true, true, undefined, true]);

@@ -60,6 +60,7 @@ def vectors() -> dict:
             one(BLUE), two((177.0, 1.0, 0.74), (40.0, 0.6, 1.0)),
             Look(((177.0, 1.0, 0.74),), WHITE, 50.0, chosen, 0.33, (0.464, 0.732, 1.0)),
             Look(((177.0, 1.0, 0.74),), WHITE, top_white=0.4),
+            one(BLUE, top=WHITE, blend=(0.1, 0.4, 0.9), own_blends=(None, (0.0, 0.2, 0.3), None, (0.5, 0.5, 1.0))),
             Look(((20.0, 0.8, 0.9),), NEIGHBORS, -40.0, Harmony(TRIAD, 30.0, True), 0.0, (0.1, 0.3, 0.8)))],
         "turned": [[list(rgb), turn, list(turned(rgb, turn))] for rgb in shown for turn in (0.0, 50.0, -130.0)],
     }
@@ -130,7 +131,7 @@ class PointTests(unittest.TestCase):
             for end, turn in zip(state.turns.end, harmony.turns_of(look.harmony)):
                 self.assertLess(apart(end, turn), 0.1)
             # Nothing jumps when a command comes, but for a cut.
-            np.testing.assert_allclose(state.blend.end, look.blend, atol=1e-3)
+            np.testing.assert_allclose(state.blend.end, look.blends, atol=1e-3)
             for move in state.moves:
                 if move.began == now and way != CUT:
                     self.assertEqual(move.at(float(now))[0], move.start)
@@ -202,6 +203,8 @@ BAD_LOOKS = (
     ({"bottom_dim": 0.7}, "bottom_dim"), ({"bottom_dim": True}, "bottom_dim"),
     *(({"top_white": white}, "top_white") for white in (1.1, -0.1, None, True)),
     *(({"blend": blend}, "blend") for blend in (None, [], [0, 1], [0, 0.5, 1.1], [0.6, 0.5, 1], [0, "a", 1], 0.5)),
+    *(({"own_blends": own}, "own_blends") for own in (
+        None, [], [None] * 3, [[0, 0.5, 1]] * 5, [None, None, None, [0, 1]], [[0.6, 0.5, 1], None, None, None], [None, 0, None, None])),
     ({"scheme": "same"}, "scheme"), ({"distance": "9"}, "distance"), ({"complement": 1}, "complement"),
     ({"angles": [0, 0]}, "angles"), ({"angles": [0, 0, 181]}, "angles"), ({"angles": None}, "angles"),
 )
@@ -302,6 +305,28 @@ class LayerTests(unittest.TestCase):
         self.steer(plan, 0, "cut", top="white", scheme=TETRAD)
         self.frame(plan, 3.0)
         self.assertEqual([[theme.get_color(place) for place in (0.0, 0.5, 1.0)] for theme in themes], even)
+
+    def test_a_color_that_is_not_linked_has_a_blend_of_its_own(self) -> None:
+        plan = self.commit(*(self.layer(part, part) for part in PART_NAMES), top=WHITE, scheme=TETRAD)
+        self.frame(plan, 0.0)
+        source = plan.layers[0].presentation_state.visualizer.theme.source
+        places = lambda: [[place for place, _rgb in source.stops(part)[0]] for part in range(4)]  # noqa: E731
+        before = [source.stops(part) for part in range(4)]
+        self.steer(plan, 2, "around", top="white", scheme=TETRAD, own_blends=[None, [0.0, 0.5, 1.0], None, None])
+        self.frame(plan, 1.0)
+        self.assertEqual([source.stops(part) for part in range(4)], before)  # its own, and still the same
+        self.steer(plan, 2, "around", top="white", scheme=TETRAD, blend=[0.0, 0.7, 1.0],
+                   own_blends=[None, [0.0, 0.2, 1.0], None, None])
+        self.frame(plan, 2.0)  # both on their way
+        self.assertEqual(places(), [[0.0, 0.6, 1.0], [0.0, 0.35, 1.0], [0.0, 0.6, 1.0], [0.0, 0.6, 1.0]])
+        self.frame(plan, 3.0)
+        self.assertEqual(places(), [[0.0, 0.7, 1.0], [0.0, 0.2, 1.0], [0.0, 0.7, 1.0], [0.0, 0.7, 1.0]])
+        self.steer(plan, 0, "cut", top="white", scheme=TETRAD, blend=[0.0, 0.7, 1.0])  # linked again
+        self.frame(plan, 4.0)
+        self.assertEqual(places(), [[0.0, 0.7, 1.0]] * 4)
+        home = one(BLUE)
+        own = home._replace(own_blends=(None, None, (0.1, 0.2, 0.3), None))
+        self.assertEqual(color_map.carried_over(own, color_map.at_rest(home), 1.0).look, own)
 
     def test_a_blend_with_no_length_is_a_hard_edge(self) -> None:
         for at in (0.0, 0.5, 1.0):
@@ -414,7 +439,7 @@ class LayerTests(unittest.TestCase):
 
 class OldDocumentTests(unittest.TestCase):
     def test_colors_from_before_the_newer_settings_still_load(self) -> None:
-        old = {name: value for name, value in default_shared_colors().items() if name not in ("bottom_dim", "blend", "top_white")}
+        old = {name: value for name, value in default_shared_colors().items() if name not in ("bottom_dim", "blend", "own_blends", "top_white")}
         self.assertEqual(_Runtime().document([], colors=old).colors, default_shared_colors())
 
 
@@ -463,7 +488,7 @@ class SteeringTests(unittest.TestCase):
         self.assertEqual(report["top"]["to"]["hue"], 465.0)
         self.assertEqual((report["turns"]["from"], report["turns"]["to"]), ([-50.0, 50.0, 50.0], [-150.0, 150.0, 150.0]))
         self.assertEqual(report["preview"], preview(look_of(chosen)))
-        self.assertEqual((report["blend"]["to"], report["dim"]["to"]), ([0.0, 0.5, 1.0], [0.0]))
+        self.assertEqual((report["blend"]["to"], report["dim"]["to"]), ([0.0, 0.5, 1.0] * 4, [0.0]))
         self.assertEqual([stop["position"] for stop in report["preview"]["color1"]][::4], [0.0, 0.5, 1.0])
         self.runtime.clock.now += 1.5
         # Reading needs no frame, and neither does a preview: nothing answers the bridge here.

@@ -31,10 +31,13 @@ structure documents, which compile a new plan and change the revision for every 
   or whitened by rules of their own, and the bars' bottom always had 60 % of the lightness.
 - That dimming is now a setting, `bottom_dim`, off at first (the user: such things should be few,
   and seen). Colors saved without it get 0, an exception to complete documents, as for `blend`.
-- `blend` has three places up the bars (the user's wish), for all four colors: up to the first only the bottom's
+- `blend` has three places up the bars (the user's wish), for all colors that are **linked**, as they are at first: up to the first only the bottom's
   color, from the last only the top's, and halfway between them at the second, the crossover. Colors
   saved without it get an even blend. A middle with a color of its own was built first and taken out
   before anyone used it: themes do that.
+- A color can be unlinked (the user's wish, 2026-12-31): then it has three places of its own in
+  `own_blends`, where a linked one has null, so no second value says whether it is linked. Its Gradient, which
+  stays a setting of the layers with that color, is then set apart from the linked ones' too.
 - A preview gives each color as a theme's stops, so the page can save one as a theme as it is.
 - The document holds the look at the **start**. Where the colors are now belongs to the run,
   like a layer's bars. An edit keeps what was steered unless it changes that in the document;
@@ -49,7 +52,7 @@ structure documents, which compile a new plan and change the revision for every 
   the same ones.
 - A command is checked on the listener thread and applied on the render thread between
   frames, so one can't be lost while a plan is swapped.
-- The map's state is one value: five moves (bottom, top, the turns, the bottom's dimming, the blend), each from where,
+- The map's state is one value: five moves (bottom, top, the turns, the bottom's dimming, the four blends), each from where,
   to where, since when, how. Every color follows from it and the time, so at rest it costs one
   comparison a frame, a report needs no frame, and the page animates the wheel itself between
   two reports a second apart.

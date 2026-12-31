@@ -134,6 +134,12 @@
     0.5,
     1.0
    ],
+   "own_blends": [
+    null,
+    null,
+    null,
+    null
+   ],
    "bottom_dim": 0.0,
    "scheme": "neighbors",
    "distance": 50.0,
@@ -3745,6 +3751,12 @@
       0.0,
       0.5,
       1.0
+     ],
+     "own_blends": [
+      null,
+      null,
+      null,
+      null
      ],
      "bottom_dim": 0.0,
      "angles": [

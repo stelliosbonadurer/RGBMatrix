@@ -45,6 +45,8 @@ export default async function (ctx) {
   }
   const [BARS, PARTS] = [136, 108]; // the ring's two tracks
   const go = page.locator("#go");
+  const linkedPlace = (name) => page.getByLabel(`Linked colors: ${name}`);
+  const chain = (part) => page.getByLabel(`Color ${part}: linked to the others`);
   const radio = (name, value) => page.locator(`input[name="${name}"][value="${value}"]`);
   const hues = (r) => r.look.points.map((point) => point.hue);
 
@@ -113,7 +115,7 @@ export default async function (ctx) {
     await now.filter({ hasText: "Color 1 is warm · Adjacent" }).waitFor();
     await radio("scheme", "opposite").check();
     await shared("the scheme", (now) => now.scheme === "opposite");
-    check((await page.locator("#previews > div:visible").count()) === 2, "not two lines for one opposite");
+    check((await page.locator("#previews .color-row:visible").count()) === 4, "not a line for each color");
     return page.locator("#driver");
   });
 
@@ -180,12 +182,12 @@ export default async function (ctx) {
   });
 
   await step("Gradient turns on for the layers with these colors, and the colors stay", async () => {
-    const gradient = page.getByLabel("Gradient", { exact: true });
+    const gradient = page.getByLabel("Color 1: Gradient");
     const { look } = await colors();
     check(!(await gradient.isChecked()), "it is on from the start");
     for (const on of [true, false]) {
       await gradient.setChecked(on);
-      await page.waitForFunction(() => !document.querySelector("#gradient").disabled);
+      await page.waitForFunction(() => !document.querySelector("[data-gradient]").disabled);
       const { settings } = (await running()).layers[0];
       check(settings.gradient === on && settings.theme === "display_color_1", JSON.stringify(settings));
       check((await gradient.isChecked()) === on, `the switch shows ${!on}`);
@@ -280,7 +282,7 @@ export default async function (ctx) {
     check(Math.abs(await swipe("#wheel", place(250, BARS), [40, -60])) < 2, "the page scrolled under a dot");
     await undone("the dot");
     await swipe("#preview-color1", [0.01, 0.5], [80, 0]);
-    check(Number(await page.getByLabel("Solid up to").inputValue()) > 15, "the handle stayed");
+    check(Number(await linkedPlace("solid up to").inputValue()) > 15, "the handle stayed");
     await undone("the handle");
     await swipe("#hue", [0.7, 0.5], [30, 0]);
     await undone("the slider");
@@ -410,9 +412,9 @@ export default async function (ctx) {
     await radio("top", "white").check();
     await go.click();
     await until("the white top", (r) => r.look.top === "white");
-    const places = async () => [await page.getByLabel("Solid up to").inputValue(), await page.getByLabel("Crossover at").inputValue(),
-      await page.getByLabel("Solid from").inputValue()].map(Number);
-    check(String(await places()) === "0,50,100" && !(await button("Even blend").isVisible()), `${await places()}`);
+    const places = async () => [await linkedPlace("solid up to").inputValue(), await linkedPlace("crossover at").inputValue(),
+      await linkedPlace("solid from").inputValue()].map(Number);
+    check(String(await places()) === "0,50,100" && !(await page.locator("#linked-places").getByRole("button", { name: "Even blend" }).isVisible()), `${await places()}`);
     check((await page.locator(".line b:visible").count()) === 12, "not three handles on each of the four lines");
     async function slide(row, from, to) {
       await page.locator(`#${row}`).evaluate((element) => element.scrollIntoView({ block: "center" }));
@@ -431,10 +433,10 @@ export default async function (ctx) {
     check(close(await places(), [20, 50, 80]), `the right one: ${await places()}`);
     await slide("color1-row", 0.5, 0.7);
     check(close(await places(), [20, 70, 80]), `the middle one: ${await places()}`);
-    await page.getByLabel("Solid up to").fill("40");
-    await page.getByLabel("Solid up to").press("Enter");
-    await page.getByLabel("Crossover at").fill("50");
-    await page.getByLabel("Crossover at").press("Enter");
+    await linkedPlace("solid up to").fill("40");
+    await linkedPlace("solid up to").press("Enter");
+    await linkedPlace("crossover at").fill("50");
+    await linkedPlace("crossover at").press("Enter");
     await go.click();
     const { preview, look } = await until("the blend", (r) => r.look.blend[1] === 0.5 && r.look.blend[0] === 0.4);
     const [foot, solid, half] = preview.color1;
@@ -443,9 +445,54 @@ export default async function (ctx) {
     return main;
   });
 
+  await step("a color whose chain is open has handles and a Gradient of its own, until it is linked again", async () => {
+    const snapshot = (await api("/api/v1/runtime")).json;
+    const { output_backend, colors: shared, layers: [bars] } = snapshot.structure;
+    const layer = (id, theme) => ({ ...bars, layer_id: id, settings: { ...bars.settings, theme, gradient: false } });
+    const reply = await api("/api/v1/runtime/actions", { method: "POST", body: { run_id: snapshot.run_id, expected_revision: snapshot.revision,
+      action: "structure.set", args: { output_backend, colors: shared, layers: [layer("one", "display_color_1"), layer("two", "display_color_2")] } } });
+    check(reply.status === 200, JSON.stringify(reply.json));
+    // No wait: a command right after a change elsewhere must not hide that change.
+    const gradients = async () => (await running()).layers.map((one) => one.settings.gradient).join();
+    const settled = () => page.waitForFunction(() => !document.querySelector("#save").disabled);
+    const before = (await colors()).preview;
+    check((await chain(2).getAttribute("aria-pressed")) === "true" && !(await page.getByLabel("Color 2: solid up to").isVisible()), "Color 2 starts unlinked");
+    await chain(2).click();
+    await until("Color 2 on its own", (r) => String(r.look.own_blends[1]) === String(r.look.blend) && !r.look.own_blends[0]);
+    await settled();
+    check(!(await go.isVisible()) && JSON.stringify((await colors()).preview) === JSON.stringify(before), "opening the chain changed the colors");
+    check((await page.locator("#linked-names").textContent()) === "Colors 1, 3 and 4, linked", await page.locator("#linked-names").textContent());
+    await page.getByLabel("Color 2: crossover at").fill("60");
+    await page.getByLabel("Color 2: crossover at").press("Enter");
+    await go.click();
+    const { look } = await until("its crossover", (r) => r.look.own_blends[1]?.[1] === 0.6);
+    check(look.blend[1] === 0.5, "the linked ones moved too");
+    await settled();
+    await page.locator('#layers [data-name="quick_theme"]').nth(1).waitFor();
+    await page.getByLabel("Color 2: Gradient").check();
+    await page.waitForFunction(() => !document.querySelector("#save").disabled);
+    check((await gradients()) === "false,true", await gradients());
+    await page.locator("#driver").screenshot({ path: `${process.env.TMPDIR || "/tmp"}/driver_chain.png` });
+    await page.getByLabel("Color 1: Gradient").check();
+    await settled();
+    await page.getByLabel("Color 1: Gradient").uncheck();
+    await settled();
+    check((await gradients()) === "false,true", `Color 1 changed Color 2's: ${await gradients()}`);
+    await chain(2).click();
+    await until("linked again", (r) => r.look.own_blends.every((own) => own === null));
+    for (let tries = 0; tries < 40 && (await gradients()) !== "false,false"; tries += 1) await page.waitForTimeout(100);
+    check((await gradients()) === "false,false", `it kept its Gradient: ${await gradients()}`);
+    await settled();
+    await page.getByLabel("Color 2: Gradient").check(); // any linked one is all of them
+    for (let tries = 0; tries < 40 && (await gradients()) !== "true,true"; tries += 1) await page.waitForTimeout(100);
+    check((await gradients()) === "true,true", await gradients());
+    await settled();
+    return page.locator("#driver");
+  });
+
   await step("a pick that isn't sent is still there after leaving the page, or losing the network", async () => {
     const before = (await colors()).look;
-    const left = page.getByLabel("Solid up to");
+    const left = linkedPlace("solid up to");
     await left.fill("10");
     await left.press("Enter");
     const picked = await go.innerText();
@@ -523,7 +570,7 @@ export default async function (ctx) {
     await page.getByLabel("Live edit").evaluate((input) => input.click());
     check((await wheelAt()) === place, `the wheel moved from ${place} to ${await wheelAt()}`);
     await legend("Color 1, bottom of the bars");
-    await button("Even blend").click();
+    await page.locator("#linked-places").getByRole("button", { name: "Even blend" }).click();
     await go.click();
     await until("an even blend", (r) => String(r.look.blend) === "0,0.5,1");
     return main;

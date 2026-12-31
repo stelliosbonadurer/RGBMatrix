@@ -65,15 +65,13 @@
         <span id="saved-color-text"></span> <button id="saved-color-open" class="link-button" type="button">Open it</button>
       </div>
       <p id="lines-note" class="field-help" hidden></p>
-      <div class="line-places wheel-only">
-        <label>Solid up to <input id="place-0" type="number" min="0" max="100" step="1" inputmode="decimal"></label>
-        <label>Crossover at <input id="place-1" type="number" min="0" max="100" step="1" inputmode="decimal"></label>
-        <label>Solid from <input id="place-2" type="number" min="0" max="100" step="1" inputmode="decimal"></label>
-      </div>
-      <p class="field-help wheel-only">Drag a line's three handles, or type their places, 0 (bottom) to 100 (top): the bottom color is solid up to the left one, the top color from the right one, and they are mixed half and half at the middle one. All the lines share them. <button id="place-even" class="link-button" type="button">Even blend</button></p>
-      <label class="driver-switch">Gradient<input id="gradient" class="switch" type="checkbox" aria-describedby="gradient-help gradient-some"></label>
-      <p id="gradient-help" class="field-help">On: the colors run along every bar, as on the lines. Off: each bar is one color, from its height. Changes every layer with one of these colors, at once.</p>
-      <p id="gradient-some" class="field-help"></p>
+      <div id="linked-places"></div>
+      <ul class="help-list field-help">
+        <li><b>Chain:</b> linked colors change together. Tap one's chain to give it settings of its own, and again to link it back.</li>
+        <li class="wheel-only"><b>Handles</b>, or numbers from 0 (bottom) to 100 (top): the bottom color is solid up to the left one, the top color from the right one, and they mix half and half at the middle one.</li>
+        <li><b>Gradient</b> on: the colors run along every bar, as on the line. Off: each bar is one color, from its height. It acts at once, on every layer with that color.</li>
+      </ul>
+      <p id="gradient-some" class="field-help" hidden></p>
 
       <fieldset class="driver-choice">
         <legend class="field-label">Scheme</legend>

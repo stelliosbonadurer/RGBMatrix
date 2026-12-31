@@ -27,6 +27,8 @@ from .notes import OVERFLOW_WHITE
 from .oklab import Lab, to_lab, to_rgb
 
 Point = Tuple[float, float, float]  # (hue, strength, light)
+Blend = Tuple[float, float, float]
+LINKED: Tuple[Optional[Blend], ...] = (None,) * 4
 
 AROUND, DIP, CUT = "around", "dip", "cut"
 WAYS = (AROUND, DIP, CUT)
@@ -134,8 +136,14 @@ class Look(NamedTuple):
     top_distance: float = DISTANCE
     harmony: Harmony = Harmony()
     bottom_dim: float = 0.0  # how much darker the bars are at the bottom
-    blend: Tuple[float, float, float] = EVEN
+    blend: Blend = EVEN
     top_white: float = 1.0  # how far a white top goes from the bottom's color to white
+    own_blends: Tuple[Optional[Blend], ...] = LINKED  # of Colors 1 to 4; None is linked, and has ``blend``
+
+    @property
+    def blends(self) -> Tuple[float, ...]:
+        """The three places of Color 1, then of Color 2, and so on."""
+        return tuple(place for own in self.own_blends for place in own or self.blend)
 
 
 class State(NamedTuple):
@@ -143,7 +151,7 @@ class State(NamedTuple):
     top: Move
     turns: Move
     dim: Move
-    blend: Move
+    blend: Move  # of the four colors' places, twelve in a row
     look: Look  # where all of it is going, or is
     home: Look  # the document's
 
@@ -184,7 +192,7 @@ def at_rest(home: Look) -> State:
     turns = turns_of(home.harmony)
     dim = (home.bottom_dim,)
     return State(Move(bottom, bottom), Move(top, top), Move(turns, turns), Move(dim, dim),
-                 Move(home.blend, home.blend), home, home)
+                 Move(home.blends, home.blends), home, home)
 
 
 def go(state: State, now: float, look: Look, seconds: float, way: str) -> State:
@@ -215,8 +223,8 @@ def go(state: State, now: float, look: Look, seconds: float, way: str) -> State:
     if abs(dim.end[0] - look.bottom_dim) > 0.001:
         dim = Move(dim.at(now)[0], (look.bottom_dim,), now, seconds, way)
     blend = state.blend
-    if any(abs(a - b) > 0.0001 for a, b in zip(look.blend, blend.end)):
-        blend = Move(blend.at(now)[0], look.blend, now, seconds, way)
+    if any(abs(a - b) > 0.0001 for a, b in zip(look.blends, blend.end)):
+        blend = Move(blend.at(now)[0], look.blends, now, seconds, way)
     return State(bottom, top, turns, dim, blend, look, state.home)
 
 
@@ -251,8 +259,8 @@ def sent_home(state: State, now: float, seconds: float, way: str) -> State:
 
 
 def _same_points(one: Look, other: Look) -> bool:
-    return (one.top, one.top_distance, one.top_white, one.bottom_dim, one.blend, len(one.points)) == (
-        other.top, other.top_distance, other.top_white, other.bottom_dim, other.blend, len(other.points)
+    return (one.top, one.top_distance, one.top_white, one.bottom_dim, one.blend, one.own_blends, len(one.points)) == (
+        other.top, other.top_distance, other.top_white, other.bottom_dim, other.blend, other.own_blends, len(other.points)
     ) and all(_near(a, b) for a, b in zip(one.points, other.points))
 
 
@@ -263,7 +271,8 @@ def carried_over(home: Look, previous: State, now: float) -> State:
     look = previous.look
     if not (_same_points(home, previous.home) or _same_points(home, look)):
         look = look._replace(points=home.points, top=home.top, top_distance=home.top_distance,
-                             top_white=home.top_white, bottom_dim=home.bottom_dim, blend=home.blend)
+                             top_white=home.top_white, bottom_dim=home.bottom_dim,
+                             blend=home.blend, own_blends=home.own_blends)
     if home.harmony not in (previous.home.harmony, look.harmony):
         look = look._replace(harmony=home.harmony)
     return go(previous, now, look, 0.0, CUT)._replace(home=home)
@@ -328,11 +337,11 @@ class ColorMap:
         """Color ``part`` + 1, worked out when a layer first asks: both points, turned."""
         stops = self._stops.get(part)
         if stops is None:
-            (bottom, shown0), (top, shown1), (turns, turning), ((dim,), dimming), (blend, blending) = self._now
+            (bottom, shown0), (top, shown1), (turns, turning), ((dim,), dimming), (blends, blending) = self._now
             turn, shown = (turns[part - 1], turning) if part else (0.0, 1.0)
             shown = min(shown, dimming, blending)
             stops = _gradient((bottom[0] + turn, *bottom[1:]), (top[0] + turn, *top[1:]),
-                              (min(shown0, shown), min(shown1, shown)), dim, blend)
+                              (min(shown0, shown), min(shown1, shown)), dim, blends[3 * part:3 * part + 3])
             self._stops[part] = stops
         return stops
 
@@ -346,7 +355,7 @@ class ColorMap:
 
 
 __all__ = [
-    "AROUND", "BOTH", "BOTTOM", "COOLER", "CUT", "ColorMap", "DIM_MAX", "DIP", "EVEN", "LIGHT_MIN", "Look",
+    "AROUND", "BOTH", "BOTTOM", "COOLER", "CUT", "ColorMap", "DIM_MAX", "DIP", "EVEN", "LIGHT_MIN", "LINKED", "Look",
     "MOVE_SECONDS_MAX", "Move", "NUDGES", "Point", "RGB", "State", "TOP", "WARMER",
     "WAYS", "WHICH", "at_rest", "carried_over", "color_at", "go", "nudged", "point_of", "sent_home",
 ]

@@ -191,21 +191,35 @@ export const topPoint = look => look.points[1] || {...look.points[0],
 
 // ---- Where up the bars the bottom's color goes over into the top's --------------------------
 // `blend`: only the bottom's up to the first place, only the top's from the last, and halfway
-// between them at the second.
+// between them at the second. The colors that are linked share it; any other has its own in
+// `own_blends`, where a linked one has null. `part` is 0 for Color 1, and so on.
 
 export const EVEN = [0, 0.5, 1];
-export const isEven = ({blend}) => blend.every((place, index) => place === EVEN[index]);
+export const isEven = blend => blend.every((place, index) => place === EVEN[index]);
+export const isLinked = (look, part) => !look.own_blends[part];
+export const blendOf = (look, part) => look.own_blends[part] || look.blend;
+const withOwn = (look, part, blend) => ({...look, own_blends: look.own_blends.map((own, at) => (at === part ? blend : own))});
+export const withBlend = (look, part, blend) => (isLinked(look, part) ? {...look, blend} : withOwn(look, part, blend));
+
+// Unlinked, a color keeps the places it had. Linked again it takes the others', or, with no
+// other linked, gives them its own.
+export function withLink(look, part, linked) {
+  if (linked === isLinked(look, part)) return look;
+  if (!linked) return withOwn(look, part, [...look.blend]);
+  const alone = look.own_blends.every(Boolean);
+  return {...withOwn(look, part, null), ...(alone ? {blend: look.own_blends[part]} : {})};
+}
 const round3 = value => Math.round(value * 1000) / 1000;
 const between = (value, low, high) => Math.min(high, Math.max(low, value));
 
 // One place moved. The crossover stays between the ends, and keeps its share of the way
 // between them when one of those moves.
-export function withPlace(look, index, at) {
-  const [first, half, last] = look.blend;
-  if (index === 1) return {...look, blend: [first, round3(between(at, first, last)), last]};
+export function withPlace(look, part, index, at) {
+  const [first, half, last] = blendOf(look, part);
+  if (index === 1) return withBlend(look, part, [first, round3(between(at, first, last)), last]);
   const share = last > first ? (half - first) / (last - first) : 0.5;
   const ends = index === 0 ? [round3(between(at, 0, last)), last] : [first, round3(between(at, first, 1))];
-  return {...look, blend: [ends[0], round3(ends[0] + share * (ends[1] - ends[0])), ends[1]]};
+  return withBlend(look, part, [ends[0], round3(ends[0] + share * (ends[1] - ends[0])), ends[1]]);
 }
 
 // Color 1 at the three places: the bottom's, halfway, and the top's.
@@ -219,13 +233,12 @@ export function placeColors(look) {
 function lookStops(look) {
   const [bottom, top] = [look.points[0], topPoint(look)];
   const span = topAngle(look);
-  const [first, half, last] = look.blend;
   const count = span === 0 ? 3 : 9; // RGB between two far hues would be grayish
-  const places = Array.from({length: count}, (_item, index) => index / (count - 1)).map(part =>
-    [part <= 0.5 ? first + 2 * part * (half - first) : half + (2 * part - 1) * (last - half), part]);
-  if (first > 0) places.unshift([0, 0]);
-  if (last < 1) places.push([1, 1]);
-  return [0, ...turnsOf(look)].map(angle => places.map(([position, part]) => ({position,
+  const placesOf = ([first, half, last]) => [...(first > 0 ? [[0, 0]] : []),
+    ...Array.from({length: count}, (_item, index) => index / (count - 1)).map(part =>
+      [part <= 0.5 ? first + 2 * part * (half - first) : half + (2 * part - 1) * (last - half), part]),
+    ...(last < 1 ? [[1, 1]] : [])];
+  return [0, ...turnsOf(look)].map((angle, index) => placesOf(blendOf(look, index)).map(([position, part]) => ({position,
     color: colorAt(bottom.hue + angle + span * part, bottom.strength + (top.strength - bottom.strength) * part,
       (bottom.light + (top.light - bottom.light) * part) * (1 - look.bottom_dim * (1 - position)))})));
 }
@@ -322,10 +335,9 @@ export const TIMES = [[0.5, 'half a second'], [1, '1 second'], [3, '3 seconds'],
 
 // ---- The running structure --------------------------------------------------------------
 
-// Gradient of the layers whose bars have one of the shared colors, hidden ones too:
+// Gradient of the layers whose bars have one of these shared colors, hidden ones too:
 // {indexes, on} with how many of them have it on. Not of those whose output mode fixes it.
-export function gradientOf(structure) {
-  const parts = partThemes(structure);
+export function gradientOf(structure, parts = partThemes(structure)) {
   const indexes = (structure?.layers || []).flatMap(({layer_type: type, settings}, index) =>
     (parts.includes(settings?.theme) && 'gradient' in settings &&
       !fft.lockedNames(fft.descriptorFor(structure, type), structure.output_backend).has('gradient') ? [index] : []));
