@@ -115,6 +115,8 @@ the points then set the bottom and top colors and move independently.
   but far enough away to be noticed. Later analyzers add reasons to jump and better targets.
 - **Schemes as on Paletton** *(user, 2026-12-30, built)*: the parts, and the bars' top color, each
   follow from the main color as adjacent, triad, opposite, tetrad, or free, with a distance.
+- **Three places** *(user, 2026-12-30, built)*, dragged along the colors' lines: how far up the bottom
+  color is solid, where the two cross over, and from where the top color is.
 - **Two points** may pass close to each other or end up opposite, where the bars' middle
   would turn gray. The gradient between them follows the wheel too.
 - **Allowed colors** *(idea, not settled)*: hues to stay within, or keep out of. It would
@@ -148,16 +150,17 @@ The picture is from a working mock-up that uses the driver's real wheel code. It
 - **Colors:** a list that runs up the bars like the theme does, beside simulated bars. Each color
   has a lock and a handle to move it. Two to 16 colors, the format's limit, or eight
   with hard steps.
-- **Generate:** fills every color that isn't locked. It stays at the bottom of the screen with Undo
-  and Redo; on a computer the space bar does it too.
+- **Generate:** fills every color that isn't locked. It is right below the colors with Undo and Redo
+  *(user; it floated at the bottom of the screen before)*; on a computer the space bar does it too.
 - **One color:** the wheel shows every color as a numbered dot; the chosen one also has its shade
   on the disc. A color code can be typed. Each color's place is a number in the list, as in the
   old editor, and a dot to drag beside the bars.
 - **What Generate makes:** the driver's schemes, or any; the top color from the bottom one (white, one
   hue, adjacent, triad, opposite, or any); and the shades (deep to bright, all bright, mixed).
 - **Order** *(user, after trying it)*: the wheel never moves, and has a legend; then the colors, how they
-  lie on the bars, what Generate makes, Save, and last the other themes.
-- **Start from:** blank, a copy of a theme made of color stops, or the display's colors.
+  lie on the bars, what Generate makes, Save, and last the other themes, in a folder for each category.
+- **Start from:** blank, a copy of a theme made of color stops, or one of the display's colors, which
+  **Save as theme** beside its line in the driver saves at once.
 
 **How Generate chooses**
 
@@ -204,6 +207,9 @@ roam**, an option, the place they jumped to becomes home.
 | Beat | A short accent pulse, or the moment of a cut | Each beat, limited | Not built |
 | BPM | Drift speed, and fades counted in beats | Slow | Not built |
 | New song | A new home, or the cover's colors | Per song | Built |
+
+**Freeze** *(user, 2026-12-30)*: a button that stops the automatic changes where they are. With it, a
+color that comes by can be kept with the **Save as theme** beside it, which is built.
 
 With two points, each can follow something different, such as bass for the bottom and high
 notes for the top *(added)*.

@@ -131,7 +131,7 @@ class OriginalThemesUnchangedTests(unittest.TestCase):
 
 ALBUM_THEMES = ("album", "album_contrast", "album_skyline", "album_vivid")
 NOTE_THEMES = ("notes", "notes_chord", "notes_each")
-PART_THEMES = ("display_accent", "display_accent2", "display_main", "display_support")
+PART_THEMES = ("display_color_1", "display_color_2", "display_color_3", "display_color_4")
 
 
 class BuiltinPaletteThemeTests(unittest.TestCase):

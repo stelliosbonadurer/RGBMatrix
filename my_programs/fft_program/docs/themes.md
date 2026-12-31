@@ -78,10 +78,10 @@ Colors** group, then set the shared theme in the **Display colors** section abov
 
 | Theme | Colors | Meant for |
 | --- | --- | --- |
-| Color 1 (`display_main`) | The shared theme, exactly | The main bars |
-| Color 2 (`display_support`) | The same, turned round the color wheel | Another layer |
-| Color 3 (`display_accent`) | The same, turned the other way or to the opposite | Another layer |
-| Color 4 (`display_accent2`) | A fourth, in schemes that have one; else the same as Color 3 | Another layer |
+| Color 1 (`display_color_1`) | The shared theme, exactly | The main bars |
+| Color 2 (`display_color_2`) | The same, turned round the color wheel | Another layer |
+| Color 3 (`display_color_3`) | The same, turned the other way or to the opposite | Another layer |
+| Color 4 (`display_color_4`) | A fourth, in schemes that have one; else the same as Color 3 | Another layer |
 
 The names in brackets are what scenes and the API store.
 
@@ -113,6 +113,12 @@ from the Display colors section while Music FFT runs, and turn the map on.
   Color 1's bars; a legend under the wheel names them. The disc has the shade of all of them: softer to
   stronger from left to right, bright to deep from top to bottom. Tap a color or drag a dot. Dragging
   Color 2, 3, or 4 changes the distance; one that the scheme fixes turns the whole wheel.
+- **The lines** show each color from the bottom of the bars to the top, with three handles to drag, or places
+  from 0 to 100 to type. The bottom color is solid up to the left handle and the top color from the right
+  one. The middle one is the crossover, where they are mixed half and half; it keeps its share of the way when
+  an end moves. All the lines share them. **Even blend** puts them back.
+- **Save as theme**, beside each line, saves that color at once as a custom theme, named after
+  its colors, and offers to open it. Like any new theme it shows from the next launch.
 - **Live**, right below the wheel: the panel follows your finger, without the Transition button.
 - **Scheme** and **Top of the bars** are chosen the same way. The top can be the same color, fade to
   white, follow the bottom in a scheme, or be free, with a color and shade of its own. The scheme
@@ -178,11 +184,10 @@ not run. Its page's **Custom themes** section and the FFT Library link there. Th
 `GET`/`PUT /api/v1/programs/fft/files/themes`.
 
 - **Start** with a new theme, a copy of any theme made of color stops (themes drawn by code can't
-  be copied, and the page says so), or **Make a theme of the bars' colors** while the color map
-  is on.
+  be copied, and the page says so), or a color saved with **Save as theme** while the color map is on.
 - **Generate** fills every color that isn't locked, so lock the ones to keep. The first locked
   color sets the hue. **What Generate makes** has the scheme, the top color from the bottom
-  one, and the shades. The space bar generates too; Undo and Redo go through every change.
+  one, and the shades. Generate is right below the colors, with Undo and Redo. The space bar generates too; Undo and Redo go through every change.
 - **Change a color** on the wheel, with the sliders under Fine tune, or by its code: `255, 46, 136`,
   `rgb(255, 46, 136)`, or `#FF2E88` (the `#` is optional). A typed or saved color stays exact until
   it is moved.
@@ -194,7 +199,8 @@ not run. Its page's **Custom themes** section and the FFT Library link there. Th
 - **On the bars** has up the bars or across the panel, blended or hard steps, and the colors for
   bars taller than the panel.
 - **Save** has the name (1 to 40 characters; two themes may share one), the category, and the
-  description. **Your themes**, last on the page, opens another one.
+  description. **Your themes**, last on the page, opens another one. It has a folder for each category,
+  and this browser remembers which are closed.
 
 Each theme saves on its own; Launch and Send update never save one. If another device changed
 the same theme meanwhile, the page says so before it replaces that.

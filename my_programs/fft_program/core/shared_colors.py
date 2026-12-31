@@ -15,7 +15,7 @@ from core.setting_checks import LayerSettingsError, exact_fields, number_setting
 from themes import get_theme, list_themes
 from themes.album import AlbumTheme
 from themes.base import BaseTheme
-from themes.color_map import DIM_MAX, LIGHT_MIN, ColorMap, Look, carried_over
+from themes.color_map import DIM_MAX, EVEN, LIGHT_MIN, ColorMap, Look, carried_over
 from themes.gradients import DynamicLateralGradientTheme
 from themes.harmony import (
     ANGLES, DISTANCE, DISTANCE_MAX, FREE, NEIGHBORS, SAME, SCHEMES, TETRAD, TOPS, TRIAD, Harmony,
@@ -130,7 +130,7 @@ def default_shared_colors() -> dict[str, object]:
     return {
         "source": FROM_THEME, "theme": "ocean",
         "points": [{"hue": 250.0, "strength": 1.0, "light": 1.0}],
-        "top": SAME, "top_distance": DISTANCE, "bottom_dim": 0.0,
+        "top": SAME, "top_distance": DISTANCE, "blend": list(EVEN), "bottom_dim": 0.0,
         "scheme": NEIGHBORS, "distance": DISTANCE, "complement": False, "angles": list(ANGLES),
         **ROTATION_DEFAULTS, "rotation_themes": [],
     }
@@ -138,8 +138,8 @@ def default_shared_colors() -> dict[str, object]:
 
 SHARED_COLOR_NAMES = frozenset(default_shared_colors())
 # What can be steered while the colors come from the map, together a ``Look``.
-LOOK_NAMES = ("points", "top", "top_distance", "bottom_dim", "scheme", "distance", "complement", "angles")
-_PLACED = ("points", "top", "top_distance", "bottom_dim", "angles")  # of those, what has no field
+LOOK_NAMES = ("points", "top", "top_distance", "blend", "bottom_dim", "scheme", "distance", "complement", "angles")
+_PLACED = ("points", "top", "top_distance", "blend", "bottom_dim", "angles")  # of those, what has no field
 
 
 def shared_colors_descriptor() -> dict[str, object]:
@@ -193,7 +193,7 @@ def normalize_shared_colors(value: Mapping[str, object]) -> dict[str, object]:
 
     if not isinstance(value, Mapping):
         raise LayerSettingsError("colors must be an object")
-    settings = {"bottom_dim": 0.0, **value}  # scenes from before it was a setting lack it
+    settings = {"bottom_dim": 0.0, "blend": list(EVEN), **value}  # scenes from before these lack them
     exact_fields(settings, SHARED_COLOR_NAMES, "colors")
     if not isinstance(settings["source"], str) or settings["source"] not in SOURCES:
         raise LayerSettingsError("source must be one of " + ", ".join(SOURCES), field="source")
@@ -219,6 +219,12 @@ def check_look(settings: dict[str, object]) -> None:
     for name in ("distance", "top_distance"):
         settings[name] = number_setting(settings, name, -DISTANCE_MAX, DISTANCE_MAX)
     settings["bottom_dim"] = number_setting(settings, "bottom_dim", 0.0, DIM_MAX)
+    blend = settings["blend"]
+    if not isinstance(blend, list) or len(blend) != len(EVEN):
+        raise LayerSettingsError(f"blend must be a list of {len(EVEN)} numbers", field="blend")
+    settings["blend"] = blend = [number_setting({"blend": place}, "blend", 0.0, 1.0) for place in blend]
+    if blend != sorted(blend):
+        raise LayerSettingsError("blend must go up", field="blend")
     if not isinstance(settings["complement"], bool):
         raise LayerSettingsError("complement must be a boolean", field="complement")
     angles = settings["angles"]
@@ -235,7 +241,7 @@ def harmony_of(settings: Mapping[str, Any]) -> Harmony:
 def look_of(settings: Mapping[str, Any]) -> Look:
     points = tuple((point["hue"], point["strength"], point["light"]) for point in settings["points"])
     return Look(points, settings["top"], settings["top_distance"], harmony_of(settings),
-                settings["bottom_dim"])
+                settings["bottom_dim"], tuple(settings["blend"]))
 
 
 def look_settings(look: Look) -> dict[str, object]:
@@ -243,7 +249,8 @@ def look_settings(look: Look) -> dict[str, object]:
 
     harmony = look.harmony
     return {"points": [point_report(point) for point in look.points], "top": look.top,
-            "top_distance": look.top_distance, "bottom_dim": look.bottom_dim, "scheme": harmony.scheme, "distance": harmony.distance,
+            "top_distance": look.top_distance, "blend": list(look.blend), "bottom_dim": look.bottom_dim,
+            "scheme": harmony.scheme, "distance": harmony.distance,
             "complement": harmony.complement, "angles": list(harmony.angles)}
 
 
@@ -334,13 +341,12 @@ class SharedColors:
             theme.update(notes, now)
 
 
-def preview(look: Look) -> dict[str, list[list[int]]]:
-    """Each color, bottom to top, once ``look`` has arrived. Any thread may ask."""
+def preview(look: Look) -> dict[str, list[dict[str, object]]]:
+    """Each color as a theme's stops, once ``look`` has arrived. Any thread may ask."""
 
     source = ColorMap(look, lambda: 0.0)
-    places = [index / 4 for index in range(5)]
-    return {f"color{number}": [list(theme.get_color(place)) for place in places]
-            for number, theme in enumerate((part_theme(name, 1.0, source) for name in PART_NAMES), 1)}
+    return {f"color{part + 1}": [{"position": place, "color": list(rgb)} for place, rgb in source.stops(part)[0]]
+            for part in range(len(PART_NAMES))}
 
 
 __all__ = [

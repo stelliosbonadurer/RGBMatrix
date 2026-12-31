@@ -260,6 +260,29 @@ export const addedOverflow = draft => (draft.lists.length > themes.MAX_OVERFLOW 
 export const removedOverflow = (draft, index) => (draft.lists.length === 2 ? {...draft, overflow: 'same', lists: [draft.lists[0]]}
   : {...draft, lists: draft.lists.filter((_list, other) => other !== index)});
 
+// The stops without those that the blend between the others gives anyway, to a few steps of
+// 255, which nobody sees.
+const UNSEEN = 5;
+export function fewerStops(stops) {
+  // Of several at one place only the outer two show.
+  const seen = stops.filter(({position}, index) => index === 0 || index === stops.length - 1
+    || position !== stops[index - 1].position || position !== stops[index + 1].position);
+  if (seen.length < stops.length) return fewerStops(seen);
+  const [first, last] = [stops[0], stops.at(-1)];
+  const span = last.position - first.position;
+  const off = stops.map(({position, color}) => Math.max(...color.map((channel, index) =>
+    Math.abs(channel - first.color[index] - (last.color[index] - first.color[index]) * (span > 0 ? (position - first.position) / span : 0)))));
+  const worst = off.indexOf(Math.max(...off.slice(1, -1), 0), 1);
+  if (stops.length <= 2 || off[worst] <= UNSEEN) return [first, last];
+  return [...fewerStops(stops.slice(0, worst + 1)), ...fewerStops(stops.slice(worst)).slice(1)];
+}
+
+// A new theme of colors that the display shows, `stops`. Its overflow is as the color map's.
+export function themeOfColors(stops, existing) {
+  const made = {axis: 'height', overflow: 'brighter', lists: [listOf(fewerStops(stops))]};
+  return themeOf(made, {...themes.newTheme(existing), display_name: suggestedName(made, existing)});
+}
+
 // A name to start from: what the ends look like.
 export function suggestedName({lists: [{colors}]}, existing) {
   const [from, to] = [nameOf(colors[0]), nameOf(colors.at(-1))];

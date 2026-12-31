@@ -60,9 +60,9 @@ export default async function (ctx) {
   });
 
   await step("give the layer a part", async () => {
-    await page.getByLabel("current-bars").selectOption("display_main");
+    await page.getByLabel("current-bars").selectOption("display_color_1");
     await page.locator("#unused").waitFor({ state: "hidden" });
-    check((await running()).layers[0].settings.theme === "display_main", "the layer has no part");
+    check((await running()).layers[0].settings.theme === "display_color_1", "the layer has no part");
     const options = await page.getByLabel("current-bars").locator("option").allInnerTexts();
     check(options.length === 5 && options[4].startsWith("Its own theme: "), options.join());
     return page.locator("#match");
@@ -142,12 +142,12 @@ export default async function (ctx) {
   });
 
   await step("every color has the shade of the first, and only the slider darkens the bottom", async () => {
-    const shades = async () => Object.values((await colors()).preview).map((strip) => Math.max(...strip[0]));
+    const shades = async () => Object.values((await colors()).preview).map((strip) => Math.max(...strip[0].color));
     const [first, ...others] = await shades();
     check(others.length === 3 && [first, ...others].every((most) => most > 150), `${[first, ...others]}`);
     await page.getByLabel("Darker at the bottom").fill("40");
     await go.click();
-    await until("the bottom", (r) => r.look.bottom_dim === 0.4 && Math.max(...r.preview.color1[0]) < first * 0.7);
+    await until("the bottom", (r) => r.look.bottom_dim === 0.4 && Math.max(...r.preview.color1[0].color) < first * 0.7);
     await page.getByLabel("Darker at the bottom").fill("0");
     await go.click();
     await until("no more", (r) => r.look.bottom_dim === 0);
@@ -213,9 +213,9 @@ export default async function (ctx) {
     const after = await colors();
     check(JSON.stringify(after.look) === JSON.stringify(before.look), "another page's edit moved the colors");
     await page.waitForResponse((response) => response.url().endsWith("/api/v1/runtime")); // it noticed
-    await page.getByLabel("current-bars").selectOption("display_accent2");
+    await page.getByLabel("current-bars").selectOption("display_color_4");
     await page.waitForFunction(() => !document.querySelector("#save").disabled);
-    check((await running()).layers[0].settings.theme === "display_accent2", "the change after it is lost");
+    check((await running()).layers[0].settings.theme === "display_color_4", "the change after it is lost");
     return page.locator("#match");
   });
 
@@ -231,21 +231,67 @@ export default async function (ctx) {
     return page.locator("#match");
   });
 
-  await step("the bars' colors become a theme, and the wheel comes back", async () => {
-    const { preview } = await colors();
-    await button("Make a theme of the bars' colors").click();
+  await step("three handles on each line say where the colors are solid and cross over", async () => {
+    await radio("scheme", "neighbors").check();
+    await radio("top", "white").check();
+    await go.click();
+    await until("the white top", (r) => r.look.top === "white");
+    const places = async () => [await page.getByLabel("Solid up to").inputValue(), await page.getByLabel("Crossover at").inputValue(),
+      await page.getByLabel("Solid from").inputValue()].map(Number);
+    check(String(await places()) === "0,50,100" && !(await button("Even blend").isVisible()), `${await places()}`);
+    check((await page.locator(".line b:visible").count()) === 12, "not three handles on each of the four lines");
+    async function slide(row, from, to) {
+      await page.locator(`#${row}`).evaluate((element) => element.scrollIntoView({ block: "center" }));
+      const line = await page.locator(`#${row} .line`).boundingBox();
+      const x = (place) => line.x + line.width * place;
+      const y = line.y + line.height / 2;
+      await page.mouse.move(x(from), y);
+      await page.mouse.down();
+      await page.mouse.move(x(to), y, { steps: 5 });
+      await page.mouse.up();
+    }
+    const close = (now, wanted) => now.every((place, index) => Math.abs(place - wanted[index]) < 1.5);
+    await slide("color1-row", 0, 0.2);
+    check(close(await places(), [20, 60, 100]), `the left one: ${await places()}`);
+    await slide("color2-row", 1, 0.8); // any line moves them all
+    check(close(await places(), [20, 50, 80]), `the right one: ${await places()}`);
+    await slide("color1-row", 0.5, 0.7);
+    check(close(await places(), [20, 70, 80]), `the middle one: ${await places()}`);
+    await page.getByLabel("Solid up to").fill("40");
+    await page.getByLabel("Solid up to").press("Enter");
+    await page.getByLabel("Crossover at").fill("50");
+    await page.getByLabel("Crossover at").press("Enter");
+    await go.click();
+    const { preview, look } = await until("the blend", (r) => r.look.blend[1] === 0.5 && r.look.blend[0] === 0.4);
+    const [foot, solid, half] = preview.color1;
+    check(solid.position === 0.4 && String(foot.color) === String(solid.color) && half.position === 0.5, JSON.stringify(preview.color1));
+    check(preview.color1.at(-2).position === look.blend[2] && preview.color1.at(-2).color.every((channel) => channel > 250), JSON.stringify(preview.color1));
+    return main;
+  });
+
+  await step("a color is saved as a theme from its line, and opens", async () => {
+    const themes = async () => (await api("/api/v1/programs/fft/files/themes")).json.document?.themes || [];
+    const { preview, look } = await colors();
+    await button("Save Color 2 as a theme").click();
+    await page.locator("#saved-color").filter({ hasText: "Saved Color 2 as " }).waitFor();
+    const [theme] = await themes();
+    const known = preview.color2.map((stop) => JSON.stringify([stop.position, stop.color]));
+    check(theme.stops.every((stop) => known.includes(JSON.stringify([stop.position, stop.color]))), JSON.stringify(theme.stops));
+    check(look.blend.every((place) => theme.stops.some((stop) => stop.position === place)) && theme.overflow.length === 2, JSON.stringify(theme));
+    await button("Save Color 1 as a theme").click();
+    await page.locator("#saved-color").filter({ hasText: "Saved Color 1 as " }).waitFor();
+    check((await themes()).length === 2, "not two themes");
+    await button("Open it").click();
     await page.locator("#theme").waitFor();
-    const codes = await page.locator("#theme-bands small").allTextContents();
-    const hex = (rgb) => "#" + rgb.map((channel) => channel.toString(16).padStart(2, "0")).join("");
-    check(JSON.stringify(codes) === JSON.stringify(preview.color1.map(hex)), `${codes} for ${preview.color1}`);
-    await page.locator("#theme-save").click();
-    await page.locator("#theme-message").filter({ hasText: "Saved " }).waitFor();
-    check((await api("/api/v1/programs/fft/files/themes")).json.document.themes.length === 1, "no theme is saved");
+    check((await page.locator("#theme-name").inputValue()) === (await themes())[1].display_name, "another theme opened");
     const wheelAt = () => page.locator("#wheel").evaluate((wheel) => wheel.getBoundingClientRect().top + scrollY);
     const place = await wheelAt();
     await page.getByLabel("On the display").evaluate((input) => input.click());
     check((await wheelAt()) === place, `the wheel moved from ${place} to ${await wheelAt()}`);
     await legend("Color 1, bottom of the bars");
+    await button("Even blend").click();
+    await go.click();
+    await until("an even blend", (r) => String(r.look.blend) === "0,0.5,1");
     return main;
   });
 

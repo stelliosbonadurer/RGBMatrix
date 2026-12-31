@@ -10,12 +10,13 @@ import {CENTER, DISC, RING_IN, createWheel, dial, mark, onDisc, onRing, svg} fro
 import * as map from './programs/color_map.js';
 import {partThemes} from './programs/fft_colors.js';
 import {presetBody} from './programs/fft_presets.js';
+import {gradientCss} from './programs/fft_themes.js';
 import * as maker from './theme_maker.js';
 import {h, poll, showBanner, showMessage, stamp} from './ui.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => document.querySelectorAll(selector);
-const PART_LABELS = {display_main: 'Color 1', display_support: 'Color 2', display_accent: 'Color 3', display_accent2: 'Color 4'};
+const PART_LABELS = {display_color_1: 'Color 1', display_color_2: 'Color 2', display_color_3: 'Color 3', display_color_4: 'Color 4'};
 const numberOf = part => part.slice(-1); // color2: 2
 const STOPPED = "Music FFT isn't running. Start it, and the color map shows here.";
 // Live: one command at most this often, each a short move, so the panel follows evenly.
@@ -51,7 +52,7 @@ const steers = () => !$('display').hidden; // or the wheel makes a theme
 
 const elapsedOf = move => move.elapsed + (performance.now() - receivedAt) / 1000;
 const moving = move => move.seconds > 0 && elapsedOf(move) < move.seconds;
-const moves = () => [report.bottom, report.top, report.turns];
+const moves = () => [report.bottom, report.top, report.turns, report.dim, report.blend];
 
 // The dots that can be dragged: [handle, hue, track].
 function handles() {
@@ -249,6 +250,97 @@ function buildDials() {
   build($('tops'), 'top', map.TOPS, top => [map.topAngle({...DIAL_LOOK, top})], map.withTop);
 }
 
+// ---- The colors as lines -----------------------------------------------------------------
+
+// What the lines show: the draft's colors once the FFT has sent them, or else the panel's.
+const lineColors = () => (draft && draftPreview?.colors) || report.preview;
+const percent = place => String(Number((place * 100).toFixed(1)));
+
+function buildLines() {
+  $('previews').replaceChildren(...['color1', ...map.PARTS].map(part => h('div', {id: `${part}-row`},
+    h('div', {className: 'line-head'}, h('span', {}, `Color ${numberOf(part)}`),
+      h('button', {type: 'button', className: 'link-button save-color', 'data-color': part, 'aria-label': `Save Color ${numberOf(part)} as a theme`}, 'Save as theme')),
+    h('div', {className: 'line'}, h('i', {id: `preview-${part}`}), ...map.EVEN.map((_place, index) => h('b', {className: index === 1 ? 'half' : ''}))))));
+}
+
+function drawLines() {
+  const shown = look();
+  const own = map.partHues(shown).map(([name]) => name); // the others repeat one of these
+  const turns = map.turnsOf(shown);
+  for (const [part, stops] of Object.entries(lineColors())) {
+    const [strip, ...handles] = $(`preview-${part}`).parentElement.children;
+    strip.style.background = gradientCss(stops);
+    $(`${part}-row`).hidden = part !== 'color1' && !own.includes(part);
+    const turned = part === 'color1' ? 0 : turns[map.PARTS.indexOf(part)];
+    map.placeColors(shown).forEach((color, index) => {
+      handles[index].style.left = `${shown.blend[index] * 100}%`;
+      handles[index].style.setProperty('--dot', map.css(map.colorOf({...color, hue: color.hue + turned})));
+    });
+  }
+  shown.blend.forEach((place, index) => {
+    if (document.activeElement !== $(`place-${index}`)) $(`place-${index}`).value = percent(place);
+  });
+  $('place-even').hidden = map.isEven(shown);
+}
+
+// The handle nearest the finger moves. Of some at one place, the way the finger goes says which.
+const SAME_PLACE = 2;
+let sliding = null;
+$('previews').addEventListener('pointerdown', event => {
+  if (!event.target.matches('.line b')) return;
+  const box = event.target.parentElement.getBoundingClientRect();
+  const {blend} = look();
+  const far = blend.map(place => Math.abs(box.left + place * box.width - event.clientX));
+  const nearest = blend[far.indexOf(Math.min(...far))];
+  sliding = {x: event.clientX, wide: box.width, from: look(),
+    some: [0, 1, 2].filter(index => Math.abs(blend[index] - nearest) * box.width < SAME_PLACE)};
+  $('previews').setPointerCapture(event.pointerId);
+});
+$('previews').addEventListener('pointermove', event => {
+  if (!sliding) return;
+  const by = event.clientX - sliding.x;
+  if (sliding.some.length > 1) {
+    if (Math.abs(by) < 3) return;
+    sliding.some = [by > 0 ? sliding.some.at(-1) : sliding.some[0]];
+  }
+  const [index] = sliding.some;
+  // From where the finger began, so that the crossover comes back when an end does.
+  const {blend} = map.withPlace(sliding.from, index, sliding.from.blend[index] + by / sliding.wide);
+  pick({...look(), blend});
+});
+for (const end of ['pointerup', 'pointercancel']) $('previews').addEventListener(end, () => { sliding = null; });
+map.EVEN.forEach((_place, index) => $(`place-${index}`).addEventListener('change', event => {
+  const {value} = event.target;
+  if (value.trim() && Number.isFinite(Number(value))) pick(map.withPlace(look(), index, Number(value) / 100));
+  event.target.value = percent(look().blend[index]);
+}));
+$('place-even').addEventListener('click', () => pick({...look(), blend: [...map.EVEN]}));
+
+// A color as its line shows it now, saved at once under a name that says what it looks like.
+let savedColor = '';
+$('previews').addEventListener('click', async event => {
+  const {color} = event.target.dataset;
+  if (!color) return;
+  const buttons = all('.save-color');
+  const stops = lineColors()[color];
+  buttons.forEach(button => { button.disabled = true; });
+  $('saved-color').hidden = true;
+  try {
+    const theme = await maker.saveColors(stops);
+    savedColor = theme.name;
+    $('saved-color-text').textContent = `Saved Color ${numberOf(color)} as ${theme.display_name}. Music FFT shows it from its next launch.`;
+    $('saved-color').hidden = false;
+    say('');
+  } catch (error) {
+    say(`Could not save the theme. ${error.message}`, 'error');
+  } finally {
+    buttons.forEach(button => { button.disabled = false; });
+  }
+});
+$('saved-color-open').addEventListener('click', () => {
+  if (maker.openTheme(savedColor)) setMode('theme');
+});
+
 // ---- Drawing the page ------------------------------------------------------------------
 
 function refresh() {
@@ -285,15 +377,9 @@ function refresh() {
   $('time').disabled = way() === 'cut';
   $('go-bar').hidden = !on || !draft || live() || !steers();
   $('go').disabled = $('undo').disabled = busy;
-  $('make-theme').hidden = !on;
   $('go').textContent = draft ? `Transition: ${map.describe(draft)}` : '';
   for (const button of all('[data-nudge], #home, #turn-on, #turn-off, #save')) button.disabled = busy;
-  const colors = (draft && draftPreview?.colors) || report.preview;
-  for (const [part, strip] of Object.entries(colors)) {
-    $(`preview-${part}`).style.background = `linear-gradient(90deg, ${strip.map(map.css).join(', ')})`;
-  }
-  const own = map.partHues(shown).map(([name]) => name); // the others repeat one of these
-  for (const part of map.PARTS) $(`preview-${part}`).hidden = $(`${part}-label`).hidden = !own.includes(part);
+  drawLines();
   drawMarks();
   if (on && steers()) explain();
 }
@@ -420,6 +506,7 @@ $('time').append(...map.TIMES.map(([seconds, label]) => h('option', {value: seco
 $('time').value = '3';
 buildSliders();
 buildDials();
+buildLines();
 
 const steering = {
   down(place) {
@@ -442,7 +529,7 @@ function setMode(mode, linked) {
   all('input[name="mode"]').forEach(input => { input.checked = input.value === mode; });
   $('theme').hidden = !making;
   $('display').hidden = making;
-  $('theme-bar').hidden = $('theme-others').hidden = !making;
+  $('theme-others').hidden = !making;
   $('turn-off').hidden = $('live-row').hidden = $('go-bar').hidden = true;
   if (making) maker.show(wheel, linked);
   else {
@@ -451,9 +538,6 @@ function setMode(mode, linked) {
   }
 }
 all('input[name="mode"]').forEach(input => input.addEventListener('change', () => setMode(input.value)));
-$('make-theme').addEventListener('click', async () => {
-  if (await maker.openColors(report.preview.color1)) setMode('theme');
-});
 
 $('way').addEventListener('change', refresh);
 $('live').addEventListener('change', () => {

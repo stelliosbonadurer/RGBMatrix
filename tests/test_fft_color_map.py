@@ -114,7 +114,7 @@ class PointTests(unittest.TestCase):
             fresh = [(float(rng.uniform(0, 360)), 1.0, 1.0) for _ in range(2)]
             points = [old[i] if i < len(old) and rng.random() < 0.4 else fresh[i] for i in range(2)]
             look = Look(tuple(points if top == FREE else points[:1]), top, float(rng.uniform(-90, 90)),
-                        Harmony(SCHEMES[int(rng.integers(len(SCHEMES)))]))
+                        Harmony(SCHEMES[int(rng.integers(len(SCHEMES)))]), 0.0, tuple(sorted(rng.random(3))))
             state = color_map.go(state, float(now), look, float(rng.uniform(0, 3)), way)
             span = state.top.end[0] - state.bottom.end[0]
             self.assertLessEqual(abs(span), 270.0)
@@ -124,7 +124,8 @@ class PointTests(unittest.TestCase):
             for end, turn in zip(state.turns.end, harmony.turns_of(look.harmony)):
                 self.assertLess(apart(end, turn), 0.1)
             # Nothing jumps when a command comes, but for a cut.
-            for move in state[:4]:
+            np.testing.assert_allclose(state.blend.end, look.blend, atol=1e-3)
+            for move in state.moves:
                 if move.began == now and way != CUT:
                     self.assertEqual(move.at(float(now))[0], move.start)
 
@@ -136,8 +137,9 @@ class PointTests(unittest.TestCase):
             (bottom, _), (top, _) = state.bottom.at(now), state.top.at(now)
             self.assertAlmostEqual(top[0] - bottom[0], -40.0)
             self.assertEqual(top[1:], bottom[1:])
+        # On the side that a preview, and the next start, have it too.
         self.assertEqual(color_map.go(state, 9.0, state.look._replace(top=OPPOSITE), 1.0, AROUND).top.end[0],
-                         state.bottom.end[0] - 180.0)  # on the side where it is
+                         state.bottom.end[0] + 180.0)
 
     def test_nudges(self) -> None:
         def after(kind, point, times=1, pick=None):
@@ -180,6 +182,8 @@ class PointTests(unittest.TestCase):
         self.assertEqual((other.bottom.at(1.0)[0][0] % 360, other.turns, other.look.points),
                          (120.0, steered.turns, green.points))
         self.assertEqual(color_map.sent_home(kept, 20.0, 0.0, CUT).look, going)
+        solid = home._replace(blend=(0.2, 0.5, 0.8))
+        self.assertEqual(over(solid).look, solid._replace(harmony=going.harmony))
 
 
 _POINT = {"hue": 10.0, "strength": 1.0, "light": 1.0}
@@ -190,6 +194,7 @@ BAD_LOOKS = (
     ({"top": FREE}, "points"), ({"top": FREE, "points": [_POINT] * 3}, "points"),
     ({"top": "family"}, "top"), ({"top": []}, "top"), ({"top_distance": 91}, "top_distance"),
     ({"bottom_dim": 0.7}, "bottom_dim"), ({"bottom_dim": True}, "bottom_dim"),
+    *(({"blend": blend}, "blend") for blend in (None, [], [0, 1], [0, 0.5, 1.1], [0.6, 0.5, 1], [0, "a", 1], 0.5)),
     ({"scheme": "same"}, "scheme"), ({"distance": "9"}, "distance"), ({"complement": 1}, "complement"),
     ({"angles": [0, 0]}, "angles"), ({"angles": [0, 0, 181]}, "angles"), ({"angles": None}, "angles"),
 )
@@ -255,6 +260,38 @@ class LayerTests(unittest.TestCase):
             self.assertAlmostEqual(middle[0, 0, 0] / one[0, 0, 0], 0.8, 1)
             self.assertAlmostEqual(last[0, 0, 0] / one[0, 0, 0], 0.6, 1)
             np.testing.assert_allclose(last[-1], one[-1], atol=0.01)
+
+    def test_the_blend_leaves_both_ends_solid_and_crosses_over_at_its_middle(self) -> None:
+        plan = self.commit(*(self.layer(part, part) for part in PART_NAMES), top=WHITE, scheme=TETRAD)
+        self.frame(plan, 0.0)
+        themes = [layer.presentation_state.visualizer.theme for layer in plan.layers]
+        even = [[theme.get_color(place) for place in (0.0, 0.5, 1.0)] for theme in themes]
+        self.steer(plan, 2, "around", top="white", scheme=TETRAD, blend=[0.2, 0.6, 0.7])
+        self.frame(plan, 1.0)  # halfway there
+        self.assertEqual([place for place, _rgb in themes[0].source.stops(0)[0]], [0.0, 0.1, 0.55, 0.85, 1.0])
+        self.frame(plan, 2.0)
+        for theme, (bottom, half, top) in zip(themes, even):
+            for place, color in ((0.0, bottom), (0.1, bottom), (0.195, bottom), (0.6, half), (0.71, top), (0.9, top), (1.0, top)):
+                np.testing.assert_allclose(theme.get_color(place), color, atol=4, err_msg=f"{theme.name} {place}")
+        self.steer(plan, 0, "cut", top="white", scheme=TETRAD)
+        self.frame(plan, 3.0)
+        self.assertEqual([[theme.get_color(place) for place in (0.0, 0.5, 1.0)] for theme in themes], even)
+
+    def test_a_blend_with_no_length_is_a_hard_edge(self) -> None:
+        for at in (0.0, 0.5, 1.0):
+            plan = self.commit(self.layer("a", COLOR1), points=(BLUE, ORANGE), blend=[at] * 3)
+            self.frame(plan, 0.0)
+            theme = plan.layers[0].presentation_state.visualizer.theme
+            hues = [round(color_map.point_of(theme.get_color(place))[0]) for place in np.linspace(0.01, 0.99, 50)]
+            self.assertLessEqual(len(set(hues)), 2)
+            self.assertLess(apart(theme.source.state.bottom.end[0], 250), 0.1)
+
+    def test_solid_ends_still_darken_evenly_toward_the_bottom(self) -> None:
+        plan = self.commit(self.layer("a", COLOR1), blend=[0.5, 0.5, 0.5], bottom_dim=0.4)
+        lab, = self.frame(plan, 0.0)
+        steps = np.diff(lab[:, 0, 0])
+        self.assertLess(steps.max() - steps.min(), 0.02)
+        self.assertGreater(steps.min(), 0.0)
 
     def test_every_part_goes_dark_in_a_dip(self) -> None:
         plan = self.commit(*(self.layer(part, part) for part in PART_NAMES))
@@ -350,8 +387,8 @@ class LayerTests(unittest.TestCase):
 
 
 class OldDocumentTests(unittest.TestCase):
-    def test_colors_from_before_the_bottom_had_a_setting_still_load(self) -> None:
-        old = {name: value for name, value in default_shared_colors().items() if name != "bottom_dim"}
+    def test_colors_from_before_the_newer_settings_still_load(self) -> None:
+        old = {name: value for name, value in default_shared_colors().items() if name not in ("bottom_dim", "blend")}
         self.assertEqual(_Runtime().document([], colors=old).colors, default_shared_colors())
 
 
@@ -400,6 +437,8 @@ class SteeringTests(unittest.TestCase):
         self.assertEqual(report["top"]["to"]["hue"], 465.0)
         self.assertEqual((report["turns"]["from"], report["turns"]["to"]), ([-50.0, 50.0, 50.0], [-150.0, 150.0, 150.0]))
         self.assertEqual(report["preview"], preview(look_of(chosen)))
+        self.assertEqual((report["blend"]["to"], report["dim"]["to"]), ([0.0, 0.5, 1.0], [0.0]))
+        self.assertEqual([stop["position"] for stop in report["preview"]["color1"]][::4], [0.0, 0.5, 1.0])
         self.runtime.clock.now += 1.5
         # Reading needs no frame, and neither does a preview: nothing answers the bridge here.
         read = self.coordinator.handle_runtime_operation

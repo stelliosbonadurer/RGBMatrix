@@ -477,7 +477,8 @@ take their tables from the source, which turns the theme's colors round the whee
 most every 0.05 s for a theme that moves.
 With `source` set to `map` the one source is the `ColorMap` (`themes/color_map.py`,
 [ADR-0016](decisions/0016-color-map-steering.md)), which gives all four. It holds a `State`, the moves
-of the bars' two colors, of the turns of Colors 2 to 4 (`themes/harmony.py`), and of the bottom's dimming,
+of the bars' two colors, of the turns of Colors 2 to 4 (`themes/harmony.py`), of the bottom's dimming, and
+of the blend's three places,
 which `color_steering.py` replaces between frames for a `colors` operation; `OrderedLayerPlan`
 hands it to the next plan in `adopt_state_from`, whether or not a layer shows it.
 Adding a theme means defining it (a class, or a `color_stop_theme(...)` in

@@ -20,13 +20,18 @@ structure documents, which compile a new plan and change the revision for every 
   and triad can add the opposite. The top color has the same kinds of rule: same, adjacent,
   triad, opposite, or free. Only a free top has a point of its own. It can also be white
   (the user's wish after seeing the panel).
-- Four-color schemes need a fourth part (`display_accent2`). A scheme with fewer colors repeats its
+- Four-color schemes need a fourth part (`display_color_4`). A scheme with fewer colors repeats its
   last. Themes use the schemes too, not only the map.
 - **Every color is Color 1 turned**: both ends of its bars, at the same strength and light, so
   its dot on the wheel is what the panel shows. Before 2026-12-30 the parts were darkened, softened,
   or whitened by rules of their own, and the bars' bottom always had 60 % of the lightness.
 - That dimming is now a setting, `bottom_dim`, off at first (the user: such things should be few,
-  and seen). Colors saved without it get 0, the one exception to complete documents.
+  and seen). Colors saved without it get 0, an exception to complete documents, as for `blend`.
+- `blend` has three places up the bars (the user's wish), for all four colors: up to the first only the bottom's
+  color, from the last only the top's, and halfway between them at the second, the crossover. Colors
+  saved without it get an even blend. A middle with a color of its own was built first and taken out
+  before anyone used it: themes do that.
+- A preview gives each color as a theme's stops, so the page can save one as a theme as it is.
 - The document holds the look at the **start**. Where the colors are now belongs to the run,
   like a layer's bars. An edit keeps what was steered unless it changes that in the document;
   the points and the scheme count apart. A restart goes back to the start, and saving a scene
@@ -38,7 +43,7 @@ structure documents, which compile a new plan and change the revision for every 
   the same ones.
 - A command is checked on the listener thread and applied on the render thread between
   frames, so one can't be lost while a plan is swapped.
-- The map's state is one value: four moves (bottom, top, the turns, the bottom's dimming), each from where,
+- The map's state is one value: five moves (bottom, top, the turns, the bottom's dimming, the blend), each from where,
   to where, since when, how. Every color follows from it and the time, so at rest it costs one
   comparison a frame, a report needs no frame, and the page animates the wheel itself between
   two reports a second apart.

@@ -15,7 +15,7 @@ match, with parts chosen by hand, and the first exactly the chosen theme.
   scheme, and the same rotation settings a layer has. Left out, it is the defaults, so
   documents from before stay valid. Given, it must be complete
   ([ADR-0005](0005-whole-structure-updates.md)).
-- A layer joins by its theme, one of the parts: `display_main` and so on. No new
+- A layer joins by its theme, one of the parts: `display_color_1` and so on. No new
   layer setting, particles can take another part than their bars, and any other theme keeps
   a layer independent.
 - Since 2026-12-30 (the user, who saw olive for Support): the parts are **Color 1 to Color 4**.
@@ -26,8 +26,9 @@ match, with parts chosen by hand, and the first exactly the chosen theme.
   Main), and **Accent** (one bright color, near white for themes with every hue, and a cover's own
   nearest hue for album themes). These rules couldn't be seen or set, and a yellow Support at that
   lightness is olive. To set a layer back there is its Brightness.
-- The themes keep their names (`display_main`, `display_support`, `display_accent`,
-  `display_accent2`), which saved scenes and layers have. The pages show the numbers.
+- The themes are `display_color_1` to `display_color_4`, shown as Color 1 to Color 4 (the user's wish).
+  Their first names, `display_main`, `display_support`, `display_accent`, and `display_accent2`, aren't
+  known any more: no saved scene or layer had one. One that does gets the default theme, with a note.
 - One rotation for all. A layer that joins shows the current theme at once. A layer with a
   part ignores its own rotation, and a part can't be in a rotation or be the shared theme.
 

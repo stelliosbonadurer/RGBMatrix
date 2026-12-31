@@ -53,13 +53,17 @@
 
     <section id="driver" class="panel" aria-labelledby="map-title" hidden>
       <h2 class="section-title" id="map-title">Color map</h2>
-      <div id="previews" class="driver-previews">
-        <span>Color 1</span><i id="preview-color1"></i>
-        <span id="color2-label">Color 2</span><i id="preview-color2"></i>
-        <span id="color3-label">Color 3</span><i id="preview-color3"></i>
-        <span id="color4-label">Color 4</span><i id="preview-color4"></i>
+      <p class="field-help">Each line runs from the bottom of the bars to the top. The scheme turns Color 1 round the ring for the others, and changes nothing else.</p>
+      <div id="previews" class="driver-lines"></div>
+      <div id="saved-color" class="line-saved" role="status" hidden>
+        <span id="saved-color-text"></span> <button id="saved-color-open" class="link-button" type="button">Open it</button>
       </div>
-      <p class="field-help">Bottom to top of the bars. The scheme only turns Color 1 round the ring; every color has the same shade.</p>
+      <div class="line-places">
+        <label>Solid up to <input id="place-0" type="number" min="0" max="100" step="1" inputmode="decimal"></label>
+        <label>Crossover at <input id="place-1" type="number" min="0" max="100" step="1" inputmode="decimal"></label>
+        <label>Solid from <input id="place-2" type="number" min="0" max="100" step="1" inputmode="decimal"></label>
+      </div>
+      <p class="field-help">Drag a line's three handles, or type their places, 0 (bottom) to 100 (top): the bottom color is solid up to the left one, the top color from the right one, and they are mixed half and half at the middle one. All the lines share them. <button id="place-even" class="link-button" type="button">Even blend</button></p>
 
       <fieldset class="driver-choice">
         <legend class="field-label">Scheme</legend>
@@ -116,7 +120,6 @@
         </div>
         <p class="field-help">Keeps the layers and the colors as they are on the panel. Without it, a restart goes back to the start color.</p>
       </form>
-      <button id="make-theme" class="button secondary small" type="button">Make a theme of the bars' colors</button>
     </section>
     </div>
 
@@ -132,6 +135,11 @@
         <canvas id="theme-bars" width="256" height="416" role="img" aria-label="Simulated bars in the theme's colors"></canvas>
         <div id="theme-strip" class="maker-strip" aria-hidden="true"><i></i></div>
         <ol id="theme-bands" aria-label="Colors, the first at the bottom"></ol>
+      </div>
+      <div id="theme-bar" class="maker-go">
+        <button id="theme-undo" class="button" type="button" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
+        <button id="theme-redo" class="button" type="button" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
+        <button id="theme-generate" class="button primary" type="button">Generate</button>
       </div>
       <p id="theme-stage-help" class="field-help"></p>
       <div id="theme-gray" class="maker-gray" role="status" hidden>
@@ -220,7 +228,7 @@
 
     <section id="theme-yours" class="panel" aria-labelledby="theme-tiles-title">
       <h2 class="section-title" id="theme-tiles-title">Your themes</h2>
-      <div id="theme-tiles" class="maker-tiles" role="group" aria-labelledby="theme-tiles-title"></div>
+      <div id="theme-tiles" class="maker-tiles"></div>
       <details id="theme-start" class="driver-fine">
         <summary>Start from a copy</summary>
         <div id="theme-sources"></div>
@@ -231,11 +239,6 @@
     <div id="go-bar" class="driver-go" hidden>
       <button id="undo" class="button" type="button">Undo</button>
       <button id="go" class="button primary" type="button"></button>
-    </div>
-    <div id="theme-bar" class="driver-go maker-go" hidden>
-      <button id="theme-undo" class="button" type="button" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
-      <button id="theme-redo" class="button" type="button" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
-      <button id="theme-generate" class="button primary" type="button">Generate</button>
     </div>
   </main>
 

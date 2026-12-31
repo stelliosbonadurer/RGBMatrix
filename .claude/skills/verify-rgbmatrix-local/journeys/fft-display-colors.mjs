@@ -39,13 +39,13 @@ export default async function (ctx) {
     const first = layers.locator("li.layer-row").last();
     await first.locator("summary").filter({ hasText: "Appearance" }).click();
     check(await first.locator('[data-name="rotation_enabled"]').isVisible(), "rotation isn't offered");
-    await pick(first, "display_main");
+    await pick(first, "display_color_1");
     check(!(await first.locator('[data-name="rotation_enabled"]').isVisible()), "rotation still shows");
     await layers.getByRole("button", { name: "+ Add layer" }).click();
     const second = layers.locator("li.layer-row").first();
     const appearance = second.locator("summary").filter({ hasText: "Appearance" });
     if (!(await appearance.evaluate((node) => node.parentElement.open))) await appearance.click();
-    await pick(second, "display_accent");
+    await pick(second, "display_color_3");
     check((await summary()) === "ocean · Adjacent · 2 layers", `summary ${await summary()}`);
     check(!(await colors.locator(".note").isVisible()), "the hint still shows");
     return layers;
@@ -107,7 +107,7 @@ export default async function (ctx) {
     const saved = structure.colors;
     check(saved.theme === "warm" && saved.scheme === "opposite" && saved.rotation_enabled === true &&
       saved.rotation_seconds === 30 && saved.rotation_themes.join() === "forest", `stored ${JSON.stringify(saved)}`);
-    check(structure.layers.map((layer) => layer.settings.theme).join() === "display_main,display_accent", "wrong parts");
+    check(structure.layers.map((layer) => layer.settings.theme).join() === "display_color_1,display_color_3", "wrong parts");
     return scenes;
   });
 }

@@ -207,3 +207,17 @@ test('the simulated panel blends as the FFT does', () => {
   assert.deepEqual(maker.tableOf(stops, 5), [[0, 0, 0], [50, 100, 0], [100, 200, 0], [127, 0, 127], [255, 0, 0]]);
   for (const height of maker.simulatedBars(32, 1.3)) assert.ok(height >= 0.05 && height <= 1);
 });
+
+test('colors from the display become a theme with only the stops it needs', () => {
+  const at = (position, ...color) => ({position, color});
+  const straight = [at(0, 0, 0, 0), at(0.25, 26, 50, 25), at(0.5, 50, 100, 52), at(1, 100, 200, 100)];
+  assert.deepEqual(maker.fewerStops(straight), [straight[0], straight[3]]);
+  const bent = [at(0, 255, 0, 0), at(0.4, 255, 128, 128), at(0.8, 255, 255, 255), at(1, 255, 255, 255)];
+  assert.deepEqual(maker.fewerStops(bent), [bent[0], bent[2], bent[3]]);
+  const edge = [at(0, 9, 9, 9), at(0.5, 9, 9, 9), at(0.5, 90, 0, 90), at(0.5, 200, 0, 0), at(1, 200, 0, 0)];
+  assert.deepEqual(maker.fewerStops(edge), [edge[0], edge[1], edge[3], edge[4]]);
+  const theme = maker.themeOfColors(bent, []);
+  assert.deepEqual([theme.stops, theme.axis, theme.overflow.length], [[bent[0], bent[2], bent[3]], 'height', 2]);
+  assert.equal(maker.problemOf({themes: [theme]}, theme), '');
+  assert.notEqual(maker.themeOfColors(bent, [theme]).display_name, theme.display_name);
+});

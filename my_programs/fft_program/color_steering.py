@@ -125,6 +125,8 @@ class SteeringReport:
             "bottom": _move(state.bottom, now, point_report),
             "top": _move(state.top, now, point_report),
             "turns": _move(state.turns, now, lambda turns: [round(turn, 2) for turn in turns]),
+            "dim": _move(state.dim, now, list),
+            "blend": _move(state.blend, now, list),
             "preview": self._preview,
         }
 

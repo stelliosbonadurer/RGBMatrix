@@ -1355,8 +1355,18 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .driver-fine { margin: 14px 0; }
 .driver-fine summary { min-height: 44px; display: flex; align-items: center; color: var(--cyan); font-weight: 650; cursor: pointer; }
 .driver-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 6px; }
-.driver-previews { display: grid; grid-template-columns: max-content 1fr; align-items: center; gap: 6px 12px; margin: 10px 0; color: var(--muted); font-size: 13px; }
-.driver-previews i { height: 18px; border-radius: 5px; }
+.driver-lines { display: grid; gap: 4px; margin: 6px 0 12px; }
+.line-head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; color: var(--muted); font-size: 13px; }
+.line { position: relative; height: 22px; }
+.line i { position: absolute; inset: 0; border-radius: 5px; }
+.line b { position: absolute; top: -9px; width: 40px; height: 40px; margin-left: -20px; touch-action: none; cursor: ew-resize; }
+.line b::before { content: ''; position: absolute; inset: 6px 13px; border: 2px solid #fff; border-radius: 6px; background: var(--dot); box-shadow: 0 0 0 1px #000; }
+.line b.half::before { inset: 12px; border-radius: 3px; transform: rotate(45deg); }
+.line-saved { margin-bottom: 10px; font-size: 14px; overflow-wrap: anywhere; }
+.line-places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 8px; font-size: 13px; }
+.line-places label:last-child { text-align: right; }
+.line-places label:nth-child(2) { text-align: center; }
+.line-places input { width: 100%; min-height: 40px; margin-top: 4px; padding: 0 8px; text-align: inherit; border: 1px solid var(--line-strong); border-radius: 10px; background: #080a11; font: 16px var(--mono); }
 .driver-go { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 5; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: #10141f; }
 .driver-go .button { white-space: normal; line-height: 1.25; }
 .driver-save { display: flex; gap: 8px; }
@@ -1366,8 +1376,10 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 
 /* ---- Theme Maker ------------------------------------------------------------------------- */
 
-.maker-tiles { display: flex; gap: 8px; margin-top: 12px; padding: 0 2px 4px; overflow-x: auto; }
-.maker-tile { flex: none; width: 88px; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--muted); font-size: 12px; cursor: pointer; }
+.maker-tiles { margin-top: 12px; }
+.maker-tiles > .maker-tile { width: 88px; margin-bottom: 8px; }
+.maker-tiles .theme-choices { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.maker-tile { min-width: 0; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--muted); font-size: 12px; cursor: pointer; }
 .maker-tile i { display: grid; place-items: center; height: 34px; margin-bottom: 4px; border-radius: 6px; font-size: 20px; font-style: normal; }
 .maker-tile span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .maker-tile[aria-pressed="true"] { border-color: var(--cyan); color: var(--text); }
@@ -1402,7 +1414,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .maker-tools input { min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: #080a11; font: 16px var(--mono); }
 .maker-one { margin: 18px 0 0; }
 .maker-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.maker-go { grid-template-columns: 52px 52px minmax(0, 1fr); }
+.maker-go { display: grid; grid-template-columns: 52px 52px minmax(0, 1fr); gap: 8px; margin: 12px 0; }
 .maker-go .button[aria-label] { padding: 0; }
 .picks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin-top: 8px; }
 .picks label { position: relative; display: grid; place-items: center; min-height: 44px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; line-height: 1.2; text-align: center; cursor: pointer; }

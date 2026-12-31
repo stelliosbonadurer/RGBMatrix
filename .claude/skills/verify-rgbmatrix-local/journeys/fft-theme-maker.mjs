@@ -8,7 +8,6 @@ export default async function (ctx) {
   const FILE = "/api/v1/programs/fft/files/themes";
   const part = page.locator("#theme");
   const button = (name) => page.getByRole("button", { name, exact: true });
-  // The bar at the bottom can cover a choice, so these click without a place on the screen.
   const radio = (name, value) => page.locator(`input[name="theme-${name}"][value="${value}"]`).evaluate((input) => input.click());
   const codes = (on = page) => on.locator("#theme-bands small").allTextContents();
   const same = (one, other) => JSON.stringify(one) === JSON.stringify(other);
@@ -34,6 +33,8 @@ export default async function (ctx) {
     check(await page.locator("#wheel-box:not(.idle)").isVisible(), "the wheel is dimmed");
     check((await page.locator("#legend li").count()) === 2, "no legend");
     check((await codes()).length === 4 && (await tiles()).length === 1, (await tiles()).join());
+    const [stage, bar] = [await page.locator("#theme-stage").boundingBox(), await page.locator("#theme-bar").boundingBox()];
+    check(bar.y > stage.y && bar.y - stage.y - stage.height < 20, "Generate is not right below the bars");
     await page.waitForTimeout(200);
     return page.getByRole("main");
   });
@@ -198,12 +199,27 @@ export default async function (ctx) {
     await button("Generate").click();
     const before = await codes();
     ctx.answerDialogs = "dismiss";
-    await page.locator("#theme-tiles .maker-tile").nth(1).click();
+    await page.locator(`[data-theme-name="${first.name}"]`).click();
     check(ctx.dialogs.at(-1)?.message.startsWith("Discard the changes"), "no question");
     check(same(await codes(), before), "the changes are gone");
     ctx.answerDialogs = "accept";
-    await page.locator("#theme-tiles .maker-tile").nth(1).click();
+    await page.locator(`[data-theme-name="${first.name}"]`).click();
     check((await name.inputValue()) === "Late", await name.inputValue());
+    return page.locator("#theme-tiles");
+  });
+
+  await step("your themes are in a folder for each category, which stays closed", async () => {
+    const folder = (label) => page.locator("#theme-tiles details").filter({ has: page.locator("summary", { hasText: label }) });
+    const labels = await page.locator("#theme-tiles .summary-title").allTextContents();
+    check(labels.length === 2 && labels.includes("Evenings"), labels.join());
+    check(await folder("Evenings").locator(".theme-current").isVisible(), "the open theme's folder has no mark");
+    await folder("Evenings").locator("summary").click();
+    check(!(await folder("Evenings").locator(".maker-tile").first().isVisible()), "it didn't close");
+    const other = await freshPage();
+    await other.goto(`${base}/color-driver#themes`, { waitUntil: "networkidle" });
+    check((await other.locator("#theme-tiles details").count()) === 2, "no folders");
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("rgbmatrix.music-fft.closed-theme-folders.v1")).open.length === 1);
+    await folder("Evenings").locator("summary").click();
     return page.locator("#theme-tiles");
   });
 
@@ -243,7 +259,7 @@ export default async function (ctx) {
     await page.setViewportSize({ width: 340, height: 700 });
     await part.locator("summary", { hasText: "Fine tune" }).click();
     const wide = await page.evaluate(() => [...document.querySelectorAll("main *")].filter((item) => item.offsetParent
-      && !item.closest(".maker-tiles") && item.getBoundingClientRect().right > innerWidth + 1).map((item) => item.id || item.className));
+      && item.getBoundingClientRect().right > innerWidth + 1).map((item) => item.id || item.className));
     check(!wide.length && (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), wide.join());
     await page.screenshot({ path: `${process.env.TMPDIR || "/tmp"}/maker_small.png`, fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -255,7 +271,7 @@ export default async function (ctx) {
     const place = await wheelAt();
     await page.getByLabel("On the display").check();
     check((await wheelAt()) === place, `the wheel moved from ${place} to ${await wheelAt()}`);
-    check(await page.locator("#wheel-box.idle").isVisible() && !(await page.locator("#theme-bar").isVisible()), "the wheel works with nothing to steer");
+    check(await page.locator("#wheel-box.idle").isVisible() && !(await button("Generate").isVisible()), "the wheel works with nothing to steer");
     check(!(await part.isVisible()) && (await page.locator("#display").isVisible()), "the parts didn't change");
     await page.getByLabel("A theme", { exact: true }).check();
     check((await wheelAt()) === place, "the wheel moved back elsewhere");

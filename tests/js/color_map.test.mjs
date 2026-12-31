@@ -11,7 +11,7 @@ const {structure} = read('../../matrix_controller/static/fft_catalog.json');
 
 const point = (hue, strength = 1, light = 1) => ({hue, strength, light});
 const look = changes => ({points: [point(250)], top: 'same', top_distance: 50, scheme: 'neighbors', distance: 50,
-  complement: false, angles: [-50, 50, 180], bottom_dim: 0, ...changes});
+  complement: false, angles: [-50, 50, 180], bottom_dim: 0, blend: [0, 0.5, 1], ...changes});
 const near = (value, expected, by, message) => assert.ok(Math.abs(value - expected) <= by, `${message}: ${value} for ${expected}`);
 
 test('the wheel has the panel\'s colors', () => {
@@ -110,6 +110,20 @@ test('free starts from the last scheme with no dot on another, and going back dr
   assert.deepEqual(map.withShade(look(), 1, {light: 0.5}).points, [point(250, 1, 0.5)]);
 });
 
+test('the ends of a blend stay in order, and the crossover keeps its share between them', () => {
+  const moved = (blend, index, at) => map.withPlace(look({blend}), index, at).blend;
+  assert.deepEqual(moved([0, 0.5, 1], 0, 0.4), [0.4, 0.7, 1]);
+  assert.deepEqual(moved([0, 0.25, 1], 2, 0.6), [0, 0.15, 0.6]);
+  assert.deepEqual(moved([0.2, 0.5, 0.8], 1, 0.7), [0.2, 0.7, 0.8]);
+  assert.deepEqual(moved([0.2, 0.5, 0.8], 1, 0.9), [0.2, 0.8, 0.8]);
+  assert.deepEqual(moved([0.2, 0.5, 0.8], 0, 0.9), [0.8, 0.8, 0.8]);
+  assert.deepEqual(moved([0.8, 0.8, 0.8], 0, -1), [0, 0.4, 0.8]);
+  assert.deepEqual(moved([0.8, 0.8, 0.8], 2, 3), [0.8, 0.9, 1]);
+  assert.ok(map.isEven(look()) && !map.isEven(look({blend: [0, 0.4, 1]})));
+  assert.deepEqual(map.placeColors(look({top: 'white'})), [point(250), point(250, 0.5), point(250, 0)]);
+  assert.deepEqual(map.placeColors(look({top: 'neighbors'})).map(({hue}) => hue), [250, 275, 300]);
+});
+
 test('names say the hue, the strength, and the light', () => {
   assert.equal(map.nameOf(point(630)), 'blue');
   assert.equal(map.nameOf(point(55, 0.3)), 'soft orange');
@@ -124,11 +138,11 @@ test('only a visible bars layer can take a part, and the document changes just t
   const running = {...structure, layers: [bars, {...bars, layer_id: 'b', visible: false},
     {...bars, layer_id: 'c', layer_type: 'clock', settings: {}}]};
   assert.deepEqual(map.partLayers(running), [{index: 0, name: bars.layer_id, theme: bars.settings.theme}]);
-  const document = map.changedDocument(running, {layer: 0, theme: 'display_main'});
+  const document = map.changedDocument(running, {layer: 0, theme: 'display_color_1'});
   assert.deepEqual(Object.keys(document).sort(), ['colors', 'layers', 'output_backend']);
-  assert.equal(document.layers[0].settings.theme, 'display_main');
+  assert.equal(document.layers[0].settings.theme, 'display_color_1');
   assert.equal(document.layers[1].settings.theme, bars.settings.theme);
   assert.deepEqual(document.colors, structure.colors);
-  assert.equal(bars.settings.theme === 'display_main', false);
+  assert.equal(bars.settings.theme === 'display_color_1', false);
   assert.deepEqual(map.changedDocument(running, {colors: {source: 'map'}}).colors, {...structure.colors, source: 'map'});
 });

@@ -11,8 +11,6 @@ layer's brightness. Sources that stand still are worked out once, when the plan 
 Those that move (a cover's colors, the notes', the cycling themes) are looked at again at most
 every ``STEP_SECONDS``.
 
-The themes' names are from before the colors had numbers: saved scenes and layers have them.
-
 No NumPy here: the web service imports this package.
 """
 import math
@@ -26,8 +24,8 @@ from .harmony import NEIGHBORS, OPPOSITE, SAME_FAMILY, SCHEMES, Harmony, turns_o
 from .live import LUT_SIZE, OVERFLOW_LAYERS, LiveTheme, Table
 from .oklab import RGB, to_rgb
 
-COLOR1, COLOR2 = "display_main", "display_support"
-COLOR3, COLOR4 = "display_accent", "display_accent2"
+COLOR1, COLOR2 = "display_color_1", "display_color_2"
+COLOR3, COLOR4 = "display_color_3", "display_color_4"
 PART_NAMES = (COLOR1, COLOR2, COLOR3, COLOR4)
 
 STEP_SECONDS = 0.05  # between two looks at a source that moves

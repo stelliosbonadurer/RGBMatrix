@@ -6,7 +6,7 @@
 import {api} from './api.js';
 import {CENTER, DISC, RING_IN, dial, isDark, mark, onDisc, onRing, svg} from './color_wheel.js';
 import {announceSaved, onSaved, onShownAgain} from './fft_saved_assets.js';
-import {badgeTile, categoryDisclosures} from './fft_theme_picker.js';
+import {badgeTile, categoryDisclosures, categoryMemory} from './fft_theme_picker.js';
 import * as map from './programs/color_map.js';
 import * as themes from './programs/fft_themes.js';
 import * as maker from './programs/theme_maker.js';
@@ -207,16 +207,25 @@ function buildSliders() {
   }
 }
 
+// Your themes in a folder for each category. This list remembers the closed ones, so a new
+// folder is open.
+const closed = categoryMemory({memoryKey: 'rgbmatrix.music-fft.closed-theme-folders.v1'});
+const folderMemory = {isOpen: key => !closed.isOpen(key), setOpen: (key, open) => closed.setOpen(key, !open), subscribe: closed.subscribe};
+let folders = null;
+
 function drawTiles() {
   const tile = (name, text, tile_) => h('button', {type: 'button', className: 'maker-tile', 'data-theme-name': name,
     'aria-pressed': String(name ? origin !== null && meta.name === name : origin === null)}, tile_, h('span', {}, text));
-  const kept = $('tiles').scrollLeft;
-  $('tiles').replaceChildren(tile('', 'New', h('i', {'aria-hidden': 'true'}, '+')), ...saved().map(theme => {
+  folders?.dispose();
+  const groups = themes.groupThemes(saved());
+  folders = categoryDisclosures(groups, theme => {
     const badge = h('i', {'aria-hidden': 'true'});
     badge.style.background = themes.gradientCss(theme.stops, theme.axis);
     return tile(theme.name, themes.displayName(theme), badge);
-  }));
-  $('tiles').scrollLeft = kept;
+  }, {memory: folderMemory, label: 'Your themes'});
+  const holder = origin === null ? null : themes.groupOf(groups, meta?.name);
+  for (const {group, mark: badge} of folders.groups) badge.hidden = group !== holder;
+  $('tiles').replaceChildren(tile('', 'New', h('i', {'aria-hidden': 'true'}, '+')), folders.element);
 }
 
 const listName = index => (index ? `Overflow ${index}` : 'Main');
@@ -673,12 +682,29 @@ export function show(pageWheel, linked = '') {
   refresh();
 }
 
-// Starts a theme from the colors the display's bars have, bottom to top. False: kept the old one.
-export async function openColors(colors) {
+// Saves colors the display shows as a new theme, and gives that. What is open here stays.
+export async function saveColors(stops) {
   await (started ||= start(''));
+  for (let again = false; ; again = true) {
+    if (!file || again) took(await api.programFile(PROGRAM, themes.FILE_NAME));
+    if (file.error) throw new Error(`The saved themes can't be used: ${file.error}`);
+    const theme = maker.themeOfColors(stops, saved());
+    const next = maker.withTheme(file.document, theme);
+    const problem = maker.problemOf(next, theme);
+    if (problem) throw new Error(problem);
+    try {
+      await put(next);
+      return theme;
+    } catch (error) {
+      if (error.status !== 409 || again) throw error; // another page saved meanwhile: once more
+    }
+  }
+}
+
+// Opens a saved theme. False: the changes to the open one were kept instead.
+export function openTheme(name) {
   if (!maySwitch()) return false;
-  open({...themes.newTheme(saved()), display_name: '',
-    stops: colors.map((rgb, index) => ({position: index / (colors.length - 1), color: rgb}))}, false);
+  openLinked(name);
   drawTiles();
   return true;
 }

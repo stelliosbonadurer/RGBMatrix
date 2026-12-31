@@ -187,6 +187,32 @@ export function topAngle({top, top_distance: distance, points}) {
 
 export const topPoint = look => look.points[1] || {...look.points[0], ...(look.top === 'white' ? {strength: 0, light: 1} : {}),
   hue: wrap(look.points[0].hue + topAngle(look))};
+// ---- Where up the bars the bottom's color goes over into the top's --------------------------
+// `blend`: only the bottom's up to the first place, only the top's from the last, and halfway
+// between them at the second.
+
+export const EVEN = [0, 0.5, 1];
+export const isEven = ({blend}) => blend.every((place, index) => place === EVEN[index]);
+const round3 = value => Math.round(value * 1000) / 1000;
+const between = (value, low, high) => Math.min(high, Math.max(low, value));
+
+// One place moved. The crossover stays between the ends, and keeps its share of the way
+// between them when one of those moves.
+export function withPlace(look, index, at) {
+  const [first, half, last] = look.blend;
+  if (index === 1) return {...look, blend: [first, round3(between(at, first, last)), last]};
+  const share = last > first ? (half - first) / (last - first) : 0.5;
+  const ends = index === 0 ? [round3(between(at, 0, last)), last] : [first, round3(between(at, first, 1))];
+  return {...look, blend: [ends[0], round3(ends[0] + share * (ends[1] - ends[0])), ends[1]]};
+}
+
+// Color 1 at the three places: the bottom's, halfway, and the top's.
+export function placeColors(look) {
+  const [bottom, top] = [look.points[0], topPoint(look)];
+  return [bottom, {hue: bottom.hue + topAngle(look) / 2, strength: (bottom.strength + top.strength) / 2,
+    light: (bottom.light + top.light) / 2}, top];
+}
+
 // The colors with a hue of their own, as [name, hue]: at the bottom of their bars.
 export function partHues(look) {
   const turns = turnsOf(look);

@@ -3,9 +3,9 @@
 The map is a wheel of hue (OKLab's, in degrees), with a disc of shades: the strength, from
 white, 0, to the strongest color the panel has, 1, and the light, down to a deep tone.
 The bars run from the bottom point's color to the top point's. A ``Look`` is all that can be
-chosen: the bottom point, how the top one follows from it (or a point of its own), how much
-darker the bars are at the bottom, and the scheme that turns both points for Colors 2 to 4
-(``harmony.py``).
+chosen: the bottom point, how the top one follows from it (or a point of its own), where up
+the bars one goes over into the other, how much darker the bars are at the bottom, and the
+scheme that turns both points for Colors 2 to 4 (``harmony.py``).
 
 A ``State`` is a value: each point's move, and the turns', from where to where, since
 when, and how. Everything shown follows from it and the time, so a steering command only
@@ -20,7 +20,7 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tu
 
 from .color_stops import ColorStop, build_lut
 from .harmony import (
-    DISTANCE, FREE, OPPOSITE, SAME, WHITE, Harmony, Turns, top_angle, turns_of,
+    DISTANCE, FREE, SAME, WHITE, Harmony, Turns, top_angle, turns_of,
 )
 from .live import LUT_SIZE, RGB, Table
 from .notes import OVERFLOW_WHITE
@@ -42,6 +42,9 @@ DIM_MAX = 0.6  # of the lightness, at the bottom of the bars
 SOFT_LIGHTNESS = 1.0  # without any strength: white
 DARKEST_RIM = 0.52  # pure blue is darker than this; the panel shows it better a little lighter
 WIDEST = 270.0  # degrees of hue between the two points, at rest
+# Places up the bars, 0 to 1: only the bottom's color up to the first, only the top's from the
+# last, and halfway between the two at the second.
+EVEN = (0.0, 0.5, 1.0)
 WARM_HUE, COOL_HUE = 55.0, 245.0  # orange and blue
 HUE_NUDGE, STRENGTH_NUDGE = 25.0, 0.2
 COLORED = 0.3  # a gray point gets this much strength when it is made warmer or cooler
@@ -131,6 +134,7 @@ class Look(NamedTuple):
     top_distance: float = DISTANCE
     harmony: Harmony = Harmony()
     bottom_dim: float = 0.0  # how much darker the bars are at the bottom
+    blend: Tuple[float, float, float] = EVEN
 
 
 class State(NamedTuple):
@@ -138,8 +142,13 @@ class State(NamedTuple):
     top: Move
     turns: Move
     dim: Move
+    blend: Move
     look: Look  # where all of it is going, or is
     home: Look  # the document's
+
+    @property
+    def moves(self) -> Tuple[Move, ...]:
+        return self[:5]  # type: ignore[return-value]
 
 
 def _turn(degrees: float) -> float:
@@ -170,7 +179,8 @@ def at_rest(home: Look) -> State:
     top = (bottom[0] + turn, *_top_shade(home))
     turns = turns_of(home.harmony)
     dim = (home.bottom_dim,)
-    return State(Move(bottom, bottom), Move(top, top), Move(turns, turns), Move(dim, dim), home, home)
+    return State(Move(bottom, bottom), Move(top, top), Move(turns, turns), Move(dim, dim),
+                 Move(home.blend, home.blend), home, home)
 
 
 def go(state: State, now: float, look: Look, seconds: float, way: str) -> State:
@@ -190,10 +200,7 @@ def go(state: State, now: float, look: Look, seconds: float, way: str) -> State:
             hue = start[0] + _turn(look.points[1][0] - start[0])
             top = Move(start, (_clear(hue, bottom.end[0], way), *look.points[1][1:]), now, seconds, way)
     else:
-        angle = top_angle(look.top, look.top_distance)
-        if look.top == OPPOSITE and state.top.end[0] < state.bottom.end[0]:
-            angle = -angle  # the same place, on the side where the top is already
-        end = (bottom.end[0] + angle, *_top_shade(look))
+        end = (bottom.end[0] + top_angle(look.top, look.top_distance), *_top_shade(look))
         if any(abs(a - b) > 0.001 for a, b in zip(end, top.end)):
             top = Move(top.at(now)[0], end, now, seconds, way)
     target = turns_of(look.harmony)
@@ -203,7 +210,10 @@ def go(state: State, now: float, look: Look, seconds: float, way: str) -> State:
     dim = state.dim
     if abs(dim.end[0] - look.bottom_dim) > 0.001:
         dim = Move(dim.at(now)[0], (look.bottom_dim,), now, seconds, way)
-    return State(bottom, top, turns, dim, look, state.home)
+    blend = state.blend
+    if any(abs(a - b) > 0.0001 for a, b in zip(look.blend, blend.end)):
+        blend = Move(blend.at(now)[0], look.blend, now, seconds, way)
+    return State(bottom, top, turns, dim, blend, look, state.home)
 
 
 def nudged(
@@ -237,8 +247,9 @@ def sent_home(state: State, now: float, seconds: float, way: str) -> State:
 
 
 def _same_points(one: Look, other: Look) -> bool:
-    return (one.top, one.top_distance, one.bottom_dim, len(one.points)) == (
-        other.top, other.top_distance, other.bottom_dim, len(other.points)) and all(_near(a, b) for a, b in zip(one.points, other.points))
+    return (one.top, one.top_distance, one.bottom_dim, one.blend, len(one.points)) == (
+        other.top, other.top_distance, other.bottom_dim, other.blend, len(other.points)
+    ) and all(_near(a, b) for a, b in zip(one.points, other.points))
 
 
 def carried_over(home: Look, previous: State, now: float) -> State:
@@ -248,22 +259,32 @@ def carried_over(home: Look, previous: State, now: float) -> State:
     look = previous.look
     if not (_same_points(home, previous.home) or _same_points(home, look)):
         look = look._replace(points=home.points, top=home.top, top_distance=home.top_distance,
-                             bottom_dim=home.bottom_dim)
+                             bottom_dim=home.bottom_dim, blend=home.blend)
     if home.harmony not in (previous.home.harmony, look.harmony):
         look = look._replace(harmony=home.harmony)
     return go(previous, now, look, 0.0, CUT)._replace(home=home)
 
 
-def _gradient(bottom: Point, top: Point, shown: Tuple[float, float], dim: float) -> Tuple[Sequence[ColorStop], ...]:
+def _gradient(
+    bottom: Point, top: Point, shown: Tuple[float, float], dim: float, blend: Sequence[float],
+) -> Tuple[Sequence[ColorStop], ...]:
     """The colors from the foot of the bars to their top, and of each overflow layer."""
     (h0, s0, light0), (h1, s1, light1) = bottom, top
     light0, light1 = light0 * shown[0], light1 * shown[1]
     count = 3 if h0 == h1 else 9  # RGB between two far hues would be grayish
+    first, half, last = blend
+    parts = [index / (count - 1) for index in range(count)]
+    places = [(first + 2.0 * part * (half - first) if part <= 0.5
+               else half + (2.0 * part - 1.0) * (last - half), part) for part in parts]
+    if first > 0.0:
+        places.insert(0, (0.0, 0.0))
+    if last < 1.0:
+        places.append((1.0, 1.0))
     colors = []
-    for index in range(count):
-        place = index / (count - 1)
-        lightness, a, b = color_at(h0 + (h1 - h0) * place, s0 + (s1 - s0) * place)
-        light = light0 + (light1 - light0) * place
+    for exact, part in places:
+        place = round(exact, 4)
+        lightness, a, b = color_at(h0 + (h1 - h0) * part, s0 + (s1 - s0) * part)
+        light = light0 + (light1 - light0) * part
         level = (1.0 - dim * (1.0 - place)) * light
         colors.append((place, (lightness * level, a * level, b * level), light))
     return tuple(
@@ -293,9 +314,9 @@ class ColorMap:
         state = self.state
         if state is self._drawn and now < self._next:
             return
-        resting = all(move.part(now) >= 1.0 for move in state[:4])
+        resting = all(move.part(now) >= 1.0 for move in state.moves)
         self._drawn, self._next = state, math.inf if resting else now + STEP_SECONDS
-        self._now = tuple(move.at(now) for move in state[:4])
+        self._now = tuple(move.at(now) for move in state.moves)
         self._stops.clear()
         self._built.clear()
 
@@ -303,10 +324,11 @@ class ColorMap:
         """Color ``part`` + 1, worked out when a layer first asks: both points, turned."""
         stops = self._stops.get(part)
         if stops is None:
-            (bottom, shown0), (top, shown1), (turns, turning), ((dim,), _shown) = self._now
+            (bottom, shown0), (top, shown1), (turns, turning), ((dim,), dimming), (blend, blending) = self._now
             turn, shown = (turns[part - 1], turning) if part else (0.0, 1.0)
+            shown = min(shown, dimming, blending)
             stops = _gradient((bottom[0] + turn, *bottom[1:]), (top[0] + turn, *top[1:]),
-                              (shown0 * shown, shown1 * shown), dim)
+                              (min(shown0, shown), min(shown1, shown)), dim, blend)
             self._stops[part] = stops
         return stops
 
@@ -320,7 +342,7 @@ class ColorMap:
 
 
 __all__ = [
-    "AROUND", "BOTH", "BOTTOM", "COOLER", "CUT", "ColorMap", "DIM_MAX", "DIP", "LIGHT_MIN", "Look",
+    "AROUND", "BOTH", "BOTTOM", "COOLER", "CUT", "ColorMap", "DIM_MAX", "DIP", "EVEN", "LIGHT_MIN", "Look",
     "MOVE_SECONDS_MAX", "Move", "NUDGES", "Point", "RGB", "State", "TOP", "WARMER",
     "WAYS", "WHICH", "at_rest", "carried_over", "color_at", "go", "nudged", "point_of", "sent_home",
 ]

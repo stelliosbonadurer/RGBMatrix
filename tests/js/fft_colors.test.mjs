@@ -28,7 +28,7 @@ test('a scene without colors gets the defaults silently, and one with a lost the
   assert.deepEqual(plain.colors, info.colors);
   assert.equal(presets.hasChanges(plain.changes), false);
   const lost = presets.reconcile({backend: 'direct', layers: [], colors: {...info.colors, theme: 'my_gone',
-    rotation_themes: ['warm', 'my_lost', 'display_main']}}, info);
+    rotation_themes: ['warm', 'my_lost', 'display_color_1']}}, info);
   assert.equal(lost.colors.theme, 'ocean');
   assert.deepEqual(lost.colors.rotation_themes, ['warm']);
   const note = presets.reconcileNote('X', lost.changes);
@@ -38,8 +38,8 @@ test('a scene without colors gets the defaults silently, and one with a lost the
 });
 
 test('an older scene keeps what was picked on the map, and only gets the setting it lacks', () => {
-  const {bottom_dim: _new, ...older} = {...info.colors, source: 'map', points: [{hue: 1, strength: 0.9, light: 1}], top: 'white'};
-  assert.deepEqual(colors.reconcileColors(older, info).colors, {...older, bottom_dim: 0});
+  const {bottom_dim: _new, blend: _newer, ...older} = {...info.colors, source: 'map', points: [{hue: 1, strength: 0.9, light: 1}], top: 'white'};
+  assert.deepEqual(colors.reconcileColors(older, info).colors, {...older, bottom_dim: 0, blend: [0, 0.5, 1]});
   assert.deepEqual(colors.reconcileColors({...older, points: 'x'}, info).colors.points, info.colors.points);
 });
 
@@ -59,9 +59,9 @@ test('colors go in scenes and structures, not in a saved layer, and count as cha
 test('a layer has a part through its theme, or its particles while they show', () => {
   const has = settings => colors.takesPart(bars(settings), info);
   assert.equal(has({}), false);
-  assert.equal(has({theme: 'display_support'}), true);
-  assert.equal(has({particle_theme: 'display_accent', particle_color: 'theme', particles_enabled: true}), true);
-  assert.equal(has({particle_theme: 'display_accent', particle_color: 'theme', particles_enabled: false}), false);
+  assert.equal(has({theme: 'display_color_2'}), true);
+  assert.equal(has({particle_theme: 'display_color_3', particle_color: 'theme', particles_enabled: true}), true);
+  assert.equal(has({particle_theme: 'display_color_3', particle_color: 'theme', particles_enabled: false}), false);
   assert.equal(colors.colorsSummary({...info.colors, theme: 'warm', rotation_enabled: true, rotation_themes: ['ocean', 'warm']}, info, 2),
     'warm + 1 · Adjacent · 2 layers');
   assert.equal(colors.colorsSummary(info.colors, info, 0), 'ocean · Adjacent · not used');
@@ -71,13 +71,13 @@ test('a part hides the layer\'s own rotation', () => {
   const fields = descriptorOf('current-bars').fields;
   const shown = (name, settings) => fft.isShown(fields.find(field => field.name === name), bars(settings).settings, fields);
   assert.equal(shown('rotation_enabled', {}), true);
-  assert.equal(shown('rotation_enabled', {theme: 'display_main'}), false);
-  assert.equal(shown('rotation_seconds', {theme: 'display_main', rotation_enabled: true}), false);
+  assert.equal(shown('rotation_enabled', {theme: 'display_color_1'}), false);
+  assert.equal(shown('rotation_seconds', {theme: 'display_color_1', rotation_enabled: true}), false);
   assert.equal(shown('rotation_seconds', {rotation_enabled: true}), true);
 });
 
 test('a part needs the song and a relaunch when the shared colors do', () => {
-  const part = bars({theme: 'display_accent'});
+  const part = bars({theme: 'display_color_3'});
   const needs = (extra, layer = part) => song.needsSong(layer, info, {...info.colors, ...extra});
   assert.equal(needs({}), false);
   assert.equal(needs({theme: 'album'}), true);
@@ -101,7 +101,7 @@ test('errors, fallbacks, and theme references name the display colors', () => {
 
 test('what the Color Driver placed travels with the colors, and its theme asks for nothing', () => {
   const placed = {points: [{hue: 10, strength: 1, light: 1}, {hue: 200, strength: 0.5, light: 0.6}], top: 'free',
-    top_distance: 30, angles: [-10, 20, 30], bottom_dim: 0.3};
+    top_distance: 30, angles: [-10, 20, 30], bottom_dim: 0.3, blend: [0.1, 0.2, 0.9]};
   assert.deepEqual(colors.placedNames(info).sort(), Object.keys(placed).sort());
   const kept = value => colors.reconcileColors({...info.colors, ...value}, info).colors;
   assert.deepEqual(kept(placed), {...info.colors, ...placed});
@@ -112,8 +112,8 @@ test('what the Color Driver placed travels with the colors, and its theme asks f
   assert.deepEqual(colors.reconcileColors({theme, scheme}, info).colors, info.colors);
   const mapped = {...info.colors, source: 'map', theme: 'album', rotation_enabled: true, rotation_themes: ['warm'], rotation_change: 'song'};
   assert.equal(colors.colorsSummary(mapped, info, 1), 'Color map · 1 layer');
-  assert.equal(song.needsSong(bars({theme: 'display_main'}), info, mapped), false);
-  assert.equal(song.needsSong(bars({theme: 'display_main'}), info, {...mapped, source: 'theme'}), true);
+  assert.equal(song.needsSong(bars({theme: 'display_color_1'}), info, mapped), false);
+  assert.equal(song.needsSong(bars({theme: 'display_color_1'}), info, {...mapped, source: 'theme'}), true);
   const {fields} = colors.colorsDescriptor(info);
   assert.deepEqual(fields.filter(field => fft.isShown(field, mapped, fields)).map(field => field.name), ['source']);
   assert.deepEqual(library.presetFacts({structure: {colors: mapped, layers: []}}).find(([label]) => label === 'Display colors'),
