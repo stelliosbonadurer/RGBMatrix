@@ -7,6 +7,7 @@ import http.client
 import io
 import json
 import tempfile
+import socket
 import threading
 import unittest
 import urllib.error
@@ -635,9 +636,9 @@ class WebServiceTests(unittest.TestCase):
 
     def test_largest_weighted_structure_fits_the_web_and_launch_bounds(self) -> None:
         # web-control-refactor M2 AC 8: weight_points[k].weight sits at depth 6
-        # of _bounded_runtime_value's 8, and 16 points stay under the 48-item cap.
+        # of _bounded_runtime_value's 8, and 16 points stay under the 64-item cap.
         # fft-level-controls M4: a layer's settings (46 keys with
-        # the particle and analysis settings) stay under the 48-field cap on every object.
+        # the particle and analysis settings) stay under the 64-field cap on every object.
         document = self._largest_structure_document()
         settings = document["layers"][0]["settings"]
         self.assertEqual(len(settings), 46)
@@ -663,6 +664,21 @@ class WebServiceTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(self.supervisor.runtime_commands[-1]["args"], document)
+
+    def test_a_snapshot_of_the_largest_structure_crosses_the_control_socket(self) -> None:
+        """Its settings' descriptions go with it, which 64 KiB had no room for."""
+        from matrix_controller.runtime_transport import _json_frame, _read_frame
+
+        structure = json.loads(FFT_CATALOG_PATH.read_text(encoding="utf-8"))["structure"]
+        message = {"structure": {**structure, **self._largest_structure_document()}}
+        frame = _json_frame(message)
+        self.assertGreater(len(frame), 64 * 1024)
+        near, far = socket.socketpair()
+        with near, far:
+            sender = threading.Thread(target=near.sendall, args=(frame,))
+            sender.start()
+            self.assertEqual(_read_frame(far, 5.0), message)
+            sender.join(timeout=5)
 
     def test_runtime_structure_batch_passes_existing_action_bounds(self) -> None:
         status, _body = self.request(

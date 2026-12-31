@@ -66,7 +66,7 @@ from .supervisor import VisualizationSupervisor
 MAX_REQUEST_BYTES = 64 * 1024
 # Fields per object and items per list in a runtime command or launch structure. A
 # sanity bound: the byte caps and the child's own validator are the real limits.
-MAX_RUNTIME_CHANGES = 48
+MAX_RUNTIME_CHANGES = 64
 MAX_RUNTIME_PATH_LENGTH = 256
 MAX_RUNTIME_ACTION_LENGTH = 128
 MAX_RUNTIME_TARGET_LENGTH = 256

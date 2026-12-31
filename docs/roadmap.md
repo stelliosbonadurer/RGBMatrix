@@ -59,14 +59,13 @@ steering from the phone, and layers whose colors match. Order, limits, and open 
 
 ## 64 custom themes and the snapshot size
 
-Low (64 themes), medium (message size). A running FFT's snapshot must fit one 64 KiB
-control frame and carries every custom theme's stops twice (`badge` and
-`copy_source`, `themes/registry.py`). Estimated at `df00618`: 32 themes of 8 colors
-with two 4-color overflow lists is 54,617 bytes; 64 themes of 5 colors is 69,785 bytes
-(too big). A themes file near its 48 KiB limit can exceed the frame at 32 themes; from
-reading the code, the send then fails outside its error handling and closes the
-control connection (not reproduced). Next: reproduce with a local child, then send
-the stops once before raising the limit.
+Low. A running FFT's snapshot must fit one control frame, 128 KiB since 2026-12-30, and
+carries every custom theme's stops twice (`badge` and `copy_source`, `themes/registry.py`).
+Estimated at `df00618`: 32 themes of 8 colors with two 4-color overflow lists is 54,617
+bytes; 64 themes of 5 colors is 69,785 bytes. Both now leave the settings' descriptions
+(39 KB) room, but not the longest 8 layers too (28 KB) in the 64-theme case. From reading
+the code, a snapshot over the frame fails outside its error handling and closes the control
+connection (not reproduced). Next, before raising the theme limit: send the stops once.
 
 ## Phone location over HTTPS
 

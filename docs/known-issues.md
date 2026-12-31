@@ -55,12 +55,13 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
   fft-level-controls M3 the floor is −65 dBFS before weighting, which is higher than
   before for a projection's heavily weighted top end and lower for its bottom end.
   Not yet seen on the panel (M5).
-- Every object in a runtime command is capped at 48 fields (`MAX_RUNTIME_CHANGES`,
+- Every object in a runtime command is capped at 64 fields (`MAX_RUNTIME_CHANGES`,
   `matrix_controller/web_service.py`), and a layer's settings are one object, so
-  the 46 `current-bars` settings count toward it. The nearer limit is the 64 KiB
-  frame a running FFT's snapshot must fit: descriptions of the settings take 39 KB of it,
-  and 8 layers at their longest 28 KB, which is already over before custom themes. Real
-  setups are smaller (7 layers: about 9 KB) ([roadmap](roadmap.md#64-custom-themes-and-the-snapshot-size)).
+  the 46 `current-bars` settings count toward it. The 32 KiB launch structure
+  is about as near: 8 layers at their longest use 28 KB, and each new setting adds up to
+  about 0.25 KB. A running FFT's snapshot must fit a 128 KiB frame (64 KiB until
+  2026-12-30): descriptions of the settings take 39 KB of it, those layers 28 KB, and
+  custom themes the rest ([roadmap](roadmap.md#64-custom-themes-and-the-snapshot-size)).
   `test_web_service`'s largest-structure test builds from the catalog and fails first
   when a new setting would cross the field cap or the 32 KiB launch structure.
 - No audio source-loss detection or reopen. A dropped mic or phone can freeze or stop

@@ -54,9 +54,9 @@ on which analyzer to build next, this one wins (the user's decision, 2026-12-30)
 
 ## What the design must respect
 
-- **Settings are nearly full.** A layer's settings hold at most 48 fields and 46 are used,
+- **Settings are bounded.** A layer's settings hold at most 64 fields and 46 are used,
   so shared color settings belong beside the layers in the structure, not in each layer.
-  The running snapshot must also fit 64 KiB.
+  The launch structure must also fit 32 KiB, and the running snapshot 128 KiB.
 - **Edits restart dynamic colors.** An edit rebuilds each layer's theme; bars, peaks,
   particles, and note colors carry over, other theme state doesn't. Rotation and steering must survive an edit.
 - **Steering and whole-structure updates.** [ADR-0005](../../decisions/0005-whole-structure-updates.md)

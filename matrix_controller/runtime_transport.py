@@ -34,7 +34,8 @@ from typing import Any, Callable, Mapping
 
 
 PROTOCOL_VERSION = 1
-MAX_FRAME_BYTES = 64 * 1024
+# A running FFT's snapshot carries its settings' descriptions (39 KB) beside its layers.
+MAX_FRAME_BYTES = 128 * 1024
 MAX_OPERATION_LENGTH = 64
 MAX_REQUEST_ID_LENGTH = 128
 DEFAULT_TIMEOUT_SECONDS = 1.0

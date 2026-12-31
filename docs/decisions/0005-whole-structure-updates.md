@@ -29,8 +29,8 @@ A layered runtime makes partial edits harder still.
 
 - Clients (the FFT page, `tools/fft_layers.py`) build from the snapshot's structure and
   capabilities, never from hardcoded copies, and send the complete document back.
-- Every object in a runtime command is capped at 48 fields (`MAX_RUNTIME_CHANGES`,
-  raised from 32 on 2026-12-29 for the particle settings), and a layer's settings are
+- Every object in a runtime command is capped at 64 fields (`MAX_RUNTIME_CHANGES`,
+  raised from 32 to 48 on 2026-12-29 for the particle settings and to 64 on 2026-12-30), and a layer's settings are
   one object. The byte limits are nearer; see [known issues](../known-issues.md).
 - The page owns the draft; stored shapes go through one reconcile path
   (`fft_presets.reconcile`) so the child can stay strict.
