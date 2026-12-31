@@ -50,7 +50,7 @@ export default async function (ctx) {
   const radio = (name, value) => page.locator(`input[name="${name}"][value="${value}"]`);
   const hues = (r) => r.look.points.map((point) => point.hue);
 
-  // The layer's line in Quick change, and picking a theme there.
+  // The layer's line in Quick Change, and picking a theme there.
   const line = page.locator('#layers [data-name="quick_theme"]').first();
   async function give(theme) {
     await line.locator(".theme-picker-button").click();
@@ -170,7 +170,7 @@ export default async function (ctx) {
     return main;
   });
 
-  await step("Quick change gives the layer a shared color, with the colors it has now", async () => {
+  await step("Quick Change gives the layer a shared color, with the colors it has now", async () => {
     check((await line.locator(".theme-picker-name").textContent()) === (await running()).layers[0].settings.theme, "another theme shows");
     await give("display_color_1");
     await page.locator("#unused").waitFor({ state: "hidden" });
@@ -432,18 +432,18 @@ export default async function (ctx) {
 
   await step("the sections and the legend close, and stay closed after a reload", async () => {
     const folds = page.locator("details.driver-fold");
-    check((await folds.evaluateAll((all) => all.map((one) => `${one.id} ${one.open}`).join())) === "legend-fold true,driver true,music true", "they aren't open at first");
+    check((await folds.evaluateAll((all) => all.map((one) => `${one.id} ${one.open}`).join())) === "legend-fold true,driver true,music true,match true", "they aren't open at first");
     check((await page.locator("#wheel-controls").locator("#schemes, #fine-tune, #shuffle, #home").count()) === 4, "the wheel's box hasn't all its controls");
-    for (const name of ["Mood Colors", "Follow the music"]) await page.getByRole("heading", { name, exact: true }).click();
+    for (const name of ["Mood Colors", "Follow the music", "Quick Change"]) await page.getByRole("heading", { name, exact: true }).click();
     await page.locator("#legend-fold > summary").click();
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem("rgbmatrix.color-driver.closed.v1") || "[]").length === 3);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("rgbmatrix.color-driver.closed.v1") || "[]").length === 4);
     await page.reload({ waitUntil: "networkidle" });
     await page.locator("#music").waitFor();
     check((await folds.evaluateAll((all) => all.filter((one) => one.open).length)) === 0, "one opened again");
     check(!(await page.locator("#legend").isVisible()) && !(await page.locator("#previews").isVisible()), "a closed one shows what is in it");
     check((await page.locator("#music-hint").textContent()) === "off", "the closed one doesn't say how it is set");
     await page.screenshot({ path: `${process.env.TMPDIR || "/tmp"}/driver_closed.png`, fullPage: true });
-    for (const name of ["Mood Colors", "Follow the music"]) await page.getByRole("heading", { name, exact: true }).click();
+    for (const name of ["Mood Colors", "Follow the music", "Quick Change"]) await page.getByRole("heading", { name, exact: true }).click();
     await page.locator("#legend-fold > summary").click();
     check(await page.locator("#previews").isVisible() && await page.locator("#legend").isVisible(), "one stays closed");
     return main;

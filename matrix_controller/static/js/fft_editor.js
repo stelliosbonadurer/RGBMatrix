@@ -24,7 +24,7 @@ import * as fftLayout from './programs/fft_layout.js';
 import * as presetRules from './programs/fft_presets.js';
 import * as songRules from './programs/fft_song.js';
 import * as fftThemes from './programs/fft_themes.js';
-import {createField, h} from './ui.js';
+import {createField, foldLongHelp, foldTip, h, withTip} from './ui.js';
 
 export const id = fft.id;
 
@@ -67,6 +67,7 @@ let editorCounter = 0;
 // `onChange` fires after every edit so program.js can redraw the bottom bar;
 // `onMessage(text, tone)` reports a launch that finished after its wait.
 export function createEditor({program, parameters, onChange, onMessage = () => {}}) {
+  foldLongHelp();
   const number = ++editorCounter;
   const sourceSpec = parameters.find(parameter => parameter.name === 'audio_source') ||
     {name: 'audio_source', choices: [], default: null};
@@ -134,13 +135,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   // What the source can use now (D-029): the bridge, and which phone streams.
   const sourceNote = h('p', {className: 'field-help', hidden: true});
   const runningLine = h('p', {className: 'meta', hidden: true});
+  const sourceHelp = h('p', {className: 'field-help'}, `${sourceSpec.description || 'Audio input.'} Changing it relaunches ${program.name}.`);
   const sourceField = h('div', {className: 'field'},
     h('div', {className: 'field-head'},
-      h('span', {className: 'field-label', id: `fft-source-${number}`}, 'Source'), sourceMarker),
+      h('span', {className: 'field-label', id: `fft-source-${number}`}, 'Source'), foldTip('Source', sourceHelp), sourceMarker),
     sourceChoices,
     runningLine,
     sourceNote,
-    h('p', {className: 'field-help'}, `${sourceSpec.description || 'Audio input.'} Changing it relaunches ${program.name}.`));
+    sourceHelp);
 
   // The analysis window (fft-analysis-window D-007): its choices read
   // "<samples> · <ms>" at the rate the page uses, so their labels are redrawn.
@@ -160,13 +162,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       choices.append(h('label', {className: 'choice'}, input, text));
     }
     const choiceName = choice => choiceLabel(choice, null);
+    const title = label[0].toUpperCase() + label.slice(1);
+    const helpList = h('ul', {className: 'field-help help-list'},
+      ...fft.helpBullets(help, specs[key]?.choices || [], choiceName).map(([name, text]) =>
+        h('li', {}, name ? h('strong', {}, `${name}: `) : null, text)));
     const element = h('div', {className: 'field'},
       h('div', {className: 'field-head'},
-        h('span', {className: 'field-label', id}, label[0].toUpperCase() + label.slice(1)), marker),
-      choices, line,
-      h('ul', {className: 'field-help help-list'},
-        ...fft.helpBullets(help, specs[key]?.choices || [], choiceName).map(([name, text]) =>
-          h('li', {}, name ? h('strong', {}, `${name}: `) : null, text))));
+        h('span', {className: 'field-label', id}, title), foldTip(title, helpList), marker),
+      choices, line, helpList);
     const refreshField = sampleRate => {
       for (const {input, choice, text} of inputs) {
         input.checked = choice === analyzer[key];
@@ -243,14 +246,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       outputError),
     outputNote);
 
-  // ---- Mood Colors (ADR-0015) --------------------------------------------------
+  // ---- Quick Change, and the Mood Colors (ADR-0015) ------------------------------
 
-  // What the layers show of the display's colors. It's collapsed, and hidden when the controller has none.
-  const colorsSummary = h('span', {className: 'summary-hint'});
+  // The same box as on the Colors page. It's collapsed, and hidden when the controller has no Mood Colors.
   const colorsMarker = h('span', {className: 'changed-marker', title: 'Unsent change', hidden: true}, '●');
   const colorsNote = h('p', {className: 'note', hidden: true}, colorRules.UNUSED);
   const colorsError = h('p', {className: 'field-error', role: 'alert', hidden: true});
-  // Quick change writes the layers' own Theme fields.
+  const noThemes = h('p', {className: 'meta', hidden: true}, 'No layer with a theme is showing.');
+  // It writes the layers' own Theme fields.
   const quick = createQuickChange({
     choices: layerType => fftThemes.themeChoices(info, layerType),
     metadata: layerType => labelled(fftThemes.themeMetadata(info, layerType)),
@@ -259,16 +262,13 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       edited();
     },
   });
-  const quickArea = h('div', {role: 'group', 'aria-labelledby': `fft-quick-colors-${number}`},
-    h('h3', {className: 'subsection-title', id: `fft-quick-colors-${number}`}, 'Quick change'),
-    h('p', {className: 'field-help'}, 'The theme of each layer that shows, top layer first. A change here is a change in the layer, and waits for the button at the bottom.'), quick.element);
+  const quickHelp = h('p', {className: 'field-help'}, 'The theme of each layer that shows, top layer first. Layers with a theme from Mood Colors match; set those under ',
+    h('a', {href: '/color-driver'}, 'Colors'), '. A change here is a change in the layer, and waits for the button at the bottom.');
   const colorsRow = h('details', {className: 'panel analyzer-row colors-row', hidden: true,
     onToggle: () => refreshQuick(readDraft())},
-    h('summary', {}, h('span', {className: 'summary-title'}, 'Mood Colors'), colorsMarker, colorsSummary),
-    h('p', {className: 'field-help'}, 'The layers with a theme from Mood Colors share Moods 1 to 4, so they match. Set them under ',
-      h('a', {href: '/color-driver'}, 'Colors'), '.'),
-    colorsNote, colorsError,
-    quickArea);
+    h('summary', {}, h('span', {className: 'summary-title'}, 'Quick Change'), colorsMarker),
+    foldTip('Quick Change', quickHelp), quickHelp,
+    colorsNote, colorsError, noThemes, quick.element);
   // The draft's shared colors, which the Colors page sets: here they only come from the running
   // FFT or a scene, and go with what is sent and saved. Null when the controller has none.
   let sharedColors = null;
@@ -291,10 +291,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const message = serverError?.target === 'colors' ? serverError.message : '';
     colorsError.textContent = message;
     colorsError.hidden = !message;
-    const count = draft.layers.filter(layer => colorRules.takesPart(layer, info)).length;
-    colorsNote.hidden = count > 0;
+    colorsNote.hidden = draft.layers.some(layer => colorRules.takesPart(layer, info));
     colorsMarker.hidden = Object.keys(draft.colors).every(name => sameJson(baseline.colors?.[name], draft.colors[name]));
-    colorsSummary.textContent = colorRules.colorsSummary(draft.colors, info, count, themeLabel);
   }
 
   // The swatches of Moods 1 to 4 show what the display has: the colors on this page, or where
@@ -346,7 +344,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       };
     });
     quick.draw(items);
-    quickArea.hidden = !items.length;
+    noThemes.hidden = items.length > 0;
   }
 
   // ---- Scenes and saved layers (D-063, D-070) ---------------------------------------------
@@ -643,11 +641,13 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       if (!disabledNow && !locked) restoreDefault(uid, field.name);
     });
 
+    const help = h('p', {className: 'field-help'}, field.help || '');
     const element = h('div', {className: 'field field-points', 'data-name': field.name},
-      h('div', {className: 'field-head'}, h('span', {className: 'field-label'}, field.label || field.name), marker),
+      h('div', {className: 'field-head'}, h('span', {className: 'field-label'}, field.label || field.name),
+        foldTip(field.label || field.name, help), marker),
       table,
       h('div', {className: 'point-actions'}, removeSelected, add, restore),
-      h('p', {className: 'field-help'}, field.help || ''),
+      help,
       error);
 
     return {
@@ -780,16 +780,22 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       if (section.id === 'range' && section.fields.some(field => field.name === fftLayout.GRAPH_FIELDS.floor)) {
         for (const part of fft.BARS_RANGE_PARTS) {
           const fieldsBox = h('div', {className: 'fields'});
+          const help = h('p', {className: 'field-help'}, part.help);
           const element = h('div', {className: 'layer-part', 'data-part': part.id},
-            h('h4', {className: 'subsection-title'}, part.label),
-            h('p', {className: 'field-help'}, part.help),
+            withTip(h('h4', {className: 'subsection-title'}, part.label), foldTip(part.label, help)),
+            help,
             fieldsBox);
           parts.set(part.id, {element, fieldsBox});
           partElements.set(part.id, element);
           container.append(element);
         }
       }
-      if (section.help) container.append(h('p', {className: 'field-help section-intro'}, section.help));
+      if (section.help) {
+        const help = h('p', {className: 'field-help section-intro'}, section.help);
+        const tip = foldTip(section.label, help);
+        if (tip) disclosure.firstChild.after(tip); // on the section's own line, and only while it is open
+        container.append(help);
+      }
       const boxFor = field => (parts.size ? parts.get(fft.rangePartOf(field.name)).fieldsBox : container);
       disclosure.open = rememberedSections[section.id];
       disclosure.addEventListener('toggle', () => {
@@ -818,7 +824,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         const allButton = h('button', {type: 'button', className: 'button secondary small',
           'aria-label': 'Calibrate every layer\'s noise floor'}, 'Calibrate all');
         const note = h('p', {className: 'field-help', role: 'status'},
-          'Keep the room quiet while the running layer listens for 10 seconds.');
+          'Keep the room quiet: it listens for 10 seconds.');
         button.addEventListener('click', () => calibrateNoiseFloor(uid));
         allButton.addEventListener('click', () => calibrateNoiseFloor(uid, {all: true}));
         // First in the Noise floor part: calibrate, then fine-tune below.
@@ -900,7 +906,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     graph.strip.after(pair);
     pair.append(min.element, max.element);
     // Min and Max Hz explain themselves; without help text the two boxes match.
-    for (const field of [min, max]) field.element.querySelector('.field-help')?.remove();
+    for (const field of [min, max]) {
+      for (const part of field.element.querySelectorAll('.field-help, .tip-button')) part.remove();
+    }
     if (scale) pair.after(scale.element);
     // The detail view draws each bar at its weight, so it heads the Weighting part.
     points.element.before(graph.detail);
@@ -1957,8 +1965,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         row.calibrator.allButton.hidden = calibratableUids().length < 2;
         const text = running ? '' : result?.message;
         row.calibrator.note.textContent = text || target.error ||
-          (mine?.all && running ? 'Keep the room quiet while every layer listens for 10 seconds.'
-            : 'Keep the room quiet while the running layer listens for 10 seconds.');
+          (mine?.all && running ? 'Keep the room quiet: every layer listens for 10 seconds.'
+            : 'Keep the room quiet: it listens for 10 seconds.');
         row.calibrator.note.classList.toggle('field-error', !running && result?.state === 'error');
         row.calibrator.note.classList.toggle('field-warning', !running && result?.state === 'warning');
       }

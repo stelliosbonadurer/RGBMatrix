@@ -32,6 +32,11 @@ const MOMENTS = {
   moods: () => 'One of the moods marked here, by chance, but never the same twice in a row. It takes only their colors: Follow the music stays as you set it.',
 };
 
+const HUES = {
+  tone: 'Bright sound turns the colors toward orange, dark sound toward blue.',
+  notes: 'Toward the color of the strongest note, the same colors as in the theme notes. With Stay, on from note to note round the wheel.',
+};
+
 // `change(colors, wait)` sends the settings, `freeze(on)` the command. `allMoods()` are the ones that
 // big moments can go to.
 export function createMusic({change, freeze, allMoods}) {
@@ -131,7 +136,7 @@ export function createMusic({change, freeze, allMoods}) {
         colors[setting] && colors[returns] && !(name === 'tone' && colors.music_hue === 'notes'));
       $('music-hint').textContent = usable ? $('music-influence-value').textContent : '';
       const isUsed = usable && colors.music_influence > 0;
-      $('music-parts').hidden = !isUsed;
+      $('music-parts').hidden = $('music-after-help').hidden = !isUsed;
       for (const [name, [setting, returns]] of Object.entries(PARTS)) {
         $(`music-${name}`).checked = colors[setting];
         pick(`${name}-after`, colors[returns] ? 'returns' : 'stays');
@@ -144,7 +149,7 @@ export function createMusic({change, freeze, allMoods}) {
       pick('hue-by', colors.music_hue);
       for (const input of radios('hue-by')) input.disabled = !colors.music_tone;
       $('music-by-tone').hidden = colors.music_hue !== 'tone';
-      $('music-by-notes').hidden = colors.music_hue !== 'notes';
+      $('music-hue-help').textContent = HUES[colors.music_hue];
       const to = colors.music_moments_to;
       pick('moments-to', to);
       for (const input of radios('moments-to')) input.disabled = !colors.music_moments;

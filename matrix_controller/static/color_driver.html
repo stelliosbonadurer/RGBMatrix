@@ -25,7 +25,11 @@
 
   <main class="page driver-page">
     <section class="panel" aria-labelledby="driver-title">
-      <h1 id="driver-title">Color Driver</h1>
+      <div class="tip-head"><h1 id="driver-title">Color Driver</h1><button type="button" class="tip-button" aria-label="About the wheel" aria-controls="wheel-help"></button></div>
+      <div id="wheel-help" class="field-help tip-text">
+        <p>Drag a dot, or tap a color. Ring: hue. Disc: softer to stronger, brighter to deeper.</p>
+        <p id="buttons-help" hidden><b>Shuffle</b> picks new colors that fit the scheme. <b>Random</b> picks any at all, each by itself, so the scheme becomes Free. <b>Reset</b> goes back to the colors of the launch, or of the scene or mood that was loaded last.</p>
+      </div>
       <div class="picks" role="radiogroup" aria-label="What the wheel colors">
         <label><input type="radio" name="mode" value="display" checked> <span>Live edit</span></label>
         <label><input type="radio" name="mode" value="theme"> <span>Theme creator</span></label>
@@ -62,7 +66,7 @@
           <div id="sliders"></div>
           <div class="wheel-only">
             <div class="field-pair">
-              <div class="field"><label class="field-label" for="time">Time</label><select id="time"></select></div>
+              <div class="field"><div class="field-head"><label class="field-label" for="time">Time</label><button type="button" class="tip-button" aria-label="About Time and Way" aria-controls="time-help"></button></div><select id="time"></select></div>
               <div class="field"><label class="field-label" for="way">Way</label>
                 <select id="way">
                   <option value="around">Around</option>
@@ -70,7 +74,7 @@
                   <option value="cut">Cut</option>
                 </select></div>
             </div>
-            <p class="field-help">How the colors go to new ones: with Shuffle, Random, Reset, Transition, and moods.</p>
+            <p id="time-help" class="field-help">How the colors go to new ones: with Shuffle, Random, Reset, Transition, and moods.</p>
           </div>
         </details>
       </div>
@@ -78,8 +82,6 @@
         <summary><span class="field-label">Legend</span></summary>
         <ul id="legend" class="legend" aria-label="Dots on the wheel"></ul>
       </details>
-      <p class="field-help">Drag a dot, or tap a color. Ring: hue. Disc: softer to stronger, brighter to deeper.</p>
-      <p id="buttons-help" class="field-help" hidden><b>Shuffle</b> picks new colors that fit the scheme. <b>Random</b> picks any at all, each by itself, so the scheme becomes Free. <b>Reset</b> goes back to the colors of the launch, or of the scene or mood that was loaded last.</p>
     </section>
 
     <div id="message" class="message" role="status" aria-live="polite" hidden></div>
@@ -89,6 +91,11 @@
 
     <details id="driver" class="panel driver-fold" open hidden>
       <summary><h2 class="section-title" id="map-title">Mood Colors</h2></summary>
+      <button type="button" class="tip-button" aria-label="About Mood Colors" aria-controls="map-help"></button>
+      <div id="map-help" class="field-help tip-text">
+        <p>Each line runs from the bottom of the bars to the top. The scheme, under the wheel, turns Mood 1 round the ring for the others, and changes nothing else.</p>
+        <p><b>Gradient</b> on: the colors run along every bar, as on the line. Off: each bar is one color, from its height. It acts at once, on every layer with that color.</p>
+      </div>
       <fieldset class="driver-choice">
         <legend class="field-label">Mood 1</legend>
         <div class="picks">
@@ -97,14 +104,12 @@
         </div>
       </fieldset>
       <div id="source-fields" class="fields" hidden></div>
-      <p id="lines-help" class="field-help">Each line runs from the bottom of the bars to the top. The scheme, under the wheel, turns Mood 1 round the ring for the others, and changes nothing else.</p>
       <div id="previews" class="driver-lines"></div>
       <div id="saved-color" class="line-saved" role="status" hidden>
         <span id="saved-color-text"></span> <button id="saved-color-open" class="link-button" type="button">Open it</button>
       </div>
       <p id="lines-note" class="field-help" hidden></p>
       <div id="linked-places"></div>
-      <p class="field-help"><b>Gradient</b> on: the colors run along every bar, as on the line. Off: each bar is one color, from its height. It acts at once, on every layer with that color.</p>
       <p id="gradient-some" class="field-help" hidden></p>
 
       <fieldset class="driver-choice wheel-only">
@@ -117,25 +122,30 @@
 
     <details id="music" class="panel driver-fold" open hidden>
       <summary><h2 class="section-title" id="music-title">Follow the music</h2><span id="music-hint" class="summary-hint"></span></summary>
-      <p class="field-help">The music moves the colors from where you put them. The scheme stays, unless big moments are set to random colors or a mood. The white line on the ring shows where Mood 1 has been.</p>
+      <button type="button" class="tip-button" aria-label="About Follow the music" aria-controls="music-help"></button>
+      <p id="music-help" class="field-help">The music moves the colors from where you put them. The scheme stays, unless big moments are set to random colors or a mood. The white line on the ring shows where Mood 1 has been.</p>
       <div class="field driver-slider">
-        <div class="field-head"><label class="field-label" for="music-influence">Music influence</label><span id="music-influence-value" class="meta"></span></div>
+        <div class="field-head"><label class="field-label" for="music-influence">Music influence</label><button type="button" class="tip-button" aria-label="About Music influence" aria-controls="music-influence-help"></button><span id="music-influence-value" class="meta"></span></div>
         <input id="music-influence" type="range" min="0" max="100" step="1">
-        <p id="music-reach-lead" class="field-help"></p>
-        <ul id="music-reach" class="help-list field-help"></ul>
+        <div id="music-influence-help" class="tip-text">
+          <p id="music-reach-lead" class="field-help"></p>
+          <ul id="music-reach" class="help-list field-help"></ul>
+          <div id="music-after-help">
+            <p class="field-label">After the music moves the colors</p>
+            <ul class="help-list field-help">
+              <li><b>Come back:</b> they return to the colors you picked, even if the music goes on like that. In a loud chorus they turn bolder, then fade back while it is still loud.</li>
+              <li><b>Stay:</b> they keep the change. In a loud chorus they are bolder until it gets quieter, and after a big moment they go on from the new place. Picking a color starts over from there.</li>
+            </ul>
+          </div>
+        </div>
       </div>
       <p id="music-note" class="note" hidden></p>
       <div id="music-parts" hidden>
-        <p class="field-label">After the music moves the colors</p>
-        <ul class="help-list field-help">
-          <li><b>Come back:</b> they return to the colors you picked, even if the music goes on like that. In a loud chorus they turn bolder, then fade back while it is still loud.</li>
-          <li><b>Stay:</b> they keep the change. In a loud chorus they are bolder until it gets quieter, and after a big moment they go on from the new place. Picking a color starts over from there.</li>
-        </ul>
         <div class="field driver-slider">
-          <div class="field-head"><label class="field-label" for="music-return">Return Speed</label><span id="music-return-value" class="meta"></span></div>
+          <div class="field-head"><label class="field-label" for="music-return">Return Speed</label><button type="button" class="tip-button" aria-label="About Return Speed" aria-controls="music-return-help"></button><span id="music-return-value" class="meta"></span></div>
           <input id="music-return" type="range" min="3" max="60" step="1">
           <p class="music-ends field-help"><span>Faster</span> <span>Slower</span></p>
-          <p class="field-help">How long the way back takes, for whatever is set to Come back. With a short time, loudness and tone move the colors less far, as they soon get used to the sound. Toward notes, the colors come back when the music stops.</p>
+          <p id="music-return-help" class="field-help">How long the way back takes, for whatever is set to Come back. With a short time, loudness and tone move the colors less far, as they soon get used to the sound. Toward notes, the colors come back when the music stops.</p>
         </div>
         <div class="music-part">
           <label class="driver-switch">Loudness<input id="music-loudness" class="switch" type="checkbox"></label>
@@ -146,10 +156,11 @@
             <label><input type="radio" name="loudness-after" value="returns"> <span>Come back</span></label>
             <label><input type="radio" name="loudness-after" value="stays"> <span>Stay</span></label>
           </div>
-          <p id="music-full" class="field-help">Mood 1 is about as strong as it can be, so loud music can't make it bolder. Less Strength, under Fine tune, leaves room.</p>
+          <p id="music-full" class="field-help">Mood 1's Strength is near full, so loud can't go bolder.</p>
         </div>
         <div class="music-part">
-          <label class="driver-switch">Hue<input id="music-tone" class="switch" type="checkbox"></label>
+          <div class="driver-switch"><label for="music-tone">Hue</label><button type="button" class="tip-button" aria-label="About Hue" aria-controls="music-hue-help"></button><input id="music-tone" class="switch" type="checkbox"></div>
+          <p id="music-hue-help" class="field-help"></p>
           <div class="picks" role="radiogroup" aria-label="What the hue follows">
             <label><input type="radio" name="hue-by" value="tone"> <span>Tone</span></label>
             <label><input type="radio" name="hue-by" value="notes"> <span>Notes</span></label>
@@ -158,7 +169,6 @@
             <div id="music-tone-meter" class="music-meter" aria-hidden="true"><i></i></div>
             <p class="music-ends field-help"><span>Darker: toward blue</span> <span>Brighter: toward orange</span></p>
           </div>
-          <p id="music-by-notes" class="field-help">Toward the color of the strongest note, the same colors as in the theme notes. With Stay, on from note to note round the wheel.</p>
           <p class="field-help music-after">Afterwards the colors</p>
           <div class="picks" role="radiogroup" aria-label="Hue: afterwards the colors">
             <label><input type="radio" name="tone-after" value="returns"> <span>Come back</span></label>
@@ -166,9 +176,10 @@
           </div>
         </div>
         <div class="music-part">
-          <label class="driver-switch">Big moments<input id="music-moments" class="switch" type="checkbox"></label>
-          <p class="field-help">When the music gets much louder at once, or the bass comes back. At most every 8 seconds. <span id="music-moment"></span></p>
-          <p class="field-help music-after">Each one</p>
+          <div class="driver-switch"><label for="music-moments">Big moments</label><button type="button" class="tip-button" aria-label="About Big moments" aria-controls="music-when-help"></button><input id="music-moments" class="switch" type="checkbox"></div>
+          <p id="music-when-help" class="field-help">When the music gets much louder at once, or the bass comes back. At most every 8 seconds.</p>
+          <p id="music-moment" class="field-help"></p>
+          <div class="field-head music-after"><span class="field-help">Each one</span><button type="button" class="tip-button" aria-label="About what a big moment does" aria-controls="music-moments-help"></button></div>
           <div class="picks picks-four" role="radiogroup" aria-label="What a big moment does">
             <label><input type="radio" name="moments-to" value="turn"> <span>Turns the colors</span></label>
             <label><input type="radio" name="moments-to" value="scheme"> <span>Shuffles them</span></label>
@@ -187,40 +198,41 @@
           </div>
           <p class="field-help">With Stay the dots on the wheel move too.</p>
         </div>
-        <p class="field-help">The meters compare the sound now with its last seconds.</p>
+        <p class="field-help">The meters compare now with the last seconds.</p>
       </div>
     </details>
 
     <section id="moods" class="panel" aria-labelledby="moods-title" hidden>
-      <h2 class="section-title" id="moods-title">Moods</h2>
-      <p class="field-help">A mood keeps the Mood Colors to start from and how the music moves them: Mood 1, the scheme, the top, the handles, and Follow the music. The layers aren't in it, nor their Gradient switches. Tap one to start from it.</p>
+      <div class="section-title tip-head"><h2 id="moods-title">Moods</h2><button type="button" class="tip-button" aria-label="About Moods" aria-controls="moods-help"></button></div>
+      <p id="moods-help" class="field-help">A mood keeps the Mood Colors to start from and how the music moves them: Mood 1, the scheme, the top, the handles, and Follow the music. The layers aren't in it, nor their Gradient switches. Tap one to start from it.</p>
       <div id="mood-trouble" class="banner" role="status" hidden></div>
       <p id="mood-none" class="meta" hidden>None saved yet.</p>
       <div id="mood-tiles" class="mood-tiles"></div>
       <form id="mood-form" class="field">
-        <label class="field-label" for="mood-name">Save the colors now as a mood</label>
+        <div class="field-head"><label class="field-label" for="mood-name">Save the colors now as a mood</label><button type="button" class="tip-button" aria-label="About saving a mood" aria-controls="mood-save-help"></button></div>
         <div class="driver-save">
           <input id="mood-name" type="text" maxlength="64" autocomplete="off" placeholder="Name">
           <button id="mood-save" class="button secondary" type="submit" aria-label="Save as a mood">Save</button>
         </div>
-        <p class="field-help">It keeps the dots as they are on the wheel, without the music's shift.</p>
+        <p id="mood-save-help" class="field-help">It keeps the dots as they are on the wheel, without the music's shift.</p>
       </form>
     </section>
 
-    <section id="match" class="panel" aria-labelledby="match-title" hidden>
-      <h2 class="section-title" id="match-title">Quick change</h2>
-      <p class="field-help">The theme of each layer that shows, top layer first. A change shows on the panel at once.</p>
+    <details id="match" class="panel driver-fold" open hidden>
+      <summary><h2 class="section-title" id="match-title">Quick Change</h2></summary>
+      <button type="button" class="tip-button" aria-label="About Quick Change" aria-controls="match-help"></button>
+      <p id="match-help" class="field-help">The theme of each layer that shows, top layer first. Layers with a theme from Mood Colors match. A change shows on the panel at once.</p>
       <p id="unused" class="note" hidden>No layer shows the Mood Colors yet. Give one a theme from Mood Colors.</p>
       <p id="no-layers" class="meta" hidden>No layer with a theme is showing.</p>
       <div id="layers"></div>
-    </section>
+    </details>
     </div>
 
     <div id="theme" class="driver-mode" hidden>
     <div id="theme-trouble" class="banner" role="status" hidden></div>
     <section class="panel" aria-labelledby="theme-colors-title">
       <div class="section-head">
-        <h2 class="section-title" id="theme-colors-title">Colors</h2>
+        <div class="section-title tip-head"><h2 id="theme-colors-title">Colors</h2><button type="button" class="tip-button" aria-label="About the colors" aria-controls="theme-stage-help"></button></div>
         <span id="theme-count" class="section-hint"></span>
       </div>
       <div id="theme-lists" class="picks" role="radiogroup" aria-label="Colors to change" hidden></div>
@@ -263,9 +275,9 @@
         <div id="theme-steps" class="picks"></div>
       </fieldset>
       <div class="field">
-        <label class="field-label" for="theme-overflow">Bars taller than the panel</label>
+        <div class="field-head"><label class="field-label" for="theme-overflow">Bars taller than the panel</label><button type="button" class="tip-button" aria-label="About bars taller than the panel" aria-controls="theme-overflow-help"></button></div>
         <select id="theme-overflow"></select>
-        <p class="field-help">Such bars start again from the bottom, in these colors. With colors of their own, choose the list to change above the bars.</p>
+        <p id="theme-overflow-help" class="field-help">Such bars start again from the bottom, in these colors. With colors of their own, choose the list to change above the bars.</p>
         <div id="theme-overflow-tools" class="maker-row" hidden>
           <button id="theme-overflow-add" class="button secondary small" type="button">Add a list</button>
           <button id="theme-overflow-remove" class="button secondary small" type="button"></button>

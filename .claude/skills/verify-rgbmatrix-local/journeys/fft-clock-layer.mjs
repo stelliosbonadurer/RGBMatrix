@@ -18,11 +18,11 @@ export default async function ({ page, step, check, api, base, run }) {
   });
 
   await step("24-hour hides AM/PM; seconds on", async () => {
-    const amPm = layers.getByLabel("AM/PM");
+    const amPm = layers.getByLabel("AM/PM", { exact: true });
     check(await amPm.isVisible(), "AM/PM should show for 12-hour");
     await layers.getByRole("combobox", { name: "Format" }).selectOption("24-hour");
     check(!(await amPm.isVisible()), "AM/PM should hide for 24-hour");
-    await layers.getByLabel("Seconds").check();
+    await layers.getByLabel("Seconds", { exact: true }).check();
     return layers;
   });
 

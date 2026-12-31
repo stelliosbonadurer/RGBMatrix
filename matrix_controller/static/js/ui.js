@@ -21,6 +21,54 @@ export function h(tag, props = {}, ...children) {
   return node;
 }
 
+// ---- Tips: longer help behind a button with an i in a circle ------------------------------
+
+const ONE_LINE = 52; // characters of help that fit about one line on a phone
+let foldsHelp = false;
+let tipCounter = 0;
+
+// Evolvi Music's pages call it before they build their fields; other programs' help stays open.
+export function foldLongHelp() {
+  foldsHelp = true;
+}
+
+// `button` opens and closes `parts`, which start closed. It uses a class, as some of them are
+// also hidden and shown for reasons of their own.
+export function wireTip(button, parts) {
+  for (const part of parts) part.id ||= `tip-${++tipCounter}`;
+  button.setAttribute('aria-controls', parts.map(part => part.id).join(' '));
+  const setOpen = open => {
+    button.setAttribute('aria-expanded', String(open));
+    for (const part of parts) part.classList.toggle('tip-closed', !open);
+  };
+  button.addEventListener('click', () => setOpen(button.getAttribute('aria-expanded') !== 'true'));
+  setOpen(false);
+}
+
+// The buttons that a page's HTML has, each with the IDs of its help in aria-controls.
+export function wireTips() {
+  for (const button of document.querySelectorAll('.tip-button[aria-controls]')) {
+    wireTip(button, button.getAttribute('aria-controls').split(' ').map(id => document.getElementById(id)));
+  }
+}
+
+// The button for help that is longer than a line, or null, and then the help just stays.
+export function foldTip(name, ...help) {
+  const parts = help.filter(Boolean);
+  if (!foldsHelp || parts.reduce((length, part) => length + part.textContent.length, 0) <= ONE_LINE) return null;
+  const button = h('button', {type: 'button', className: 'tip-button', 'aria-label': `About ${name}`});
+  wireTip(button, parts);
+  return button;
+}
+
+// A heading with its tip beside it. The row takes the heading's class, and so its lines and space.
+export function withTip(title, tip) {
+  if (!tip) return title;
+  const row = h('div', {className: `${title.className} tip-head`}, title, tip);
+  title.className = '';
+  return row;
+}
+
 let fieldCounter = 0;
 
 // A choice's name on the page; most are shown as they are sent.
@@ -31,7 +79,7 @@ function writeInput(parameter, input, value) {
   else input.value = value === null || value === undefined ? '' : String(value);
 }
 
-// A labelled field: label, input, help text (always visible, with the range),
+// A labelled field: label, input, help text (with the range, which also shows while the text is folded),
 // a changed marker, and an error line. `onInput(name)` fires on every edit.
 export function createField(parameter, value, {onInput, readOnly = false} = {}) {
   const id = `field-${parameter.name.replaceAll('_', '-')}-${++fieldCounter}`;
@@ -46,6 +94,7 @@ export function createField(parameter, value, {onInput, readOnly = false} = {}) 
   const choiceHelp = Object.entries(parameter.choiceHelp || {});
   const choiceList = choiceHelp.length ? h('ul', {className: 'field-help help-list'}, ...choiceHelp.map(
     ([choice, text]) => h('li', {}, h('strong', {}, `${choiceName(parameter, choice)}: `), text))) : null;
+  const tip = foldTip(fieldLabel(parameter), helpText, choiceList);
   const error = h('p', {className: 'field-error', id: `${id}-error`, role: 'alert', hidden: true});
   // A warning doesn't block sending (the FFT page's assumed Nyquist, D-069).
   const warning = h('p', {className: 'field-warning', id: `${id}-warning`, hidden: true});
@@ -73,7 +122,7 @@ export function createField(parameter, value, {onInput, readOnly = false} = {}) 
   input.setAttribute('aria-describedby', `${id}-help ${id}-error ${id}-warning`);
   writeInput(parameter, input, value);
 
-  const head = h('div', {className: 'field-head'}, label, marker);
+  const head = h('div', {className: 'field-head'}, label, tip, marker);
   const element = h('div', {className: `field field-${parameter.type}`, 'data-name': parameter.name});
   if (parameter.type === 'bool') {
     head.append(input);
@@ -120,6 +169,10 @@ export function createField(parameter, value, {onInput, readOnly = false} = {}) 
       // description and states its own range.
       helpText.textContent = text || defaultHelp;
       if (rangeNote) rangeNote.hidden = Boolean(text);
+      if (tip) { // a rule shows at once
+        tip.hidden = Boolean(text);
+        helpText.classList.toggle('tip-closed', !text && tip.getAttribute('aria-expanded') !== 'true');
+      }
     },
     // `{summary, paragraphs}` or null. Stays open across rule reruns; only a
     // change of text redraws it.

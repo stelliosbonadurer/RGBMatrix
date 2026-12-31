@@ -37,6 +37,7 @@ export default async function (ctx) {
         music_moments: true, music_moments_return: false } } } });
     check(reply.status === 200, JSON.stringify(reply.json));
     await page.goto(base + "/color-driver");
+    for (const name of ["Music influence", "what a big moment does"]) await page.getByRole("button", { name: `About ${name}` }).click();
     await help.getByText("jump round the wheel together").waitFor();
     check(!(await page.locator("#music-moods").isVisible()), "the moods show");
     await page.locator("#music-reach").getByText("turns them 90 to 180°").waitFor();

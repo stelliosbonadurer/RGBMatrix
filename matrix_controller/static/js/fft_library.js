@@ -12,9 +12,11 @@ import * as fft from './programs/fft.js';
 import * as library from './programs/fft_library.js';
 import * as presets from './programs/fft_presets.js';
 import * as themes from './programs/fft_themes.js';
-import {h, showMessage, stamp} from './ui.js';
+import {foldLongHelp, foldTip, h, showMessage, stamp, wireTips} from './ui.js';
 
 const PROGRAM_ID = 'fft';
+foldLongHelp();
+wireTips();
 
 const $ = id => document.getElementById(id);
 const el = {
@@ -397,11 +399,12 @@ function categoryForm({key, title, initial, suggestions, help, errorOf, onSubmit
   input.addEventListener('keydown', event => {
     if (event.key === 'Escape') closeForm();
   });
+  const categoryHelp = h('p', {className: 'field-help', id: `${id}-help`}, `Pick one or type a new one. ${help}`);
   const element = h('form', {className: 'preset-form', novalidate: true, 'aria-labelledby': `${id}-title`},
     h('p', {className: 'preset-form-title', id: `${id}-title`}, title),
     h('div', {className: 'field'},
-      h('label', {className: 'field-label', for: input.id}, 'Category'), input, list,
-      h('p', {className: 'field-help', id: `${id}-help`}, `Pick one or type a new one. ${help}`), error),
+      h('div', {className: 'field-head'}, h('label', {className: 'field-label', for: input.id}, 'Category'), foldTip('Category', categoryHelp)),
+      input, list, categoryHelp, error),
     h('div', {className: 'form-actions'}, cancel, submit));
   element.addEventListener('submit', async event => {
     event.preventDefault();

@@ -18,10 +18,12 @@ import {alike, bare} from './programs/fft_moods.js';
 import {QUESTION, needsSong} from './programs/fft_song.js';
 import * as fftThemes from './programs/fft_themes.js';
 import * as maker from './theme_maker.js';
-import {createField, h, poll, showBanner, showMessage, stamp} from './ui.js';
+import {createField, foldLongHelp, h, poll, showBanner, showMessage, stamp, wireTips} from './ui.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => document.querySelectorAll(selector);
+foldLongHelp();
+wireTips();
 const numberOf = part => part.slice(-1); // color2: 2
 const STOPPED = "Evolvi Music isn't running. Start it, and the Mood Colors show here.";
 // Live: one command at most this often, each a short move, so the panel follows evenly.
@@ -519,7 +521,7 @@ async function loadMood({name, colors: saved}) {
   const {structure} = snapshot;
   say([`Started from ${name}.`,
     ...unavailable.map(({label, from, to}) => `${label}: ${nameOf({name: from})} isn't there now${to ? `, so it is ${nameOf({name: to})}` : ''}.`),
-    structure.layers.some(layer => layer.visible && takesPart(layer, structure)) ? '' : 'No layer shows the Mood Colors yet: give one a theme from Mood Colors, under Quick change.',
+    structure.layers.some(layer => layer.visible && takesPart(layer, structure)) ? '' : 'No layer shows the Mood Colors yet: give one a theme from Mood Colors, under Quick Change.',
   ].filter(Boolean).join(' '));
   await askForSong(before);
 }

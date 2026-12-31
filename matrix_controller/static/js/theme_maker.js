@@ -10,7 +10,7 @@ import {badgeTile, categoryDisclosures, categoryMemory} from './fft_theme_picker
 import * as map from './programs/color_map.js';
 import * as themes from './programs/fft_themes.js';
 import * as maker from './programs/theme_maker.js';
-import {guardLeaving, h, showBanner, showMessage} from './ui.js';
+import {foldTip, guardLeaving, h, showBanner, showMessage} from './ui.js';
 
 const $ = id => document.getElementById(`theme-${id}`);
 const part = document.getElementById('theme'); // hidden while the wheel steers the display
@@ -556,7 +556,10 @@ function drawSources() {
     'aria-label': `Copy ${themes.nameWithId(source)}`, onClick: () => openCopy(source)}, badgeTile(source.badge),
   h('span', {className: 'theme-choice-text'}, h('span', {className: 'theme-choice-name'}, source.display_name),
     source.description ? h('span', {className: 'theme-choice-help'}, source.description) : null)), {label: 'Themes to copy'});
-  $('sources').replaceChildren(sourcesDrawn.element, h('p', {className: 'field-help'}, themes.excludedNote(excluded)));
+  const note = h('p', {className: 'field-help'}, themes.excludedNote(excluded));
+  const tip = foldTip('the themes that are missing here', note);
+  $('sources').replaceChildren(sourcesDrawn.element,
+    ...(tip ? [h('div', {className: 'field-help tip-head'}, h('span', {}, "Some themes can't be copied"), tip)] : []), note);
 }
 $('use').addEventListener('click', () => {
   say('');

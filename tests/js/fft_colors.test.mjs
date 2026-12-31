@@ -76,12 +76,9 @@ test('a layer has a part through its theme, or its particles while they show', (
   assert.equal(has({theme: 'display_color_2'}), true);
   assert.equal(has({particle_theme: 'display_color_3', particle_color: 'theme', particles_enabled: true}), true);
   assert.equal(has({particle_theme: 'display_color_3', particle_color: 'theme', particles_enabled: false}), false);
-  assert.equal(colors.colorsSummary({...info.colors, theme: 'warm', rotation_enabled: true, rotation_themes: ['ocean', 'warm']}, info, 2),
-    'warm + 1 · Adjacent · 2 layers');
-  assert.equal(colors.colorsSummary(info.colors, info, 0), 'ocean · Adjacent · not used');
 });
 
-test('Quick change lists the themes of the visible layers, the top layer first', () => {
+test('Quick Change lists the themes of the visible layers, the top layer first', () => {
   const layer = (name, settings, visible = true) => ({...bars(settings), uid: name, layer_id: name, visible});
   const art = {...info.layers[0], uid: 'art', layer_id: 'art', layer_type: 'album-art', settings: {}};
   const list = colors.layerThemes([
@@ -145,7 +142,6 @@ test('what the Color Driver placed travels with the colors, and its theme asks f
   const {theme, scheme} = info.colors; // a scene from before the map
   assert.deepEqual(colors.reconcileColors({theme, scheme}, info).colors, info.colors);
   const mapped = {...info.colors, source: 'map', theme: 'album', rotation_enabled: true, rotation_themes: ['warm'], rotation_change: 'song'};
-  assert.equal(colors.colorsSummary(mapped, info, 1), 'From the wheel · 1 layer');
   assert.equal(song.needsSong(bars({theme: 'display_color_1'}), info, mapped), false);
   assert.equal(song.needsSong(bars({theme: 'display_color_1'}), info, {...mapped, source: 'theme'}), true);
   const {fields} = colors.colorsDescriptor(info);

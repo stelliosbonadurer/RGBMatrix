@@ -472,6 +472,19 @@ h1 {
 .field input[aria-invalid="true"] { border-color: var(--danger); }
 .field input[type="text"]:disabled, .field select:disabled { opacity: .55; }
 .field-help { color: var(--muted); font-size: 13px; }
+/* Longer help is behind an i in a circle (ui.js). The button is bigger than it looks. */
+.tip-closed, .field-help:has(> .tip-closed:only-child) { display: none !important; }
+.tip-button { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -10px auto -10px -8px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.tip-button::before { content: 'i'; display: grid; place-items: center; width: 19px; height: 19px; border: 1.5px solid currentColor; border-radius: 50%; font: 700 12px/1 Georgia, serif; }
+.tip-button[aria-expanded="true"] { color: var(--cyan); }
+.tip-button[hidden] { display: none; }
+.field-head:has(> .tip-button) > .field-label { flex: 0 1 auto; }
+.tip-head { display: flex; align-items: center; gap: 8px; }
+.tip-head > :is(h2, h3, h4) { margin: 0; font: inherit; }
+.driver-fold, .layer-section, .colors-row { position: relative; }
+:is(.driver-fold, .layer-section, .colors-row) > .tip-button { position: absolute; right: 0; margin: 0; }
+:is(.driver-fold, .colors-row) > .tip-button { top: 6px; right: 6px; }
+.layer-section > .tip-button { top: 10px; }
 .help-list { display: grid; gap: 3px; margin: 0; padding-left: 18px; line-height: 1.4; }
 .field-range { color: var(--faint); white-space: nowrap; }
 /* A program's longer explanation under a field's help (cellular automata). */
@@ -1107,6 +1120,7 @@ details.panel[open] > summary { margin-bottom: 12px; }
 .graph-wrap { position: relative; min-width: 0; }
 .graph { display: block; width: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .graph-caption { color: var(--faint); font-size: 12px; }
+.graph-caption .tip-button { margin-left: -12px; }
 
 .strip-track { fill: var(--surface-raised); stroke: var(--line); }
 .strip-band { fill: rgb(77 231 255 / 18%); stroke: var(--cyan); stroke-width: 1; }
@@ -1218,7 +1232,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
   border-radius: var(--radius-small);
   background: var(--surface);
 }
-/* Quick change in Display colors: the layer's name beside its theme; the rest below. */
+/* Quick Change: the layer's name beside its theme; the rest below. */
 .quick-colors .theme-field { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: 4px 10px; padding: 6px 0; }
 .quick-colors .theme-field > :not(.field-head, .theme-picker-button) { grid-column: 1 / -1; margin-top: 0; }
 .quick-colors .field-label { overflow-wrap: anywhere; }
@@ -1408,6 +1422,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .legend-fold:has(.legend:empty) { display: none; }
 .legend-fold > .legend { margin-top: 8px; }
 .music-after { margin: 8px 0 4px; }
+#music-influence-help { margin-top: 4px; }
 .picks.picks-four { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
 .wheel-buttons .button { min-width: 0; padding: 0 4px; }
 .wheel-buttons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-top: 10px; }
@@ -1421,7 +1436,6 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .places { margin: 10px 0 12px; }
 .places .link-button { margin-left: -4px; }
 #linked-places .places { margin-top: 0; }
-#lines-help { margin: 12px 0 8px; }
 .line { position: relative; height: 22px; }
 .line i { position: absolute; inset: 0; border-radius: 5px; }
 .line b { position: absolute; top: -9px; width: 40px; height: 40px; margin-left: -20px; touch-action: pan-y; cursor: ew-resize; }
@@ -1443,7 +1457,9 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .music-meter::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; background: var(--muted); }
 .music-meter.idle i { background: var(--muted); }
 .music-ends { display: flex; justify-content: space-between; gap: 12px; margin: 4px 0 12px; }
-#music > .field-help { margin-bottom: 14px; }
+.tip-text > * + * { margin-top: 8px; }
+#wheel-help { margin: 8px 0 12px; }
+#music > .field-help, #driver > .tip-text { margin-bottom: 14px; }
 #music .note { margin: 12px 0 0; }
 .music-part { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--line); }
 .music-part .picks { margin-bottom: 10px; }

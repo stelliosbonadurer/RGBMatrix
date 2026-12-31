@@ -128,7 +128,7 @@ export default async function (ctx) {
   const shared = async () => (await running()).structure.colors;
 
   await step("loudness and hue can stay where the music took them", async () => {
-    const time = page.getByLabel("Return Speed");
+    const time = page.getByLabel("Return Speed", { exact: true });
     check((await page.locator("#music-return-value").textContent()) === "15 s", "coming back doesn't take 15 s at first");
     await time.fill("5");
     await page.waitForFunction(async () => (await (await fetch("/api/v1/runtime")).json()).structure.colors.music_return_seconds === 5);
@@ -141,7 +141,7 @@ export default async function (ctx) {
     const colors = await shared();
     check(colors.music_loudness_returns === false && colors.music_tone_returns === false, JSON.stringify(colors));
     await set("hue-by", "notes");
-    await page.locator("#music-by-notes").waitFor();
+    await page.locator("#music-hue-help").getByText("strongest note").waitFor({ state: "attached" });
     check(!(await page.locator("#music-tone-meter").isVisible()), "the tone's meter shows");
     await page.waitForTimeout(400);
     check((await shared()).music_hue === "notes", "it isn't in the structure");
@@ -174,7 +174,7 @@ export default async function (ctx) {
     await give({}, {}, false);
     await page.getByText("No layer that shows has one of the Mood Colors").waitFor();
     await give({ points: [{ hue: 177, strength: 1, light: 0.74 }] });
-    await page.getByText("Mood 1 is about as strong as it can be").waitFor();
+    await page.getByText("Mood 1's Strength is near full").waitFor();
     return page.locator("#music");
   });
 

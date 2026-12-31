@@ -106,7 +106,7 @@ The names in brackets are what scenes and the API store.
 - Any theme can be shared, album, notes, and custom ones too.
 - Particles can take another part than their bars.
 - The page's swatches of Moods 1 to 4 show what they are now, also after steering on the Color Driver page.
-- **Quick change**, in the main page's Mood Colors section, lists the theme of every layer that shows, and of particles that have
+- **Quick Change**, a section of the main page, lists the theme of every layer that shows, and of particles that have
   their own, with the top layer first. Picking one there is the same as in the layer itself, so it
   waits for the button at the bottom of the page. Layers without a theme, such as Album Art, aren't listed.
 
@@ -160,8 +160,8 @@ a theme and back keeps the color where it was steered.
   **Come back** they glide back over the Return Speed; with **Stay** they are the new colors until the next one.
 - **Freeze**, below the wheel while the music moves them, holds them, so **Save as theme**
   can keep one. Tap it again to let them go on. A scene keeps the influence, but not Freeze.
-- **Fine tune**, below the wheel, has the same choices as sliders. **Quick change** is the same list
-  as in the Mood Colors section, but here a change shows on the panel at once.
+- **Fine tune**, below the wheel, has the same choices as sliders. **Quick Change** is the same list
+  as on the main page, but here a change shows on the panel at once.
 - **Gradient**, beside each color: on, the colors run along every bar as on the line; off, each bar is one
   color, from its height. It turns the Gradient setting of every layer that has that color, or one linked to it, on or
   off, at once. A layer can still have its own, in its settings.

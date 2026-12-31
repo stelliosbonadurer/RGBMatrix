@@ -17,7 +17,7 @@ import {categoryDisclosures, categoryMemory} from './fft_theme_picker.js';
 import * as fft from './programs/fft.js';
 import {reconcileColors} from './programs/fft_colors.js';
 import * as rules from './programs/fft_presets.js';
-import {h, plural} from './ui.js';
+import {foldTip, h, plural} from './ui.js';
 
 let controlsCounter = 0;
 
@@ -365,6 +365,8 @@ export function createPresetControls(host) {
     const formError = h('p', {className: 'field-error', role: 'alert', hidden: true});
     const submit = h('button', {type: 'submit', className: 'button primary small'}, submitLabel);
     const cancel = h('button', {type: 'button', className: 'link-button'}, 'Cancel');
+    const categoryHelp = h('p', {className: 'field-help', id: `${id}-category-help`},
+      `Pick one or type a new one, at most ${limits.max_category_length} characters. Empty is ${rules.UNCATEGORIZED_LABEL}.`);
     const fields = h('div', {className: 'preset-form-fields'},
       h('div', {className: 'field'},
         h('label', {className: 'field-label', for: nameInput.id}, 'Name'), nameInput, nameError),
@@ -372,10 +374,8 @@ export function createPresetControls(host) {
         h('label', {className: 'field-label', for: textInput.id}, 'Description'), textInput,
         h('p', {className: 'field-help'}, `Optional, at most ${limits.max_description_length} characters.`), textError),
       h('div', {className: 'field'},
-        h('label', {className: 'field-label', for: categoryInput.id}, 'Category'), categoryInput, categoryList,
-        h('p', {className: 'field-help', id: `${id}-category-help`},
-          `Pick one or type a new one, at most ${limits.max_category_length} characters. Empty is ${rules.UNCATEGORIZED_LABEL}.`),
-        categoryError));
+        h('div', {className: 'field-head'}, h('label', {className: 'field-label', for: categoryInput.id}, 'Category'), foldTip('Category', categoryHelp)),
+        categoryInput, categoryList, categoryHelp, categoryError));
     const element = h('form', {className: 'preset-form', novalidate: true},
       h('p', {className: 'preset-form-title'}, title),
       target?.element,

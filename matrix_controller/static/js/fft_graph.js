@@ -10,7 +10,7 @@
 
 import {exactHz, formatHz, positionHz} from './programs/fft.js';
 import * as rules from './programs/fft_layout.js';
-import {h} from './ui.js';
+import {h, wireTip} from './ui.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const STRIP_HEIGHT = 56;
@@ -89,9 +89,17 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
   const stripWrap = h('div', {className: 'graph-wrap'}, stripSvg, tip());
   const detailWrap = h('div', {className: 'graph-wrap'}, detailSvg, tip());
   const floorWrap = h('div', {className: 'graph-wrap'}, floorSvg, tip());
-  const stripCaption = h('p', {className: 'graph-caption'});
-  const detailCaption = h('p', {className: 'graph-caption'});
-  const floorCaption = h('p', {className: 'graph-caption'});
+  // A line under a graph, and the rest behind its tip.
+  function caption(name) {
+    const line = h('span', {});
+    const more = h('p', {className: 'graph-caption'});
+    const button = h('button', {type: 'button', className: 'tip-button', 'aria-label': `About the ${name} graph`});
+    wireTip(button, [more]);
+    return {line, more, elements: [h('div', {className: 'graph-caption tip-head'}, line, button), more]};
+  }
+  const stripCaption = caption('range');
+  const detailCaption = caption('weighting');
+  const floorCaption = caption('floor');
   const meterCaption = h('p', {className: 'graph-caption meter-note', hidden: true});
   const wraps = [stripWrap, detailWrap, floorWrap];
 
@@ -166,11 +174,11 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
       {valueText: formatHz(maxFreq), disabled, values: [maxFreq, minFreq, topHz()]});
 
     const rate = model.context.sampleRate;
-    stripCaption.textContent = top
+    stripCaption.line.textContent = 'Drag an end, or the band.';
+    stripCaption.more.textContent = top
       ? `Spectrum 20 Hz to ${exactHz(top)}, the Nyquist frequency at ${formatHz(rate)}` +
-        `${model.context.assumed.has('sample_rate') ? ' (assumed until launch)' : ''}. ` +
-        'Drag an end, or drag the band to slide the range.'
-      : 'Drag an end, or drag the band to slide the range.';
+        `${model.context.assumed.has('sample_rate') ? ' (assumed until launch)' : ''}. Dragging the band slides the whole range.`
+      : 'Dragging the band slides the whole range.';
   }
 
   // The layer's bars: edges, bins, positions, and weights (null without a layout).
@@ -307,17 +315,13 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
     });
     detailDots.replaceChildren(...dots);
 
-    const parts = [];
     const count = context.numBars;
-    if (layout) {
-      parts.push(`${count} bars${context.assumed.has('num_bars') ? ' (assumed until launch)' : ''}, ` +
-        'each drawn at its weight; the curve is linear between points and flat beyond the first and last.');
-      const hatched = rules.hatchCaption(rules.emptyBars(layout), count, layout.binHz, model.spreadRadius);
-      if (hatched) parts.push(hatched);
-    } else {
-      parts.push('The curve is linear between points and flat beyond the first and last.');
-    }
-    detailCaption.textContent = parts.join(' ');
+    const empty = layout ? rules.emptyBars(layout) : 0;
+    detailCaption.line.textContent = !layout ? 'Drag a point to shape the curve.'
+      : `${count} bars${context.assumed.has('num_bars') ? ' (assumed until launch)' : ''}, each at its weight` +
+        `${empty ? `; ${empty} hatched` : ''}.`;
+    detailCaption.more.textContent = ['The curve is linear between points and flat beyond the first and last.',
+      layout && rules.hatchCaption(empty, count, layout.binHz, model.spreadRadius)].filter(Boolean).join(' ');
   }
 
   // A floor point's floor in dBFS, and whether the axis clamp holds it (D-015).
@@ -403,7 +407,8 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
       disabled: model.disabled.floorPoints,
     });
     floorDots.replaceChildren(...dots);
-    floorCaption.textContent = "Each bar's floor is the base floor (dashed) plus the curve's offset at the bar, " +
+    floorCaption.line.textContent = 'Drag the tab, or a point of the curve.';
+    floorCaption.more.textContent = "Each bar's floor is the base floor (dashed) plus the curve's offset at the bar, " +
       'kept between -120 and -20 dBFS; the shaded part is subtracted before weighting. Drag the tab to move the ' +
       'base floor, or a point to shape the curve.';
   }
@@ -737,9 +742,9 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
 
   return {
     // The parts go in different places in the layer's Range & weighting group.
-    strip: h('div', {className: 'graph-part'}, stripWrap, stripCaption),
-    detail: h('div', {className: 'graph-part'}, detailWrap, detailCaption),
-    floor: h('div', {className: 'graph-part'}, floorWrap, floorCaption, meterCaption),
+    strip: h('div', {className: 'graph-part'}, stripWrap, ...stripCaption.elements),
+    detail: h('div', {className: 'graph-part'}, detailWrap, ...detailCaption.elements),
+    floor: h('div', {className: 'graph-part'}, floorWrap, ...floorCaption.elements, meterCaption),
 
     // `next`: {minFreq, maxFreq, frequencyScale ('log' or 'linear'), floor,
     // points: [{id, position, weight}], floorPoints: [{id, position, offset_db}],

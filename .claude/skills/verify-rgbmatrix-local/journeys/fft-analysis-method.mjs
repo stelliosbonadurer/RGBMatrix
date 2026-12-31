@@ -13,6 +13,8 @@ export default async function (ctx) {
     check(await radio("Overlapping windows").isChecked(), "default");
     const spec = (await api("/api/v1/visualizations")).json.visualizations.find(v => v.id === "fft").parameters.map(p => p.name);
     check(spec.includes("analysis_method"), "spec");
+    check((await a.locator(".help-list li:visible").count()) === 0, "a help list is open");
+    for (const tip of await a.getByRole("button", { name: /^About Analysis/ }).all()) await tip.click();
     const bullets = await a.locator(".help-list li:visible").allInnerTexts();
     for (const name of ["Overlapping windows", "Separate windows", "Window per frequency", "512", "8192", "256"])
       check(bullets.some(text => text.startsWith(name + ": ")), name + ": " + bullets.join(" | "));

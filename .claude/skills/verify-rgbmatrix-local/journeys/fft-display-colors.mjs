@@ -1,5 +1,5 @@
 // fft-display-colors: two layers share the display's colors, which a scene brings and keeps (the
-// Color Driver page sets them); Quick change lists and changes each layer's theme. See features/fft-layer-editor.md.
+// Color Driver page sets them); Quick Change lists and changes each layer's theme. See features/fft-layer-editor.md.
 //
 //   bin/rgbm-browser journey journeys/fft-display-colors.mjs --name fft-display-colors
 
@@ -9,7 +9,6 @@ export default async function (ctx) {
   const layers = page.getByRole("region", { name: "Layers" });
   const scenes = page.getByRole("region", { name: "Scenes" });
   const colors = page.locator(".colors-row");
-  const summary = () => colors.locator(".summary-hint").first().textContent();
   const swatches = () => layers.locator(".layer-line-secondary > .theme-swatch").evaluateAll((all) =>
     all.map((one) => getComputedStyle(one).backgroundImage));
 
@@ -40,11 +39,12 @@ export default async function (ctx) {
 
   await step("the section says that no layer uses it", async () => {
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
-    check((await summary()) === "ocean · Adjacent · not used", `summary ${await summary()}`);
+    check((await colors.locator("> summary").innerText()).trim() === "Quick Change", "the section has another name");
     const marker = colors.locator("> summary .changed-marker");
     check(!(await marker.isVisible()), "it says that something changed");
     await colors.locator("summary").first().click();
     check(await colors.locator(".note").isVisible(), "the hint isn't shown");
+    await colors.getByRole("button", { name: "About Quick Change" }).click();
     check((await colors.getByRole("link", { name: "Colors" }).getAttribute("href")) === "/color-driver", "no link to the Colors page");
     check((await colors.locator("[data-name]:not([data-name^=quick_])").count()) === 0, "the colors can be set here too");
     return colors;
@@ -62,20 +62,18 @@ export default async function (ctx) {
     const appearance = second.locator("summary").filter({ hasText: "Appearance" });
     if (!(await appearance.evaluate((node) => node.parentElement.open))) await appearance.click();
     await pick(second, "display_color_3");
-    check((await summary()) === "ocean · Adjacent · 2 layers", `summary ${await summary()}`);
     check(!(await colors.locator(".note").isVisible()), "the hint still shows");
     return layers;
   });
 
-  await step("Quick change shows each layer's theme and changes it both ways", async () => {
-    const quick = colors.getByRole("group", { name: "Quick change" });
+  await step("Quick Change shows each layer's theme and changes it both ways", async () => {
+    const quick = colors.locator(".quick-colors");
     const lines = quick.locator('[data-name="quick_theme"]');
     const names = () => lines.locator(".theme-picker-name").allTextContents();
     const own = (index) => layers.locator("li.layer-row").nth(index).locator('[data-name="theme"] .theme-picker-name').textContent();
     check((await names()).join() === "Mood 3,Mood 1", `lists ${await names()}`);
     await pick(quick, "forest", "quick_theme");
     check((await names())[0] === "forest" && (await own(0)) === "forest", `the layer has ${await own(0)}`);
-    check((await summary()) === "ocean · Adjacent · 1 layer", `summary ${await summary()}`);
     await layers.locator("li.layer-row").first().locator(".layer-line input.switch").uncheck();
     check((await names()).join() === "Mood 1", `a hidden layer is listed: ${await names()}`);
     await layers.locator("li.layer-row").first().locator(".layer-line input.switch").check();
@@ -110,8 +108,7 @@ export default async function (ctx) {
     if (!(await choice.isVisible())) await scenes.locator("summary", { hasText: "Uncategorized" }).click();
     await choice.check();
     await scenes.getByRole("button", { name: "Load" }).click();
-    await colors.locator(".summary-hint").filter({ hasText: "warm + 1 · Opposite · 2 layers" }).waitFor();
-    check(await colors.locator("> summary .changed-marker").isVisible(), "no mark for the change");
+    await colors.locator("> summary .changed-marker").waitFor(); // the colors changed
     const after = await swatches();
     check(after[0] !== before[0] && after[1] !== before[1], "the cards kept their colors");
     const kept = (await saveAs(`Again ${run.run_id}`)).colors;

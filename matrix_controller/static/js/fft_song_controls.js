@@ -4,7 +4,7 @@
 
 import {api} from './api.js';
 import * as rules from './programs/fft_song.js';
-import {h} from './ui.js';
+import {foldTip, h} from './ui.js';
 
 const POLL_MS = 5000;
 const SETTLE_MS = 1500; // after a change, until the running program answers for it
@@ -25,10 +25,11 @@ export function createSongControls(host) {
 
   const input = h('input', {type: 'checkbox', id, className: 'switch', 'aria-describedby': `${id}-help ${id}-state`});
   const line = h('p', {className: 'field-help', id: `${id}-state`, role: 'status', hidden: true});
+  const help = h('p', {className: 'field-help', id: `${id}-help`}, `${rules.HELP} This applies right away.`);
   const element = h('div', {className: 'field field-bool'},
     h('div', {className: 'field-head'},
-      h('label', {className: 'field-label', for: id}, 'Song recognition'), input),
-    h('p', {className: 'field-help', id: `${id}-help`}, `${rules.HELP} This applies right away.`),
+      h('label', {className: 'field-label', for: id}, 'Song recognition'), foldTip('Song recognition', help), input),
+    help,
     line);
   input.addEventListener('change', () => set(input.checked));
 

@@ -91,7 +91,7 @@ export function takesPart(layer, info) {
     parts.includes(layer.settings?.[field.name]) && fft.isShown(field, layer.settings, fields));
 }
 
-// What Quick change lists, the top layer first: each visible layer's Theme, and its
+// What Quick Change lists, the top layer first: each visible layer's Theme, and its
 // particles' when they have their own. Album Art and others without a Theme have no entry.
 export function layerThemes(layers, info) {
   return layers.filter(layer => layer.visible).reverse().flatMap(layer => {
@@ -140,17 +140,5 @@ export function musicReach(colors) {
   ].filter(Boolean);
 }
 
-// The closed section's line, and the hint while no layer has a part.
-export function colorsSummary(colors, info, count, labelOf = name => name) {
-  const scheme = colorsDescriptor(info)?.fields.find(field => field.name === 'scheme');
-  const fromMap = colors.source === 'map';
-  const listed = !fromMap && colors.rotation_enabled ? colors.rotation_themes.filter(name => name !== colors.theme).length : 0;
-  return [ // the map's scheme is the Color Driver's, which may have moved it since
-    fromMap ? 'From the wheel' : listed ? `${labelOf(colors.theme)} + ${listed}` : labelOf(colors.theme),
-    ...(fromMap ? [] : [scheme?.choice_labels?.[colors.scheme] || colors.scheme]),
-    count ? plural(count, 'layer') : 'not used',
-  ].join(' · ');
-}
-
-export const UNUSED = 'No layer uses these yet. Give a layer a theme from Mood Colors: ' +
-  'Mood 1 is the shared one, and Moods 2 to 4 go with it.';
+// As on the Colors page.
+export const UNUSED = 'No layer shows the Mood Colors yet. Give one a theme from Mood Colors.';

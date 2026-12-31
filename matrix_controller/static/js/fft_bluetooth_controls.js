@@ -6,7 +6,7 @@
 
 import {api} from './api.js';
 import * as rules from './programs/fft_bluetooth.js';
-import {h} from './ui.js';
+import {foldTip, h, withTip} from './ui.js';
 
 let controlsCounter = 0;
 
@@ -31,12 +31,13 @@ export function createBluetoothControls(host) {
   const titleId = `fft-bluetooth-${number}`;
   const body = h('div', {className: 'bt-body'});
   const messageLine = h('p', {className: 'meta', role: 'status', 'aria-live': 'polite', hidden: true});
+  const help = h('p', {className: 'field-help'},
+    'Pair a phone once, then trust it so it can connect and stream. These act on the Pi at once; ' +
+    'they aren\'t part of Send update.');
   const element = h('section', {className: 'bt-section', 'aria-labelledby': titleId},
-    h('h3', {className: 'subsection-title', id: titleId},
-      'Bluetooth phones', h('span', {className: 'section-hint'}, ' · changes apply right away')),
-    h('p', {className: 'field-help'},
-      'Pair a phone once, then trust it so it can connect and stream. These act on the Pi at once; ' +
-      'they aren\'t part of Send update.'),
+    withTip(h('h3', {className: 'subsection-title', id: titleId},
+      'Bluetooth phones', h('span', {className: 'section-hint'}, ' · changes apply right away')), foldTip('Bluetooth phones', help)),
+    help,
     body,
     messageLine);
 

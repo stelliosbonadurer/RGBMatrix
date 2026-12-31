@@ -1,4 +1,4 @@
-// Quick change: a line for each visible layer with a theme, whose picker changes it. The Music
+// Quick Change: a line for each visible layer with a theme, whose picker changes it. The Music
 // FFT page draws it over its draft, the Color Driver page over the running layers. What it
 // lists is programs/fft_colors.js layerThemes.
 

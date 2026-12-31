@@ -36,6 +36,8 @@ Preconditions:
   button becomes `Close layer`, and the fields show (`Layer brightness (%)`, `Gradient`,
   `Overflow`, `Bars`, `Peaks`, `Rise (s)`, `Fall (s)`, the `Theme <name> <category>`
   picker, …). Change one and press Tab. The bottom bar's unsent-change count rises.
+- **Help.** Help longer than about one line is behind the circled i beside its label (`About <name>`), on all three
+  Evolvi Music pages. `journeys/fft-tips.mjs` opens and closes some, and looks for long help that isn't folded.
 - **Clock layer.** `journeys/fft-clock-layer.mjs` adds one (named `clock 2`), changes its
   settings, moves it under the bars, and reads the saved scene back.
 - **Album art layer.** `journeys/fft-album-art-layer.mjs` does the same for `album-art`
@@ -48,7 +50,7 @@ Preconditions:
   and removes themes, checks that changing at a new song asks for Song recognition, and
   reads the saved scene back.
 - **Mood Colors.** `journeys/fft-display-colors.mjs` gives two layers a part from the Display
-  Colors group, changes a layer's theme in Quick change and in the layer, checks the swatches on
+  Colors group, changes a layer's theme in Quick Change and in the layer, checks the swatches on
   the cards, and loads and saves a scene whose colors are others. The Color Driver page sets those.
 - **Analysis method.** `journeys/fft-analysis-method.mjs` checks the default, the update rate
   each method states, what Launch sends (the request is caught), and Restore defaults.
