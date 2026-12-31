@@ -154,6 +154,7 @@ const same = (one, other) => JSON.stringify(one) === JSON.stringify(other);
 
 function pick(next) {
   draft = same(next, report.look) ? null : next;
+  keep();
   if (live()) stream();
   else preview();
   refresh();
@@ -161,6 +162,24 @@ function pick(next) {
 
 function forget() {
   draft = draftPreview = null;
+  keep();
+}
+
+// What is picked and not sent yet stays when the page is left, as long as that run lasts.
+const DRAFT_KEY = 'rgbmatrix.color-driver.draft.v1';
+function keep() {
+  try {
+    if (draft && snapshot) localStorage.setItem(DRAFT_KEY, JSON.stringify({run: snapshot.run_id, look: draft}));
+    else localStorage.removeItem(DRAFT_KEY);
+  } catch { /* Without storage it lasts as long as the page. */ }
+}
+function takeUp() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(DRAFT_KEY));
+    const fits = kept && String(kept.run) === String(snapshot.run_id) && report.source === 'map' &&
+      String(Object.keys(kept.look).sort()) === String(Object.keys(report.look).sort());
+    if (fits && !same(kept.look, report.look)) draft = kept.look;
+  } catch { /* As if there were none. */ }
 }
 
 // The newest look at most every LIVE_MS, while there is one that wasn't sent.
@@ -411,12 +430,12 @@ function took(next) {
 }
 
 function gone(text) {
-  snapshot = report = null;
-  forget();
+  snapshot = report = null; // what is picked waits: the phone may only have lost the network
   showBanner($('stopped'), text);
   refresh();
 }
 
+let first = true;
 let again = false; // an answer that came during a send is out of date
 async function load() {
   if (busy || streaming) return;
@@ -439,7 +458,10 @@ async function load() {
       took(next);
       drawLayers();
     } else took(next);
+    if (first) takeUp();
+    first = false;
     showBanner($('stopped'), '');
+    if (draft && !live() && !draftPreview) preview();
     refresh();
   } catch (error) {
     if (error.status === 0) gone(error.message);

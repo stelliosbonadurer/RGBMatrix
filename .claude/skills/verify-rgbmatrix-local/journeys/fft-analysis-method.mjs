@@ -5,7 +5,7 @@
 
 export default async function (ctx) {
   const { page, step, check, api, base } = ctx;
-  const a = page.locator("details.analyzer-row");
+  const a = page.locator("details.analyzer-row:not(.colors-row)");
   const radio = name => a.getByRole("radio", { name });
   await step("starts overlapping", async () => {
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });

@@ -34,7 +34,9 @@ structure documents, which compile a new plan and change the revision for every 
 - A preview gives each color as a theme's stops, so the page can save one as a theme as it is.
 - The document holds the look at the **start**. Where the colors are now belongs to the run,
   like a layer's bars. An edit keeps what was steered unless it changes that in the document;
-  the points and the scheme count apart. A restart goes back to the start, and saving a scene
+  the points and the scheme count apart. A relaunch from Music FFT's page with
+  changes is an edit too: the page takes the steered look into the new start, unless other colors were
+  chosen there. Any other restart goes back to the start, and saving a scene
   on the Color Driver page stores the look the map is going to (the user's choice).
 - **One steering message**: `POST /api/v1/runtime/colors` with `go` (a whole look, a time, and
   a way), `nudge`, `home`, or `preview`, which moves nothing. It changes no document, compiles

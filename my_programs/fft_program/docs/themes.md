@@ -126,13 +126,14 @@ from the Display colors section while Music FFT runs, and turn the map on.
 - **Darker at the bottom** dims the foot of the bars, up to 60 %. Off, a bar has its dot's color all the
   way down.
 - **Transition:** what you pick waits for the button. Choose a time and a way: Around goes
-  through the hues between, Through dark dims and comes back, Cut changes at once.
+  through the hues between, Through dark dims and comes back, Cut changes at once. Until you press it the pick
+  waits, also when you leave the page and come back, as long as Music FFT keeps running.
 - **Buttons:** Warmer, Cooler, Softer, and Bolder take a step; Surprise me jumps to a random,
   clearly different color; Start color goes back to the launch's or the scene's.
 - **Fine tune** has the same choices as sliders. **Matching layers** picks each visible bars
   layer's color.
-- Editing layers keeps the colors where you steered them. A restart doesn't; to keep them,
-  save a scene on this page. A scene saved on the Music FFT page keeps the start color.
+- Editing layers keeps the colors where you steered them, and so does **Relaunch with changes** on the Music
+  FFT page. Stopping and launching again doesn't; to keep them, save a scene on this page. A scene saved on the Music FFT page keeps the start color.
 
 Why it works this way: [ADR-0016](../../../docs/decisions/0016-color-map-steering.md).
 

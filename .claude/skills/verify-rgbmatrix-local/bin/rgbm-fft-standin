@@ -84,8 +84,13 @@ class Standin:
             raise RuntimeUnavailable("no visualization is currently running")
         return self.coordinator.handle_runtime_operation(operation, payload)
 
+    def list_visualizations(self) -> list:
+        return [item.as_public_dict() for item in build_default_registry().list()]
+
     def status(self) -> dict:
-        return {"state": "running", "visualization_id": "fft", "run_id": RUN_ID, "parameters": {}}
+        program = next(item for item in self.list_visualizations() if item["id"] == "fft")
+        launched = {spec["name"]: spec["default"] for spec in program["parameters"] if spec.get("default") is not None}
+        return {"state": "running", "visualization_id": "fft", "run_id": RUN_ID, "parameters": launched}
 
     def runtime_snapshot(self, *, run_id=None):
         return self.ask("snapshot", {}, run_id)

@@ -296,6 +296,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     return {colors, errors};
   }
 
+  // A relaunch goes on with the colors where they were steered, as an update does.
+  async function takeSteeredColors({colors}) {
+    if (!snapshot || colors?.source !== 'map') return;
+    const report = await api.runtimeColors().catch(() => null);
+    if (String(report?.run_id) !== String(snapshot?.run_id)) return;
+    buildColors(colorRules.withSteered(colors, baseline.colors, report));
+  }
+
   function refreshColors(draft) {
     if (!draft.colors) return;
     const {fields} = colorRules.colorsDescriptor(info);
@@ -2053,6 +2061,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     // program.js reports as a failed launch.
     async submit(kind, status, {relaunch = false} = {}) {
       submitCount += 1;
+      if (relaunch) await takeSteeredColors(readDraft());
       const draft = readDraft();
       const sent = draft.layers;
       const document = fft.structureDocument(draft.backend, draft.layers, draft.colors);

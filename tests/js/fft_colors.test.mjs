@@ -119,3 +119,15 @@ test('what the Color Driver placed travels with the colors, and its theme asks f
   assert.deepEqual(library.presetFacts({structure: {colors: mapped, layers: []}}).find(([label]) => label === 'Display colors'),
     ['Display colors', 'Color map']);
 });
+
+test('a relaunch keeps the steered colors, unless others were chosen on the page', () => {
+  const running = {...info.colors, source: 'map'};
+  const look = {points: [{hue: 9, strength: 1, light: 1}], scheme: 'triad', blend: [0.2, 0.6, 1]};
+  const report = {source: 'map', look};
+  assert.deepEqual(colors.withSteered({...running}, running, report), {...running, ...look});
+  const scene = {...running, points: [{hue: 77, strength: 1, light: 1}]};
+  assert.equal(colors.withSteered(scene, running, report), scene);
+  for (const [mine, theirs] of [[{...running, source: 'theme'}, report], [running, {...report, source: 'theme'}], [running, null], [null, report]]) {
+    assert.equal(colors.withSteered(mine, running, theirs), mine);
+  }
+});

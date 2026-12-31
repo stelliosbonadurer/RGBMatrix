@@ -71,6 +71,14 @@ export function reconcileColors(stored, info) {
   return {colors, unavailable};
 }
 
+// The colors for a relaunch: where the Color Driver steered them (`report`, of the run that
+// ends), unless they were changed here from the `running` document's, as by loading a scene.
+export function withSteered(colors, running, report) {
+  if (colors?.source !== 'map' || report?.source !== 'map') return colors;
+  const chosen = Object.keys(report.look).some(name => JSON.stringify(colors[name]) !== JSON.stringify(running?.[name]));
+  return chosen ? colors : {...colors, ...copy(report.look)};
+}
+
 // Whether a layer shows a part, in its Theme or, when they are on, its particles'.
 export function takesPart(layer, info) {
   const parts = partThemes(info);

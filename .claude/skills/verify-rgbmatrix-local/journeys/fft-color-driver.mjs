@@ -269,6 +269,54 @@ export default async function (ctx) {
     return main;
   });
 
+  await step("a pick that isn't sent is still there after leaving the page, or losing the network", async () => {
+    const before = (await colors()).look;
+    const left = page.getByLabel("Solid up to");
+    await left.fill("10");
+    await left.press("Enter");
+    const picked = await go.innerText();
+    ctx.allowConsole.push(/ERR_FAILED/); // the lost network
+    await page.route("**/api/v1/runtime/colors", (route) => route.abort());
+    await page.locator("#stopped").waitFor();
+    await page.unroute("**/api/v1/runtime/colors");
+    await go.waitFor();
+    check((await left.inputValue()) === "10", "a lost connection dropped it");
+    await page.goto(base + "/fft-library", { waitUntil: "networkidle" });
+    await page.goto(base + "/color-driver", { waitUntil: "networkidle" });
+    await go.waitFor();
+    check((await left.inputValue()) === "10" && (await go.innerText()) === picked, await left.inputValue());
+    check(JSON.stringify((await colors()).look) === JSON.stringify(before), "leaving sent it");
+    await button("Undo").click();
+    await page.reload({ waitUntil: "networkidle" });
+    await page.locator("#driver").waitFor();
+    check(!(await go.isVisible()) && (await left.inputValue()) === "40", "Undo didn't last");
+    return page.locator("#driver");
+  });
+
+  await step("a relaunch from Music FFT's page sends the steered colors", async () => {
+    const { look } = await colors();
+    let sent = null;
+    await page.route("**/api/v1/run", async (route) => {
+      sent = route.request().postDataJSON();
+      await route.fulfill({ status: 409, json: { error: "caught by the journey" } });
+    });
+    ctx.allowConsole.push(/status of 409/, /status of 503/); // that refusal, and what the stand-in hasn't got
+    await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
+    const analyzer = page.locator("details.analyzer-row:not(.colors-row)");
+    await analyzer.locator("> summary").click();
+    await analyzer.getByRole("radio", { name: "Separate windows" }).check();
+    await page.getByRole("button", { name: "Relaunch with changes" }).last().click();
+    for (let tries = 0; tries < 40 && !sent; tries += 1) await page.waitForTimeout(100);
+    const kept = sent?.structure?.colors;
+    check(sent?.parameters?.analysis_method === "separate" && kept?.source === "map", JSON.stringify(sent?.parameters));
+    check(Object.keys(look).every((name) => JSON.stringify(kept[name]) === JSON.stringify(look[name])), JSON.stringify(kept));
+    await page.unroute("**/api/v1/run");
+    ctx.answerDialogs = "accept";
+    await page.goto(base + "/color-driver", { waitUntil: "networkidle" });
+    await page.locator("#driver").waitFor();
+    return main;
+  });
+
   await step("a color is saved as a theme from its line, and opens", async () => {
     const themes = async () => (await api("/api/v1/programs/fft/files/themes")).json.document?.themes || [];
     const { preview, look } = await colors();
