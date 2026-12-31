@@ -295,3 +295,27 @@ above it showed 104.8-106.4 new results a second, and `overlapping` 106.6-106.8.
 The same layers at a 512 step (`dde187b`, 120 s, above) had 82.5 unique FPS and 0.65
 cores. Not measured: 8 and 32 cycles, louder music, or longer runs. Nobody compared the
 look on the panel during the runs.
+
+## A layer's own analysis, and particle radius (Pi, 2026-12-30)
+
+`88d41e5`, USB mic, `direct`, 256-sample step. The standard check (default layer, 512
+window, 30 s) passed every gate: 134.6 swap FPS, 116.7 unique FPS, 169.7 analyses/s,
+result-age p95 11.7 ms, 0.62 cores, no audio failures, 55.0 °C, throttled `0x0`.
+Evidence: `20261231T010818Z-88d41e5`.
+
+Then the user's seven saved layers, one of them visible (Main Spectrum), launched at
+`overlapping`, 2048. Each row is a relaunch with that one layer changed, read from the
+service's status: five readings 2 s apart, each over its last 6 s, starting 13 s in.
+
+| Main Spectrum | Swap FPS | Unique FPS | Slowest frame |
+| --- | ---: | ---: | ---: |
+| as saved | 134.4 | 117.9 | 15.5 ms |
+| its own `overlapping` 512 | 133.7 | 116.2 | 19.0 ms |
+| 24 particles, radius 3 | 134.4 | 117.1 | 16.0 ms |
+| 24 particles, radius 1 | 134.6 | 117.3 | 15.5 ms |
+
+One run each, so the differences may be noise. The service's status has no CPU,
+result-age, or audio-failure numbers. Settled particles fade out and stop being moved, and
+the room's sound wasn't recorded, so the balls may have been mostly hidden. Not measured:
+several layers with different analyses, many balls or interacting layers of them, or
+changing a layer's analysis live on the Pi. Nobody reported on the look.

@@ -53,4 +53,9 @@ recent ones, so a second window needs no second capture.
 | per frequency, 16 | 1024 | 162 µs |
 | per frequency, 16 | per frequency 8 and 32, 512, 4096 | 204 µs |
 
-Two runs of 4 s per row. Not measured on the Pi.
+Two runs of 4 s per row.
+
+- Pi (`88d41e5`): one visible layer on its own 512 window beside a 2048 launch showed 116.2
+  new pictures a second against 117.9 without, one short run each
+  ([pi-check-results.md](../benchmarks/pi-check-results.md)). Several different analyses at
+  once are not measured there.
