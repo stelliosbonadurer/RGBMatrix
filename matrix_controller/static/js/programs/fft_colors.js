@@ -87,6 +87,28 @@ export function takesPart(layer, info) {
     parts.includes(layer.settings?.[field.name]) && fft.isShown(field, layer.settings, fields));
 }
 
+// What Quick change lists, the top layer first: each visible layer's Theme, and its
+// particles' when they have their own. Album Art and others without a Theme have no entry.
+export function layerThemes(layers, info) {
+  return layers.filter(layer => layer.visible).reverse().flatMap(layer => {
+    const {uid, layer_id: layerId, layer_type: layerType, settings} = layer;
+    const fields = fft.descriptorFor(info, layerType)?.fields || [];
+    return fields
+      .filter(field => themes.THEME_FIELDS.includes(field.name) && fft.isShown(field, settings, fields))
+      .map(({name}) => {
+        const own = name === 'theme';
+        // A part follows the display's rotation, never the layer's.
+        const rotates = own && settings.rotation_enabled && !partThemes(info).includes(settings.theme);
+        const others = rotates ? settings.rotation_themes.filter(theme => theme !== settings.theme).length : 0;
+        return {
+          uid, field: name, layerType, theme: settings[name],
+          label: `${String(layerId).trim() || '(no name)'}${own ? '' : ' (particles)'}`,
+          note: others ? `Rotates with ${plural(others, 'more theme')}` : '',
+        };
+      });
+  });
+}
+
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 // The closed section's line, and the hint while no layer has a part.
@@ -101,5 +123,5 @@ export function colorsSummary(colors, info, count, labelOf = name => name) {
   ].join(' · ');
 }
 
-export const UNUSED = 'No layer uses these yet. Pick a theme from Display Colors in a layer: ' +
+export const UNUSED = 'No layer uses these yet. Give a layer a theme from Display Colors: ' +
   'Color 1 is the shared one, and Colors 2 to 4 go with it.';

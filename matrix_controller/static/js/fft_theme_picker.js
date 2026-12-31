@@ -136,6 +136,7 @@ export function createThemePicker(parameter, value, {onInput, metadata, memory =
   let groups = [];
   let disclosures = null;
   let radios = [];
+  const tiles = new Map(); // theme name -> its swatch in the panel
 
   const setOpen = open => {
     panel.hidden = !open;
@@ -165,7 +166,7 @@ export function createThemePicker(parameter, value, {onInput, metadata, memory =
       radio.disabled = disabled;
     }
     const holder = themes.groupOf(groups, current);
-    for (const entry of disclosures?.groups || []) entry.mark.hidden = entry.group !== holder;
+    for (const entry of disclosures?.groups || []) entry.mark.hidden = entry.group.key !== holder?.key;
     const item = holder?.themes.find(theme => theme.name === current);
     tile.style.background = themes.gradientCss(item?.badge || []);
     name.textContent = item ? item.display_name : current || 'No theme';
@@ -175,15 +176,21 @@ export function createThemePicker(parameter, value, {onInput, metadata, memory =
     if (disabled && !panel.hidden) setOpen(false);
   }
 
-  // Redraws only when the groups changed, so an open panel keeps its focus.
+  // Redraws only when more than the colors changed, so an open panel keeps its focus.
+  const shapeOf = list => JSON.stringify(list, (key, item) => (key === 'badge' ? undefined : item));
   function render() {
     const next = themes.themeGroups(parameter.choices, metadata?.() || []);
-    if (disclosures && JSON.stringify(next) === JSON.stringify(groups)) {
+    const alike = disclosures && shapeOf(next) === shapeOf(groups);
+    groups = next;
+    if (alike) {
+      for (const item of groups.flatMap(group => group.themes)) {
+        tiles.get(item.name).style.background = themes.gradientCss(item.badge);
+      }
       sync();
       return;
     }
-    groups = next;
     radios = [];
+    tiles.clear();
     disclosures?.dispose();
     disclosures = categoryDisclosures(groups, item => {
       const radio = h('input', {type: 'radio', name: radioName, value: item.name});
@@ -191,7 +198,8 @@ export function createThemePicker(parameter, value, {onInput, metadata, memory =
         if (radio.checked) choose(item.name);
       });
       radios.push(radio);
-      return h('label', {className: 'theme-choice'}, radio, badgeTile(item.badge),
+      tiles.set(item.name, badgeTile(item.badge));
+      return h('label', {className: 'theme-choice'}, radio, tiles.get(item.name),
         h('span', {className: 'theme-choice-text'},
           h('span', {className: 'theme-choice-name'}, item.display_name),
           item.description ? h('span', {className: 'theme-choice-help'}, item.description) : null));
@@ -212,6 +220,7 @@ export function createThemePicker(parameter, value, {onInput, metadata, memory =
       base.setChoices(choices);
       render();
     },
+    redraw: render, // after a change of the metadata, such as a badge
     setDisabled(disabled) {
       base.setDisabled(disabled);
       sync();

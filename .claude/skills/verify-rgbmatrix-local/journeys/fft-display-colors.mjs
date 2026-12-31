@@ -1,5 +1,5 @@
 // fft-display-colors: share one theme between two layers, change it and its scheme, and
-// read the saved scene back. See features/fft-layer-editor.md.
+// read the saved scene back; Quick change lists and changes each layer's theme. See features/fft-layer-editor.md.
 //
 //   bin/rgbm-browser journey journeys/fft-display-colors.mjs --name fft-display-colors
 
@@ -12,8 +12,8 @@ export default async function (ctx) {
   const summary = () => colors.locator(".summary-hint").first().textContent();
   const field = (name) => colors.locator(`[data-name="${name}"]`);
 
-  async function pick(area, name) {
-    const theme = area.locator('[data-name="theme"]').first();
+  async function pick(area, name, setting = "theme") {
+    const theme = area.locator(`[data-name="${setting}"]`).first();
     await theme.locator(".theme-picker-button").click();
     const radio = theme.locator(`input[value="${name}"]`);
     for (const group of await theme.locator("details").all()) {
@@ -51,6 +51,41 @@ export default async function (ctx) {
     return layers;
   });
 
+  await step("Quick change shows each layer's theme and changes it both ways", async () => {
+    const quick = colors.getByRole("group", { name: "Quick change" });
+    const lines = quick.locator('[data-name="quick_theme"]');
+    const names = () => lines.locator(".theme-picker-name").allTextContents();
+    const own = (index) => layers.locator("li.layer-row").nth(index).locator('[data-name="theme"] .theme-picker-name').textContent();
+    check((await names()).join() === "display_color_3,display_color_1", `lists ${await names()}`);
+    await pick(quick, "forest", "quick_theme");
+    check((await names())[0] === "forest" && (await own(0)) === "forest", `the layer has ${await own(0)}`);
+    check((await summary()) === "ocean · Adjacent · 1 layer", `summary ${await summary()}`);
+    await layers.locator("li.layer-row").first().locator(".layer-line input.switch").uncheck();
+    check((await names()).join() === "display_color_1", `a hidden layer is listed: ${await names()}`);
+    await layers.locator("li.layer-row").first().locator(".layer-line input.switch").check();
+    await layers.locator("li.layer-row").first().getByRole("button", { name: /^Move .*down$/ }).click();
+    check((await names()).join() === "display_color_1,forest", `after a move ${await names()}`);
+    await layers.locator("li.layer-row").last().getByRole("button", { name: /^Move .*up$/ }).click();
+    await pick(layers.locator("li.layer-row").first(), "display_color_3");
+    check((await names()).join() === "display_color_3,display_color_1", `after the layer's own ${await names()}`);
+    return quick;
+  });
+
+  await step("the cards have their theme's colors, which follow the shared ones", async () => {
+    const swatches = () => layers.locator(".layer-line-secondary > .theme-swatch").evaluateAll((all) =>
+      all.map((one) => getComputedStyle(one).backgroundImage));
+    const shared = () => field("theme").locator(".theme-picker-button .theme-swatch").evaluate((one) =>
+      getComputedStyle(one).backgroundImage);
+    const before = await swatches();
+    check(before[1] === (await shared()), `Color 1 is ${before[1]}, the shared theme ${await shared()}`);
+    check(before[0] !== before[1], "Color 3 looks like Color 1");
+    await field("scheme").locator("select").selectOption("family");
+    check((await swatches())[0] === before[1], "One hue left Color 3 another color");
+    await field("scheme").locator("select").selectOption("neighbors");
+    check((await swatches()).join() === before.join(), "the swatches didn't come back");
+    return layers;
+  });
+
   await step("choose the shared theme, scheme, and rotation", async () => {
     const names = await field("theme").locator("input[type=radio]").evaluateAll((all) => all.map((one) => one.value));
     check(names.includes("warm") && !names.some((name) => name.startsWith("display_")), `offers ${names}`);
@@ -72,7 +107,7 @@ export default async function (ctx) {
     await field("source").locator("select").selectOption("map");
     const shown = await colors.locator("[data-name]").evaluateAll((all) =>
       all.filter((one) => one.offsetParent).map((one) => one.dataset.name));
-    check(shown.join() === "source", `it shows ${shown}`);
+    check(shown.filter((name) => !name.startsWith("quick_")).join() === "source", `it shows ${shown}`);
     check((await summary()) === "Color map · 2 layers", `summary ${await summary()}`);
     check(await colors.getByRole("link", { name: "Open the Color Driver" }).isVisible(), "no link");
     await field("source").locator("select").selectOption("theme");

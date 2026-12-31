@@ -149,6 +149,7 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/fft_preset_controls.js": ("js/fft_preset_controls.js", _JAVASCRIPT),
     "/static/js/fft_bluetooth_controls.js": ("js/fft_bluetooth_controls.js", _JAVASCRIPT),
     "/static/js/fft_song_controls.js": ("js/fft_song_controls.js", _JAVASCRIPT),
+    "/static/js/fft_quick_change.js": ("js/fft_quick_change.js", _JAVASCRIPT),
     "/static/js/fft_theme_picker.js": ("js/fft_theme_picker.js", _JAVASCRIPT),
     "/static/js/fft_library.js": ("js/fft_library.js", _JAVASCRIPT),
     "/static/js/fft_saved_assets.js": ("js/fft_saved_assets.js", _JAVASCRIPT),

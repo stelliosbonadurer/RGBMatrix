@@ -49,6 +49,24 @@ test('the schemes put the parts and the top where the panel does', () => {
   assert.deepEqual(new Set(vectors.schemes.map(([scheme]) => scheme)), new Set(map.SCHEMES.map(([name]) => name)));
 });
 
+test('the swatches of Colors 1 to 4 have the panel\'s colors', () => {
+  const alike = (stops, expected, said) => {
+    assert.equal(stops.length, expected.length, said);
+    stops.forEach(({position, color}, index) => {
+      near(position, expected[index].position, 1e-4, said);
+      color.forEach((channel, at) => near(channel, expected[index].color[at], 1, `${said} ${index}`));
+    });
+  };
+  for (const [settings, expected] of vectors.previews) {
+    map.partStops({...settings, source: 'map'}, []).forEach((stops, part) => alike(stops, expected[part], `Color ${part + 1}`));
+  }
+  for (const [rgb, angle, expected] of vectors.turned) {
+    const [first, second] = map.partStops(look({source: 'theme', scheme: 'free', angles: [angle, 0, 0]}), [{position: 0.5, color: rgb}]);
+    alike(first, [{position: 0.5, color: rgb}], `${rgb}`);
+    alike(second, [{position: 0.5, color: expected}], `${rgb} ${angle}`);
+  }
+});
+
 test('places on the ring and the disc are the inverse of their colors', () => {
   for (const hue of [0, 29, 90, 250, 359]) {
     const {x, y} = map.placeOnRing(hue);
@@ -133,16 +151,26 @@ test('names say the hue, the strength, and the light', () => {
   assert.equal(map.describe(look({top: 'opposite', scheme: 'triad'})), 'blue to orange · Triad');
 });
 
-test('only a visible bars layer can take a part, and the document changes just that', () => {
+test('a document changes just the layers it is for', () => {
   const bars = structure.layers[0];
   const running = {...structure, layers: [bars, {...bars, layer_id: 'b', visible: false},
     {...bars, layer_id: 'c', layer_type: 'clock', settings: {}}]};
-  assert.deepEqual(map.partLayers(running), [{index: 0, name: bars.layer_id, theme: bars.settings.theme}]);
-  const document = map.changedDocument(running, {layer: 0, theme: 'display_color_1'});
+  const document = map.changedDocument(running, {indexes: [0], settings: {theme: 'display_color_1'}});
   assert.deepEqual(Object.keys(document).sort(), ['colors', 'layers', 'output_backend']);
   assert.equal(document.layers[0].settings.theme, 'display_color_1');
   assert.equal(document.layers[1].settings.theme, bars.settings.theme);
   assert.deepEqual(document.colors, structure.colors);
   assert.equal(bars.settings.theme === 'display_color_1', false);
   assert.deepEqual(map.changedDocument(running, {colors: {source: 'map'}}).colors, {...structure.colors, source: 'map'});
+});
+
+test('Gradient is for the layers with a shared color, hidden ones too', () => {
+  const bars = (theme, gradient, visible = true) =>
+    ({...structure.layers[0], visible, settings: {...structure.layers[0].settings, theme, gradient}});
+  const running = {...structure, layers: [bars('ocean', true), bars('display_color_1', false),
+    {...bars('ocean', false), layer_type: 'clock', settings: {}}, bars('display_color_3', true, false)]};
+  assert.deepEqual(map.gradientOf(running), {indexes: [1, 3], on: 1});
+  assert.deepEqual(map.gradientOf({...running, output_backend: 'pillow-bulk'}), {indexes: [], on: 0});
+  const {layers} = map.changedDocument(running, {indexes: [1, 3], settings: {gradient: true}});
+  assert.deepEqual(layers.map(layer => layer.settings.gradient), [true, true, undefined, true]);
 });

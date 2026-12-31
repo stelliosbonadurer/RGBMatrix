@@ -67,6 +67,24 @@ test('a layer has a part through its theme, or its particles while they show', (
   assert.equal(colors.colorsSummary(info.colors, info, 0), 'ocean · Adjacent · not used');
 });
 
+test('Quick change lists the themes of the visible layers, the top layer first', () => {
+  const layer = (name, settings, visible = true) => ({...bars(settings), uid: name, layer_id: name, visible});
+  const art = {...info.layers[0], uid: 'art', layer_id: 'art', layer_type: 'album-art', settings: {}};
+  const list = colors.layerThemes([
+    layer('low', {theme: 'warm', rotation_enabled: true, rotation_themes: ['ocean', 'warm']}),
+    art,
+    layer('off', {}, false),
+    layer('mid', {theme: 'display_color_2', rotation_enabled: true, rotation_themes: ['ocean']}),
+    layer('high', {particles_enabled: true, particle_color: 'theme', particle_theme: 'forest'}),
+  ], info);
+  assert.deepEqual(list.map(({uid, field, theme, label, note}) => [uid, field, theme, label, note]), [
+    ['high', 'theme', bars({}).settings.theme, 'high', ''],
+    ['high', 'particle_theme', 'forest', 'high (particles)', ''],
+    ['mid', 'theme', 'display_color_2', 'mid', ''],
+    ['low', 'theme', 'warm', 'low', 'Rotates with 1 more theme'],
+  ]);
+});
+
 test('a part hides the layer\'s own rotation', () => {
   const fields = descriptorOf('current-bars').fields;
   const shown = (name, settings) => fft.isShown(fields.find(field => field.name === name), bars(settings).settings, fields);

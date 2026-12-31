@@ -48,6 +48,17 @@ export default async function (ctx) {
   const radio = (name, value) => page.locator(`input[name="${name}"][value="${value}"]`);
   const hues = (r) => r.look.points.map((point) => point.hue);
 
+  // The layer's line in Quick change, and picking a theme there.
+  const line = page.locator('#layers [data-name="quick_theme"]').first();
+  async function give(theme) {
+    await line.locator(".theme-picker-button").click();
+    const radio = line.locator(`input[value="${theme}"]`);
+    if (!(await radio.isVisible())) await line.locator("details", { has: page.locator(`input[value="${theme}"]`) }).locator("summary").click();
+    await radio.check();
+    for (let tries = 0; tries < 40 && (await running()).layers[0].settings.theme !== theme; tries += 1) await page.waitForTimeout(100);
+    check((await running()).layers[0].settings.theme === theme, `the layer hasn't got ${theme}`);
+  }
+
   await step("the colors come from a theme until the map is switched on", async () => {
     await page.goto(base + "/color-driver", { waitUntil: "networkidle" });
     await button("Use the color map").waitFor();
@@ -59,13 +70,30 @@ export default async function (ctx) {
     return main;
   });
 
-  await step("give the layer a part", async () => {
-    await page.getByLabel("current-bars").selectOption("display_color_1");
+  await step("Quick change gives the layer a shared color, with the colors it has now", async () => {
+    check((await line.locator(".theme-picker-name").textContent()) === (await running()).layers[0].settings.theme, "another theme shows");
+    await give("display_color_1");
     await page.locator("#unused").waitFor({ state: "hidden" });
-    check((await running()).layers[0].settings.theme === "display_color_1", "the layer has no part");
-    const options = await page.getByLabel("current-bars").locator("option").allInnerTexts();
-    check(options.length === 5 && options[4].startsWith("Its own theme: "), options.join());
+    check((await line.locator(".theme-picker-name").textContent()) === "display_color_1", "the line kept its theme");
+    const { preview } = await colors();
+    const swatch = await line.locator(".theme-picker-button .theme-swatch").evaluate((one) => getComputedStyle(one).backgroundImage);
+    check(swatch.includes(`rgb(${preview.color1[0].color.join(", ")})`), `the swatch is ${swatch}`);
     return page.locator("#match");
+  });
+
+  await step("Gradient turns on for the layers with these colors, and the colors stay", async () => {
+    const gradient = page.getByLabel("Gradient", { exact: true });
+    const { look } = await colors();
+    check(!(await gradient.isChecked()), "it is on from the start");
+    for (const on of [true, false]) {
+      await gradient.setChecked(on);
+      await page.waitForFunction(() => !document.querySelector("#gradient").disabled);
+      const { settings } = (await running()).layers[0];
+      check(settings.gradient === on && settings.theme === "display_color_1", JSON.stringify(settings));
+      check((await gradient.isChecked()) === on, `the switch shows ${!on}`);
+    }
+    check(JSON.stringify((await colors()).look) === JSON.stringify(look), "the colors moved");
+    return page.locator("#driver");
   });
 
   await step("tap a hue and a shade, and transition to them", async () => {
@@ -90,7 +118,7 @@ export default async function (ctx) {
   });
 
   await step("the buttons act at once, with the way and time chosen", async () => {
-    await page.getByLabel("Way").selectOption("cut");
+    await page.getByLabel("Way", { exact: true }).selectOption("cut");
     check(await page.getByLabel("Time", { exact: true }).isDisabled(), "a cut has a time");
     const before = (await colors()).look.points[0];
     await button("Cooler").click();
@@ -213,7 +241,7 @@ export default async function (ctx) {
     const after = await colors();
     check(JSON.stringify(after.look) === JSON.stringify(before.look), "another page's edit moved the colors");
     await page.waitForResponse((response) => response.url().endsWith("/api/v1/runtime")); // it noticed
-    await page.getByLabel("current-bars").selectOption("display_color_4");
+    await give("display_color_4");
     await page.waitForFunction(() => !document.querySelector("#save").disabled);
     check((await running()).layers[0].settings.theme === "display_color_4", "the change after it is lost");
     return page.locator("#match");
@@ -294,7 +322,7 @@ export default async function (ctx) {
   });
 
   await step("a relaunch from Music FFT's page sends the steered colors", async () => {
-    const { look } = await colors();
+    const { look, preview } = await colors();
     let sent = null;
     await page.route("**/api/v1/run", async (route) => {
       sent = route.request().postDataJSON();
@@ -302,6 +330,18 @@ export default async function (ctx) {
     });
     ctx.allowConsole.push(/status of 409/, /status of 503/); // that refusal, and what the stand-in hasn't got
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
+    // Each card's swatch is the steered color, not the one from the launch.
+    const cards = await page.locator("li.layer-row").evaluateAll((rows) => rows.map((row) =>
+      [row.querySelector(".layer-summary").textContent.match(/display_color_(\d)/)?.[1],
+        getComputedStyle(row.querySelector(".theme-swatch")).backgroundImage]).filter(([part]) => part));
+    check(cards.length > 0, "no card has a shared color");
+    for (const [part, shown] of cards) {
+      const stops = [...shown.matchAll(/rgb\((\d+), (\d+), (\d+)\)/g)].map((found) => found.slice(1).map(Number));
+      const expected = preview[`color${part}`];
+      check(stops.length === expected.length && stops.every((color, index) =>
+        color.every((channel, at) => Math.abs(channel - expected[index].color[at]) <= 1)),
+      `Color ${part} shows ${shown} for ${JSON.stringify(expected)}`);
+    }
     const analyzer = page.locator("details.analyzer-row:not(.colors-row)");
     await analyzer.locator("> summary").click();
     await analyzer.getByRole("radio", { name: "Separate windows" }).check();

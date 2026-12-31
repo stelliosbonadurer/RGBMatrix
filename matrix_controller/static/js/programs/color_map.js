@@ -6,7 +6,6 @@
 
 import * as fft from './fft.js';
 import {partThemes} from './fft_colors.js';
-import {themeChoices} from './fft_themes.js';
 
 const SOFT_LIGHTNESS = 1;
 const DARKEST_RIM = 0.52;
@@ -213,6 +212,35 @@ export function placeColors(look) {
     light: (bottom.light + top.light) / 2}, top];
 }
 
+// The stops of Colors 1 to 4 for a look, as the panel has them (themes/color_map.py).
+function lookStops(look) {
+  const [bottom, top] = [look.points[0], topPoint(look)];
+  const span = topAngle(look);
+  const [first, half, last] = look.blend;
+  const count = span === 0 ? 3 : 9; // RGB between two far hues would be grayish
+  const places = Array.from({length: count}, (_item, index) => index / (count - 1)).map(part =>
+    [part <= 0.5 ? first + 2 * part * (half - first) : half + (2 * part - 1) * (last - half), part]);
+  if (first > 0) places.unshift([0, 0]);
+  if (last < 1) places.push([1, 1]);
+  return [0, ...turnsOf(look)].map(angle => places.map(([position, part]) => ({position,
+    color: colorAt(bottom.hue + angle + span * part, bottom.strength + (top.strength - bottom.strength) * part,
+      (bottom.light + (top.light - bottom.light) * part) * (1 - look.bottom_dim * (1 - position)))})));
+}
+
+const turned = (rgb, angle) => {
+  if (wrap(angle) === 0) return rgb;
+  const {hue, strength, light} = pointOf(rgb);
+  return colorAt(hue + angle, strength, light);
+};
+
+// What Colors 1 to 4 look like with the display's `colors`, for their swatches. `stops` are the
+// shared theme's, which Colors 2 to 4 are turned from when the colors don't come from the map.
+export function partStops(colors, stops) {
+  if (colors.source === 'map') return lookStops(colors);
+  return [0, ...turnsOf(colors)].map(angle =>
+    stops.map(({position, color}) => ({position, color: turned(color, angle)})));
+}
+
 // The colors with a hue of their own, as [name, hue]: at the bottom of their bars.
 export function partHues(look) {
   const turns = turnsOf(look);
@@ -291,19 +319,20 @@ export const TIMES = [[0.5, 'half a second'], [1, '1 second'], [3, '3 seconds'],
 
 // ---- The running structure --------------------------------------------------------------
 
-// The visible layers that can take a part: [{index, name, theme}].
-export function partLayers(structure) {
+// Gradient of the layers whose bars have one of the shared colors, hidden ones too:
+// {indexes, on} with how many of them have it on. Not of those whose output mode fixes it.
+export function gradientOf(structure) {
   const parts = partThemes(structure);
-  return (structure?.layers || []).flatMap((layer, index) => {
-    const choices = themeChoices(structure, layer.layer_type) || [];
-    return layer.visible && parts.length && parts.every(part => choices.includes(part))
-      ? [{index, name: layer.layer_id, theme: layer.settings.theme}] : [];
-  });
+  const indexes = (structure?.layers || []).flatMap(({layer_type: type, settings}, index) =>
+    (parts.includes(settings?.theme) && 'gradient' in settings &&
+      !fft.lockedNames(fft.descriptorFor(structure, type), structure.output_backend).has('gradient') ? [index] : []));
+  return {indexes, on: indexes.filter(index => structure.layers[index].settings.gradient).length};
 }
 
-// A whole structure.set document with a change to the colors, or to one layer's theme.
-export function changedDocument(structure, {colors = {}, layer = null, theme = null} = {}) {
+// A whole structure.set document with a change to the colors, or to the settings of the
+// layers at `indexes`.
+export function changedDocument(structure, {colors = {}, indexes = [], settings = {}} = {}) {
   const layers = structure.layers.map((item, index) =>
-    (index === layer ? {...item, settings: {...item.settings, theme}} : item));
+    (indexes.includes(index) ? {...item, settings: {...item.settings, ...settings}} : item));
   return fft.structureDocument(structure.output_backend, layers, {...structure.colors, ...colors});
 }

@@ -480,6 +480,7 @@ h1 {
 }
 
 .switch:checked { background: rgb(77 231 255 / 25%); border-color: var(--cyan); }
+.switch:indeterminate::after { transform: translateX(9px); }
 .switch:checked::after { transform: translateX(18px); background: var(--cyan); }
 .switch:disabled { opacity: .5; }
 
@@ -868,6 +869,10 @@ details.panel[open] > summary { margin-bottom: 12px; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The theme's colors, below the drag handle. */
+.layer-line-secondary > .theme-swatch { margin-left: 0; }
+.theme-swatch:not([hidden]) + .layer-summary { padding-left: 6px; }
+.layer-row.hidden-layer .layer-line-secondary > .theme-swatch { opacity: .45; }
 .layer-summary-line { display: block; overflow: hidden; text-overflow: ellipsis; }
 
 .layer-body { padding: 0 12px 12px; border-top: 1px solid var(--line); }
@@ -1183,6 +1188,12 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
   border-radius: var(--radius-small);
   background: var(--surface);
 }
+/* Quick change in Display colors: the layer's name beside its theme; the rest below. */
+.quick-colors .theme-field { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: 4px 10px; padding: 6px 0; }
+.quick-colors .theme-field > :not(.field-head, .theme-picker-button) { grid-column: 1 / -1; margin-top: 0; }
+.quick-colors .field-label { overflow-wrap: anywhere; }
+.quick-colors .theme-picker-name { font-size: 14px; }
+.quick-colors .field-help:has(> span:empty) { display: none; }
 /* The themes a rotation goes through, in order. */
 .theme-list-rows { display: grid; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; }
 .theme-list-row { display: flex; align-items: center; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-small); }

@@ -17,13 +17,13 @@ from tests.test_fft_shared_colors import apart, grid, hue_of  # noqa: E402
 from tests.test_fft_layer_analysis import _Runtime  # noqa: E402
 from color_steering import COMMANDS, SteeringReport, apply_steering, parse_steering  # noqa: E402
 from core.layer_plan import ActiveLayerPlan  # noqa: E402
-from core.shared_colors import LOOK_NAMES, default_shared_colors, look_of, preview  # noqa: E402
+from core.shared_colors import LOOK_NAMES, default_shared_colors, look_of, look_settings, preview  # noqa: E402
 from matrix_controller.runtime_transport import FrameBoundaryRuntimeBridge, RuntimeControlError  # noqa: E402
 from structural_control import StructuralRuntimeCoordinator, StructuralValidationError  # noqa: E402
 from themes import color_map, harmony, oklab  # noqa: E402
 from themes.color_map import AROUND, BOTH, BOTTOM, CUT, DIP, TOP, Look  # noqa: E402
 from themes.harmony import FREE, NEIGHBORS, OPPOSITE, SCHEMES, TETRAD, TOPS, TRIAD, WHITE, Harmony  # noqa: E402
-from themes.parts import COLOR1, COLOR2, COLOR3, COLOR4, PART_NAMES  # noqa: E402
+from themes.parts import COLOR1, COLOR2, COLOR3, COLOR4, PART_NAMES, turned  # noqa: E402
 
 VECTORS = Path(__file__).resolve().parent / "fixtures" / "color_map_vectors.json"
 BLUE, ORANGE = (250.0, 1.0, 1.0), (55.0, 1.0, 1.0)
@@ -56,6 +56,11 @@ def vectors() -> dict:
                     for scheme in SCHEMES for distance in (30.0, -60.0) for complement in (False, True)],
         "tops": [[top, distance, harmony.top_angle(top, distance)]
                  for top in TOPS if top != FREE for distance in (30.0, -60.0)],
+        "previews": [[look_settings(look), list(preview(look).values())] for look in (
+            one(BLUE), two((177.0, 1.0, 0.74), (40.0, 0.6, 1.0)),
+            Look(((177.0, 1.0, 0.74),), WHITE, 50.0, chosen, 0.33, (0.464, 0.732, 1.0)),
+            Look(((20.0, 0.8, 0.9),), NEIGHBORS, -40.0, Harmony(TRIAD, 30.0, True), 0.0, (0.1, 0.3, 0.8)))],
+        "turned": [[list(rgb), turn, list(turned(rgb, turn))] for rgb in shown for turn in (0.0, 50.0, -130.0)],
     }
 
 

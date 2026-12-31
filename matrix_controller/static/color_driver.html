@@ -64,6 +64,9 @@
         <label>Solid from <input id="place-2" type="number" min="0" max="100" step="1" inputmode="decimal"></label>
       </div>
       <p class="field-help">Drag a line's three handles, or type their places, 0 (bottom) to 100 (top): the bottom color is solid up to the left one, the top color from the right one, and they are mixed half and half at the middle one. All the lines share them. <button id="place-even" class="link-button" type="button">Even blend</button></p>
+      <label class="driver-switch">Gradient<input id="gradient" class="switch" type="checkbox" aria-describedby="gradient-help gradient-some"></label>
+      <p id="gradient-help" class="field-help">On: the colors run along every bar, as on the lines. Off: each bar is one color, from its height. Changes every layer with one of these colors, at once.</p>
+      <p id="gradient-some" class="field-help"></p>
 
       <fieldset class="driver-choice">
         <legend class="field-label">Scheme</legend>
@@ -108,8 +111,10 @@
     </section>
 
     <section id="match" class="panel" aria-labelledby="match-title" hidden>
-      <h2 class="section-title" id="match-title">Matching layers</h2>
-      <p id="unused" class="note" hidden>No layer shows these colors yet. Give one a part here.</p>
+      <h2 class="section-title" id="match-title">Quick change</h2>
+      <p class="field-help">The theme of each layer that shows, top layer first. A change shows on the panel at once.</p>
+      <p id="unused" class="note" hidden>No layer shows the display colors yet. Give one a theme from Display Colors.</p>
+      <p id="no-layers" class="meta" hidden>No layer with a theme is showing.</p>
       <div id="layers"></div>
 
       <form id="save-form" class="field">

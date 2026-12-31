@@ -12,9 +12,11 @@ import {api} from './api.js';
 import {createBluetoothControls} from './fft_bluetooth_controls.js';
 import {createLayerGraph} from './fft_graph.js';
 import {createPresetControls} from './fft_preset_controls.js';
+import {createQuickChange} from './fft_quick_change.js';
 import {createSongControls} from './fft_song_controls.js';
 import {badgeTile, createThemeList, createThemePicker} from './fft_theme_picker.js';
 import {filesChangedSinceLaunch, parseValue} from './model.js';
+import * as colorMap from './programs/color_map.js';
 import * as fft from './programs/fft.js';
 import * as bluetoothRules from './programs/fft_bluetooth.js';
 import * as colorRules from './programs/fft_colors.js';
@@ -262,11 +264,25 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   const colorsMarker = h('span', {className: 'changed-marker', title: 'Unsent change', hidden: true}, '●');
   const colorsNote = h('p', {className: 'note', hidden: true}, colorRules.UNUSED);
   const colorsBox = h('div', {className: 'fields'});
-  const colorsRow = h('details', {className: 'panel analyzer-row colors-row', hidden: true},
+  // Quick change writes the layers' own Theme fields.
+  const quick = createQuickChange({
+    choices: layerType => fftThemes.themeChoices(info, layerType),
+    metadata: layerType => labelled(fftThemes.themeMetadata(info, layerType)),
+    pick(item, theme) {
+      rows.get(item.uid).fields.get(item.field).write(theme);
+      edited();
+    },
+  });
+  const quickArea = h('div', {role: 'group', 'aria-labelledby': `fft-quick-colors-${number}`},
+    h('h3', {className: 'subsection-title', id: `fft-quick-colors-${number}`}, 'Quick change'),
+    h('p', {className: 'field-help'}, 'The theme of each layer that shows, top layer first. A change here is a change in the layer, and waits for the button at the bottom.'), quick.element);
+  const colorsRow = h('details', {className: 'panel analyzer-row colors-row', hidden: true,
+    onToggle: () => refreshQuick(readDraft())},
     h('summary', {}, h('span', {className: 'summary-title'}, 'Display colors'), colorsMarker, colorsSummary),
     h('p', {className: 'field-help'}, 'One set of colors for the layers that pick a theme from Display Colors, so they match.'),
     colorsNote, colorsBox,
-    h('a', {className: 'library-link driver-link', href: '/color-driver'}, 'Open the Color Driver ›'));
+    h('a', {className: 'library-link driver-link', href: '/color-driver'}, 'Open the Color Driver ›'),
+    quickArea);
   let placed = {}; // what only the Color Driver page sets, carried along
   const colorFields = new Map(); // setting name -> its field
 
@@ -320,6 +336,56 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     colorsNote.hidden = count > 0;
     colorsMarker.hidden = sameJson(baseline.colors, draft.colors);
     colorsSummary.textContent = colorRules.colorsSummary(draft.colors, info, count, themeLabel);
+  }
+
+  // The swatches of Colors 1 to 4 show what the display has: the colors on this page, or where
+  // the Color Driver steered them in this run. The catalog's own are only samples.
+  let steered = null; // the running FFT's color report
+  let partBadges = new Map(); // theme name -> stops
+  let partBadgesKey = '';
+
+  async function loadSteered() {
+    if (!snapshot || baseline.colors?.source !== 'map') return;
+    const report = await api.runtimeColors().catch(() => null);
+    if (!report) return;
+    steered = report;
+    refresh();
+  }
+
+  function badgeOf(name) {
+    const type = fft.layerTypes(info).find(item => fftThemes.themeMetadata(info, item.layer_type));
+    return partBadges.get(name) ||
+      (type && fftThemes.themeMetadata(info, type.layer_type).find(theme => theme.name === name)?.badge) || [];
+  }
+
+  function refreshPartBadges(draft) {
+    if (!draft.colors || Object.keys(draft.errors.get(COLORS_UID)).length) return; // half typed: the last ones stay
+    const report = String(steered?.run_id) === String(snapshot?.run_id) ? steered : null;
+    const colors = colorRules.withSteered(draft.colors, baseline.colors, report);
+    const stops = badgeOf(colors.theme);
+    const key = JSON.stringify([colors, stops]);
+    if (key === partBadgesKey) return;
+    partBadgesKey = key;
+    const shown = colorMap.partStops(colors, stops);
+    partBadges = new Map(colorRules.partThemes(info).map((name, index) => [name, shown[index]]));
+    const pickers = [...rows.values()].flatMap(row => fftThemes.THEME_FIELDS.map(name => row.fields.get(name)));
+    for (const picker of pickers) picker?.redraw();
+    quick.redraw();
+  }
+
+  // Drawn only while the section is open: each picker holds every theme.
+  function refreshQuick(draft) {
+    if (!colorsRow.open) return;
+    const items = colorRules.layerThemes(draft.layers, info).map(item => {
+      const base = baseline.layers.find(layer => layer.uid === item.uid);
+      return {
+        ...item,
+        changed: Boolean(base) && !sameJson(base.settings?.[item.field], item.theme),
+        disabled: busy || fft.lockedNames(rows.get(item.uid).descriptor, backend).has(item.field),
+      };
+    });
+    quick.draw(items);
+    quickArea.hidden = !items.length;
   }
 
   // ---- Scenes and saved layers (D-063, D-070) ---------------------------------------------
@@ -451,7 +517,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     };
   }
 
-  const labelled = metadata => (metadata || []).map(theme => ({...theme, display_name: themeLabel(theme.name)}));
+  const labelled = metadata => (metadata || []).map(theme =>
+    ({...theme, display_name: themeLabel(theme.name), badge: partBadges.get(theme.name) || theme.badge}));
 
   // One setting's field, but for points. A theme gets the categorized picker (D-020) and
   // a list of themes its own field; both keep the shared field's interface. `choices` are
@@ -715,6 +782,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     visibleInput.checked = Boolean(layer.visible);
     const chevron = h('button', {type: 'button', className: 'icon-button layer-chevron', 'aria-expanded': 'false',
       'aria-controls': bodyId, 'aria-label': 'Open layer'}, '▸');
+    const swatch = badgeTile([]);
     const summary = h('span', {className: 'layer-summary'});
     const up = h('button', {type: 'button', className: 'icon-button', 'aria-label': 'Move up'}, '▲');
     const down = h('button', {type: 'button', className: 'icon-button', 'aria-label': 'Move down'}, '▼');
@@ -807,12 +875,12 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
     const element = h('li', {className: 'layer-row', 'data-uid': uid},
       h('div', {className: 'layer-line'}, handle, title, unsent, visibleInput, chevron),
-      h('div', {className: 'layer-line layer-line-secondary'}, summary, up, down, remove),
+      h('div', {className: 'layer-line layer-line-secondary'}, swatch, summary, up, down, remove),
       body);
 
     const row = {
       uid, layer_type: layer.layer_type, analyzer_id: layer.analyzer_id, descriptor, extraSettings,
-      element, handle, title, unsent, visibleInput, chevron, summary, up, down, remove, body, layerError,
+      element, handle, title, unsent, visibleInput, chevron, swatch, summary, up, down, remove, body, layerError,
       nameField, fields, pointLists, partElements, sections, graph, saver, calibrator, graphGood: null,
       memoryName: String(layer.layer_id ?? '').trim(),
       // The scale at the last refresh: what a scale switch converts from (D-014).
@@ -963,6 +1031,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   }
 
   function buildRows(layers) {
+    quick.clear();
     list.replaceChildren();
     for (const row of rows.values()) row.graph?.destroy();
     rows.clear();
@@ -1232,6 +1301,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
   document.addEventListener('visibilitychange', () => {
     if (loaded) updateMeter();
+    if (loaded && !document.hidden) loadSteered(); // back from the Color Driver
   });
 
   function move(uid, delta, button) {
@@ -1434,6 +1504,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     } else {
       refresh();
     }
+    loadSteered();
   }
 
   async function fetchSnapshot() {
@@ -1673,6 +1744,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   // switches to the default (D-017). Returns the page message for that, or ''.
   function applyThemeChoices() {
     const switched = [];
+    quick.clear();
     for (const uid of order) {
       const row = rows.get(uid);
       const choices = fftThemes.themeChoices(info, row.layer_type);
@@ -1803,7 +1875,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       {edited: songMayAsk});
     songMayAsk = false;
     refreshAnalyzer();
+    refreshPartBadges(draft);
     refreshColors(draft);
+    refreshQuick(draft);
 
     outputSelect.value = backend ?? '';
     outputSelect.disabled = busy;
@@ -1841,6 +1915,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       row.up.setAttribute('aria-label', `Move ${name || 'layer'} up`);
       row.down.setAttribute('aria-label', `Move ${name || 'layer'} down`);
       row.remove.setAttribute('aria-label', `Remove ${name || 'layer'}`);
+      const {theme} = layer.settings;
+      row.swatch.hidden = !theme;
+      if (theme) row.swatch.style.background = fftThemes.gradientCss(badgeOf(theme));
       row.summary.replaceChildren(...fft.layerSummary(layer, themeLabel)
         .map(line => h('span', {className: 'layer-summary-line'}, line)));
       const rowChanges = changes.rows[layer.uid];
@@ -1968,6 +2045,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       }
       loadDraft();
       loaded = true;
+      loadSteered();
       onChange();
       // The list doesn't hold up the page; it redraws the preset line when it comes.
       listing.then(() => refresh());

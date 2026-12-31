@@ -2,21 +2,23 @@
 // theme with the same wheel (theme_maker.js).
 // What is picked on the wheel is a draft of the whole look, which one small command sends;
 // with Live on it goes while the finger moves. What belongs to the structure (the map on
-// or off, a layer's part) goes as a whole document, like everything else.
+// or off, a layer's theme) goes as a whole document, like everything else.
 
 import {api} from './api.js';
+import {createQuickChange} from './fft_quick_change.js';
 import {announceSaved} from './fft_saved_assets.js';
 import {CENTER, DISC, RING_IN, createWheel, dial, mark, onDisc, onRing, svg} from './color_wheel.js';
 import * as map from './programs/color_map.js';
-import {partThemes} from './programs/fft_colors.js';
+import {descriptorFor, lockedNames} from './programs/fft.js';
+import {layerThemes, partThemes, takesPart} from './programs/fft_colors.js';
 import {presetBody} from './programs/fft_presets.js';
-import {gradientCss} from './programs/fft_themes.js';
+import {QUESTION, needsSong} from './programs/fft_song.js';
+import * as fftThemes from './programs/fft_themes.js';
 import * as maker from './theme_maker.js';
 import {h, poll, showBanner, showMessage, stamp} from './ui.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => document.querySelectorAll(selector);
-const PART_LABELS = {display_color_1: 'Color 1', display_color_2: 'Color 2', display_color_3: 'Color 3', display_color_4: 'Color 4'};
 const numberOf = part => part.slice(-1); // color2: 2
 const STOPPED = "Music FFT isn't running. Start it, and the color map shows here.";
 // Live: one command at most this often, each a short move, so the panel follows evenly.
@@ -32,7 +34,6 @@ let draftPreview = null; // its parts' colors, from the FFT
 let chosen = 0; // the point that taps and shades act on: 0 bottom, 1 top
 let busy = false;
 let drawing = 0;
-const ownThemes = new Map(); // layer name -> the theme it had before it took a part here
 
 const say = (text, tone) => showMessage($('message'), text, tone);
 const look = () => draft || report.look;
@@ -288,7 +289,7 @@ function drawLines() {
   const turns = map.turnsOf(shown);
   for (const [part, stops] of Object.entries(lineColors())) {
     const [strip, ...handles] = $(`preview-${part}`).parentElement.children;
-    strip.style.background = gradientCss(stops);
+    strip.style.background = fftThemes.gradientCss(stops);
     $(`${part}-row`).hidden = part !== 'color1' && !own.includes(part);
     const turned = part === 'color1' ? 0 : turns[map.PARTS.indexOf(part)];
     map.placeColors(shown).forEach((color, index) => {
@@ -333,6 +334,8 @@ map.EVEN.forEach((_place, index) => $(`place-${index}`).addEventListener('change
   if (value.trim() && Number.isFinite(Number(value))) pick(map.withPlace(look(), index, Number(value) / 100));
   event.target.value = percent(look().blend[index]);
 }));
+$('gradient').addEventListener('change', () =>
+  send({indexes: map.gradientOf(snapshot.structure).indexes, settings: {gradient: $('gradient').checked}}));
 $('place-even').addEventListener('click', () => pick({...look(), blend: [...map.EVEN]}));
 
 // A color as its line shows it now, saved at once under a name that says what it looks like.
@@ -399,26 +402,74 @@ function refresh() {
   $('go').textContent = draft ? `Transition: ${map.describe(draft)}` : '';
   for (const button of all('[data-nudge], #home, #turn-on, #turn-off, #save')) button.disabled = busy;
   drawLines();
+  drawLayers();
   drawMarks();
   if (on && steers()) explain();
 }
 
-function drawLayers() {
+// ---- What the layers have ---------------------------------------------------------------
+
+// The picker's names, as Music FFT's page has them, and the colors on the panel now.
+function themesOf(layerType) {
   const {structure} = snapshot;
-  const layers = map.partLayers(structure);
-  const parts = partThemes(structure);
-  $('unused').hidden = layers.some(layer => parts.includes(layer.theme));
-  $('layers').replaceChildren(...layers.map(layer => {
-    if (!parts.includes(layer.theme)) ownThemes.set(layer.name, layer.theme);
-    const own = ownThemes.get(layer.name);
-    const id = `layer-${layer.index}`;
-    const select = h('select', {id, onChange: () => send({layer: layer.index, theme: select.value})},
-      parts.map(part => h('option', {value: part}, PART_LABELS[part] || part)),
-      own ? h('option', {value: own}, `Its own theme: ${own}`) : null);
-    select.value = layer.theme;
-    return h('div', {className: 'field layer-part-row'}, h('label', {className: 'field-label', for: id}, layer.name), select);
+  const themes = fftThemes.themeMetadata(structure, layerType);
+  const shared = report.source === 'map' ? Object.values(report.preview)
+    : map.partStops(structure.colors, themes.find(theme => theme.name === structure.colors.theme)?.badge || []);
+  return themes.map(theme => ({
+    ...theme,
+    display_name: fftThemes.isCustomName(theme.name) ? theme.display_name : theme.name,
+    badge: shared[partThemes(structure).indexOf(theme.name)] || theme.badge,
   }));
-  if (!layers.length) $('layers').append(h('p', {className: 'meta'}, 'No bars layer is showing.'));
+}
+
+const quick = createQuickChange({
+  choices: layerType => fftThemes.themeChoices(snapshot.structure, layerType),
+  metadata: themesOf,
+  pick: (item, theme) => pickTheme(item, theme),
+});
+$('layers').append(quick.element);
+
+let picked = null; // {uid, field, theme} on its way, so that its line already shows it
+async function pickTheme({uid: index, field}, theme) {
+  const needs = () => needsSong(snapshot.structure.layers[index], snapshot.structure, snapshot.structure.colors);
+  const before = needs();
+  picked = {uid: index, field, theme};
+  const done = await send({indexes: [index], settings: {[field]: theme}}, () => { picked = null; });
+  if (!done || before || !needs()) return;
+  try {
+    const {enabled} = await api.songRecognition();
+    if (!enabled && window.confirm(QUESTION)) await api.setSongRecognition(true);
+  } catch (error) {
+    say(`Couldn't turn on song recognition: ${error.message}`, 'error');
+  }
+}
+
+let layersKey = '';
+let layersRun = null;
+function drawLayers() {
+  const {structure, run_id: run, revision} = snapshot;
+  const key = JSON.stringify([run, revision, busy, report.source, report.preview]);
+  if (key === layersKey) return;
+  layersKey = key;
+  if (run !== layersRun) quick.clear(); // it may have other custom themes
+  layersRun = run;
+  const layers = structure.layers.map((layer, index) => ({...layer, uid: index}));
+  const items = layerThemes(layers, structure).map(item => {
+    const locked = lockedNames(descriptorFor(structure, item.layerType), structure.output_backend).has(item.field);
+    const theme = picked?.uid === item.uid && picked.field === item.field ? picked.theme : item.theme;
+    return {...item, theme, disabled: busy || locked};
+  });
+  quick.draw(items);
+  quick.redraw();
+  $('no-layers').hidden = items.length > 0;
+  $('unused').hidden = !items.length || layers.some(layer => layer.visible && takesPart(layer, structure));
+  const {indexes, on} = map.gradientOf(structure);
+  $('gradient').disabled = busy || !indexes.length;
+  if (busy) return; // it already shows what is on its way
+  $('gradient').checked = on > 0 && on === indexes.length;
+  $('gradient').indeterminate = on > 0 && on < indexes.length;
+  $('gradient-some').textContent = !indexes.length ? 'No layer has one of these colors yet.'
+    : $('gradient').indeterminate ? `On in ${on} of the ${indexes.length} layers with these colors.` : '';
 }
 
 // ---- Talking to the running FFT --------------------------------------------------------
@@ -455,9 +506,8 @@ async function load() {
       const read = await api.runtime();
       if (busy || again) return;
       snapshot = read;
-      took(next);
-      drawLayers();
-    } else took(next);
+    }
+    took(next);
     if (first) takeUp();
     first = false;
     showBanner($('stopped'), '');
@@ -469,7 +519,7 @@ async function load() {
   }
 }
 
-async function working(task) {
+async function working(task, answered = () => {}) {
   if (busy) return false;
   busy = true;
   again = true;
@@ -484,6 +534,7 @@ async function working(task) {
     return false;
   } finally {
     busy = false;
+    answered();
     if (snapshot) refresh();
   }
 }
@@ -491,18 +542,16 @@ async function working(task) {
 // One steering command. It acts at once.
 const steer = command => working(async () => took(await api.steerColors(snapshot.run_id, command)));
 
-// A change of the structure: the map on or off, or a layer's part.
-async function send(change) {
+// A change of the structure: the map on or off, or layers' settings. Whether it was taken.
+async function send(change, answered = () => {}) {
   const done = await working(async () => {
     snapshot = await api.runtimeAction(snapshot.run_id, snapshot.revision, 'structure.set',
       map.changedDocument(snapshot.structure, change));
     took(await api.runtimeColors());
-  });
+  }, answered);
   if (!done) await load(); // someone else's change, or this one refused: show what runs
-  if (snapshot) {
-    drawLayers();
-    refresh();
-  }
+  if (snapshot) refresh();
+  return done;
 }
 
 async function saveScene(event) {

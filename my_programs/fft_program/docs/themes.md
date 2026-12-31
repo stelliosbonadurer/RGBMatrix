@@ -101,6 +101,10 @@ The names in brackets are what scenes and the API store.
   layers don't use their own rotation.
 - Any theme can be shared, album, notes, and custom ones too.
 - Particles can take another part than their bars.
+- The page's swatches of Colors 1 to 4 show what they are now, also after steering on the Color Driver page.
+- **Quick change**, in the same section, lists the theme of every layer that shows, and of particles that have
+  their own, with the top layer first. Picking one there is the same as in the layer itself, so it
+  waits for the button at the bottom of the page. Layers without a theme, such as Album Art, aren't listed.
 
 Why it works this way: [ADR-0015](../../../docs/decisions/0015-shared-colors.md).
 
@@ -130,8 +134,11 @@ from the Display colors section while Music FFT runs, and turn the map on.
   waits, also when you leave the page and come back, as long as Music FFT keeps running.
 - **Buttons:** Warmer, Cooler, Softer, and Bolder take a step; Surprise me jumps to a random,
   clearly different color; Start color goes back to the launch's or the scene's.
-- **Fine tune** has the same choices as sliders. **Matching layers** picks each visible bars
-  layer's color.
+- **Fine tune** has the same choices as sliders. **Quick change** is the same list
+  as in the Display colors section, but here a change shows on the panel at once.
+- **Gradient**, below the lines: on, the colors run along every bar as on the lines; off, each bar is one
+  color, from its height. It turns the Gradient setting of every layer that has one of these colors on or
+  off, at once. A layer can still have its own, in its settings.
 - Editing layers keeps the colors where you steered them, and so does **Relaunch with changes** on the Music
   FFT page. Stopping and launching again doesn't; to keep them, save a scene on this page. A scene saved on the Music FFT page keeps the start color.
 

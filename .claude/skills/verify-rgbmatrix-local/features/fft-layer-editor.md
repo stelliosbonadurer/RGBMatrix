@@ -49,7 +49,8 @@ Preconditions:
   reads the saved scene back.
 - **Display colors.** `journeys/fft-display-colors.mjs` gives two layers a part from the Display
   Colors group, sets the shared theme, scheme, and rotation in the section above the layers,
-  and reads the saved scene back.
+  changes a layer's theme in Quick change and in the layer, checks the swatches on the cards, and
+  reads the saved scene back.
 - **Analysis method.** `journeys/fft-analysis-method.mjs` checks the default, the update rate
   each method states, what Launch sends (the request is caught), and Restore defaults.
 - **Analysis per layer.** `journeys/fft-layer-analysis.mjs` checks a bars layer's Analysis
