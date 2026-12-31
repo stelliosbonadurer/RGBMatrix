@@ -160,10 +160,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       inputs.push({input, choice, text});
       choices.append(h('label', {className: 'choice'}, input, text));
     }
+    const choiceName = choice => choiceLabel(choice, null);
     const element = h('div', {className: 'field'},
       h('div', {className: 'field-head'},
         h('span', {className: 'field-label', id}, label[0].toUpperCase() + label.slice(1)), marker),
-      choices, line, h('p', {className: 'field-help'}, help));
+      choices, line,
+      h('ul', {className: 'field-help help-list'},
+        ...fft.helpBullets(help, specs[key]?.choices || [], choiceName).map(([name, text]) =>
+          h('li', {}, name ? h('strong', {}, `${name}: `) : null, text))));
     const refreshField = sampleRate => {
       for (const {input, choice, text} of inputs) {
         input.checked = choice === analyzer[key];

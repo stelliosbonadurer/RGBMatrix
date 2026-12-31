@@ -13,6 +13,9 @@ export default async function (ctx) {
     check(await radio("Overlapping windows").isChecked(), "default");
     const spec = (await api("/api/v1/visualizations")).json.visualizations.find(v => v.id === "fft").parameters.map(p => p.name);
     check(spec.includes("analysis_method"), "spec");
+    const bullets = await a.locator(".help-list li:visible").allInnerTexts();
+    for (const name of ["Overlapping windows", "Separate windows", "Window per frequency", "512", "8192", "256"])
+      check(bullets.some(text => text.startsWith(name + ": ")), name + ": " + bullets.join(" | "));
     return a;
   });
   await step("separate at 2048", async () => {
@@ -39,7 +42,7 @@ export default async function (ctx) {
     check(await group("Analysis window").isVisible() && !(await group("Detail against speed").isVisible()), "before");
     await radio("Window per frequency").check();
     check(!(await group("Analysis window").isVisible()) && await group("Detail against speed").isVisible(), "after");
-    await a.getByText("More detail · 32 cycles").click();
+    await group("Detail against speed").getByText("More detail · 32 cycles").click();
     const t = await a.innerText();
     check(t.includes("8192 samples up to 172 Hz") && t.includes("512–8192 samples, 32 cycles (until launch)"), t);
     return a;

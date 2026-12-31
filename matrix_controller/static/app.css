@@ -442,6 +442,7 @@ h1 {
 .field input[aria-invalid="true"] { border-color: var(--danger); }
 .field input[type="text"]:disabled, .field select:disabled { opacity: .55; }
 .field-help { color: var(--muted); font-size: 13px; }
+.help-list { display: grid; gap: 3px; margin: 0; padding-left: 18px; line-height: 1.4; }
 .field-range { color: var(--faint); white-space: nowrap; }
 /* A program's longer explanation under a field's help (cellular automata). */
 .field-more { margin-top: 4px; font-size: 14px; }

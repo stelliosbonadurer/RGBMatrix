@@ -145,14 +145,24 @@ export const HOP_SAMPLES = 512;
 const METHOD_LABELS = {overlapping: 'Overlapping windows', separate: 'Separate windows', per_frequency: 'Window per frequency'};
 export const methodLabel = method => METHOD_LABELS[method] || String(method);
 
-// The help under the method choices.
+// The help under each option is a list: {choice, text} for one of its choices, and
+// {text} for what holds for all of them.
+const relaunches = programName => ({text: `Changing it relaunches ${programName}.`});
+
+// The bullets a controller's choices need: [name or null, text].
+export function helpBullets(help, choices, label) {
+  return help
+    .filter(({choice}) => choice === undefined || choices.includes(choice))
+    .map(({choice, text}) => [choice === undefined ? null : label(choice), text]);
+}
+
 export function methodHelp(programName) {
-  return 'Overlapping: a new analysis after every step, reusing the rest of the sound ' +
-    'before it. Separate: each analysis waits for a whole window of new sound, so long windows ' +
-    'move in visible steps. Both show the same frequency detail, and they are the same when the ' +
-    'step is as long as the window. Window per frequency: overlapping too, but bass gets long ' +
-    'windows, so close notes stay apart, and treble gets short ones, so it reacts quickly. It ' +
-    `does more work and doesn't use the analysis window setting. Changing it relaunches ${programName}.`;
+  return [
+    {choice: 'overlapping', text: 'a new analysis after every step, reusing the sound before it. Smooth at every window length.'},
+    {choice: 'separate', text: 'each analysis waits for a whole window of new sound, so long windows move in visible steps. Same frequency detail as overlapping.'},
+    {choice: PER_FREQUENCY, text: 'long windows for bass, so close notes stay apart, and short ones for treble, so it reacts quickly. Overlaps too, and does the most work.'},
+    relaunches(programName),
+  ];
 }
 
 // A window per frequency holds `cycles` periods, within these sizes
@@ -182,18 +192,24 @@ export function cyclesLine(cycles, rate, {rateAssumed = false, step} = {}) {
 }
 
 export function cyclesHelp(programName) {
-  return 'How many periods of a frequency its window holds. More cycles tell nearby notes apart ' +
-    'better and make peaks narrower, but everything below the shortest window reacts later. ' +
-    'Background noise reads higher where windows are shorter, so a noise floor may need ' +
-    `adjusting. Changing it relaunches ${programName}.`;
+  return [
+    {choice: 8, text: 'the shortest windows. Reacts soonest, with wider peaks.'},
+    {choice: 16, text: 'between the two.'},
+    {choice: 32, text: 'the longest windows. Tells nearby notes apart best, with narrower peaks, but reacts later.'},
+    {text: 'Cycles are how many periods of a frequency its window holds.'},
+    {text: 'Background noise reads higher where windows are shorter, so a noise floor may need adjusting.'},
+    relaunches(programName),
+  ];
 }
 
-// The help under the step choices.
 export function stepHelp(programName) {
-  return 'How much new sound arrives between overlapping analyses. A shorter step updates the ' +
-    'picture more often and does more work; it changes neither the frequency detail nor how long ' +
-    'a window holds older sound. The panel shows at most one result per frame. Separate windows ' +
-    `don't use it. Changing it relaunches ${programName}.`;
+  return [
+    {choice: 256, text: 'updates the picture more often, for twice the analysis work.'},
+    {choice: 512, text: 'half as many updates, for less work.'},
+    {text: 'The step is how much new sound arrives between analyses. It doesn\'t change the frequency detail.'},
+    {text: 'Separate windows don\'t use it.'},
+    relaunches(programName),
+  ];
 }
 
 // One window of `samples` real samples at `rate` Hz: its length, how many analyses
@@ -231,15 +247,18 @@ export function windowFact(samples, rate, {untilLaunch = false} = {}) {
   return untilLaunch ? `${text} (until launch)` : text;
 }
 
-// The help under the choices (D-007's approved wording; D-015's program name).
 export function windowHelp(programName) {
-  return 'How many real audio samples each analysis looks at. A longer window tells nearby ' +
-    'frequencies apart better but reacts later, because it still holds older sound. How often the ' +
-    'picture updates depends on the method and step. The transform is always 8192 points; filling a ' +
-    'shorter window with zeros smooths the picture but adds no detail. Bars, frequency ranges, ' +
-    'and weighting stay where they are. Readings do differ between windows: with mean or max, ' +
-    'background noise reads about 3 dB lower each time the window doubles, so a floor curve ' +
-    `tuned at one window may need adjusting at another. Changing it relaunches ${programName}.`;
+  return [
+    {choice: 512, text: 'reacts fastest. Nearby frequencies blur together.'},
+    {choice: 1024, text: 'twice the detail of 512, still quick.'},
+    {choice: 2048, text: 'a middle ground between detail and speed.'},
+    {choice: 4096, text: 'narrow peaks. Short hits start to smear.'},
+    {choice: 8192, text: 'the finest detail and the slowest to react.'},
+    {text: 'The window is how much real sound each analysis looks at. Bars, frequency ranges, and weighting stay where they are.'},
+    {text: 'The transform is always 8192 points; filling a shorter window with zeros smooths the picture but adds no detail.'},
+    {text: 'With mean or max, background noise reads about 3 dB lower each time the window doubles, so a floor curve may need adjusting.'},
+    relaunches(programName),
+  ];
 }
 
 // ---- Draft layers ------------------------------------------------------------

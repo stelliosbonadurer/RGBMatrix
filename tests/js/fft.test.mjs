@@ -350,10 +350,14 @@ test('the window reads in samples and time at the page rate (fft-analysis-window
   assert.equal(fft.windowFact(2048, 44100, {untilLaunch: true}), '2048 samples · 46.4 ms (until launch)');
   assert.equal(fft.windowFact(null, 44100), '—');
   const help = fft.windowHelp('Music FFT');
-  assert.match(help, /^How many real audio samples each analysis looks at\./);
-  assert.match(help, /always 8192 points; filling a shorter window with zeros smooths the picture but adds no detail\./);
-  assert.match(help, /about 3 dB lower each time the window doubles/);
-  assert.match(help, /Changing it relaunches Music FFT\.$/);
+  const text = help.map(item => item.text).join('\n');
+  assert.match(text, /how much real sound each analysis looks at\./);
+  assert.match(text, /always 8192 points; filling a shorter window with zeros smooths the picture but adds no detail\./);
+  assert.match(text, /about 3 dB lower each time the window doubles/);
+  assert.match(text, /Changing it relaunches Music FFT\.$/);
+  // One bullet for each choice the controller lists, then what holds for all.
+  const bullets = fft.helpBullets(help, [512, 2048], String);
+  assert.deepEqual(bullets.map(([name]) => name), ['512', '2048', null, null, null, null]);
 });
 
 test('bar mappings are counted over every layer (D-066)', () => {
