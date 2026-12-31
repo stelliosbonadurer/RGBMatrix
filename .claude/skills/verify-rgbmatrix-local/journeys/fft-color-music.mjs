@@ -46,6 +46,7 @@ export default async function (ctx) {
     await page.waitForFunction(() => !document.querySelector("#music-influence").disabled);
     check((await page.locator("#music-influence-value").textContent()) === "off", "it isn't off");
     check(!(await page.locator("#music-parts").isVisible()) && !(await page.locator("#freeze").isVisible()), "its parts show");
+    check((await page.locator("#music-reach-lead").textContent()).startsWith("Off:") && !(await page.locator("#music-reach").isVisible()), "it doesn't say that it is off");
     const report = await colors();
     check(report.heard === null && report.shown === null && report.shift.hue === 0, JSON.stringify(report.shift));
     return page.locator("#music");
@@ -55,6 +56,8 @@ export default async function (ctx) {
     await slider.fill("100");
     await page.locator("#music-parts").waitFor();
     check(await page.locator("#music-loudness").isChecked() && await page.locator("#music-tone").isChecked(), "a switch is off");
+    const reach = await page.locator("#music-reach li").allTextContents();
+    check(reach.length === 2 && reach[0].includes("up to 40 % bolder") && reach[1].includes("up to 40°"), `it says ${reach}`);
     let report = await until("the influence", (r) => r.heard !== null);
     check((await running()).structure.colors.music_influence === 1, "it isn't in the structure");
     await until("the quiet", (r) => r.heard.loudness < -1 && r.shift.strength < -0.05);
@@ -81,10 +84,10 @@ export default async function (ctx) {
   await step("Freeze holds the colors, so that one can be saved as it shows", async () => {
     await until("loud and bright", (r) => r.shift.strength > 0.15 && r.shift.hue < -15);
     const [wheel, freeze] = [await page.locator("#wheel-box").boundingBox(), await page.locator("#freeze").boundingBox()];
-    check(freeze.y - wheel.y - wheel.height < 80, "Freeze isn't right below the wheel");
-    await button("Freeze the colors here").click();
+    check(freeze.y - wheel.y - wheel.height < 140, "Freeze isn't right below the wheel");
+    await button("Freeze").click();
     const held = await until("the freeze", (r) => r.frozen);
-    await button("Frozen. Let the music move them").waitFor();
+    await button("Frozen").waitFor();
     await page.waitForTimeout(700);
     const line = await lineOf("color1");
     await page.waitForTimeout(6000); // the quiet comes
@@ -101,10 +104,10 @@ export default async function (ctx) {
 
   await step("a move by hand goes where it is put, and the frozen shift stays on top", async () => {
     const before = await colors();
-    await button("Warmer").click();
-    const report = await until("the nudge", (r) => r.look.points[0].hue !== before.look.points[0].hue);
+    await button("Shuffle").click();
+    const report = await until("the shuffle", (r) => r.look.points[0].hue !== before.look.points[0].hue);
     check(report.frozen && JSON.stringify(report.shift) === JSON.stringify(before.shift), "the shift changed");
-    await button("Frozen. Let the music move them").click();
+    await button("Frozen").click();
     await until("moving again", (r) => !r.frozen && JSON.stringify(r.shift) !== JSON.stringify(before.shift));
     return page.locator("#wheel-box");
   });
@@ -157,7 +160,7 @@ export default async function (ctx) {
     await set("moments-after", "stays");
     report = await until("the dot", (r) => Math.abs(r.look.points[0].hue - start) > 60, 24);
     check(report.home.points[0].hue !== report.look.points[0].hue, "the start color went along");
-    await button("Start color").click();
+    await button("Reset").click();
     await until("home", (r) => r.look.points[0].hue === r.home.points[0].hue);
     await set("moments-after", "returns");
     await page.locator("#music-moments").uncheck();

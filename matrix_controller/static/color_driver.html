@@ -40,9 +40,44 @@
         <svg id="marks" viewBox="0 0 320 320" aria-hidden="true"></svg>
       </div>
       <label id="live-row" class="driver-switch" hidden>Live: colors follow my finger<input id="live" class="switch" type="checkbox"></label>
-      <button id="freeze" class="button secondary driver-wide" type="button" hidden></button>
-      <ul id="legend" class="legend" aria-label="Dots on the wheel"></ul>
+      <div id="wheel-controls" hidden>
+        <div class="wheel-buttons wheel-only" role="group" aria-label="The colors">
+          <button id="shuffle" class="button secondary" type="button">Shuffle</button>
+          <button id="home" class="button secondary" type="button">Reset</button>
+          <button id="freeze" class="button secondary" type="button" hidden></button>
+        </div>
+        <fieldset class="driver-choice">
+          <legend class="field-label">Scheme</legend>
+          <div id="schemes" class="dials"></div>
+          <label id="complement-row" class="driver-switch">Add the opposite as Mood 4<input id="complement" class="switch" type="checkbox"></label>
+        </fieldset>
+        <div id="which" class="driver-which" role="radiogroup" aria-label="End of the bars to change">
+          <label><input type="radio" name="which" value="bottom"> Bottom of the bars</label>
+          <label><input type="radio" name="which" value="top"> Top of the bars</label>
+        </div>
+        <details id="fine-tune" class="driver-fine">
+          <summary>Fine tune</summary>
+          <div id="sliders"></div>
+          <div class="wheel-only">
+            <div class="field-pair">
+              <div class="field"><label class="field-label" for="time">Time</label><select id="time"></select></div>
+              <div class="field"><label class="field-label" for="way">Way</label>
+                <select id="way">
+                  <option value="around">Around</option>
+                  <option value="dip">Through dark</option>
+                  <option value="cut">Cut</option>
+                </select></div>
+            </div>
+            <p class="field-help">How the colors go to new ones: with Shuffle, Reset, Transition, and moods.</p>
+          </div>
+        </details>
+      </div>
+      <details id="legend-fold" class="driver-fold legend-fold" open>
+        <summary><span class="field-label">Legend</span></summary>
+        <ul id="legend" class="legend" aria-label="Dots on the wheel"></ul>
+      </details>
       <p class="field-help">Drag a dot, or tap a color. Ring: hue. Disc: softer to stronger, brighter to deeper.</p>
+      <p id="buttons-help" class="field-help" hidden><b>Shuffle</b> picks new colors that fit the scheme; with Free every dot goes anywhere. <b>Reset</b> goes back to the colors of the launch, or of the scene or mood that was loaded last.</p>
     </section>
 
     <div id="message" class="message" role="status" aria-live="polite" hidden></div>
@@ -60,7 +95,7 @@
         </div>
       </fieldset>
       <div id="source-fields" class="fields" hidden></div>
-      <p id="lines-help" class="field-help">Each line runs from the bottom of the bars to the top. The scheme turns Mood 1 round the ring for the others, and changes nothing else.</p>
+      <p id="lines-help" class="field-help">Each line runs from the bottom of the bars to the top. The scheme, under the wheel, turns Mood 1 round the ring for the others, and changes nothing else.</p>
       <div id="previews" class="driver-lines"></div>
       <div id="saved-color" class="line-saved" role="status" hidden>
         <span id="saved-color-text"></span> <button id="saved-color-open" class="link-button" type="button">Open it</button>
@@ -70,50 +105,12 @@
       <p class="field-help"><b>Gradient</b> on: the colors run along every bar, as on the line. Off: each bar is one color, from its height. It acts at once, on every layer with that color.</p>
       <p id="gradient-some" class="field-help" hidden></p>
 
-      <fieldset class="driver-choice">
-        <legend class="field-label">Scheme</legend>
-        <div id="schemes" class="dials"></div>
-        <label id="complement-row" class="driver-switch">Add the opposite as Mood 4<input id="complement" class="switch" type="checkbox"></label>
-      </fieldset>
-
       <fieldset class="driver-choice wheel-only">
         <legend class="field-label">Top of the bars</legend>
         <div id="tops" class="dials"></div>
-        <div id="which" class="driver-which" role="radiogroup" aria-label="Point to change">
-          <label><input type="radio" name="which" value="bottom"> Bottom</label>
-          <label><input type="radio" name="which" value="top"> Top</label>
-        </div>
         <div id="dim-host"></div>
       </fieldset>
 
-      <details id="fine-tune" class="driver-fine">
-        <summary>Fine tune</summary>
-        <div id="sliders"></div>
-      </details>
-
-    </details>
-
-    <details id="steering" class="panel driver-fold" open hidden>
-      <summary><h2 class="section-title" id="steering-title">Steering</h2><span id="steering-hint" class="summary-hint"></span></summary>
-      <div class="field-pair">
-        <div class="field"><label class="field-label" for="time">Time</label><select id="time"></select></div>
-        <div class="field"><label class="field-label" for="way">Way</label>
-          <select id="way">
-            <option value="around">Around</option>
-            <option value="dip">Through dark</option>
-            <option value="cut">Cut</option>
-          </select></div>
-      </div>
-
-      <div class="driver-buttons" role="group" aria-label="Quick moves">
-        <button class="button" type="button" data-nudge="warmer">Warmer</button>
-        <button class="button" type="button" data-nudge="cooler">Cooler</button>
-        <button class="button" type="button" data-nudge="softer">Softer</button>
-        <button class="button" type="button" data-nudge="bolder">Bolder</button>
-        <button class="button" type="button" data-nudge="surprise">Surprise me</button>
-        <button id="home" class="button" type="button">Start color</button>
-      </div>
-      <p class="field-help driver-help">These act at once. The time and way count for Transition and for moods too. Start color goes back to the colors of the launch, or of the scene or mood that was loaded last.</p>
     </details>
 
     <details id="music" class="panel driver-fold" open hidden>
@@ -122,12 +119,15 @@
       <div class="field driver-slider">
         <div class="field-head"><label class="field-label" for="music-influence">Music influence</label><span id="music-influence-value" class="meta"></span></div>
         <input id="music-influence" type="range" min="0" max="100" step="1">
+        <p id="music-reach-lead" class="field-help"></p>
+        <ul id="music-reach" class="help-list field-help"></ul>
       </div>
       <p id="music-note" class="note" hidden></p>
       <div id="music-parts" hidden>
+        <p class="field-label">After the music moves the colors</p>
         <ul class="help-list field-help">
-          <li><b>Come back:</b> once the music goes on the same, the colors are where you put them again.</li>
-          <li><b>Stay:</b> they stay where the music took them until it changes again, or you pick a color.</li>
+          <li><b>Come back:</b> they return to the colors you picked, even if the music goes on like that. In a loud chorus they turn bolder, then fade back while it is still loud.</li>
+          <li><b>Stay:</b> they keep the change. In a loud chorus they are bolder until it gets quieter, and after a big moment they go on from the new place. Picking a color starts over from there.</li>
         </ul>
         <div class="field driver-slider">
           <div class="field-head"><label class="field-label" for="music-return">Return Speed</label><span id="music-return-value" class="meta"></span></div>
@@ -139,6 +139,7 @@
           <label class="driver-switch">Loudness<input id="music-loudness" class="switch" type="checkbox"></label>
           <div id="music-loudness-meter" class="music-meter" aria-hidden="true"><i></i></div>
           <p class="music-ends field-help"><span>Quieter: softer</span> <span>Louder: bolder</span></p>
+          <p class="field-help music-after">Afterwards the colors</p>
           <div class="picks" role="radiogroup" aria-label="Loudness: afterwards the colors">
             <label><input type="radio" name="loudness-after" value="returns"> <span>Come back</span></label>
             <label><input type="radio" name="loudness-after" value="stays"> <span>Stay</span></label>
@@ -156,6 +157,7 @@
             <p class="music-ends field-help"><span>Darker: toward blue</span> <span>Brighter: toward orange</span></p>
           </div>
           <p id="music-by-notes" class="field-help">Toward the color of the strongest note, the same colors as in the theme notes. With Stay, on from note to note round the wheel.</p>
+          <p class="field-help music-after">Afterwards the colors</p>
           <div class="picks" role="radiogroup" aria-label="Hue: afterwards the colors">
             <label><input type="radio" name="tone-after" value="returns"> <span>Come back</span></label>
             <label><input type="radio" name="tone-after" value="stays"> <span>Stay</span></label>
@@ -163,7 +165,8 @@
         </div>
         <div class="music-part">
           <label class="driver-switch">Big moments<input id="music-moments" class="switch" type="checkbox"></label>
-          <p class="field-help">When the music gets much louder at once, or the bass comes back, all the colors turn 90 to 180° round the wheel, either way, or less with less influence. At most every 8 seconds. <span id="music-moment"></span></p>
+          <p class="field-help">When the music gets much louder at once, or the bass comes back, all the colors jump round the wheel, either way. At most every 8 seconds. <span id="music-moment"></span></p>
+          <p class="field-help music-after">Afterwards the colors</p>
           <div class="picks" role="radiogroup" aria-label="Big moments: afterwards the colors">
             <label><input type="radio" name="moments-after" value="returns"> <span>Come back</span></label>
             <label><input type="radio" name="moments-after" value="stays"> <span>Stay</span></label>

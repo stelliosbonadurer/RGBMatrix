@@ -50,6 +50,8 @@ structure documents, which compile a new plan and change the revision for every 
   nothing, and leaves the revision alone. A look is sent whole, as in ADR-0005, but only what
   differs moves. The nudges are worked out in the FFT, so another page or the music can use
   the same ones.
+  Since 2026-12-31 the page has no buttons for the nudges (the user's wish): it has Shuffle, which sends a random look
+  that fits the scheme as a `go`, and Reset, which is `home`. The command stays.
 - A command is checked on the listener thread and applied on the render thread between
   frames, so one can't be lost while a plan is swapped.
 - The map's state is one value: five moves (bottom, top, the turns, the bottom's dimming, the four blends), each from where,

@@ -154,6 +154,22 @@ test('what the Color Driver placed travels with the colors, and its theme asks f
     ['Mood Colors', 'From the wheel']);
 });
 
+test('the influence says how far each effect that is on goes, by the panel\'s numbers', () => {
+  const source = readFileSync(new URL('../../my_programs/fft_program/core/color_motion.py', import.meta.url), 'utf8');
+  const pair = name => source.match(new RegExp(`^${name} = ([\\d.]+), ([\\d.]+)`, 'm')).slice(1).map(Number);
+  assert.deepEqual([[colors.REACH.strength, colors.REACH.hue], colors.REACH.jump],
+    [pair('STRENGTH_SHIFT, HUE_SHIFT'), pair('JUMP_MIN, JUMP_MAX')]);
+  const now = {music_influence: 0.5, music_loudness: true, music_tone: true, music_hue: 'tone', music_tone_returns: true, music_moments: true};
+  assert.deepEqual(colors.musicReach(now), [
+    ['Loudness', 'loud parts are up to 20 % bolder, quiet parts as much softer.'],
+    ['Hue', 'bright sound turns them up to 20° round the wheel toward orange, dark sound toward blue.'],
+    ['Big moments', 'each one turns them 45 to 90° round the wheel.']]);
+  const notes = {...now, music_loudness: false, music_moments: false, music_hue: 'notes'};
+  assert.match(colors.musicReach(notes)[0][1], /^they turn up to 20°/);
+  assert.match(colors.musicReach({...notes, music_tone_returns: false})[0][1], /all the way .* 20° a second/);
+  assert.deepEqual(colors.musicReach({...now, music_influence: 0}), []);
+});
+
 test('a relaunch keeps the steered colors, unless others were chosen on the page', () => {
   const running = {...info.colors, source: 'map'};
   const look = {points: [{hue: 9, strength: 1, light: 1}], scheme: 'triad', blend: [0.2, 0.6, 1]};

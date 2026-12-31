@@ -115,6 +115,25 @@ export function layerThemes(layers, info) {
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
+// How far the music moves the colors with the whole influence, as in core/color_motion.py:
+// parts of the strength, degrees round the wheel, and a big moment's least and most degrees.
+export const REACH = {strength: 0.4, hue: 40, jump: [90, 180]};
+
+// What the influence that is set means for each effect that is on: [name, text].
+export function musicReach(colors) {
+  const at = whole => Math.round(whole * colors.music_influence);
+  if (!colors.music_influence) return [];
+  const degrees = at(REACH.hue);
+  return [
+    colors.music_loudness && ['Loudness', `loud parts are up to ${at(REACH.strength * 100)} % bolder, quiet parts as much softer.`],
+    colors.music_tone && ['Hue', colors.music_hue !== 'notes'
+      ? `bright sound turns them up to ${degrees}° round the wheel toward orange, dark sound toward blue.`
+      : colors.music_tone_returns ? `they turn up to ${degrees}° round the wheel toward the strongest note's color.`
+        : `they go all the way to the strongest note's color, up to ${degrees}° a second.`],
+    colors.music_moments && ['Big moments', `each one turns them ${at(REACH.jump[0])} to ${at(REACH.jump[1])}° round the wheel.`],
+  ].filter(Boolean);
+}
+
 // The closed section's line, and the hint while no layer has a part.
 export function colorsSummary(colors, info, count, labelOf = name => name) {
   const scheme = colorsDescriptor(info)?.fields.find(field => field.name === 'scheme');

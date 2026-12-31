@@ -21,6 +21,24 @@ test('the wheel has the panel\'s colors', () => {
   }
 });
 
+test('Shuffle fits the scheme, and is random all over with the free one', () => {
+  const hues = new Set();
+  for (let time = 0; time < 200; time += 1) {
+    const before = look({scheme: 'triad', top: 'white', distance: 25});
+    const next = map.shuffled(before);
+    const [{hue, strength, light}] = next.points;
+    assert.ok(Math.abs(map.turn(hue - 250)) >= 59, `${hue} looks like 250`);
+    assert.ok(Number.isInteger(hue) && strength >= 0.5 && strength <= 1 && light >= 0.6 && light <= 1, JSON.stringify(next.points));
+    assert.deepEqual({...next, points: before.points}, before); // the scheme, its distance, and the rest
+    assert.deepEqual(map.turnsOf(next), map.turnsOf(before));
+    const free = map.shuffled(look({scheme: 'free', top: 'free', points: [point(250), point(40)]}));
+    assert.ok(free.angles.every(angle => Number.isInteger(angle) && angle >= -180 && angle <= 180), `${free.angles}`);
+    assert.equal(free.points.length, 2);
+    [free.points[0].hue, ...free.angles.map(angle => angle + 1000), free.points[1].hue + 2000].forEach(value => hues.add(value));
+  }
+  assert.ok(hues.size > 300, `only ${hues.size} places`);
+});
+
 test('a color finds the same place on the page as on the panel', () => {
   for (const [rgb, [hue, strength, light]] of vectors.points) {
     const place = map.pointOf(rgb);

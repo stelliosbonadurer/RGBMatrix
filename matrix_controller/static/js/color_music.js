@@ -2,6 +2,9 @@
 // by what, and whether they come back, two meters of what is heard, and Freeze. color_driver.js says what the FFT reported and
 // sends the changes. No math of the wheel here.
 
+import {musicReach} from './programs/fft_colors.js';
+import {h} from './ui.js';
+
 const $ = id => document.getElementById(id);
 // The changes with the whole effect, as in core/color_motion.py: a meter is full there.
 const FULL = {loudness: 6, tone: 0.5};
@@ -53,6 +56,22 @@ export function createMusic({change, freeze}) {
   const far = name => Math.abs(target()[name] - shift[name]) > NEAR[name];
   const gliding = () => far('hue') || far('strength');
 
+  // What the slider means, with the numbers for where it is.
+  let reachShown = '';
+  function drawReach(usable) {
+    const lines = usable ? musicReach(colors) : [];
+    const share = `${Math.round(colors.music_influence * 100)} %`;
+    const lead = lines.length ? `How far the music may move the colors from the ones you picked. At ${share}:`
+      : usable && !colors.music_influence ? 'Off: the colors stay as you picked them. Further right, the music moves them further.'
+        : 'How far the music may move the colors from the ones you picked.';
+    const key = JSON.stringify([lead, lines]);
+    if (key === reachShown) return;
+    reachShown = key;
+    $('music-reach-lead').textContent = lead;
+    $('music-reach').hidden = !lines.length;
+    $('music-reach').replaceChildren(...lines.map(([name, text]) => h('li', {}, h('b', {}, `${name}:`), ` ${text}`)));
+  }
+
   function drawMeter(name, heard) {
     const part = heard ? Math.max(-1, Math.min(1, heard[name] / FULL[name])) : 0;
     const {style} = $(`music-${name}-meter`).firstElementChild;
@@ -90,6 +109,7 @@ export function createMusic({change, freeze}) {
       slider.disabled = !usable;
       slider.value = String(Math.round(colors.music_influence * 100));
       $('music-influence-value').textContent = Number(slider.value) ? `${slider.value} %` : 'off';
+      drawReach(usable);
       time.value = String(Math.round(colors.music_return_seconds));
       $('music-return-value').textContent = `${time.value} s`;
       // Toward notes, the hue comes back when the music stops.
@@ -117,7 +137,7 @@ export function createMusic({change, freeze}) {
       $('music-note').hidden = !note();
       $('freeze').hidden = !isOn();
       $('freeze').setAttribute('aria-pressed', String(report.frozen));
-      $('freeze').textContent = report.frozen ? 'Frozen. Let the music move them' : 'Freeze the colors here';
+      $('freeze').textContent = report.frozen ? 'Frozen' : 'Freeze';
     },
   };
 }

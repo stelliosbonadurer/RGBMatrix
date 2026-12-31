@@ -10,7 +10,7 @@ its journey has its own runner with a stand-in.
   show at once. The theme keeps the scheme, and the wheel the steered color.
 - `driver-custom`: Theme creator lists the custom themes and opens one. Set as Mood 1 shows it, after a question and a
   restart if the running Evolvi Music hasn't loaded it as it is saved.
-- `driver-folds` closes Mood Colors, Steering, and Follow the music, each on its own. The phone remembers it.
+- `driver-folds` closes the legend, Mood Colors, and Follow the music, each on its own. The phone remembers it.
 - `driver-pick` picks on the ring (hue) and the disc (shade), by tap, dragged dot, or the
   Fine tune sliders. A pick shows in the strips and waits for Transition, or Undo.
 - `driver-scheme` places the parts: One hue, Adjacent, Opposite, Triad, Tetrad, Free, a distance,
@@ -23,11 +23,12 @@ its journey has its own runner with a stand-in.
   colors when Evolvi Music's page relaunches.
 - `driver-live`, right below the wheel, sends picks while the finger moves.
 - `driver-music` lets the music move the colors: Music influence; Loudness, Hue (Tone or Notes), and Big moments,
-  each with a switch and Come back or Stay; the time coming back takes; and Freeze, right below the wheel. The lines and the small dots show the
+  each with a switch and Come back or Stay; the time coming back takes; and Freeze, beside Shuffle and Reset. The lines and the small dots show the
   colors as they are now, and the white line on the ring where Mood 1 was in the last 30 s.
 - `driver-moods` saves the colors and what the music does as a mood, without the layers. A tap goes there with the set
   time; Update, Rename, and Delete are under the tapped one.
-- `driver-nudge` moves at once: Warmer, Cooler, Softer, Bolder, Surprise me, Start color.
+- `driver-shuffle`: Shuffle, below the wheel, goes to random colors that fit the scheme, or with Free anywhere; Reset goes
+  back to the start colors. Both act at once, with the Time and Way under Fine tune.
 - `driver-match` sets each visible bars layer's part.
 - `driver-save`: a scene saved on the Layers page has the steered colors.
 - `driver-theme` saves one color as a theme from its line, and opens it. Making themes is in

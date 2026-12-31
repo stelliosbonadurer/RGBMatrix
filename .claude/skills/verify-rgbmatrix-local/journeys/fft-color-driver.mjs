@@ -217,21 +217,24 @@ export default async function (ctx) {
     return page.locator("#driver");
   });
 
-  await step("the buttons act at once, with the way and time chosen", async () => {
+  await step("Shuffle and Reset act at once, with the way and time chosen", async () => {
+    await page.locator("#fine-tune > summary").click();
     await page.getByLabel("Way", { exact: true }).selectOption("cut");
     check(await page.getByLabel("Time", { exact: true }).isDisabled(), "a cut has a time");
-    const before = (await colors()).look.points[0];
-    await button("Cooler").click();
-    let after = (await until("cooler", (r) => hues(r)[0] !== before.hue)).look.points[0];
-    check(near(after.hue, before.hue + 25, 1) || near(after.hue, before.hue - 25, 1), `${before.hue} to ${after.hue}`);
-    await button("Softer").click();
-    after = (await until("softer", (r) => r.look.points[0].strength < before.strength)).look.points[0];
-    await button("Surprise me").click();
-    const jump = (await until("surprise", (r) => !near(hues(r)[0], after.hue, 5))).look.points[0];
-    check(!near(jump.hue, after.hue, 89), `${after.hue} to ${jump.hue}`);
-    await button("Start color").click();
-    await until("home", (r) => hues(r)[0] === 250);
-    return page.locator("#driver");
+    await page.locator("#fine-tune > summary").click();
+    const before = (await colors()).look;
+    await button("Shuffle").click();
+    const { look } = await until("other colors", (r) => hues(r)[0] !== before.points[0].hue);
+    check(!near(look.points[0].hue, before.points[0].hue, 59) && look.scheme === before.scheme && look.distance === before.distance,
+      `${JSON.stringify(before.points)} to ${JSON.stringify(look.points)}`);
+    await page.waitForFunction(() => !document.querySelector("#shuffle").disabled);
+    await radio("scheme", "free").check(); // it waits, and Shuffle takes it along
+    await button("Shuffle").click();
+    const free = (await until("the free scheme", (r) => r.look.scheme === "free")).look;
+    check(String(free.angles) !== String(look.angles) && !(await go.isVisible()), `${free.angles}`);
+    await button("Reset").click();
+    await until("home", (r) => hues(r)[0] === 250 && r.look.scheme === "neighbors");
+    return main;
   });
 
   await step("a scheme shows its dots, and dragging one sets the distance", async () => {
@@ -258,7 +261,7 @@ export default async function (ctx) {
   });
 
   await step("a finger scrolls the page over the wheel, a line, and a slider, and changes nothing", async () => {
-    const summary = page.locator("#driver .driver-fine summary");
+    const summary = page.locator("#fine-tune > summary");
     await summary.click();
     const hue = await page.locator("#hue").inputValue();
     for (const [what, selector, at] of [["the ring", "#wheel", [0.5, 0.06]], ["the disc", "#wheel", [0.4, 0.6]],
@@ -289,7 +292,7 @@ export default async function (ctx) {
     await swipe("#wheel", place(70, BARS), [0, 0]);
     await go.filter({ hasText: "Transition: orange" }).waitFor();
     await undone("the tap");
-    await page.locator("#driver .driver-fine summary").click();
+    await page.locator("#fine-tune > summary").click();
     return page.locator("#wheel-box");
   });
 
@@ -352,8 +355,8 @@ export default async function (ctx) {
 
   await step("a free top has a color of its own", async () => {
     await radio("top", "free").check();
-    await page.getByLabel("Top", { exact: true }).check();
-    await page.locator("#driver .driver-fine summary").click();
+    await page.getByLabel("Top of the bars", { exact: true }).check();
+    await page.locator("#fine-tune > summary").click();
     await page.getByRole("slider", { name: "Hue" }).fill("30");
     await page.getByRole("slider", { name: "Light" }).fill("60");
     await go.click();
@@ -417,20 +420,22 @@ export default async function (ctx) {
     return page.locator("#match");
   });
 
-  await step("three sections close, and stay closed after a reload", async () => {
+  await step("the sections and the legend close, and stay closed after a reload", async () => {
     const folds = page.locator("details.driver-fold");
-    check((await folds.evaluateAll((all) => all.map((one) => `${one.id} ${one.open}`).join())) === "driver true,steering true,music true", "they aren't open at first");
-    check(await page.locator("#driver > :last-child").getAttribute("id") === "fine-tune", "Mood Colors doesn't end after Fine tune");
-    for (const name of ["Mood Colors", "Steering", "Follow the music"]) await page.getByRole("heading", { name, exact: true }).click();
+    check((await folds.evaluateAll((all) => all.map((one) => `${one.id} ${one.open}`).join())) === "legend-fold true,driver true,music true", "they aren't open at first");
+    check((await page.locator("#wheel-controls").locator("#schemes, #fine-tune, #shuffle, #home").count()) === 4, "the wheel's box hasn't all its controls");
+    for (const name of ["Mood Colors", "Follow the music"]) await page.getByRole("heading", { name, exact: true }).click();
+    await page.locator("#legend-fold > summary").click();
     await page.waitForFunction(() => JSON.parse(localStorage.getItem("rgbmatrix.color-driver.closed.v1") || "[]").length === 3);
     await page.reload({ waitUntil: "networkidle" });
-    await page.locator("#steering").waitFor();
+    await page.locator("#music").waitFor();
     check((await folds.evaluateAll((all) => all.filter((one) => one.open).length)) === 0, "one opened again");
-    check(!(await page.locator("#previews").isVisible()) && !(await button("Warmer").isVisible()), "a closed one shows what is in it");
-    check((await page.locator("#steering-hint").textContent()) === "3 seconds · Around" && (await page.locator("#music-hint").textContent()) === "off", "the closed ones don't say how they are set");
+    check(!(await page.locator("#legend").isVisible()) && !(await page.locator("#previews").isVisible()), "a closed one shows what is in it");
+    check((await page.locator("#music-hint").textContent()) === "off", "the closed one doesn't say how it is set");
     await page.screenshot({ path: `${process.env.TMPDIR || "/tmp"}/driver_closed.png`, fullPage: true });
-    for (const name of ["Mood Colors", "Steering", "Follow the music"]) await page.getByRole("heading", { name, exact: true }).click();
-    check(await button("Warmer").isVisible(), "Steering stays closed");
+    for (const name of ["Mood Colors", "Follow the music"]) await page.getByRole("heading", { name, exact: true }).click();
+    await page.locator("#legend-fold > summary").click();
+    check(await page.locator("#previews").isVisible() && await page.locator("#legend").isVisible(), "one stays closed");
     return main;
   });
 

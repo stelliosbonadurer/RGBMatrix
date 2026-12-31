@@ -523,7 +523,8 @@ async function loadMood({name, colors: saved}) {
 
 function refresh() {
   const on = report?.source === 'map';
-  $('steering').hidden = !on;
+  $('wheel-controls').hidden = !snapshot || !steers();
+  $('buttons-help').hidden = !on || !steers();
   $('driver').hidden = $('music').hidden = $('moods').hidden = $('match').hidden = !snapshot;
   if (!snapshot) $('freeze').hidden = true;
   maker.drawUse();
@@ -555,14 +556,13 @@ function refresh() {
   all('input[name="top"]').forEach(input => { input.checked = input.value === shown.top; });
   $('complement').checked = shown.complement;
   $('complement-row').hidden = !map.hasComplement(shown);
-  $('which').hidden = !free();
+  $('which').hidden = !on || !free();
   all('input[name="which"]').forEach((input, index) => { input.checked = index === chosen; });
   $('time').disabled = way() === 'cut';
-  $('steering-hint').textContent = [...(way() === 'cut' ? [] : [$('time')]), $('way')].map(select => select.selectedOptions[0].text).join(' · ');
   $('go-bar').hidden = !on || !draft || live() || !steers();
   $('go').disabled = $('undo').disabled = busy;
   $('go').textContent = draft ? `Transition: ${map.describe(draft)}` : '';
-  for (const button of all('[data-nudge], #home, #freeze')) button.disabled = busy;
+  for (const button of all('#shuffle, #home, #freeze')) button.disabled = busy;
   drawLines();
   drawLayers();
   moods.draw();
@@ -953,7 +953,7 @@ function setMode(mode, linked) {
   $('theme').hidden = !making;
   $('display').hidden = making;
   $('theme-others').hidden = !making;
-  $('live-row').hidden = $('go-bar').hidden = $('freeze').hidden = true;
+  $('live-row').hidden = $('go-bar').hidden = $('wheel-controls').hidden = $('buttons-help').hidden = true;
   if (making) maker.show(wheel, linked);
   else {
     wheel.take(steering);
@@ -982,12 +982,12 @@ $('go').addEventListener('click', async () => {
   if (await steer({do: 'go', look: sent, ...timing()}) && draft === sent) forget();
   refresh();
 });
-for (const button of all('[data-nudge]')) {
-  button.addEventListener('click', () => {
-    forget();
-    steer({do: 'nudge', point: free() ? ['bottom', 'top'][chosen] : 'both', kind: button.dataset.nudge, ...timing()});
-  });
-}
+// What is picked and not sent yet counts: a scheme that waits is the one it fits.
+$('shuffle').addEventListener('click', () => {
+  const next = map.shuffled(look());
+  forget();
+  steer({do: 'go', look: next, ...timing()});
+});
 $('home').addEventListener('click', () => {
   forget();
   steer({do: 'home', ...timing()});

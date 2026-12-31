@@ -118,7 +118,7 @@ With Mood 1 **from the wheel**, the shared colors come from a color map instead 
 a theme and back keeps the color where it was steered.
 
 - **Wheel:** the ring has the hues, with a dot for each color (1 to 4), and T for the top of
-  Mood 1's bars; a legend under the wheel names them. The disc has the shade of all of them: softer to
+  Mood 1's bars; a legend under the wheel names them, and can be closed. The disc has the shade of all of them: softer to
   stronger from left to right, bright to deep from top to bottom. Tap a color or drag a dot. Dragging
   Mood 2, 3, or 4 changes the distance; one that the scheme fixes turns the whole wheel.
   On a phone only the dots can be dragged; a swipe that starts anywhere else on the wheel scrolls the page, as does
@@ -140,20 +140,22 @@ a theme and back keeps the color where it was steered.
   it a paler and brighter color of the bottom's hue.
 - **Darker at the bottom** dims the foot of the bars, up to 60 %. Off, a bar has its dot's color all the
   way down.
-- **Transition:** what you pick waits for the button. Choose a time and a way: Around goes
+- **Transition:** what you pick waits for the button. The time and way, under **Fine tune**, count for Shuffle, Reset, and moods too: Around goes
   through the hues between, Through dark dims and comes back, Cut changes at once. Until you press it the pick
   waits, also when you leave the page and come back, as long as Evolvi Music keeps running.
-- **Buttons:** Warmer, Cooler, Softer, and Bolder take a step; Surprise me jumps to a random,
-  clearly different color; Start color goes back to the launch's or the scene's.
+- **Shuffle**, below the wheel, goes to random colors at once. They fit the scheme: Mood 1 gets a clearly different
+  hue and a shade that is neither gray nor very dark, and the others follow at the distance that is set. With the
+  Free scheme every color gets a hue of its own from all round the wheel, and so does a free top.
+- **Reset** goes back to the colors of the launch, or of the scene or mood that was loaded last.
 - **Follow the music** lets the music move the colors round where you put them, as far as
-  **Music influence** says; it is off at first. **Loudness**: louder passages are bolder, quieter ones softer.
+  **Music influence** says, in percent and degrees for each effect that is on; it is off at first. **Loudness**: louder passages are bolder, quieter ones softer.
   **Tone**: brighter sound leans toward orange, darker toward blue. Each has a meter that compares the
   sound now with its last seconds. When the music goes on the same, the colors come back, in
   the time **Return Speed** says (3 to 60 seconds), or stay, whichever is set for each. The lines and the small dots on
   the wheel show the colors as they are now. A color at full strength can't get bolder. It needs Mood 1 from the wheel.
-- **Freeze the colors here**, below the wheel while the music moves them, holds them, so **Save as theme**
+- **Freeze**, below the wheel while the music moves them, holds them, so **Save as theme**
   can keep one. Tap it again to let them go on. A scene keeps the influence, but not Freeze.
-- **Fine tune** has the same choices as sliders. **Quick change** is the same list
+- **Fine tune**, below the wheel, has the same choices as sliders. **Quick change** is the same list
   as in the Mood Colors section, but here a change shows on the panel at once.
 - **Gradient**, beside each color: on, the colors run along every bar as on the line; off, each bar is one
   color, from its height. It turns the Gradient setting of every layer that has that color, or one linked to it, on or
