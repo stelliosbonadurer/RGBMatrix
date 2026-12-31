@@ -1,8 +1,8 @@
 # Colors and themes: rough plan
 
 Status: rough plan, 2026-12-30. Color from notes (step 1), rotation inside one layer
-(step 2), shared colors (step 3), and the color map (step 4) are built; steps 5 and 6 are
-designed below but not built, and each needs its own approval. The ideas are the user's unless marked *(added)*.
+(step 2), shared colors (step 3), and the color map (step 4) are built; steps 5 and 6 and
+the Theme Maker are designed below but not built, and each needs its own approval. The ideas are the user's unless marked *(added)*.
 
 ## Goal
 
@@ -121,24 +121,67 @@ Steering sends small commands (go to a point, nudge, set the influence, choose a
 instead of the whole structure. That needs an ADR, because of ADR-0005. A simpler page for
 everyday use can come later and send the same commands.
 
-### A page for making themes (later)
+### The Theme Maker: a page for making themes
 
-The user's idea, 2026-12-30: theme creation gets a page of its own, linked from Music FFT,
-that works like [Coolors](https://coolors.co): choose or lock some colors and generate the
-rest. Paletton's schemes should also be able to generate a theme's top color, and others.
+Designed 2026-12-30, not built. The user's idea: theme creation gets a page of its own,
+linked from Music FFT, that works like [Coolors](https://coolors.co): choose or lock some
+colors and generate the rest. The top color can be generated as on Paletton.
 
-The two pages keep their own jobs, but should look and work alike:
+![The mock-up with a saved theme, a triad with one color locked, and a top that fades to white](theme-maker.png)
 
-| | Color Driver | Theme page |
+The picture is from a working mock-up that uses the driver's real wheel code. Its bars are simulated.
+
+| | Color Driver | Theme Maker |
 | --- | --- | --- |
 | For | Moving colors while the music plays | Making a theme to keep |
 | Result | The run's colors, or a scene | A saved custom theme |
 | Starts from | One main color and a scheme | A list of colors, some locked |
+| Needs Music FFT running | Yes | No, but for Live |
 
-Shared: the wheel with its ring, disc, and dots (`programs/color_map.js`), the scheme dials, the
-color strips, and color names. Useful crossings: open the driver's colors as a new theme, and
-start the driver from a theme's color. The driver's wheel code is inside its page now and
-would move to a module that both use. Not designed further.
+**On the page**
+
+- **Colors:** a list that runs up the bars like the theme does, beside simulated bars. Each color
+  has a lock and a handle to move it. Two to eight colors when making one; a theme that has
+  more, up to the format's 16, still opens.
+- **Generate:** fills every color that isn't locked. It stays at the bottom of the screen with Undo
+  and Redo; on a computer the space bar does it too.
+- **One color:** the wheel shows every color as a numbered dot; the chosen one also has its shade
+  on the disc. A color code can be typed. Place moves a color up or down the bar.
+- **What Generate makes:** the driver's schemes, or any; the top color from the bottom one (white, one
+  hue, adjacent, triad, opposite, or any); and the shades (deep to bright, all bright, mixed).
+- **Theme:** name, up the bars or across the panel, and blended or hard steps. Description,
+  category, and overflow colors go under More, which the mock-up leaves out.
+- **Start from:** blank, a copy of a theme made of color stops, or the driver's colors. The mock-up has
+  only blank and three samples.
+
+**How Generate chooses**
+
+1. The first locked color sets the hue. With none locked, the hue is random.
+2. The scheme gives the hues, spread in order up the bar. Shades follow the chosen rule.
+3. It makes 40 tries and keeps the best: neighbors must differ, and must not turn gray where they blend.
+4. Opposite hues always blend through gray, so with three or more colors one goes between them.
+
+A theme edited by hand can still have a gray blend. The page says so and offers a color between.
+
+**What it changes**
+
+- The file format stays the same: colors are stops, and hard steps are stops in pairs.
+- Music FFT's Custom themes section becomes a link, so that no setting is in two places.
+  The maker must first do all that section does: rename, copy, delete, overflow, category.
+- The driver's wheel drawing moves from its page to a module both use. The theme page needs a
+  darker range (light from 0.2, not 0.4), because the built-in themes start that dark.
+- A saved color keeps its exact channels until someone moves it, as the map can't hold every color.
+- The driver calls hot pink (`#ff2e88`) red. The mock-up corrects the name; the driver should too.
+
+**In two steps**
+
+| Step | Build | Why apart |
+| --- | --- | --- |
+| A | The page, saving to the themes file | Page work only; the running FFT doesn't change |
+| B | Live on the panel, and saved themes that work without restarting Music FFT | FFT reads themes only when it starts, so both need a new small command, and an addition to ADR-0016 |
+
+Until step B, a new theme shows after the next start, as now. Live would change only the
+layers that have a part of the shared colors, and end when the page closes.
 
 ### The music moves the points (steps 5 and 6)
 
