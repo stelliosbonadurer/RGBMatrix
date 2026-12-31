@@ -16,7 +16,7 @@ a pause sized to each frame (`RGBMATRIX_FFT_PACING=adaptive`) beat the fixed 5 m
   the default on 2026-12-30; `RGBMATRIX_FFT_PACING=fixed` goes back.
 - Four layers could stay at 67 FPS for up to a minute (2026-12-31): short surges of loud music cost
   [seconds at half speed](#stuck-at-half-speed-after-a-launch-2026-12-31). The pause now
-  [rides them out](#riding-out-surges-2026-12-31); simulated, not yet run on the Pi.
+  [rides them out](#riding-out-surges-2026-12-31): 120–132 FPS on the Pi after the first seconds.
 
 ## Conditions
 
@@ -259,11 +259,26 @@ aren't the logged frames themselves:
 | 9.0 ms ± 16 % | 66.6 | 66.6 | 66.6 | 67.1 | 1 |
 
 The price: during a surge the audio threads get the 1 ms pause for up to 24 frames that miss, about a third of a second, before
-the pauses get long. Whether that loses sound shows only on the Pi.
+the pauses get long.
+
+**On the Pi** (`0009a03`, 2026-12-31, live page, USB mic, live music, the four bar layers and album art, two launches of 50 s,
+FPS about once a second):
+
+| | First seconds | After that | Seconds above 100 FPS |
+| --- | --- | --- | ---: |
+| Launch 1 | 65–73 FPS for about 7 s | 113–132 FPS | 84 % |
+| Launch 2 | 65–82 FPS for about 6 s | 115–132 FPS | 87 % |
+
+- No drop to 67 FPS after the first seconds. A later look at launch 2, 20 s, had 95–130 FPS.
+- **Analysis:** in those 20 s 147 results a second (138 at the lowest) and 99 new ones shown. The pass condition was the user's three
+  layers' 157–160, so this part is **not met**. The older versions weren't measured with these four layers, so it isn't known
+  whether the pacing or the fourth layer costs those 6 %. At half speed at most 67 can be shown.
+- No audio warnings in the service's log. The user's three layers afterwards: 91–133 FPS and 161 results a second.
+- These are observations on the live page, not a planned comparison.
 
 ## Still open
 
-- Whether the Pi does the same, with no sound lost in loud passages.
+- Why the first six or seven seconds after a launch stay slow, and what costs the four layers 6 % of the analysis results.
 - Cheaper drawing of bars with a height gradient and overflow, which would keep the four layers off the edge.
 
 - A scene that only just fits its refreshes gets pauses near the 1 ms minimum (the
