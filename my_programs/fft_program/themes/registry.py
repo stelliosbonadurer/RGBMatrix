@@ -61,8 +61,10 @@ def _theme_metadata(theme_class: Type[BaseTheme]) -> dict[str, Any]:
     else:
         badge = _stops_document(theme_class.badge_stops)
         copy_source = None
+    shown = getattr(theme_class, "display_name", None)  # the pages show it instead of the name
     return {
         "name": theme_class.name,
+        **({"display_name": shown} if shown else {}),
         "description": theme_class.description,
         "category": category,
         "category_label": category_label(category),

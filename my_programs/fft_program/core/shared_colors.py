@@ -15,13 +15,13 @@ from core.setting_checks import LayerSettingsError, exact_fields, number_setting
 from themes import get_theme, list_themes
 from themes.album import AlbumTheme
 from themes.base import BaseTheme
-from themes.color_map import LIGHT_MIN, ColorMap, Look, MapTheme, carried_over
+from themes.color_map import DIM_MAX, LIGHT_MIN, ColorMap, Look, carried_over
 from themes.gradients import DynamicLateralGradientTheme
 from themes.harmony import (
     ANGLES, DISTANCE, DISTANCE_MAX, FREE, NEIGHBORS, SAME, SCHEMES, TETRAD, TOPS, TRIAD, Harmony,
 )
 from themes.notes import NotesTheme
-from themes.parts import ACCENT, ACCENT2, MAIN, PART_NAMES, SUPPORT, PartSource, part_theme
+from themes.parts import COLOR1, PART_NAMES, PartSource, part_theme
 from themes.rotation import BY_TIME, ROTATION_CHANGES, RotatingTheme, Rotation
 
 # Theme rotation: the Theme first, then up to this many others, and again.
@@ -130,7 +130,7 @@ def default_shared_colors() -> dict[str, object]:
     return {
         "source": FROM_THEME, "theme": "ocean",
         "points": [{"hue": 250.0, "strength": 1.0, "light": 1.0}],
-        "top": SAME, "top_distance": DISTANCE,
+        "top": SAME, "top_distance": DISTANCE, "bottom_dim": 0.0,
         "scheme": NEIGHBORS, "distance": DISTANCE, "complement": False, "angles": list(ANGLES),
         **ROTATION_DEFAULTS, "rotation_themes": [],
     }
@@ -138,8 +138,8 @@ def default_shared_colors() -> dict[str, object]:
 
 SHARED_COLOR_NAMES = frozenset(default_shared_colors())
 # What can be steered while the colors come from the map, together a ``Look``.
-LOOK_NAMES = ("points", "top", "top_distance", "scheme", "distance", "complement", "angles")
-_PLACED = ("points", "top", "top_distance", "angles")  # of those, what has no field
+LOOK_NAMES = ("points", "top", "top_distance", "bottom_dim", "scheme", "distance", "complement", "angles")
+_PLACED = ("points", "top", "top_distance", "bottom_dim", "angles")  # of those, what has no field
 
 
 def shared_colors_descriptor() -> dict[str, object]:
@@ -159,7 +159,7 @@ def shared_colors_descriptor() -> dict[str, object]:
             # The page gives it the choices of a layer's Theme, without the parts.
             {"name": "theme", "label": "Theme", "type": "choice", "default": "ocean",
              "shown_when": dict(_WHEN_THEME),
-             "help": "What layers with the Main part show, exactly. The other parts are worked out from it."},
+             "help": "What layers with Color 1 show, exactly. Colors 2 to 4 are the same, turned round the color wheel."},
             # With the map, the Color Driver page has this and what depends on it.
             {"name": "scheme", "label": "Scheme", "type": "choice", "choices": list(SCHEMES),
              "default": NEIGHBORS, "shown_when": dict(_WHEN_THEME),
@@ -167,14 +167,14 @@ def shared_colors_descriptor() -> dict[str, object]:
                  "family": "One hue", "neighbors": "Adjacent", "opposite": "Opposite",
                  "triad": "Triad", "tetrad": "Tetrad", "free": "Free",
              },
-             "help": "Where the hues of Support and the accents lie on the color wheel, from Main's. Themes with every hue, such as rainbow, have no main hue, so their accents are near white.",
+             "help": "How far round the color wheel Colors 2 to 4 are turned from Color 1. Nothing else about them changes.",
              "choice_help": {
-                 "family": "Main's own hue, and pale accents.",
-                 "neighbors": "Support on one side of Main and Accent on the other.",
-                 "opposite": "The accents from across the wheel.",
-                 "triad": "Support and Accent on either side of the opposite.",
-                 "tetrad": "Two pairs of opposites, so all four parts differ.",
-                 "free": "Each part where the Color Driver page put it.",
+                 "family": "All of them are Color 1.",
+                 "neighbors": "Color 2 on one side of Color 1 and Color 3 on the other.",
+                 "opposite": "The others from across the wheel.",
+                 "triad": "Colors 2 and 3 on either side of the opposite.",
+                 "tetrad": "Two pairs of opposites, so all four differ.",
+                 "free": "Each where the Color Driver page put it.",
              }},
             {"name": "distance", "label": "Distance (°)", "type": "number",
              "min": -DISTANCE_MAX, "max": DISTANCE_MAX, "default": DISTANCE,
@@ -182,7 +182,7 @@ def shared_colors_descriptor() -> dict[str, object]:
              "help": "How far apart the scheme's hues lie. Below 0 the scheme is mirrored."},
             {"name": "complement", "label": "Add the opposite", "type": "boolean", "default": False,
              "shown_when": {"field": "scheme", "values": [NEIGHBORS, TRIAD]},
-             "help": "Accent 2 takes the hue across the wheel from Main. Off, it is the same as Accent."},
+             "help": "Color 4 is the one across the wheel from Color 1. Off, it is the same as Color 3."},
             *rotation,
         ],
     }
@@ -193,8 +193,8 @@ def normalize_shared_colors(value: Mapping[str, object]) -> dict[str, object]:
 
     if not isinstance(value, Mapping):
         raise LayerSettingsError("colors must be an object")
-    exact_fields(value, SHARED_COLOR_NAMES, "colors")
-    settings = dict(value)
+    settings = {"bottom_dim": 0.0, **value}  # scenes from before it was a setting lack it
+    exact_fields(settings, SHARED_COLOR_NAMES, "colors")
     if not isinstance(settings["source"], str) or settings["source"] not in SOURCES:
         raise LayerSettingsError("source must be one of " + ", ".join(SOURCES), field="source")
     theme = settings["theme"]
@@ -218,6 +218,7 @@ def check_look(settings: dict[str, object]) -> None:
         raise LayerSettingsError("points must be two when top is free, or else one", field="points")
     for name in ("distance", "top_distance"):
         settings[name] = number_setting(settings, name, -DISTANCE_MAX, DISTANCE_MAX)
+    settings["bottom_dim"] = number_setting(settings, "bottom_dim", 0.0, DIM_MAX)
     if not isinstance(settings["complement"], bool):
         raise LayerSettingsError("complement must be a boolean", field="complement")
     angles = settings["angles"]
@@ -233,7 +234,8 @@ def harmony_of(settings: Mapping[str, Any]) -> Harmony:
 
 def look_of(settings: Mapping[str, Any]) -> Look:
     points = tuple((point["hue"], point["strength"], point["light"]) for point in settings["points"])
-    return Look(points, settings["top"], settings["top_distance"], harmony_of(settings))
+    return Look(points, settings["top"], settings["top_distance"], harmony_of(settings),
+                settings["bottom_dim"])
 
 
 def look_settings(look: Look) -> dict[str, object]:
@@ -241,7 +243,7 @@ def look_settings(look: Look) -> dict[str, object]:
 
     harmony = look.harmony
     return {"points": [point_report(point) for point in look.points], "top": look.top,
-            "top_distance": look.top_distance, "scheme": harmony.scheme, "distance": harmony.distance,
+            "top_distance": look.top_distance, "bottom_dim": look.bottom_dim, "scheme": harmony.scheme, "distance": harmony.distance,
             "complement": harmony.complement, "angles": list(harmony.angles)}
 
 
@@ -288,18 +290,17 @@ class SharedColors:
             self.names or ("",), str(settings["rotation_change"]),
             float(settings["rotation_seconds"]), shared=True,  # type: ignore[arg-type]
         )
-        self._sources = tuple(
-            PartSource(theme, harmony_of(settings)) for theme in (
-                [MapTheme(self.map)] if self.from_map else [get_theme(name) for name in self.names])
-        )
+        self._sources = tuple(PartSource(get_theme(name), harmony_of(settings)) for name in self.names)
         self._album = tuple(s.theme for s in self._sources if isinstance(s.theme, AlbumTheme))
         self._notes = tuple(s.theme for s in self._sources if isinstance(s.theme, NotesTheme))
 
     def theme(self, part: str, brightness: float) -> BaseTheme:
         """A layer's own theme for ``part``."""
 
+        if self.from_map:
+            return part_theme(part, brightness, self.map)
         themes: Sequence[BaseTheme] = [
-            self._main(source, brightness) if part == MAIN
+            self._first(source, brightness) if part == COLOR1
             else part_theme(part, brightness, source)
             for source in self._sources
         ]
@@ -313,9 +314,8 @@ class SharedColors:
         self.map.state = carried_over(self.map.state.home, previous.map.state, self.map.clock())
 
     @staticmethod
-    def _main(source: PartSource, brightness: float) -> BaseTheme:
-        if isinstance(source.theme, MapTheme):
-            return MapTheme(source.theme.source, brightness)
+    def _first(source: PartSource, brightness: float) -> BaseTheme:
+        """The theme itself, which can run both ways."""
         theme = get_theme(source.theme.name, brightness_boost=brightness)
         if isinstance(theme, DynamicLateralGradientTheme):
             # These start at a random hue, and the layers must show one.
@@ -328,7 +328,6 @@ class SharedColors:
 
         if self.from_map:
             self.map.look(now)
-            self._sources[0].theme.follow()  # type: ignore[attr-defined]
         for theme in self._album:
             theme.update(covers, now)
         for theme in self._notes:
@@ -336,18 +335,16 @@ class SharedColors:
 
 
 def preview(look: Look) -> dict[str, list[list[int]]]:
-    """Each part's colors, foot to top, once ``look`` has arrived. Any thread may ask."""
+    """Each color, bottom to top, once ``look`` has arrived. Any thread may ask."""
 
-    theme = MapTheme(ColorMap(look, lambda: 0.0))
-    source = PartSource(theme, look.harmony)
+    source = ColorMap(look, lambda: 0.0)
     places = [index / 4 for index in range(5)]
-    parts = {"main": theme, "support": part_theme(SUPPORT, 1.0, source),
-             "accent": part_theme(ACCENT, 1.0, source), "accent2": part_theme(ACCENT2, 1.0, source)}
-    return {name: [list(part.get_color(place)) for place in places] for name, part in parts.items()}
+    return {f"color{number}": [list(theme.get_color(place)) for place in places]
+            for number, theme in enumerate((part_theme(name, 1.0, source) for name in PART_NAMES), 1)}
 
 
 __all__ = [
-    "ACCENT", "FROM_MAP", "FROM_THEME", "LOOK_NAMES", "MAX_ROTATION_THEMES", "ROTATION_DEFAULTS",
+    "FROM_MAP", "FROM_THEME", "LOOK_NAMES", "MAX_ROTATION_THEMES", "ROTATION_DEFAULTS",
     "SHARED_COLOR_NAMES", "SharedColors", "check_look", "check_rotation", "default_shared_colors",
     "look_of", "look_settings", "normalize_shared_colors", "point_report", "preview",
     "rotation_fields", "rotation_names", "shared_colors_descriptor",

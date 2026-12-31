@@ -111,7 +111,7 @@ export default async function (ctx) {
     check((await page.locator("#marks .mark-part").count()) === 2, "not two parts on the wheel");
     await page.getByLabel("Add the opposite").check();
     check((await page.locator("#marks .mark-part").count()) === 3, "the opposite has no dot");
-    await page.locator("#preview-accent2").waitFor();
+    await page.locator("#preview-color4").waitFor();
     await drag(250 + 130, 250 + 155, PARTS); // Accent, from 50 to 25 degrees off the opposite
     check((await colors()).look.scheme === "neighbors", "it moved before the button");
     await go.click();
@@ -141,11 +141,24 @@ export default async function (ctx) {
     return main;
   });
 
+  await step("every color has the shade of the first, and only the slider darkens the bottom", async () => {
+    const shades = async () => Object.values((await colors()).preview).map((strip) => Math.max(...strip[0]));
+    const [first, ...others] = await shades();
+    check(others.length === 3 && [first, ...others].every((most) => most > 150), `${[first, ...others]}`);
+    await page.getByLabel("Darker at the bottom").fill("40");
+    await go.click();
+    await until("the bottom", (r) => r.look.bottom_dim === 0.4 && Math.max(...r.preview.color1[0]) < first * 0.7);
+    await page.getByLabel("Darker at the bottom").fill("0");
+    await go.click();
+    await until("no more", (r) => r.look.bottom_dim === 0);
+    return page.locator("#driver");
+  });
+
   await step("a white top, and a long name on a small phone", async () => {
     await radio("top", "white").check();
     await go.filter({ hasText: / to white · Triad/ }).click();
     await until("the white top", (r) => r.look.top === "white" && r.top.to.strength === 0);
-    await legend("Main, top of the bars");
+    await legend("Color 1, top of the bars");
     await page.setViewportSize({ width: 340, height: 700 });
     await radio("top", "opposite").check();
     await radio("scheme", "neighbors").check();
@@ -175,6 +188,8 @@ export default async function (ctx) {
   });
 
   await step("with Live on the panel follows the finger", async () => {
+    const [wheel, live] = [await page.locator("#wheel-box").boundingBox(), await page.locator("#live-row").boundingBox()];
+    check(live.y - wheel.y - wheel.height < 20, "Live is not right below the wheel");
     await page.getByLabel("Live").check();
     await drag(100, 150, BARS);
     const report = await until("the drag", (r) => near(hues(r)[0], 150, 2));
@@ -222,7 +237,7 @@ export default async function (ctx) {
     await page.locator("#theme").waitFor();
     const codes = await page.locator("#theme-bands small").allTextContents();
     const hex = (rgb) => "#" + rgb.map((channel) => channel.toString(16).padStart(2, "0")).join("");
-    check(JSON.stringify(codes) === JSON.stringify(preview.main.map(hex)), `${codes} for ${preview.main}`);
+    check(JSON.stringify(codes) === JSON.stringify(preview.color1.map(hex)), `${codes} for ${preview.color1}`);
     await page.locator("#theme-save").click();
     await page.locator("#theme-message").filter({ hasText: "Saved " }).waitFor();
     check((await api("/api/v1/programs/fft/files/themes")).json.document.themes.length === 1, "no theme is saved");
@@ -230,7 +245,7 @@ export default async function (ctx) {
     const place = await wheelAt();
     await page.getByLabel("On the display").evaluate((input) => input.click());
     check((await wheelAt()) === place, `the wheel moved from ${place} to ${await wheelAt()}`);
-    await legend("Main, bottom of the bars");
+    await legend("Color 1, bottom of the bars");
     return main;
   });
 

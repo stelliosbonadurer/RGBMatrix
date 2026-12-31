@@ -37,6 +37,12 @@ test('a scene without colors gets the defaults silently, and one with a lost the
   assert.equal('colors' in presets.reconcile({backend: 'direct', layers: []}, old), false);
 });
 
+test('an older scene keeps what was picked on the map, and only gets the setting it lacks', () => {
+  const {bottom_dim: _new, ...older} = {...info.colors, source: 'map', points: [{hue: 1, strength: 0.9, light: 1}], top: 'white'};
+  assert.deepEqual(colors.reconcileColors(older, info).colors, {...older, bottom_dim: 0});
+  assert.deepEqual(colors.reconcileColors({...older, points: 'x'}, info).colors.points, info.colors.points);
+});
+
 test('colors go in scenes and structures, not in a saved layer, and count as changes', () => {
   assert.deepEqual(fft.structureDocument('direct', [], info.colors).colors, info.colors);
   assert.equal('colors' in fft.structureDocument('direct', []), false);
@@ -95,7 +101,7 @@ test('errors, fallbacks, and theme references name the display colors', () => {
 
 test('what the Color Driver placed travels with the colors, and its theme asks for nothing', () => {
   const placed = {points: [{hue: 10, strength: 1, light: 1}, {hue: 200, strength: 0.5, light: 0.6}], top: 'free',
-    top_distance: 30, angles: [-10, 20, 30]};
+    top_distance: 30, angles: [-10, 20, 30], bottom_dim: 0.3};
   assert.deepEqual(colors.placedNames(info).sort(), Object.keys(placed).sort());
   const kept = value => colors.reconcileColors({...info.colors, ...value}, info).colors;
   assert.deepEqual(kept(placed), {...info.colors, ...placed});

@@ -23,7 +23,7 @@ from structural_control import StructuralRuntimeCoordinator, StructuralValidatio
 from themes import color_map, harmony, oklab  # noqa: E402
 from themes.color_map import AROUND, BOTH, BOTTOM, CUT, DIP, TOP, Look  # noqa: E402
 from themes.harmony import FREE, NEIGHBORS, OPPOSITE, SCHEMES, TETRAD, TOPS, TRIAD, WHITE, Harmony  # noqa: E402
-from themes.parts import ACCENT, ACCENT2, MAIN, PART_NAMES, SUPPORT  # noqa: E402
+from themes.parts import COLOR1, COLOR2, COLOR3, COLOR4, PART_NAMES  # noqa: E402
 
 VECTORS = Path(__file__).resolve().parent / "fixtures" / "color_map_vectors.json"
 BLUE, ORANGE = (250.0, 1.0, 1.0), (55.0, 1.0, 1.0)
@@ -43,14 +43,16 @@ def vectors() -> dict:
               for light in (0.4, 1.0)]
     move = color_map.Move((10.0, 0.2, 0.5), (190.0, 1.0, 1.0), 0.0, 4.0, AROUND)
     chosen = Harmony(angles=(-120.0, 20.0, 95.0))
+    shown = [(255, 46, 136), (200, 160, 0), (20, 60, 30), (250, 250, 250), (0, 0, 255), (0, 0, 0), (90, 90, 90)]
     return {
+        "points": [[list(rgb), [round(value, 4) for value in color_map.point_of(rgb)]] for rgb in shown],
         "colors": [[*place, list(oklab.to_rgb([value * place[2] for value in color_map.color_at(*place[:2])]))]
                    for place in places],
         "moves": [[way, now, [round(value, 6) for part in move._replace(way=way).at(now)
                               for value in (part if isinstance(part, tuple) else (part,))]]
                   for way in color_map.WAYS for now in (0.0, 1.0, 1.9, 2.0, 3.0, 4.0, 9.0)],
         "schemes": [[scheme, distance, complement, list(chosen.angles),
-                     list(harmony.turns_of(Harmony(scheme, distance, complement, chosen.angles))[:3])]
+                     list(harmony.turns_of(Harmony(scheme, distance, complement, chosen.angles)))]
                     for scheme in SCHEMES for distance in (30.0, -60.0) for complement in (False, True)],
         "tops": [[top, distance, harmony.top_angle(top, distance)]
                  for top in TOPS if top != FREE for distance in (30.0, -60.0)],
@@ -119,10 +121,10 @@ class PointTests(unittest.TestCase):
             self.assertLess(apart(state.bottom.end[0], points[0][0]), 0.1)
             wanted = points[1][0] - points[0][0] if top == FREE else harmony.top_angle(top, look.top_distance)
             self.assertLess(apart(span, wanted), 0.1)
-            for end, turn in zip(state.turns.end, harmony.turns_of(look.harmony)[:3]):
+            for end, turn in zip(state.turns.end, harmony.turns_of(look.harmony)):
                 self.assertLess(apart(end, turn), 0.1)
             # Nothing jumps when a command comes, but for a cut.
-            for move in state[:3]:
+            for move in state[:4]:
                 if move.began == now and way != CUT:
                     self.assertEqual(move.at(float(now))[0], move.start)
 
@@ -168,7 +170,7 @@ class PointTests(unittest.TestCase):
         steered = color_map.go(color_map.at_rest(home), 0.0, going, 10.0, AROUND)
         self.assertEqual(over(home), steered)
         kept = over(going)  # saved where it was going
-        self.assertEqual((kept[:3], kept.home), (steered[:3], going))
+        self.assertEqual((kept[:4], kept.home), (steered[:4], going))
         # The points and the scheme count apart.
         other = over(one(BLUE, harmony=Harmony(TETRAD)))
         self.assertEqual((other.bottom, other.top, other.look.harmony), (steered.bottom, steered.top, Harmony(TETRAD)))
@@ -187,6 +189,7 @@ BAD_LOOKS = (
         [{**_POINT, "light": 0.3}], [{**_POINT, "light": float("nan")}])),
     ({"top": FREE}, "points"), ({"top": FREE, "points": [_POINT] * 3}, "points"),
     ({"top": "family"}, "top"), ({"top": []}, "top"), ({"top_distance": 91}, "top_distance"),
+    ({"bottom_dim": 0.7}, "bottom_dim"), ({"bottom_dim": True}, "bottom_dim"),
     ({"scheme": "same"}, "scheme"), ({"distance": "9"}, "distance"), ({"complement": 1}, "complement"),
     ({"angles": [0, 0]}, "angles"), ({"angles": [0, 0, 181]}, "angles"), ({"angles": None}, "angles"),
 )
@@ -221,18 +224,37 @@ class LayerTests(unittest.TestCase):
 
     def test_the_parts_come_from_the_point_and_follow_it(self) -> None:
         plan = self.commit(*(self.layer(part, part) for part in PART_NAMES), scheme="opposite")
-        main, support, accent, _accent2 = self.frame(plan, 0.0)
-        self.assertLess(apart(hue_of(main), 250), 5)
-        self.assertLess(support[..., 0].max(), main[..., 0].max() * 0.75)
-        self.assertGreater(apart(hue_of(accent), 250), 165)
+        first, second, third, _fourth = self.frame(plan, 0.0)
+        self.assertLess(apart(hue_of(first), 250), 5)
+        for other in (second, third):
+            self.assertLess(apart(hue_of(other), 70), 5)
         self.steer(plan, 2, "around", hue=55, scheme="opposite")
         hues = []
         for now in np.arange(0.0, 2.4, 0.1):
-            main, _support, accent, _accent2 = self.frame(plan, float(now))
-            hues.append(hue_of(main))
-            self.assertGreater(apart(hue_of(accent), hue_of(main)), 160)
+            first, _second, third, _fourth = self.frame(plan, float(now))
+            hues.append(hue_of(first))
+            self.assertGreater(apart(hue_of(third), hue_of(first)), 160)
         self.assertLess(max(apart(a, b) for a, b in zip(hues, hues[1:])), 25)
         self.assertLess(apart(hues[-1], 55), 5)
+
+    def test_a_color_is_what_the_wheel_shows_all_the_way_up(self) -> None:
+        plan = self.commit(*(self.layer(part, part) for part in PART_NAMES), scheme=TETRAD, distance=60.0,
+                           points=((1.0, 0.94, 1.0),))
+        self.frame(plan, 0.0)
+        for layer, turn in zip(plan.layers, (0, 60, 180, 240)):
+            lab = [value for value in color_map.color_at(1.0 + turn, 0.94)]
+            for place in (0.0, 0.5, 1.0):
+                np.testing.assert_allclose(layer.presentation_state.visualizer.theme.get_color(place), oklab.to_rgb(lab), atol=1)
+
+    def test_only_the_setting_darkens_the_bottom_and_it_glides(self) -> None:
+        plan = self.commit(self.layer("a", COLOR1), self.layer("b", COLOR3))
+        full = self.frame(plan, 0.0)
+        self.steer(plan, 2, "around", bottom_dim=0.4)
+        half, done = self.frame(plan, 1.0), self.frame(plan, 2.0)
+        for one, middle, last in zip(full, half, done):
+            self.assertAlmostEqual(middle[0, 0, 0] / one[0, 0, 0], 0.8, 1)
+            self.assertAlmostEqual(last[0, 0, 0] / one[0, 0, 0], 0.6, 1)
+            np.testing.assert_allclose(last[-1], one[-1], atol=0.01)
 
     def test_every_part_goes_dark_in_a_dip(self) -> None:
         plan = self.commit(*(self.layer(part, part) for part in PART_NAMES))
@@ -242,7 +264,7 @@ class LayerTests(unittest.TestCase):
             self.assertLess(lab[..., 0].max(), 0.05)
 
     def test_bars_run_from_the_bottom_point_to_the_top_one(self) -> None:
-        plan = self.commit(self.layer("a", MAIN), points=(BLUE, ORANGE))
+        plan = self.commit(self.layer("a", COLOR1), points=(BLUE, ORANGE))
         main, = self.frame(plan, 0.0)
         self.assertLess(apart(hue_of(main[:1]), 250), 6)
         self.assertLess(apart(hue_of(main[-1:]), 55), 6)
@@ -264,43 +286,35 @@ class LayerTests(unittest.TestCase):
         self.assertGreater(main[..., 0].max(), 0.5)  # only what changes goes dark
         self.assertLess(max(part[..., 0].max() for part in parts), 0.1)
 
-    def test_a_white_top_fades_from_the_bottoms_color_whatever_its_shade(self) -> None:
-        plan = self.commit(self.layer("a", MAIN), self.layer("b", ACCENT), self.layer("c", SUPPORT),
+    def test_a_white_top_fades_from_each_colors_own(self) -> None:
+        plan = self.commit(self.layer("a", COLOR1), self.layer("b", COLOR3), scheme="opposite",
                            points=((250.0, 1.0, 0.5),), top=WHITE)
-        main, accent, support = self.frame(plan, 0.0)
-        self.assertGreater(main[-1, 0, 0], 0.98)
-        self.assertLess(np.hypot(*main[-1, 0, 1:]), 0.01)
-        self.assertLess(apart(hue_of(main[:4]), 250), 6)
-        self.assertGreater(np.diff(main[:, 0, 0]).min(), 0.0)  # brighter all the way up
-        plan = self.commit(self.layer("c", SUPPORT), points=((250.0, 1.0, 0.5),))
-        np.testing.assert_allclose(support, self.frame(plan, 0.0)[0], atol=0.01)  # that one keeps its color
-        self.assertGreater(np.hypot(accent[..., 1], accent[..., 2]).mean(), 0.08)
+        for lab, hue in zip(self.frame(plan, 0.0), (250, 70)):
+            self.assertGreater(lab[-1, 0, 0], 0.98)
+            self.assertLess(np.hypot(*lab[-1, 0, 1:]), 0.01)
+            self.assertLess(apart(hue_of(lab[:4]), hue), 6)
+            self.assertGreater(np.diff(lab[:, 0, 0]).min(), 0.0)  # brighter all the way up
 
-    def test_a_look_without_color_has_white_accents(self) -> None:
-        for strength, low, high in ((0.0, 0.0, 0.01), (0.2, 0.02, 0.08), (0.4, 0.08, 0.2)):
-            plan = self.commit(self.layer("a", ACCENT), points=((250.0, strength, 1.0),))
-            accent, = self.frame(plan, 0.0)
-            chroma = np.hypot(accent[..., 1], accent[..., 2]).mean()
-            self.assertTrue(low <= chroma <= high, (strength, chroma))
+    def test_every_color_has_the_firsts_strength_and_light(self) -> None:
+        for strength, light in ((0.0, 1.0), (0.5, 1.0), (1.0, 0.5)):
+            plan = self.commit(*(self.layer(part, part) for part in PART_NAMES), points=((250.0, strength, light),))
+            self.frame(plan, 0.0)
+            for layer in plan.layers:
+                point = color_map.point_of(layer.presentation_state.visualizer.theme.get_color(0.5))
+                np.testing.assert_allclose(point[1:], (strength, light), atol=0.05)
 
-    def test_the_accent_keeps_its_color_however_far_the_bars_go(self) -> None:
+    def test_the_scheme_turns_both_points(self) -> None:
         for top in TOPS:
             changes = {"points": (BLUE, (110.0, 1.0, 1.0))} if top == FREE else {"top": top}
-            plan = self.commit(self.layer("a", ACCENT), self.layer("b", ACCENT2), scheme="opposite", **changes)
-            accent, accent2 = self.frame(plan, 0.0)
-            self.assertGreater(np.hypot(accent[..., 1], accent[..., 2]).mean(), 0.08)
-            np.testing.assert_array_equal(accent, accent2)  # three colors: the same one
-
-    def test_a_deep_shade_dims_main_and_support_and_not_the_accent(self) -> None:
-        layers = [self.layer(part, part) for part in (MAIN, SUPPORT, ACCENT)]
-        full = self.frame(self.commit(*layers), 0.0)
-        deep = self.frame(self.commit(*layers, points=((250.0, 1.0, 0.5),)), 0.0)
-        self.assertAlmostEqual(deep[0][..., 0].max() / full[0][..., 0].max(), 0.5, 1)
-        self.assertLessEqual(deep[1][..., 0].max(), full[1][..., 0].max())
-        np.testing.assert_allclose(deep[2], full[2], atol=0.01)
+            plan = self.commit(self.layer("a", COLOR1), self.layer("b", COLOR3), self.layer("c", COLOR4),
+                               scheme="opposite", **changes)
+            first, third, fourth = self.frame(plan, 0.0)
+            for row in (0, -1) if top != WHITE else (0,):
+                self.assertGreater(apart(hue_of(first[row]), hue_of(third[row])), 170)
+            np.testing.assert_array_equal(third, fourth)  # two colors: the same one
 
     def test_layers_share_the_tables_and_a_still_point_costs_nothing(self) -> None:
-        plan = self.commit(self.layer("a", MAIN), self.layer("b", MAIN), self.layer("c", SUPPORT))
+        plan = self.commit(self.layer("a", COLOR1), self.layer("b", COLOR1), self.layer("c", COLOR2))
         self.frame(plan, 0.0)
         a, b, c = (layer.presentation_state.visualizer.theme for layer in plan.layers)
         shown = a._shown, c._shown
@@ -310,19 +324,19 @@ class LayerTests(unittest.TestCase):
         self.assertIs(c._shown, shown[1])
 
     def test_an_edit_keeps_the_steered_color_even_with_no_layer_left(self) -> None:
-        active = ActiveLayerPlan(self.commit(self.layer("a", MAIN)))
+        active = ActiveLayerPlan(self.commit(self.layer("a", COLOR1)))
         self.steer(active.active, 0, "cut", hue=55)
         active.stage(self.commit())
         active.begin_frame()
         # Going to a theme and back keeps it too.
-        active.stage(self.commit(self.layer("new", MAIN), source="theme"))
+        active.stage(self.commit(self.layer("new", COLOR1), source="theme"))
         active.begin_frame()
-        active.stage(self.commit(self.layer("new", MAIN)))
+        active.stage(self.commit(self.layer("new", COLOR1)))
         main, = self.frame(active.begin_frame(), 5.0)
         self.assertLess(apart(hue_of(main), 55), 5)
 
     def test_the_map_asks_for_no_song_whatever_theme_is_set(self) -> None:
-        plan = self.commit(self.layer("a", MAIN), theme="album", rotation_enabled=True,
+        plan = self.commit(self.layer("a", COLOR1), theme="album", rotation_enabled=True,
                            rotation_themes=["warm"], rotation_change="song")
         self.assertIsNone(self.runtime.processor.song_finder)
         self.assertIsNone(plan.layers[0].presentation_state.rotation)
@@ -333,6 +347,12 @@ class LayerTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(StructuralValidationError) as caught:
                 self.runtime.document([], colors={**good, **change})
             self.assertEqual(caught.exception.path, f"structure.colors.{path}")
+
+
+class OldDocumentTests(unittest.TestCase):
+    def test_colors_from_before_the_bottom_had_a_setting_still_load(self) -> None:
+        old = {name: value for name, value in default_shared_colors().items() if name != "bottom_dim"}
+        self.assertEqual(_Runtime().document([], colors=old).colors, default_shared_colors())
 
 
 class _Controller:

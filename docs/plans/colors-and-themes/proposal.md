@@ -65,6 +65,9 @@ Built; [ADR-0015](../../decisions/0015-shared-colors.md) has what was decided on
 
 The display has one set of shared colors. A layer joins by choosing a part, by hand:
 
+*Changed 2026-12-30 by the user after using it: the parts are Colors 1 to 4, each Color 1 turned round the
+wheel and nothing else. The table, the scheme list, and the picture show the first design.*
+
 | Part | Colors | Meant for |
 | --- | --- | --- |
 | Main | The chosen theme, exactly | The main bars |
@@ -229,20 +232,21 @@ notes for the top *(added)*.
 
 ## Decided by the user, 2026-12-30
 
-- Three parts, chosen by hand for each layer. Schemes with four colors, asked for later the
+- Parts chosen by hand for each layer, first three. Schemes with four colors, asked for later the
   same day, added a second accent.
 - Main is exactly the chosen theme. The dynamic source is a separate mode.
 - One point by default, with an optional second so bottom and top move independently.
 - Smooth moves aren't always wanted: colors may also jump to a random or chosen point.
 - The colors return home after a jump; free roam is an option.
 - Steering survives an edit, not a restart; a scene keeps it. It has a page of its own.
+- Colors have numbers, not roles. What changes a color behind the scenes should be little, and
+  have a control.
 - Steering and making themes share that page, with the wheel on top.
 
 ## Open questions
 
 1. What form should allowed colors take, and are they wanted?
-2. How dark should Support go when Main is dark, before it vanishes on the panel? Needs a
-   look at the panel.
+2. Should each color have a shade of its own, set on the disc? Now all share Color 1's.
 
 ## Related
 

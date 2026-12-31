@@ -152,13 +152,13 @@ export function shadeAt(x, y, darkest = LIGHT_MIN) {
   };
 }
 
-// ---- Schemes: where the parts' hues lie from Main's, and the top's from the bottom's -------
+// ---- Schemes: where the hues of Colors 2 to 4 lie from Color 1's, and the top's from the bottom's
 
 export const SCHEMES = [['family', 'One hue'], ['neighbors', 'Adjacent'], ['opposite', 'Opposite'],
   ['triad', 'Triad'], ['tetrad', 'Tetrad'], ['free', 'Free']];
 export const TOPS = [['same', 'Same'], ['white', 'White'], ['neighbors', 'Adjacent'], ['triad', 'Triad'],
   ['opposite', 'Opposite'], ['free', 'Free']];
-export const PARTS = ['support', 'accent', 'accent2'];
+export const PARTS = ['color2', 'color3', 'color4'];
 export const DISTANCE = [10, 90];
 const FREE_ANGLES = [-50, 50, 180];
 
@@ -169,10 +169,10 @@ export const hasDistance = look => ['neighbors', 'triad', 'tetrad'].includes(loo
 export const hasComplement = look => ['neighbors', 'triad'].includes(look.scheme);
 export const topHasDistance = look => ['neighbors', 'triad'].includes(look.top);
 
-// [support, accent, accent2]
+// For Colors 2 to 4. A scheme with fewer repeats its last.
 export function turnsOf({scheme, distance, complement, angles}) {
   if (scheme === 'family') return [0, 0, 0];
-  if (scheme === 'opposite') return [0, 180, 180];
+  if (scheme === 'opposite') return [180, 180, 180];
   if (scheme === 'neighbors') return [-distance, distance, complement ? 180 : distance];
   if (scheme === 'triad') return [180 + distance, 180 - distance, complement ? 180 : 180 - distance];
   if (scheme === 'tetrad') return [distance, 180, 180 + distance];
@@ -187,14 +187,11 @@ export function topAngle({top, top_distance: distance, points}) {
 
 export const topPoint = look => look.points[1] || {...look.points[0], ...(look.top === 'white' ? {strength: 0, light: 1} : {}),
   hue: wrap(look.points[0].hue + topAngle(look))};
-// What the parts' turns count from: midway between the two points.
-export const middleHue = look => look.points[0].hue + topAngle(look) / 2;
-
-// The parts with a hue of their own, as [name, hue].
+// The colors with a hue of their own, as [name, hue]: at the bottom of their bars.
 export function partHues(look) {
   const turns = turnsOf(look);
-  return PARTS.map((name, index) => [name, wrap(middleHue(look) + turns[index])])
-    .filter(([name], index) => wrap(turns[index]) !== 0 && !(name === 'accent2' && wrap(turns[2] - turns[1]) === 0));
+  return PARTS.map((name, index) => [name, wrap(look.points[0].hue + turns[index])])
+    .filter((_part, index) => ![0, ...turns.slice(0, index)].some(other => wrap(turns[index] - other) === 0));
 }
 
 const round = degrees => Math.round(wrap(degrees)) % 360;
@@ -206,7 +203,7 @@ const withPoint = (look, index, change) =>
 // The shade is the top's own only when the top is free.
 export const withShade = (look, index, shade) => withPoint(look, look.points[index] ? index : 0, shade);
 
-// The look after dragging a handle to a hue. A handle that the scheme fixes to Main turns
+// The look after dragging a handle to a hue. A handle that the scheme fixes to Color 1 turns
 // the whole wheel; the others change the distance.
 export function dragged(look, handle, hue) {
   if (handle === 'bottom') return withPoint(look, 0, {hue: round(hue)});
@@ -218,7 +215,7 @@ export function dragged(look, handle, hue) {
     return rotated(look, angle - topAngle(look));
   }
   const index = PARTS.indexOf(handle);
-  const angle = turn(hue - middleHue(look));
+  const angle = turn(hue - look.points[0].hue);
   const {scheme} = look;
   if (scheme === 'free') {
     return {...look, angles: look.angles.map((old, at) => (at === index ? Math.round(angle) : old))};
@@ -229,12 +226,16 @@ export function dragged(look, handle, hue) {
   return rotated(look, turn(angle - turnsOf(look)[index]));
 }
 
-// Free starts from where the last scheme had the parts, but none on top of another.
+// Free starts from where the last scheme had the colors, but none on top of another.
 export function withScheme(look, scheme) {
   if (scheme !== 'free' || look.scheme === 'free') return {...look, scheme};
-  const [support, accent, accent2] = turnsOf(look).map(turn);
-  const angles = support === 0 ? FREE_ANGLES : [support, accent, accent2 === accent ? -180 : accent2];
-  return {...look, scheme, angles: [...angles]};
+  if (look.scheme === 'family') return {...look, scheme, angles: [...FREE_ANGLES]};
+  const angles = [];
+  for (const angle of turnsOf(look).map(turn)) {
+    const clear = one => [0, ...angles].every(other => Math.abs(turn(one - other)) >= 10);
+    angles.push(clear(angle) ? angle : [-180, -50, 50].find(clear));
+  }
+  return {...look, scheme, angles};
 }
 
 export function withTop(look, top) {

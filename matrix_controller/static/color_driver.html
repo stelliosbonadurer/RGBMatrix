@@ -35,6 +35,7 @@
         <canvas id="wheel" width="320" height="320" role="img" aria-label="Color wheel: hues on the ring, shades on the disc. The sliders under Fine tune choose the same."></canvas>
         <svg id="marks" viewBox="0 0 320 320" aria-hidden="true"></svg>
       </div>
+      <label id="live-row" class="driver-switch" hidden>Live: colors follow my finger<input id="live" class="switch" type="checkbox"></label>
       <ul id="legend" class="legend" aria-label="Dots on the wheel"></ul>
       <p class="field-help">Drag a dot, or tap a color. Ring: hue. Disc: softer to stronger, brighter to deeper.</p>
     </section>
@@ -53,16 +54,17 @@
     <section id="driver" class="panel" aria-labelledby="map-title" hidden>
       <h2 class="section-title" id="map-title">Color map</h2>
       <div id="previews" class="driver-previews">
-        <span>Main</span><i id="preview-main"></i>
-        <span>Support</span><i id="preview-support"></i>
-        <span>Accent</span><i id="preview-accent"></i>
-        <span id="accent2-label">Accent 2</span><i id="preview-accent2"></i>
+        <span>Color 1</span><i id="preview-color1"></i>
+        <span id="color2-label">Color 2</span><i id="preview-color2"></i>
+        <span id="color3-label">Color 3</span><i id="preview-color3"></i>
+        <span id="color4-label">Color 4</span><i id="preview-color4"></i>
       </div>
+      <p class="field-help">Bottom to top of the bars. The scheme only turns Color 1 round the ring; every color has the same shade.</p>
 
       <fieldset class="driver-choice">
-        <legend class="field-label">Scheme of the parts</legend>
+        <legend class="field-label">Scheme</legend>
         <div id="schemes" class="dials"></div>
-        <label id="complement-row" class="driver-switch">Add the opposite as Accent 2<input id="complement" class="switch" type="checkbox"></label>
+        <label id="complement-row" class="driver-switch">Add the opposite as Color 4<input id="complement" class="switch" type="checkbox"></label>
       </fieldset>
 
       <fieldset class="driver-choice">
@@ -72,6 +74,7 @@
           <label><input type="radio" name="which" value="bottom"> Bottom</label>
           <label><input type="radio" name="which" value="top"> Top</label>
         </div>
+        <div id="dim-host"></div>
       </fieldset>
 
       <details class="driver-fine">
@@ -79,7 +82,6 @@
         <div id="sliders"></div>
       </details>
 
-      <label class="driver-switch">Live: colors follow my finger<input id="live" class="switch" type="checkbox"></label>
       <div class="field-pair">
         <div class="field"><label class="field-label" for="time">Time</label><select id="time"></select></div>
         <div class="field"><label class="field-label" for="way">Way</label>

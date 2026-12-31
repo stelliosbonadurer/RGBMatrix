@@ -10,9 +10,10 @@ its journey has its own runner with a stand-in.
 - `driver-pick` picks on the ring (hue) and the disc (shade), by tap, dragged dot, or the
   Fine tune sliders. A pick shows in the strips and waits for Transition, or Undo.
 - `driver-scheme` places the parts: One hue, Adjacent, Opposite, Triad, Tetrad, Free, a distance,
-  and the opposite as Accent 2.
+  and the opposite as Color 4. Each color is Color 1 turned, with its shade.
 - `driver-top` makes the top of the bars white, follow the bottom in a scheme, or be free.
-- `driver-live` sends picks while the finger moves.
+- `driver-dim` darkens the bottom of the bars; off at first.
+- `driver-live`, right below the wheel, sends picks while the finger moves.
 - `driver-nudge` moves at once: Warmer, Cooler, Softer, Bolder, Surprise me, Start color.
 - `driver-match` sets each visible bars layer's part.
 - `driver-save` saves the running layers and the steered colors as a scene.

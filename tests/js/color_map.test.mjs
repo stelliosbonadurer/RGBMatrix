@@ -11,12 +11,21 @@ const {structure} = read('../../matrix_controller/static/fft_catalog.json');
 
 const point = (hue, strength = 1, light = 1) => ({hue, strength, light});
 const look = changes => ({points: [point(250)], top: 'same', top_distance: 50, scheme: 'neighbors', distance: 50,
-  complement: false, angles: [-50, 50, 180], ...changes});
+  complement: false, angles: [-50, 50, 180], bottom_dim: 0, ...changes});
 const near = (value, expected, by, message) => assert.ok(Math.abs(value - expected) <= by, `${message}: ${value} for ${expected}`);
 
 test('the wheel has the panel\'s colors', () => {
   for (const [hue, strength, light, expected] of vectors.colors) {
     map.colorAt(hue, strength, light).forEach((channel, index) => near(channel, expected[index], 1, `${hue} ${strength} ${light}`));
+  }
+});
+
+test('a color finds the same place on the page as on the panel', () => {
+  for (const [rgb, [hue, strength, light]] of vectors.points) {
+    const place = map.pointOf(rgb);
+    near(place.strength, strength, 0.001, `${rgb}`);
+    near(place.light, light, 0.001, `${rgb}`);
+    if (strength > 0.01) near(place.hue, hue, 0.001, `${rgb}`);
   }
 });
 
@@ -57,9 +66,17 @@ test('places on the ring and the disc are the inverse of their colors', () => {
   assert.deepEqual(map.shadeAt(5, -5), {strength: 1, light: 1}); // a drag past the rim
 });
 
+test('a color has a dot of its own unless the scheme repeats another', () => {
+  const dots = changes => map.partHues(look(changes));
+  assert.deepEqual(dots({}), [['color2', 200], ['color3', 300]]);
+  assert.deepEqual(dots({complement: true, top: 'opposite'}), [['color2', 200], ['color3', 300], ['color4', 70]]);
+  assert.deepEqual(dots({scheme: 'opposite'}), [['color2', 70]]);
+  assert.deepEqual(dots({scheme: 'family'}), []);
+});
+
 test('a dragged handle ends under the finger, or turns everything with it', () => {
   const hueOf = (result, handle) => (handle === 'bottom' ? result.points[0].hue : handle === 'top' ? map.topPoint(result).hue
-    : map.wrap(map.middleHue(result) + map.turnsOf(result)[map.PARTS.indexOf(handle)]));
+    : map.wrap(result.points[0].hue + map.turnsOf(result)[map.PARTS.indexOf(handle)]));
   const apart = (one, other) => Math.abs(map.turn(one - other));
   for (const [scheme] of map.SCHEMES) {
     for (const [top] of map.TOPS) {
@@ -75,14 +92,15 @@ test('a dragged handle ends under the finger, or turns everything with it', () =
       }
     }
   }
-  assert.equal(map.dragged(look(), 'accent', 253).distance, 10); // not onto Main
-  assert.equal(map.dragged(look(), 'accent', 200).distance, -50); // the other side mirrors it
+  assert.equal(map.dragged(look(), 'color3', 253).distance, 10); // not onto Color 1
+  assert.equal(map.dragged(look(), 'color3', 200).distance, -50); // the other side mirrors it
 });
 
 test('free starts from the last scheme with no dot on another, and going back drops the top\'s point', () => {
   assert.deepEqual(map.withScheme(look({scheme: 'tetrad', distance: 30}), 'free').angles, [30, -180, -150]);
   assert.deepEqual(map.withScheme(look(), 'free').angles, [-50, 50, -180]);
   assert.deepEqual(map.withScheme(look({scheme: 'family'}), 'free').angles, [-50, 50, 180]);
+  assert.deepEqual(map.withScheme(look({scheme: 'opposite'}), 'free').angles, [-180, -50, 50]);
   const free = map.withTop(look({top: 'opposite'}), 'free');
   assert.deepEqual(free.points, [point(250), point(70)]);
   assert.deepEqual(map.withTop(look(), 'free').points[1].hue, 300);

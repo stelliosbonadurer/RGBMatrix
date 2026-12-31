@@ -103,7 +103,6 @@ from themes import get_theme, get_theme_metadata, list_themes
 from themes.album import ALBUM_THEMES, AlbumTheme
 from themes.notes import LIVE_NOTE_THEMES, NotesTheme
 from themes.parts import PART_NAMES, PartTheme
-from themes.color_map import MapTheme
 from themes.rotation import BY_TIME, RotatingTheme, Rotation
 from visualizers.bars_unified import BarsUnifiedVisualizer
 from visualizers.peaks import draw_peaks
@@ -590,7 +589,7 @@ class _CurrentBarsPresentation:
         )
         # The display's colors, when a theme here is one of its parts, and those parts.
         self.shared_colors = shared_colors
-        self.parts = tuple(item for item in used if isinstance(item[0], (PartTheme, MapTheme)))
+        self.parts = tuple(item for item in used if isinstance(item[0], PartTheme))
         # Themes that follow the playing song, and what finds it: both empty without one.
         self.album_themes = tuple(theme for theme, _rotation in used if isinstance(theme, AlbumTheme))
         self.song_finder = song_finder
@@ -626,7 +625,7 @@ class _CurrentBarsPresentation:
             self.shared_colors.update(covers, colors, now)
             for part, rotation in self.parts:
                 if rotation is None or rotation.shows(part):
-                    part.source.look(now, covers)
+                    part.source.look(now)
                     part.follow()
 
     def adopt_state(self, previous: object) -> None:

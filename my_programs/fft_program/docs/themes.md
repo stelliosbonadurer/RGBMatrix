@@ -78,25 +78,28 @@ Colors** group, then set the shared theme in the **Display colors** section abov
 
 | Theme | Colors | Meant for |
 | --- | --- | --- |
-| `display_main` | The shared theme, exactly | The main bars |
-| `display_support` | The same colors, darker and softer. A layer's Brightness dims it more | What sits behind |
-| `display_accent` | One bright color that stands out | Small or quick things: solos, particles |
-| `display_accent2` | Another one, in schemes with four colors; else the same as Accent | A second solo or particles |
+| Color 1 (`display_main`) | The shared theme, exactly | The main bars |
+| Color 2 (`display_support`) | The same, turned round the color wheel | Another layer |
+| Color 3 (`display_accent`) | The same, turned the other way or to the opposite | Another layer |
+| Color 4 (`display_accent2`) | A fourth, in schemes that have one; else the same as Color 3 | Another layer |
 
-- **Scheme** sets the hues of support and the accents, from the main hue:
-  - One hue: the same hue, and pale accents.
-  - Adjacent: support on one side and accent on the other.
-  - Opposite: the accents from across the color wheel.
-  - Triad: support and accent on either side of the opposite.
-  - Tetrad: two pairs of opposites, so all four parts differ.
+The names in brackets are what scenes and the API store.
+
+- **Scheme** says how far Colors 2 to 4 are turned from Color 1. Each keeps Color 1's strength and
+  light at every place, and nothing else changes them. For one that is dimmer, such as a layer
+  that sits behind, lower that layer's Brightness.
+  - One hue: all are Color 1.
+  - Adjacent: Color 2 on one side of Color 1 and Color 3 on the other.
+  - Opposite: the others from across the color wheel.
+  - Triad: Colors 2 and 3 on either side of the opposite.
+  - Tetrad: two pairs of opposites, so all four differ.
   - Free: where the Color Driver page put them.
 - **Distance** is how far apart the scheme's hues lie; below 0 mirrors it. **Add the opposite**
-  gives Adjacent and Triad a fourth color, Accent 2.
-- Themes with every hue, such as `rainbow`, get accents near white.
+  gives Adjacent and Triad a Color 4.
+- A theme's dark places stay dark, and dark yellow looks olive.
 - **Rotate themes** works as in a layer, but every layer with a part changes together. Those
   layers don't use their own rotation.
-- Any theme can be shared, album, notes, and custom ones too. With an album theme the accent
-  is the cover's own color where one fits.
+- Any theme can be shared, album, notes, and custom ones too.
 - Particles can take another part than their bars.
 
 Why it works this way: [ADR-0015](../../../docs/decisions/0015-shared-colors.md).
@@ -106,19 +109,22 @@ Why it works this way: [ADR-0015](../../../docs/decisions/0015-shared-colors.md)
 Instead of a theme, the shared colors can come from a **color map**. Open **Color Driver**
 from the Display colors section while Music FFT runs, and turn the map on.
 
-- **Wheel:** the ring has the hues, with a dot for the bars (M, or B and T for bottom and top)
-  and one for each part (S, A, 2); a legend under the wheel names them. The disc has the shades: softer to stronger from left to
-  right, bright to deep from top to bottom. Tap a color or drag a dot. Dragging a part's dot
-  changes the distance; one that the scheme fixes turns the whole wheel.
-- **Scheme of the parts** and **Top of the bars** are chosen the same way. The top can be the
-  same color, fade to white, follow the bottom in a scheme, or be free, with a color and shade of its own.
+- **Wheel:** the ring has the hues, with a dot for each color (1 to 4), and T for the top of
+  Color 1's bars; a legend under the wheel names them. The disc has the shade of all of them: softer to
+  stronger from left to right, bright to deep from top to bottom. Tap a color or drag a dot. Dragging
+  Color 2, 3, or 4 changes the distance; one that the scheme fixes turns the whole wheel.
+- **Live**, right below the wheel: the panel follows your finger, without the Transition button.
+- **Scheme** and **Top of the bars** are chosen the same way. The top can be the same color, fade to
+  white, follow the bottom in a scheme, or be free, with a color and shade of its own. The scheme
+  turns bottom and top together for the other colors.
+- **Darker at the bottom** dims the foot of the bars, up to 60 %. Off, a bar has its dot's color all the
+  way down.
 - **Transition:** what you pick waits for the button. Choose a time and a way: Around goes
   through the hues between, Through dark dims and comes back, Cut changes at once.
-- **Live:** the panel follows your finger instead.
 - **Buttons:** Warmer, Cooler, Softer, and Bolder take a step; Surprise me jumps to a random,
   clearly different color; Start color goes back to the launch's or the scene's.
 - **Fine tune** has the same choices as sliders. **Matching layers** picks each visible bars
-  layer's part.
+  layer's color.
 - Editing layers keeps the colors where you steered them. A restart doesn't; to keep them,
   save a scene on this page. A scene saved on the Music FFT page keeps the start color.
 

@@ -128,6 +128,7 @@
    ],
    "top": "same",
    "top_distance": 50.0,
+   "bottom_dim": 0.0,
    "scheme": "neighbors",
    "distance": 50.0,
    "complement": false,
@@ -857,24 +858,25 @@
          },
          {
           "name": "display_accent",
-          "description": "A bright color that stands out from the shared theme. For small or quick things",
+          "display_name": "Color 3",
+          "description": "Color 1 turned round the color wheel the other way, or to its opposite",
           "category": "shared",
           "category_label": "Display Colors",
           "badge": [
            {
             "position": 0.0,
             "color": [
-             255,
-             160,
-             60
+             120,
+             40,
+             200
             ]
            },
            {
             "position": 1.0,
             "color": [
-             255,
-             205,
-             130
+             200,
+             130,
+             255
             ]
            }
           ],
@@ -882,24 +884,25 @@
          },
          {
           "name": "display_accent2",
-          "description": "Another bright color, in the schemes that have four. In the others it is the accent",
+          "display_name": "Color 4",
+          "description": "Another one, in the schemes that have four colors. In the others it is Color 3",
           "category": "shared",
           "category_label": "Display Colors",
           "badge": [
            {
             "position": 0.0,
             "color": [
-             90,
-             210,
-             150
+             200,
+             100,
+             0
             ]
            },
            {
             "position": 1.0,
             "color": [
+             255,
              180,
-             240,
-             205
+             60
             ]
            }
           ],
@@ -907,7 +910,8 @@
          },
          {
           "name": "display_main",
-          "description": "The display's shared theme, exactly. For the main bars",
+          "display_name": "Color 1",
+          "description": "The display's shared theme or color, exactly",
           "category": "shared",
           "category_label": "Display Colors",
           "badge": [
@@ -932,24 +936,25 @@
          },
          {
           "name": "display_support",
-          "description": "The shared theme's darker, softer partner. For what sits behind",
+          "display_name": "Color 2",
+          "description": "Color 1 turned round the color wheel, by the scheme",
           "category": "shared",
           "category_label": "Display Colors",
           "badge": [
            {
             "position": 0.0,
             "color": [
-             14,
-             30,
-             70
+             0,
+             130,
+             120
             ]
            },
            {
             "position": 1.0,
             "color": [
-             44,
-             80,
-             118
+             60,
+             230,
+             200
             ]
            }
           ],
@@ -3729,6 +3734,7 @@
      ],
      "top": "same",
      "top_distance": 50.0,
+     "bottom_dim": 0.0,
      "angles": [
       -50.0,
       50.0,
@@ -3762,7 +3768,7 @@
         "theme"
        ]
       },
-      "help": "What layers with the Main part show, exactly. The other parts are worked out from it."
+      "help": "What layers with Color 1 show, exactly. Colors 2 to 4 are the same, turned round the color wheel."
      },
      {
       "name": "scheme",
@@ -3791,14 +3797,14 @@
        "tetrad": "Tetrad",
        "free": "Free"
       },
-      "help": "Where the hues of Support and the accents lie on the color wheel, from Main's. Themes with every hue, such as rainbow, have no main hue, so their accents are near white.",
+      "help": "How far round the color wheel Colors 2 to 4 are turned from Color 1. Nothing else about them changes.",
       "choice_help": {
-       "family": "Main's own hue, and pale accents.",
-       "neighbors": "Support on one side of Main and Accent on the other.",
-       "opposite": "The accents from across the wheel.",
-       "triad": "Support and Accent on either side of the opposite.",
-       "tetrad": "Two pairs of opposites, so all four parts differ.",
-       "free": "Each part where the Color Driver page put it."
+       "family": "All of them are Color 1.",
+       "neighbors": "Color 2 on one side of Color 1 and Color 3 on the other.",
+       "opposite": "The others from across the wheel.",
+       "triad": "Colors 2 and 3 on either side of the opposite.",
+       "tetrad": "Two pairs of opposites, so all four differ.",
+       "free": "Each where the Color Driver page put it."
       }
      },
      {
@@ -3830,7 +3836,7 @@
         "triad"
        ]
       },
-      "help": "Accent 2 takes the hue across the wheel from Main. Off, it is the same as Accent."
+      "help": "Color 4 is the one across the wheel from Color 1. Off, it is the same as Color 3."
      },
      {
       "name": "rotation_enabled",

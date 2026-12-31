@@ -25,12 +25,13 @@ from core.shared_colors import SharedColors, default_shared_colors  # noqa: E402
 from core.song_finder import Cover  # noqa: E402
 from structural_control import StructuralValidationError, launch_theme_fallbacks  # noqa: E402
 from themes import get_theme, list_themes, oklab  # noqa: E402
-from themes.parts import ACCENT, ACCENT2, MAIN, PART_NAMES, SCHEMES, SUPPORT  # noqa: E402
+from themes.color_map import point_of  # noqa: E402
+from themes.harmony import Harmony, turns_of  # noqa: E402
+from themes.parts import COLOR1, COLOR2, COLOR3, PART_NAMES, SCHEMES  # noqa: E402
 
 STILL = [name for name in list_themes()
          if name not in PART_NAMES and not name.startswith(("album", "dynamic"))
          and name not in ("notes", "notes_chord")]
-NO_MAIN_HUE = {"rainbow", "notes_each", "vu_meter"}
 
 
 def shared(theme="ocean", scheme="neighbors", **settings) -> SharedColors:
@@ -67,54 +68,38 @@ class ColorTests(unittest.TestCase):
 
     def test_main_is_exactly_the_theme(self) -> None:
         for name in STILL:
-            theme, own = shared(name).theme(MAIN, 0.6), get_theme(name, 0.6)
+            theme, own = shared(name).theme(COLOR1, 0.6), get_theme(name, 0.6)
             self.assertEqual(theme.gradient_axis, own.gradient_axis)
             for layer in range(4):
                 np.testing.assert_array_equal(grid(theme, layer), grid(own, layer))
 
-    def test_support_is_darker_than_main_at_every_place(self) -> None:
+    def test_the_other_colors_are_the_first_turned_and_nothing_else(self) -> None:
         for name in STILL:
-            main = grid(get_theme(name))
-            for scheme in SCHEMES:
-                with self.subTest(theme=name, scheme=scheme):
-                    support = grid(shared(name, scheme).theme(SUPPORT, 1.0))
-                    lit = main[..., 0] > 0.3  # darker than this, neither shows much
-                    self.assertLess((support[..., 0] / main[..., 0])[lit].max(), 0.88)
-                    self.assertGreater(support[..., 0].min(), 0.1)
+            colors = [shared(name, scheme, distance=40.0, complement=True) for scheme in SCHEMES]
+            for scheme, one in zip(SCHEMES, colors):
+                turns = turns_of(Harmony(scheme, 40.0, True))
+                first = one.theme(COLOR1, 1.0)
+                for part, turn in zip(PART_NAMES[1:], turns):
+                    theme = one.theme(part, 1.0)
+                    self.assertEqual(theme.gradient_axis == "height", first.gradient_axis == "height")
+                    for layer in range(3):
+                        for place in (0.0, 0.33, 0.7, 1.0):
+                            with self.subTest(theme=name, scheme=scheme, part=part, layer=layer, place=place):
+                                at = (place, 0.5) if first.gradient_axis == "height" else (0.5, place)
+                                hue, strength, light = point_of(first.get_overflow_color(layer, *at))
+                                other = point_of(theme.get_overflow_color(layer, *at))
+                                self.assertAlmostEqual(other[2], light, delta=0.04)
+                                if light > 0.25:
+                                    self.assertAlmostEqual(other[1], strength, delta=0.12)
+                                    if strength > 0.3:
+                                        self.assertLess(apart(other[0], hue + turn), 12)
 
-    def test_the_accent_stands_out_from_main_and_from_support(self) -> None:
+    def test_one_hue_gives_the_same_color_to_all(self) -> None:
         for name in STILL:
-            main = grid(get_theme(name))
-            for scheme in SCHEMES[:-1]:  # free is up to the user
-                with self.subTest(theme=name, scheme=scheme):
-                    colors = shared(name, scheme)
-                    accent = grid(colors.theme(ACCENT, 1.0))
-                    support = grid(colors.theme(SUPPORT, 1.0))
-                    self.assertGreater(accent[..., 0].min(), 0.7)
-                    self.assertGreater(np.linalg.norm(accent - support, axis=-1).min(), 0.24)
-                    # Over most of the panel; a theme's own bright tip may come close.
-                    distance = np.linalg.norm(accent - main, axis=-1)
-                    self.assertGreater(np.quantile(distance, 0.2), 0.075)
-                    self.assertGreater(np.median(distance), 0.12)
-
-    def test_the_schemes_place_the_accents_hue(self) -> None:
-        for name in STILL:
-            main = grid(get_theme(name))
-            chroma = np.hypot(main[..., 1], main[..., 2])
-            agree = np.hypot(main[..., 1].sum(), main[..., 2].sum()) / chroma.sum()
-            if agree < 0.7 or chroma.mean() < 0.05:
-                continue
-            for scheme, low, high in (("family", 0, 25), ("neighbors", 30, 75), ("opposite", 150, 180),
-                                      ("triad", 105, 165), ("tetrad", 150, 180), ("free", 15, 75)):
-                with self.subTest(theme=name, scheme=scheme):
-                    accent = grid(shared(name, scheme).theme(ACCENT, 1.0))
-                    self.assertGreaterEqual(apart(hue_of(accent), hue_of(main)), low)
-                    self.assertLessEqual(apart(hue_of(accent), hue_of(main)), high)
-
-    def test_a_theme_with_every_hue_has_a_near_white_accent(self) -> None:
-        for scheme in SCHEMES:
-            accent = grid(shared("rainbow", scheme).theme(ACCENT, 1.0))
-            self.assertLess(np.hypot(accent[..., 1], accent[..., 2]).max(), 0.03)
+            colors = shared(name, "family")
+            for part in PART_NAMES[1:]:
+                self.assertLess(np.linalg.norm(grid(colors.theme(part, 1.0)) - grid(colors.theme(COLOR1, 1.0)), axis=-1).max(),
+                                0.05, name)
 
     def test_brightness_dims_every_part(self) -> None:
         for part in PART_NAMES:
@@ -154,41 +139,41 @@ class LayerTests(unittest.TestCase):
         self.assertEqual({state.rotation.rotation.index for state in states}, {1})
         self.frame(plan, 111.0)
         # In the middle of the fade, an edit keeps it, and a layer that joins shows the new theme.
-        plan = self.commit(*trio, self.layer("late", MAIN), previous=plan, **rotation)
+        plan = self.commit(*trio, self.layer("late", COLOR1), previous=plan, **rotation)
         states = self.frame(plan, 111.0)
         self.assertEqual([state.rotation._from is not None for state in states], [True, True, True, True, False])
         self.assertEqual(states[4].visualizer.theme.get_color(0.7), get_theme("warm").get_color(0.7))
         states = self.frame(plan, 113.0)
         warm = shared("warm")
-        for state, part in zip(states, (*PART_NAMES, MAIN)):
+        for state, part in zip(states, (*PART_NAMES, COLOR1)):
             self.assertEqual(state.visualizer.theme.get_color(0.7), warm.theme(part, 1.0).get_color(0.7))
 
     def test_a_layers_own_rotation_does_not_move_the_shared_one(self) -> None:
         rotation = {"rotation_enabled": True, "rotation_themes": ["warm", "forest"]}
-        plan = self.commit(self.layer("a", "ocean", **rotation), self.layer("b", MAIN), **rotation)
+        plan = self.commit(self.layer("a", "ocean", **rotation), self.layer("b", COLOR1), **rotation)
         self.frame(plan, 0.0)
         plan.layers[0].presentation_state.rotation.rotation.index = 2
-        plan = self.commit(self.layer("a", MAIN, **rotation), self.layer("b", MAIN), previous=plan, **rotation)
+        plan = self.commit(self.layer("a", COLOR1, **rotation), self.layer("b", COLOR1), previous=plan, **rotation)
         states = self.frame(plan, 1.0)
         self.assertEqual([state.rotation.rotation.index for state in states], [0, 0])
         self.assertIs(states[0].rotation.rotation, states[1].rotation.rotation)
 
     def test_a_part_ignores_the_layers_own_rotation(self) -> None:
-        plan = self.commit(self.layer("a", ACCENT, rotation_enabled=True, rotation_themes=["warm"]))
+        plan = self.commit(self.layer("a", COLOR3, rotation_enabled=True, rotation_themes=["warm"]))
         self.assertIsNone(plan.layers[0].presentation_state.rotation)
 
     def test_particles_can_have_another_part(self) -> None:
-        particles = {"particles_enabled": True, "particle_color": "theme", "particle_theme": ACCENT}
+        particles = {"particles_enabled": True, "particle_color": "theme", "particle_theme": COLOR3}
         rotation = {"rotation_enabled": True, "rotation_themes": ["warm"], "rotation_seconds": 5.0,
                     "rotation_fade_seconds": 0.0}
         plan = self.commit(self.layer("a", "forest", **particles), **rotation)
         self.frame(plan, 0.0)
         state, = self.frame(plan, 5.0)
         self.assertEqual(state.visualizer.theme.name, "forest")
-        self.assertEqual(state.particle_theme.get_color(0.5), shared("warm").theme(ACCENT, 1.0).get_color(0.5))
+        self.assertEqual(state.particle_theme.get_color(0.5), shared("warm").theme(COLOR3, 1.0).get_color(0.5))
 
     def test_cycling_themes_agree_and_their_parts_follow(self) -> None:
-        plan = self.commit(self.layer("a", MAIN), self.layer("b", MAIN), self.layer("c", ACCENT),
+        plan = self.commit(self.layer("a", COLOR1), self.layer("b", COLOR1), self.layer("c", COLOR3),
                            theme="dynamic", scheme="opposite")
         a, b, c = self.frame(plan, 0.0)
         start = [state.visualizer.theme for state in (a, b)]
@@ -204,38 +189,34 @@ class LayerTests(unittest.TestCase):
                 [[int(v * 255) for v in colorsys.hsv_to_rgb(turn + 0.075, 1, 1)]])))
             self.assertGreater(apart(hue, hue_of(grid(c.visualizer.theme))), 120)
 
-    def test_a_cover_colors_the_parts_with_its_own_hues(self) -> None:
-        plan = self.commit(self.layer("a", MAIN), self.layer("b", SUPPORT), self.layer("c", ACCENT),
-                           theme="album", scheme="opposite")
+    def test_a_covers_colors_are_turned_too(self) -> None:
+        plan = self.commit(self.layer("a", COLOR1), self.layer("b", COLOR3), theme="album", scheme="opposite")
         finder = self.runtime.processor.song_finder
         self.assertIsNotNone(finder)
         finder._thread = object()  # no thread in this test
         cover = np.zeros((64, 64, 3), np.uint8)
         cover[:] = (30, 60, 200)
-        cover[50:, 40:] = (230, 60, 40)  # not straight across from blue, which is yellow
         finder._show(Cover("1", "One", "Artist", cover.tobytes()))
-        states = self.frame(plan, 0.0)
-        main, support, accent = (grid(state.visualizer.theme) for state in states)
-        self.assertLess(apart(hue_of(accent), hue_of(album_palette.to_lab(cover[60:61, 60:61]))), 12)
-        self.assertLess(support[..., 0].mean(), 0.7 * main[..., 0].mean())
+        first, third = (grid(state.visualizer.theme) for state in self.frame(plan, 0.0))
+        self.assertGreater(apart(hue_of(first), hue_of(third)), 165)
 
     def test_only_layers_with_a_part_ask_for_songs_and_notes(self) -> None:
         plan = self.commit(self.layer("a", "warm"), theme="album")
         self.assertIsNone(self.runtime.processor.song_finder)
         self.assertIsNone(plan.layers[0].presentation_state.shared_colors)
-        plan = self.commit(self.layer("a", SUPPORT), self.layer("b", SUPPORT, visible=False), theme="notes")
+        plan = self.commit(self.layer("a", COLOR2), self.layer("b", COLOR2, visible=False), theme="notes")
         self.assertIsNotNone(plan.layers[0].presentation_state.note_colors)
         self.assertIsNone(plan.layers[1].presentation_state.note_colors)
 
     def test_still_colors_are_never_worked_out_again(self) -> None:
-        plan = self.commit(self.layer("a", SUPPORT))
+        plan = self.commit(self.layer("a", COLOR2))
         state, = self.frame(plan, 0.0)
         theme = state.visualizer.theme
-        before = theme._shown, theme.source.support
+        before = theme._shown, theme.source.stops(1)
         for now in range(1, 5):
             self.frame(plan, float(now))
         self.assertIs(theme._shown, before[0])
-        self.assertIs(theme.source.support, before[1])
+        self.assertIs(theme.source.stops(1), before[1])
 
 
 class DocumentTests(unittest.TestCase):
@@ -253,10 +234,10 @@ class DocumentTests(unittest.TestCase):
             (None, "structure.colors"), ({"theme": "ocean"}, "structure.colors"),
             ({**good, "more": 1}, "structure.colors"),
             ({**good, "theme": "nope"}, "structure.colors.theme"),
-            ({**good, "theme": MAIN}, "structure.colors.theme"),
+            ({**good, "theme": COLOR1}, "structure.colors.theme"),
             ({**good, "scheme": "square"}, "structure.colors.scheme"),
             ({**good, "scheme": []}, "structure.colors.scheme"),
-            ({**good, "rotation_themes": [ACCENT]}, "structure.colors.rotation_themes"),
+            ({**good, "rotation_themes": [COLOR3]}, "structure.colors.rotation_themes"),
             ({**good, "rotation_seconds": 1}, "structure.colors.rotation_seconds"),
             ({**good, "rotation_enabled": 1}, "structure.colors.rotation_enabled"),
         ):
@@ -265,7 +246,7 @@ class DocumentTests(unittest.TestCase):
             self.assertEqual((caught.exception.code, caught.exception.path), ("invalid_value", path))
 
     def test_a_layers_rotation_cannot_list_a_part(self) -> None:
-        settings = {**self.runtime.bars["settings"], "rotation_themes": ["warm", SUPPORT]}
+        settings = {**self.runtime.bars["settings"], "rotation_themes": ["warm", COLOR2]}
         with self.assertRaises(LayerSettingsError) as caught:
             normalize_current_bars_settings(settings, "direct")
         self.assertEqual(caught.exception.field, "rotation_themes")

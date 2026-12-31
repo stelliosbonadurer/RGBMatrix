@@ -19,13 +19,14 @@ structure documents, which compile a new plan and change the revision for every 
   tetrad, or free, with a **distance** in degrees; a negative one mirrors the scheme. Adjacent
   and triad can add the opposite. The top color has the same kinds of rule: same, adjacent,
   triad, opposite, or free. Only a free top has a point of its own. It can also be white
-  (the user's wish after seeing the panel); Support keeps its color then.
-- Four-color schemes need a fourth part, so there is a **second accent**
-  (`display_accent2`). In a scheme with three colors it is the same as the accent. Themes
-  use the schemes too, not only the map.
-- The parts' hues count from midway between the bottom and top colors, so that an opposite
-  stands apart from both. On the map the accents keep their full color however far apart
-  those two are, as their hues are chosen there.
+  (the user's wish after seeing the panel).
+- Four-color schemes need a fourth part (`display_accent2`). A scheme with fewer colors repeats its
+  last. Themes use the schemes too, not only the map.
+- **Every color is Color 1 turned**: both ends of its bars, at the same strength and light, so
+  its dot on the wheel is what the panel shows. Before 2026-12-30 the parts were darkened, softened,
+  or whitened by rules of their own, and the bars' bottom always had 60 % of the lightness.
+- That dimming is now a setting, `bottom_dim`, off at first (the user: such things should be few,
+  and seen). Colors saved without it get 0, the one exception to complete documents.
 - The document holds the look at the **start**. Where the colors are now belongs to the run,
   like a layer's bars. An edit keeps what was steered unless it changes that in the document;
   the points and the scheme count apart. A restart goes back to the start, and saving a scene
@@ -37,7 +38,7 @@ structure documents, which compile a new plan and change the revision for every 
   the same ones.
 - A command is checked on the listener thread and applied on the render thread between
   frames, so one can't be lost while a plan is swapped.
-- The map's state is one value: three moves (bottom, top, the parts' angles), each from where,
+- The map's state is one value: four moves (bottom, top, the turns, the bottom's dimming), each from where,
   to where, since when, how. Every color follows from it and the time, so at rest it costs one
   comparison a frame, a report needs no frame, and the page animates the wheel itself between
   two reports a second apart.
@@ -72,5 +73,5 @@ structure documents, which compile a new plan and change the revision for every 
   dragged in every scheme.
 - The page check `fft-color-driver` runs the page against the real steering code.
 - Mac, nine layers with parts, `prepare_frame` only: 0.09 ms at the median, at rest or
-  moving. Moving adds about 0.1 ms a frame on average, and 0.7 ms to the slowest 1 %.
+  moving. Moving adds about 0.1 ms a frame on average (0.16 with two points), and about 1 ms to the slowest 1 %.
 - Not run on the Pi or seen on the panel.

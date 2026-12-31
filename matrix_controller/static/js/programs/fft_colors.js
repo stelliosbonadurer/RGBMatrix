@@ -8,7 +8,7 @@ import * as themes from './fft_themes.js';
 const copy = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
-// The parts (main, support, accent) as theme names; none from a controller without them.
+// The parts, Color 1 to Color 4, as theme names; none from a controller without them.
 export const partThemes = info => info?.capabilities?.colors?.part_themes || [];
 
 // The themes that can be listed or shared: every Theme choice but the parts.
@@ -65,8 +65,9 @@ export function reconcileColors(stored, info) {
     }
   }
   const {placed = {}} = info.capabilities.colors;
-  const fits = Object.entries(placed).every(([name, model]) => like(given[name], model));
-  for (const name of Object.keys(placed)) colors[name] = copy(fits ? given[name] : placed[name]);
+  // One that an older scene hasn't got is the default.
+  const fits = Object.entries(placed).every(([name, model]) => !hasOwn(given, name) || like(given[name], model));
+  for (const name of Object.keys(placed)) colors[name] = copy(fits && hasOwn(given, name) ? given[name] : placed[name]);
   return {colors, unavailable};
 }
 
@@ -93,4 +94,4 @@ export function colorsSummary(colors, info, count, labelOf = name => name) {
 }
 
 export const UNUSED = 'No layer uses these yet. Pick a theme from Display Colors in a layer: ' +
-  'display_main for the main bars, display_support for what sits behind, display_accent and display_accent2 for what should stand out.';
+  'Color 1 is the shared one, and Colors 2 to 4 go with it.';

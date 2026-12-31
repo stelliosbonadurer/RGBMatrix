@@ -15,8 +15,8 @@ import {h, poll, showBanner, showMessage, stamp} from './ui.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => document.querySelectorAll(selector);
-const PART_LABELS = {display_main: 'Main', display_support: 'Support', display_accent: 'Accent', display_accent2: 'Accent 2'};
-const PART_MARKS = {support: 'S', accent: 'A', accent2: '2'};
+const PART_LABELS = {display_main: 'Color 1', display_support: 'Color 2', display_accent: 'Color 3', display_accent2: 'Color 4'};
+const numberOf = part => part.slice(-1); // color2: 2
 const STOPPED = "Music FFT isn't running. Start it, and the color map shows here.";
 // Live: one command at most this often, each a short move, so the panel follows evenly.
 const LIVE_MS = 100;
@@ -67,9 +67,8 @@ const hasTop = list => look().top === 'white' || list.some(([name]) => name === 
 // Where the panel's colors are now, while they aren't where the dots are.
 function runningMarks() {
   const [bottom, top, turns] = moves().map(move => map.moveAt(move, elapsedOf(move)).at);
-  const middle = (bottom.hue + top.hue) / 2;
   const dot = (hue, track) => mark(onRing(hue, track), 'mark-running', 5, map.colorAt(hue, 1));
-  return [...turns.filter(turn => map.wrap(turn) !== 0).map(turn => dot(middle + turn, PART_TRACK)),
+  return [...turns.filter(turn => map.wrap(turn) !== 0).map(turn => dot(bottom.hue + turn, PART_TRACK)),
     dot(top.hue, POINT_TRACK), dot(bottom.hue, POINT_TRACK),
     ...[top, bottom].map(point => mark(onDisc(point), 'mark-running', 4, map.colorOf(point)))];
 }
@@ -87,13 +86,13 @@ function drawMarks() {
   });
   for (const [name, hue, track] of list) {
     const point = name === 'top' ? map.topPoint(shown) : shown.points[0];
-    const label = PART_MARKS[name] || (two ? name[0].toUpperCase() : 'M');
+    const label = track === PART_TRACK ? numberOf(name) : name === 'top' ? 'T' : '1';
     marks.push(track === PART_TRACK
-      ? mark(onRing(hue, track), 'mark-part', 10, map.colorAt(hue, 0.75), label)
+      ? mark(onRing(hue, track), 'mark-part', 10, map.colorOf({...shown.points[0], hue}), label)
       : mark(onRing(hue, track), 'mark-now', 12, map.colorOf(point), label));
   }
   shown.points.forEach((point, index) => marks.push(
-    mark(onDisc(point), 'mark-now', 11, map.colorOf(point), free() ? 'BT'[index] : '')));
+    mark(onDisc(point), 'mark-now', 11, map.colorOf(point), free() ? '1T'[index] : '')));
   // White has no place on the ring: its dot is only on the disc, and stays there.
   if (shown.top === 'white') marks.push(mark(onDisc(map.topPoint(shown)), 'mark-part', 9, [255, 255, 255], 'T'));
   if (some || draft) marks.push(...runningMarks());
@@ -109,13 +108,12 @@ function explain() {
   const [bottom] = shown.points;
   const list = handles();
   const two = hasTop(list);
-  const parts = {support: 'Support', accent: 'Accent', accent2: 'Accent 2'};
   wheel.explain([
-    [[{rgb: map.colorOf(bottom), label: two ? 'B' : 'M'}], two ? 'Main, bottom of the bars' : 'Main'],
-    ...(two ? [[[{rgb: map.colorOf(map.topPoint(shown)), label: 'T'}], 'Main, top of the bars']] : []),
-    ...list.filter(([name]) => parts[name]).map(([name, hue]) =>
-      [[{rgb: map.colorAt(hue, 0.75), label: PART_MARKS[name]}], parts[name]]),
-    ...(free() ? [] : [[[{rgb: map.colorOf(bottom)}], `Shade of ${two ? 'the bottom' : 'Main'}`]]),
+    [[{rgb: map.colorOf(bottom), label: '1'}], two ? 'Color 1, bottom of the bars' : 'Color 1'],
+    ...(two ? [[[{rgb: map.colorOf(map.topPoint(shown)), label: 'T'}], 'Color 1, top of the bars']] : []),
+    ...list.filter(([, , track]) => track === PART_TRACK).map(([name, hue]) =>
+      [[{rgb: map.colorOf({...bottom, hue}), label: numberOf(name)}], `Color ${numberOf(name)}`]),
+    ...(free() ? [] : [[[{rgb: map.colorOf(bottom)}], 'Shade of all of them']]),
     ...(draft || moves().some(moving) ? [[[{rgb: map.colorOf(report.bottom.to), small: true}], 'On the panel now']] : []),
   ]);
 }
@@ -218,7 +216,9 @@ const SLIDERS = {
     write: value => map.withShade(look(), chosen, {strength: value / 100})},
   light: {label: 'Light', min: map.LIGHT_MIN * 100, max: 100, read: () => Math.round(point().light * 100), text: value => `${value} %`,
     write: value => map.withShade(look(), chosen, {light: value / 100})},
-  distance: {label: 'Distance of the parts', min: map.DISTANCE[0], max: map.DISTANCE[1], shown: () => map.hasDistance(look()),
+  dim: {label: 'Darker at the bottom', max: 60, host: 'dim-host', read: () => Math.round(look().bottom_dim * 100),
+    text: value => (value ? `${value} %` : 'off'), write: value => ({...look(), bottom_dim: value / 100})},
+  distance: {label: 'Distance of the colors', min: map.DISTANCE[0], max: map.DISTANCE[1], shown: () => map.hasDistance(look()),
     read: () => Math.round(Math.abs(look().distance)), text: value => `${value}°`,
     write: value => ({...look(), distance: signed(value, look().distance)})},
   top: {label: 'Distance of the top', min: map.DISTANCE[0], max: map.DISTANCE[1], shown: () => map.topHasDistance(look()),
@@ -227,13 +227,13 @@ const SLIDERS = {
 };
 
 function buildSliders() {
-  $('sliders').replaceChildren(...Object.entries(SLIDERS).map(([name, {label, min = 0, max, write}]) => {
+  for (const [name, {label, min = 0, max, write, host = 'sliders'}] of Object.entries(SLIDERS)) {
     const input = h('input', {id: name, type: 'range', min: String(min), max: String(max), step: '1',
       onInput: () => pick(write(Number(input.value)))});
-    return h('div', {className: 'field driver-slider', id: `${name}-row`},
+    $(host).append(h('div', {className: 'field driver-slider', id: `${name}-row`},
       h('div', {className: 'field-head'}, h('label', {className: 'field-label', for: name}, label),
-        h('span', {id: `${name}-value`, className: 'meta'})), input);
-  }));
+        h('span', {id: `${name}-value`, className: 'meta'})), input));
+  }
 }
 
 // ---- The dials -------------------------------------------------------------------------
@@ -257,7 +257,7 @@ function refresh() {
   $('off').hidden = on || !snapshot;
   $('match').hidden = !snapshot;
   if (steers()) {
-    $('turn-off').hidden = !on;
+    $('turn-off').hidden = $('live-row').hidden = !on;
     wheel.setUsable(on);
     if (!on) {
       $('now').textContent = snapshot ? 'The colors come from a theme' : 'Nothing to steer now';
@@ -292,7 +292,8 @@ function refresh() {
   for (const [part, strip] of Object.entries(colors)) {
     $(`preview-${part}`).style.background = `linear-gradient(90deg, ${strip.map(map.css).join(', ')})`;
   }
-  $('preview-accent2').hidden = $('accent2-label').hidden = same(colors.accent, colors.accent2);
+  const own = map.partHues(shown).map(([name]) => name); // the others repeat one of these
+  for (const part of map.PARTS) $(`preview-${part}`).hidden = $(`${part}-label`).hidden = !own.includes(part);
   drawMarks();
   if (on && steers()) explain();
 }
@@ -442,7 +443,7 @@ function setMode(mode, linked) {
   $('theme').hidden = !making;
   $('display').hidden = making;
   $('theme-bar').hidden = $('theme-others').hidden = !making;
-  $('turn-off').hidden = $('go-bar').hidden = true;
+  $('turn-off').hidden = $('live-row').hidden = $('go-bar').hidden = true;
   if (making) maker.show(wheel, linked);
   else {
     wheel.take(steering);
@@ -451,7 +452,7 @@ function setMode(mode, linked) {
 }
 all('input[name="mode"]').forEach(input => input.addEventListener('change', () => setMode(input.value)));
 $('make-theme').addEventListener('click', async () => {
-  if (await maker.openColors(report.preview.main)) setMode('theme');
+  if (await maker.openColors(report.preview.color1)) setMode('theme');
 });
 
 $('way').addEventListener('change', refresh);
