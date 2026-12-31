@@ -217,7 +217,6 @@ export default async function (ctx) {
     await button("Save").click();
     await message("Saved ");
     check((await saved()).length === 2, "the copy");
-    await page.getByLabel("Live edit").check(); // a copy leads back from there
     await page.locator("summary", { hasText: "Start from a copy" }).click();
     await page.locator("#theme-sources summary", { hasText: "Default Vice" }).click();
     await page.getByRole("button", { name: /^Copy .*vice_city/ }).click();
@@ -312,21 +311,15 @@ export default async function (ctx) {
     return page.getByRole("main");
   });
 
-  await step("the custom themes stay below, where a tap offers to edit one", async () => {
+  await step("the custom themes are listed only here", async () => {
     await page.getByLabel("Live edit").check();
+    check(!(await page.locator("#theme-yours").isVisible()), "Live edit lists them too");
+    await page.getByLabel("Theme creator").check();
     const tile = page.locator("#theme-tiles .theme-choices .maker-tile").first();
     const label = await tile.innerText();
     await tile.click();
-    const actions = page.locator(".maker-actions");
-    check(await actions.getByRole("button", { name: "Set as Color 1" }).isDisabled(), "it can be set with nothing running");
-    check((await actions.innerText()).includes("isn't running"), await actions.innerText());
-    await tile.click();
-    check((await actions.count()) === 0, "a second tap leaves the buttons");
-    await tile.click();
-    await actions.getByRole("button", { name: "Edit" }).click();
-    await part.waitFor();
     check((await name.inputValue()) === label, `${await name.inputValue()} opened, not ${label}`);
-    check((await page.locator(".maker-actions").count()) === 0, "the buttons are still there");
+    check(await page.locator("#theme-use").isDisabled() && (await page.locator("#theme-use-why").textContent()).includes("isn't running"), "it can be set with nothing running");
     return page.locator("#theme-yours");
   });
 

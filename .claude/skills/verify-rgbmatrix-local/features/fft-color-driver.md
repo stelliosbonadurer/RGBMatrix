@@ -8,8 +8,9 @@ its journey has its own runner with a stand-in.
 
 - `driver-source` takes Color 1 from the wheel or from a theme, with its rotation. Those changes
   show at once. The theme keeps the scheme, and the wheel the steered color.
-- `driver-custom` lists the custom themes: Edit opens one, Set as Color 1 shows it, after a question and a
+- `driver-custom`: Theme creator lists the custom themes and opens one. Set as Color 1 shows it, after a question and a
   restart if the running Evolvi Music hasn't loaded it as it is saved.
+- `driver-folds` closes Display colors, Steering, and Follow the music, each on its own. The phone remembers it.
 - `driver-pick` picks on the ring (hue) and the disc (shade), by tap, dragged dot, or the
   Fine tune sliders. A pick shows in the strips and waits for Transition, or Undo.
 - `driver-scheme` places the parts: One hue, Adjacent, Opposite, Triad, Tetrad, Free, a distance,
@@ -28,7 +29,7 @@ its journey has its own runner with a stand-in.
   time; Update, Rename, and Delete are under the tapped one.
 - `driver-nudge` moves at once: Warmer, Cooler, Softer, Bolder, Surprise me, Start color.
 - `driver-match` sets each visible bars layer's part.
-- `driver-save` saves the running layers and the steered colors as a scene.
+- `driver-save`: a scene saved on the Layers page has the steered colors.
 - `driver-theme` saves one color as a theme from its line, and opens it. Making themes is in
   [FFT custom themes](./fft-custom-themes.md).
 

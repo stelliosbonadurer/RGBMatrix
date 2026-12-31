@@ -22,10 +22,14 @@ export default async function (ctx) {
   }
   // Settings of the colors and of the first layer, as another page would send them.
   async function give(change, settings = {}, visible = true) {
-    const { run_id, revision, structure: { output_backend, layers, colors: shared } } = await running();
-    layers[0] = { ...layers[0], visible, settings: { ...layers[0].settings, ...settings } };
-    const reply = await api("/api/v1/runtime/actions", { method: "POST", body: { run_id, expected_revision: revision,
-      action: "structure.set", args: { output_backend, layers, colors: { ...shared, ...change } } } });
+    let reply;
+    for (let tries = 0; tries < 10 && reply?.status !== 200; tries += 1) { // the page's own change may be on its way
+      if (reply) await page.waitForTimeout(200);
+      const { run_id, revision, structure: { output_backend, layers, colors: shared } } = await running();
+      layers[0] = { ...layers[0], visible, settings: { ...layers[0].settings, ...settings } };
+      reply = await api("/api/v1/runtime/actions", { method: "POST", body: { run_id, expected_revision: revision,
+        action: "structure.set", args: { output_backend, layers, colors: { ...shared, ...change } } } });
+    }
     check(reply.status === 200, JSON.stringify(reply.json));
   }
 
@@ -171,14 +175,7 @@ export default async function (ctx) {
     return page.locator("#music");
   });
 
-  await step("a scene keeps the influence, and a small phone shows all of it", async () => {
-    await page.getByLabel("Save as a scene").fill("Moving");
-    await button("Save").click();
-    await page.locator("#message").filter({ hasText: "Saved Moving" }).waitFor();
-    const entry = (await api("/api/v1/presets")).json.presets.find((preset) => preset.name === "Moving");
-    const { structure } = (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json;
-    check(structure.colors.music_influence === 1 && structure.colors.music_tone === true, JSON.stringify(structure.colors));
-    check(!("frozen" in structure.colors), "it keeps Freeze");
+  await step("a small phone shows all of it", async () => {
     await page.setViewportSize({ width: 340, height: 700 });
     check((await page.evaluate(() => document.documentElement.scrollWidth)) <= 340, "the page is too wide");
     return page.locator("#music");

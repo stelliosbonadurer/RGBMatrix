@@ -95,6 +95,7 @@ export function createMusic({change, freeze}) {
       // Toward notes, the hue comes back when the music stops.
       time.disabled = !Object.entries(PARTS).some(([name, [setting, returns]]) =>
         colors[setting] && colors[returns] && !(name === 'tone' && colors.music_hue === 'notes'));
+      $('music-hint').textContent = usable ? $('music-influence-value').textContent : '';
       const isUsed = usable && colors.music_influence > 0;
       $('music-parts').hidden = !isUsed;
       for (const [name, [setting, returns]] of Object.entries(PARTS)) {

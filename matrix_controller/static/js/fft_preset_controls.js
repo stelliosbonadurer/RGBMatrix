@@ -79,7 +79,7 @@ export function createPresetControls(host) {
   const busyNow = () => working || host.busy();
   const draftErrors = draft => [...(draft?.errors?.values() || [])];
   const draftValid = () => draftErrors(lastDraft).every(errors => Object.keys(errors).length === 0);
-  const contentOf = draft => ({backend: draft.backend, layers: draft.layers, ...(draft.colors ? {colors: draft.colors} : {})});
+  const contentOf = draft => ({backend: draft.backend, layers: draft.layers, ...(draft.colors ? {colors: host.withSteered(draft.colors)} : {})});
   const loadedFrom = preset => ({
     preset_id: preset.preset_id,
     name: preset.name,
@@ -527,6 +527,7 @@ export function createPresetControls(host) {
   }
 
   async function saveNew(values, target) {
+    await host.readSteered();
     const body = rules.presetBody({...values, ...contentOf(lastDraft)});
     const created = await request(() => api.createPreset(body), body.name, 'save', {form: target, changes: true});
     if (!created) return false;
@@ -543,6 +544,7 @@ export function createPresetControls(host) {
   async function saveTo() {
     if (!loaded || loaded.builtin || busyNow()) return;
     const target = loaded;
+    await host.readSteered();
     const body = rules.presetBody({name: target.name, description: target.description, category: target.category,
       ...contentOf(lastDraft)});
     const reply = await request(() => api.replacePreset(target.preset_id, target.revision, body), target.name, 'save', {changes: true});

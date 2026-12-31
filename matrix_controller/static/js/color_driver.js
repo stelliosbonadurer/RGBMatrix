@@ -8,7 +8,6 @@
 import {api} from './api.js';
 import {createQuickChange} from './fft_quick_change.js';
 import {createThemeList, createThemePicker} from './fft_theme_picker.js';
-import {announceSaved} from './fft_saved_assets.js';
 import {CENTER, DISC, RING_IN, createTrail, createWheel, dial, isNear, mark, onDisc, onRing, svg} from './color_wheel.js';
 import {createMoods} from './color_moods.js';
 import {createMusic} from './color_music.js';
@@ -16,7 +15,6 @@ import * as map from './programs/color_map.js';
 import {descriptorFor, isShown, lockedNames, settingParameter} from './programs/fft.js';
 import {colorsDescriptor, layerThemes, partThemes, plainChoices, plainMetadata, reconcileColors, takesPart} from './programs/fft_colors.js';
 import {alike} from './programs/fft_moods.js';
-import {presetBody} from './programs/fft_presets.js';
 import {QUESTION, needsSong} from './programs/fft_song.js';
 import * as fftThemes from './programs/fft_themes.js';
 import * as maker from './theme_maker.js';
@@ -525,6 +523,7 @@ async function loadMood({name, colors: saved}) {
 
 function refresh() {
   const on = report?.source === 'map';
+  $('steering').hidden = !on;
   $('driver').hidden = $('music').hidden = $('moods').hidden = $('match').hidden = !snapshot;
   if (!snapshot) $('freeze').hidden = true;
   maker.drawUse();
@@ -559,10 +558,11 @@ function refresh() {
   $('which').hidden = !free();
   all('input[name="which"]').forEach((input, index) => { input.checked = index === chosen; });
   $('time').disabled = way() === 'cut';
+  $('steering-hint').textContent = [...(way() === 'cut' ? [] : [$('time')]), $('way')].map(select => select.selectedOptions[0].text).join(' · ');
   $('go-bar').hidden = !on || !draft || live() || !steers();
   $('go').disabled = $('undo').disabled = busy;
   $('go').textContent = draft ? `Transition: ${map.describe(draft)}` : '';
-  for (const button of all('[data-nudge], #home, #save, #freeze')) button.disabled = busy;
+  for (const button of all('[data-nudge], #home, #freeze')) button.disabled = busy;
   drawLines();
   drawLayers();
   moods.draw();
@@ -675,12 +675,6 @@ maker.setHost({
     sourceRun = null;
     sourceKey = layersKey = '';
     if (snapshot) refresh();
-  },
-  make: () => setMode('theme'),
-  edit(name) {
-    if (!maker.openTheme(name)) return;
-    setMode('theme');
-    window.scrollTo(0, 0); // to the wheel
   },
   useState(theme) {
     if (!snapshot) return {text: 'Set as Color 1', disabled: true, why: "Evolvi Music isn't running."};
@@ -908,22 +902,20 @@ async function send(change, answered = () => {}) {
   return done;
 }
 
-async function saveScene(event) {
-  event.preventDefault();
-  const name = $('scene-name').value.trim();
-  if (!name) {
-    say('Give the scene a name first.', 'error');
-    return;
-  }
-  const {output_backend: backend, layers, colors} = snapshot.structure;
-  const saved = await working(() => api.createPreset(presetBody({
-    name, backend, layers, colors: themed() ? colors : {...colors, ...report.look},
-  })));
-  if (!saved) return;
-  announceSaved('presets');
-  $('scene-name').value = '';
-  say(`Saved ${name}. Load it under Scenes on Evolvi Music.`);
-}
+// ---- Sections that close -----------------------------------------------------------------
+
+// The closed ones stay so on this phone.
+const CLOSED_KEY = 'rgbmatrix.color-driver.closed.v1';
+const folds = [...all('.driver-fold')];
+try {
+  const closed = JSON.parse(localStorage.getItem(CLOSED_KEY));
+  if (Array.isArray(closed)) folds.forEach(fold => { fold.open = !closed.includes(fold.id); });
+} catch { /* All of them are open. */ }
+folds.forEach(fold => fold.addEventListener('toggle', () => {
+  try {
+    localStorage.setItem(CLOSED_KEY, JSON.stringify(folds.filter(({open}) => !open).map(({id}) => id)));
+  } catch { /* Without storage it lasts as long as the page. */ }
+}));
 
 // ---- Start -----------------------------------------------------------------------------
 
@@ -1000,7 +992,6 @@ $('home').addEventListener('click', () => {
   forget();
   steer({do: 'home', ...timing()});
 });
-$('save-form').addEventListener('submit', saveScene);
 
 async function start() {
   const linked = window.location.hash.slice(1); // a theme's name, or `themes`

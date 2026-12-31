@@ -390,21 +390,48 @@ export default async function (ctx) {
     check(JSON.stringify(after.look) === JSON.stringify(before.look), "another page's edit moved the colors");
     await page.waitForResponse((response) => response.url().endsWith("/api/v1/runtime")); // it noticed
     await give("display_color_4");
-    await page.waitForFunction(() => !document.querySelector("#save").disabled);
+    await page.waitForFunction(() => !document.querySelector("#home").disabled);
     check((await running()).layers[0].settings.theme === "display_color_4", "the change after it is lost");
     return page.locator("#match");
   });
 
-  await step("save a scene with the steered colors", async () => {
-    await page.getByLabel("Save as a scene").fill("Steered");
-    await button("Save").click();
-    await page.locator("#message").filter({ hasText: "Saved Steered" }).waitFor();
+  await step("a scene saved on the Layers page has the steered colors", async () => {
+    check((await page.getByLabel("Save as a scene").count()) === 0, "this page still saves scenes");
+    const { look, home } = await colors();
+    check(JSON.stringify(look) !== JSON.stringify(home), "nothing is steered");
+    ctx.allowConsole.push(/status of 503/); // what the stand-in hasn't got
+    await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
+    const scenes = page.getByRole("region", { name: "Scenes" });
+    await scenes.getByRole("button", { name: "Save as new…" }).click();
+    await scenes.getByRole("textbox", { name: "Name" }).fill("Steered");
+    await scenes.getByRole("button", { name: "Save", exact: true }).click();
+    await scenes.getByRole("status").filter({ hasText: "Saved Steered on the Pi." }).waitFor();
     const entry = (await api("/api/v1/presets")).json.presets.find((preset) => preset.name === "Steered");
     const { structure } = (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json;
-    const { look } = await colors();
     check(structure.colors.source === "map" && Object.keys(look).every((name) =>
       JSON.stringify(structure.colors[name]) === JSON.stringify(look[name])), JSON.stringify(structure.colors));
+    check(await scenes.getByRole("button", { name: "Save to Steered" }).isDisabled(), "it counts as edited right after it was saved");
+    await page.screenshot({ path: `${process.env.TMPDIR || "/tmp"}/driver_scene.png` });
+    await page.goto(base + "/color-driver", { waitUntil: "networkidle" });
+    await page.locator("#driver").waitFor();
     return page.locator("#match");
+  });
+
+  await step("three sections close, and stay closed after a reload", async () => {
+    const folds = page.locator("details.driver-fold");
+    check((await folds.evaluateAll((all) => all.map((one) => `${one.id} ${one.open}`).join())) === "driver true,steering true,music true", "they aren't open at first");
+    check(await page.locator("#driver > :last-child").getAttribute("id") === "fine-tune", "Display colors doesn't end after Fine tune");
+    for (const name of ["Display colors", "Steering", "Follow the music"]) await page.getByRole("heading", { name, exact: true }).click();
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("rgbmatrix.color-driver.closed.v1") || "[]").length === 3);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.locator("#steering").waitFor();
+    check((await folds.evaluateAll((all) => all.filter((one) => one.open).length)) === 0, "one opened again");
+    check(!(await page.locator("#previews").isVisible()) && !(await button("Warmer").isVisible()), "a closed one shows what is in it");
+    check((await page.locator("#steering-hint").textContent()) === "3 seconds · Around" && (await page.locator("#music-hint").textContent()) === "off", "the closed ones don't say how they are set");
+    await page.screenshot({ path: `${process.env.TMPDIR || "/tmp"}/driver_closed.png`, fullPage: true });
+    for (const name of ["Display colors", "Steering", "Follow the music"]) await page.getByRole("heading", { name, exact: true }).click();
+    check(await button("Warmer").isVisible(), "Steering stays closed");
+    return main;
   });
 
   await step("three handles on each line say where the colors are solid and cross over", async () => {
@@ -454,7 +481,7 @@ export default async function (ctx) {
     check(reply.status === 200, JSON.stringify(reply.json));
     // No wait: a command right after a change elsewhere must not hide that change.
     const gradients = async () => (await running()).layers.map((one) => one.settings.gradient).join();
-    const settled = () => page.waitForFunction(() => !document.querySelector("#save").disabled);
+    const settled = () => page.waitForFunction(() => !document.querySelector("#home").disabled);
     const before = (await colors()).preview;
     check((await chain(2).getAttribute("aria-pressed")) === "true" && !(await page.getByLabel("Color 2: solid up to").isVisible()), "Color 2 starts unlinked");
     await chain(2).click();
@@ -470,7 +497,7 @@ export default async function (ctx) {
     await settled();
     await page.locator('#layers [data-name="quick_theme"]').nth(1).waitFor();
     await page.getByLabel("Color 2: Gradient").check();
-    await page.waitForFunction(() => !document.querySelector("#save").disabled);
+    await page.waitForFunction(() => !document.querySelector("#home").disabled);
     check((await gradients()) === "false,true", await gradients());
     await page.locator("#driver").screenshot({ path: `${process.env.TMPDIR || "/tmp"}/driver_chain.png` });
     await page.getByLabel("Color 1: Gradient").check();
@@ -600,55 +627,43 @@ export default async function (ctx) {
     return main;
   });
 
-  // The two themes saved from the lines above: Evolvi Music hasn't loaded them.
-  const tiles = page.locator("#theme-tiles");
-  const actions = tiles.locator(".maker-actions");
-  const setAs = button("Set as Color 1");
-
-  await step("a new custom theme is set as Color 1 with a restart, which keeps everything else", async () => {
-    const [, second] = (await api("/api/v1/programs/fft/files/themes")).json.document.themes;
+  await step("a custom theme is set as Color 1 in the Theme creator, with a restart if it has to be loaded", async () => {
+    check(!(await page.locator("#theme-yours").isVisible()), "Live edit lists the custom themes");
+    const [first, second] = (await api("/api/v1/programs/fft/files/themes")).json.document.themes;
     const before = (await api("/api/v1/runtime")).json;
     const { look } = await colors();
-    await tiles.locator(`[data-theme-name="${second.name}"]`).click();
-    check((await actions.locator("button").allTextContents()).join() === "Edit,Set as Color 1", await actions.textContent());
-    check((await actions.textContent()).includes("has to restart"), "it doesn't say that it restarts");
-    await actions.screenshot({ path: `${process.env.TMPDIR || "/tmp"}/driver_actions.png` });
+    const [use, why] = [page.locator("#theme-use"), page.locator("#theme-use-why")];
+    const open = (theme) => page.locator(`#theme-tiles [data-theme-name="${theme.name}"]`).click();
+    await page.getByLabel("Theme creator").evaluate((input) => input.click());
+    await open(second);
+    check((await why.textContent()).includes("has to restart"), "it doesn't say that it restarts");
     ctx.answerDialogs = "dismiss";
-    await setAs.click();
+    await use.click();
     check(ctx.dialogs.at(-1).message.startsWith("Restart Evolvi Music to show"), ctx.dialogs.at(-1).message);
     check((await api("/api/v1/runtime")).json.run_id === before.run_id, "it restarted without a yes");
     ctx.answerDialogs = "accept";
-    await setAs.click();
-    await button("This is Color 1").waitFor();
+    await use.click();
+    await use.filter({ hasText: "This is Color 1" }).waitFor();
     const after = (await api("/api/v1/runtime")).json;
     check(after.run_id !== before.run_id, "it didn't restart");
     const { source, theme, scheme, points } = after.structure.colors;
     check(source === "theme" && theme === second.name && scheme === look.scheme && JSON.stringify(points) === JSON.stringify(look.points), JSON.stringify(after.structure.colors));
     check(JSON.stringify(after.structure.layers) === JSON.stringify(before.structure.layers), "the layers changed");
     check(await radio("source", "theme").isChecked() && (await field("theme").locator(".theme-picker-name").textContent()) === second.display_name, "the fields don't show it");
-    return page.locator("#theme-yours");
-  });
-
-  await step("a loaded one is set at once, and Edit opens it", async () => {
-    const [first] = (await api("/api/v1/programs/fft/files/themes")).json.document.themes;
-    const { run_id } = (await api("/api/v1/runtime")).json;
-    await tiles.locator(`[data-theme-name="${first.name}"]`).click();
-    check(!(await actions.textContent()).includes("restart"), "a loaded theme needs a restart");
-    await setAs.click();
+    await open(first);
+    check(!(await why.textContent()).includes("restart"), "a loaded theme needs a restart");
+    await use.click();
     await shared("the first theme", (now) => now.theme === first.name);
-    check((await api("/api/v1/runtime")).json.run_id === run_id, "it restarted");
-    await actions.getByRole("button", { name: "Edit" }).click();
-    await page.locator("#theme").waitFor();
-    check((await page.locator("#theme-name").inputValue()) === first.display_name, "another theme opened");
-    check(await page.locator("#theme-use").textContent() === "This is Color 1" && await page.locator("#theme-use").isDisabled(), "it isn't Color 1 here");
+    check((await api("/api/v1/runtime")).json.run_id === after.run_id, "it restarted again");
+    await use.filter({ hasText: "This is Color 1" }).waitFor();
     await page.locator("#theme-generate").click();
-    await page.locator("#theme-use-why").filter({ hasText: "Save the changes" }).waitFor();
-    await button("Save").click();
+    await why.filter({ hasText: "Save the changes" }).waitFor();
+    await page.locator("#theme-save").click();
     await page.locator("#theme-use:enabled").waitFor();
-    check((await page.locator("#theme-use-why").textContent()).includes("has to restart"), "a changed theme needs no restart");
-    await page.locator("#theme-use").click();
-    await page.locator("#theme-use").filter({ hasText: "This is Color 1" }).waitFor();
-    check((await api("/api/v1/runtime")).json.run_id !== run_id, "it didn't restart");
+    check((await why.textContent()).includes("has to restart"), "a changed theme needs no restart");
+    await use.click();
+    await use.filter({ hasText: "This is Color 1" }).waitFor();
+    check((await api("/api/v1/runtime")).json.run_id !== after.run_id, "it didn't restart");
     return main;
   });
 }

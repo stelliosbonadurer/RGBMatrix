@@ -303,13 +303,16 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   let partBadges = new Map(); // theme name -> stops
   let partBadgesKey = '';
 
-  async function loadSteered() {
+  async function readSteered() {
     if (!snapshot || baseline.colors?.source !== 'map') return;
-    const report = await api.runtimeColors().catch(() => null);
-    if (!report) return;
-    steered = report;
+    steered = await api.runtimeColors().catch(() => null) || steered;
+  }
+  async function loadSteered() {
+    await readSteered();
     refresh();
   }
+  const withSteered = colors => colorRules.withSteered(colors, baseline.colors,
+    String(steered?.run_id) === String(snapshot?.run_id) ? steered : null);
 
   function badgeOf(name) {
     const type = fft.layerTypes(info).find(item => fftThemes.themeMetadata(info, item.layer_type));
@@ -319,8 +322,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
   function refreshPartBadges(draft) {
     if (!draft.colors) return;
-    const report = String(steered?.run_id) === String(snapshot?.run_id) ? steered : null;
-    const colors = colorRules.withSteered(draft.colors, baseline.colors, report);
+    const colors = withSteered(draft.colors);
     const stops = badgeOf(colors.theme);
     const key = JSON.stringify([colors, stops]);
     if (key === partBadgesKey) return;
@@ -356,6 +358,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     replacedCount: () => fft.draftChanges(baseline, readDraft()).content,
     busy: () => busy,
     submits: () => submitCount,
+    // A scene keeps the colors where they were steered.
+    readSteered,
+    withSteered,
     replaceDraft,
     addLayer: insertLayer,
     refresh: () => refresh(),

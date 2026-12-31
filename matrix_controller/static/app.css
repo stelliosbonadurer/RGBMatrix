@@ -1400,6 +1400,9 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .driver-which input { width: 20px; height: 20px; accent-color: var(--cyan); }
 .driver-fine { margin: 14px 0; }
 .driver-fine summary { min-height: 44px; display: flex; align-items: center; color: var(--cyan); font-weight: 650; cursor: pointer; }
+.driver-fold > summary { align-items: center; min-height: 32px; margin: -4px 0; }
+.driver-fold > summary .section-title { margin: 0; }
+.driver-fold[open] > summary .summary-hint { display: none; }
 .driver-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 6px; }
 .driver-lines { display: grid; gap: 4px; margin: 6px 0 12px; }
 .line-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 40px; color: var(--muted); font-size: 13px; }
@@ -1450,7 +1453,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 /* Under the row of the tile it belongs to; the tiles after it fill that row. */
 .maker-actions { grid-column: 1 / -1; padding: 0 10px 10px; border-left: 2px solid var(--cyan); }
 .maker-actions .maker-row { margin-top: 0; }
-[data-use-why]:empty, #theme-use-why:empty { display: none; }
+#theme-use-why:empty { display: none; }
 .maker-tile { min-width: 0; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--muted); font-size: 12px; cursor: pointer; }
 .maker-tile i { display: grid; place-items: center; height: 34px; margin-bottom: 4px; border-radius: 6px; font-size: 20px; font-style: normal; }
 .maker-tile span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

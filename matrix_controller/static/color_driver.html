@@ -50,8 +50,8 @@
     <div id="display" class="driver-mode">
     <div id="stopped" class="banner" role="status" hidden></div>
 
-    <section id="driver" class="panel" aria-labelledby="map-title" hidden>
-      <h2 class="section-title" id="map-title">Display colors</h2>
+    <details id="driver" class="panel driver-fold" open hidden>
+      <summary><h2 class="section-title" id="map-title">Display colors</h2></summary>
       <fieldset class="driver-choice">
         <legend class="field-label">Color 1</legend>
         <div class="picks">
@@ -95,7 +95,11 @@
         <div id="sliders"></div>
       </details>
 
-      <div class="field-pair wheel-only">
+    </details>
+
+    <details id="steering" class="panel driver-fold" open hidden>
+      <summary><h2 class="section-title" id="steering-title">Steering</h2><span id="steering-hint" class="summary-hint"></span></summary>
+      <div class="field-pair">
         <div class="field"><label class="field-label" for="time">Time</label><select id="time"></select></div>
         <div class="field"><label class="field-label" for="way">Way</label>
           <select id="way">
@@ -105,7 +109,7 @@
           </select></div>
       </div>
 
-      <div class="driver-buttons wheel-only" role="group" aria-label="Quick moves">
+      <div class="driver-buttons" role="group" aria-label="Quick moves">
         <button class="button" type="button" data-nudge="warmer">Warmer</button>
         <button class="button" type="button" data-nudge="cooler">Cooler</button>
         <button class="button" type="button" data-nudge="softer">Softer</button>
@@ -113,11 +117,11 @@
         <button class="button" type="button" data-nudge="surprise">Surprise me</button>
         <button id="home" class="button" type="button">Start color</button>
       </div>
-      <p class="field-help driver-help wheel-only">These act at once, with the time and way above. Start color goes back to the launch's or the scene's.</p>
-    </section>
+      <p class="field-help driver-help">These act at once. The time and way count for Transition and for moods too. Start color goes back to the colors of the launch, or of the scene or mood that was loaded last.</p>
+    </details>
 
-    <section id="music" class="panel" aria-labelledby="music-title" hidden>
-      <h2 class="section-title" id="music-title">Follow the music</h2>
+    <details id="music" class="panel driver-fold" open hidden>
+      <summary><h2 class="section-title" id="music-title">Follow the music</h2><span id="music-hint" class="summary-hint"></span></summary>
       <p class="field-help">The music moves the colors from where you put them, and the scheme stays. The white line on the ring shows where Color 1 has been.</p>
       <div class="field driver-slider">
         <div class="field-head"><label class="field-label" for="music-influence">Music influence</label><span id="music-influence-value" class="meta"></span></div>
@@ -171,7 +175,7 @@
         </div>
         <p class="field-help">The meters compare the sound now with its last seconds.</p>
       </div>
-    </section>
+    </details>
 
     <section id="moods" class="panel" aria-labelledby="moods-title" hidden>
       <h2 class="section-title" id="moods-title">Moods</h2>
@@ -195,15 +199,6 @@
       <p id="unused" class="note" hidden>No layer shows the display colors yet. Give one a theme from Display Colors.</p>
       <p id="no-layers" class="meta" hidden>No layer with a theme is showing.</p>
       <div id="layers"></div>
-
-      <form id="save-form" class="field">
-        <label class="field-label" for="scene-name">Save as a scene</label>
-        <div class="driver-save">
-          <input id="scene-name" type="text" maxlength="64" autocomplete="off" placeholder="Name">
-          <button id="save" class="button secondary" type="submit">Save</button>
-        </div>
-        <p class="field-help">Keeps the layers and the colors as they are on the panel. Without it, a restart goes back to the start color.</p>
-      </form>
     </section>
     </div>
 
@@ -313,17 +308,16 @@
         <p id="theme-use-why" class="field-help"></p>
       </div>
     </section>
-    </div>
 
     <section id="theme-yours" class="panel" aria-labelledby="theme-tiles-title">
       <h2 class="section-title" id="theme-tiles-title">Custom themes</h2>
-      <p id="theme-tiles-help" class="field-help" hidden>Tap one to edit it or to set it as Color 1.</p>
       <div id="theme-tiles" class="maker-tiles"></div>
       <details id="theme-start" class="driver-fine">
         <summary>Start from a copy</summary>
         <div id="theme-sources"></div>
       </details>
     </section>
+    </div>
 
     <div id="go-bar" class="driver-go" hidden>
       <button id="undo" class="button" type="button">Undo</button>
