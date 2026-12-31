@@ -47,4 +47,6 @@ match, with three parts, chosen by hand, and Main exactly the chosen theme.
 - Mac, nine bars layers, `prepare_frame` only: 0.08 to 0.09 ms at the median with or without
   parts. A shared `dynamic` theme adds 0.4 ms to a frame 20 times a second, about 0.07 ms a
   frame on average.
-- Not run on the Pi or seen on the panel. How dark Support may go there is open.
+- Pi: the standard check passed with this version ([results](../benchmarks/pi-check-results.md)),
+  without parts. Layers with parts are not measured there. How dark Support may go on the
+  panel is open.

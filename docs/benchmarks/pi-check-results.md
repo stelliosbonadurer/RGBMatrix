@@ -371,3 +371,10 @@ Without shadows a fade doesn't lower the frame rate. With them the rate is about
 without a rotation, and it moved with the room's sound, which wasn't controlled, so these
 runs can't show what a fade adds. Not measured: several rotating layers at once, or a change
 at a new song with real music. The user kept this version.
+
+**Shared colors** (`b8f9ef0`): the standard check (default layer, so no parts, 512 window,
+30 s) passed every gate: 134.1 swap FPS, 115.9 unique FPS, 168.9 analyses/s, result-age p95
+11.57 ms, 0.59 cores, no audio failures, 53.5 °C, throttled `0x0`. Evidence:
+`20261231T032948Z-b8f9ef0`. The user's nine layers, restored after it with one visible and no
+parts, read 134.1 swap FPS and 115.3 unique FPS, slowest frame 15.6 ms: one reading. Not
+measured: layers with parts, or a shared theme that moves. The user kept this version.
