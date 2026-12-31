@@ -567,8 +567,8 @@ remembered loaded scene when it is that one. Deleting a custom theme first lists
 the scenes and saved layers whose layers use it; they are kept and switch to
 the default theme when loaded, and a running Music FFT keeps the theme until it next
 launches. When the saved scenes and layers or the custom-themes file can't be read, that section
-shows why and offers no changes. An unusable custom-themes file can be removed from
-the Music FFT page; an unusable scene and layer store is never overwritten and must be
+shows why and offers no changes. An unusable custom-themes file can be removed on
+the Color Driver page; an unusable scene and layer store is never overwritten and must be
 repaired operationally.
 
 The two pages keep up with each other: a change saved on one is announced to the

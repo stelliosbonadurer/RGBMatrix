@@ -162,7 +162,7 @@ export default async function (ctx) {
   await step("a free top has a color of its own", async () => {
     await radio("top", "free").check();
     await page.getByLabel("Top", { exact: true }).check();
-    await page.locator(".driver-fine summary").click();
+    await page.locator("#driver .driver-fine summary").click();
     await page.getByRole("slider", { name: "Hue" }).fill("30");
     await page.getByRole("slider", { name: "Light" }).fill("60");
     await go.click();
@@ -212,6 +212,21 @@ export default async function (ctx) {
     check(structure.colors.source === "map" && Object.keys(look).every((name) =>
       JSON.stringify(structure.colors[name]) === JSON.stringify(look[name])), JSON.stringify(structure.colors));
     return page.locator("#match");
+  });
+
+  await step("the bars' colors become a theme, and the wheel comes back", async () => {
+    const { preview } = await colors();
+    await button("Make a theme of the bars' colors").click();
+    await page.locator("#theme").waitFor();
+    const codes = await page.locator("#theme-bands small").allTextContents();
+    const hex = (rgb) => "#" + rgb.map((channel) => channel.toString(16).padStart(2, "0")).join("");
+    check(JSON.stringify(codes) === JSON.stringify(preview.main.map(hex)), `${codes} for ${preview.main}`);
+    await page.locator("#theme-save").click();
+    await page.locator("#theme-message").filter({ hasText: "Saved " }).waitFor();
+    check((await api("/api/v1/programs/fft/files/themes")).json.document.themes.length === 1, "no theme is saved");
+    await page.getByLabel("On the display").evaluate((input) => input.click());
+    check(await page.locator("#wheel-host #wheel").isVisible(), "the wheel stayed with the theme");
+    return main;
   });
 
   await step("back to one color, and to the theme, which keeps the scheme", async () => {

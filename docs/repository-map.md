@@ -131,7 +131,7 @@ matrix_controller/
     ├── home.html               now playing, program list, shared matrix settings
     ├── program.html            one page for every program (/programs/<id>)
     ├── telemetry.html          read-only FPS-period history (/telemetry)
-    ├── color_driver.html      Color Driver: steer the shared colors (/color-driver)
+    ├── color_driver.html      Color Driver: steer the shared colors, or make a theme (/color-driver)
     ├── fft_library.html        FFT Library: scenes, saved layers, themes (/fft-library)
     ├── network_watch.html      devices on the network, panel display controls (/network-watcher)
     ├── app.css                 the one stylesheet

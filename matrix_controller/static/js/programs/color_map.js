@@ -1,6 +1,7 @@
-// The color map on the Color Driver page (ADR-0016): the colors of the wheel, the schemes,
+// The color map of the Color Driver page (ADR-0016), whose wheel and schemes the Theme Maker
+// shares: the colors of the wheel, the schemes,
 // what dragging a handle does, and the structure and scene bodies. No DOM here;
-// color_driver.js draws it. themes/color_map.py and themes/harmony.py have the same math
+// color_wheel.js and color_driver.js draw it. themes/color_map.py and themes/harmony.py have the same math
 // for the panel, and both sides are held to tests/fixtures/color_map_vectors.json.
 
 import * as fft from './fft.js';
@@ -14,7 +15,7 @@ const DEGREES = 180 / Math.PI;
 const linear = channel => (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
 const encoded = value => (value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055);
 
-function toLab(rgb) {
+export function toLab(rgb) {
   const [r, g, b] = rgb.map(channel => linear(channel / 255));
   const long = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const middle = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
@@ -91,6 +92,17 @@ export function colorAt(hue, strength, light = 1) {
     chroma * Math.cos(turn / DEGREES), chroma * Math.sin(turn / DEGREES)]);
 }
 
+// The place of a color on the map, the other way round. Its light may be under LIGHT_MIN, and
+// a color stronger than the map has, such as pure blue, gets the nearest one's place.
+export function pointOf(rgb) {
+  const [lightness, a, b] = toLab(rgb);
+  const hue = wrap(Math.atan2(b, a) * DEGREES);
+  const [rimLightness, rimChroma] = RIM[Math.floor(hue)];
+  const ratio = lightness > 0 ? Math.hypot(a, b) / lightness : 0;
+  const strength = Math.min(1, ratio / (rimChroma - ratio * (rimLightness - SOFT_LIGHTNESS)));
+  return {hue, strength, light: Math.min(1, lightness / (SOFT_LIGHTNESS + (rimLightness - SOFT_LIGHTNESS) * strength))};
+}
+
 export const css = ([r, g, b]) => `rgb(${r}, ${g}, ${b})`;
 export const colorOf = ({hue, strength, light}) => colorAt(hue, strength, light);
 
@@ -119,13 +131,14 @@ export function placeOnRing(hue) {
 }
 export const hueAt = (x, y) => Math.round(wrap(Math.atan2(y, x) * DEGREES + 90 + TOP_HUE)) % 360;
 
-// The disc is a square of strength (left to right) and light (top to bottom), rounded off.
-export function placeOnDisc({strength, light}) {
+// The disc is a square of strength (left to right) and light (top to bottom, down to
+// `darkest`), rounded off.
+export function placeOnDisc({strength, light}, darkest = LIGHT_MIN) {
   const x = strength * 2 - 1;
-  const y = 1 - 2 * (light - LIGHT_MIN) / (1 - LIGHT_MIN);
+  const y = 1 - 2 * (Math.max(light, darkest) - darkest) / (1 - darkest);
   return {x: x * Math.sqrt(1 - y * y / 2), y: y * Math.sqrt(1 - x * x / 2)};
 }
-export function shadeAt(x, y) {
+export function shadeAt(x, y, darkest = LIGHT_MIN) {
   const far = Math.max(1, Math.hypot(x, y));
   const [u, v] = [x / far, y / far];
   const side = (one, other) => {
@@ -135,7 +148,7 @@ export function shadeAt(x, y) {
   const part = value => Math.min(1, Math.max(0, (value + 1) / 2));
   return {
     strength: Math.round(part(side(u, v)) * 100) / 100,
-    light: Math.round((1 - part(side(v, u)) * (1 - LIGHT_MIN)) * 100) / 100,
+    light: Math.round((1 - part(side(v, u)) * (1 - darkest)) * 100) / 100,
   };
 }
 
@@ -232,12 +245,13 @@ export function withTop(look, top) {
   return {...look, top, points: [bottom, {...bottom, hue: round(bottom.hue + angle)}]};
 }
 
-const NAMES = [[22, 'red'], [45, 'orange-red'], [72, 'orange'], [112, 'yellow'], [128, 'lime'], [160, 'green'],
+const NAMES = [[14, 'pink'], [33, 'red'], [45, 'orange-red'], [72, 'orange'], [112, 'yellow'], [128, 'lime'], [160, 'green'],
   [185, 'turquoise'], [222, 'cyan'], [250, 'sky blue'], [282, 'blue'], [312, 'violet'], [338, 'magenta'], [361, 'pink']];
 
 export function nameOf({hue, strength = 1, light = 1}) {
-  const deep = light < 0.7 ? 'deep ' : '';
-  if (strength < 0.08) return deep ? 'gray' : 'white';
+  if (light < 0.08) return 'black';
+  const deep = light < 0.35 ? 'dark ' : light < 0.7 ? 'deep ' : '';
+  if (strength < 0.08) return {'': 'white', 'deep ': 'gray', 'dark ': 'dark gray'}[deep];
   const name = NAMES.find(([end]) => wrap(hue) < end)[1];
   return `${deep}${strength < 0.45 ? 'soft ' : ''}${name}`;
 }

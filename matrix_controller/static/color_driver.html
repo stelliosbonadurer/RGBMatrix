@@ -19,13 +19,18 @@
 
   <main class="page">
     <div id="message" class="message" role="status" aria-live="polite" hidden></div>
-    <div id="stopped" class="banner" role="status" hidden></div>
-
     <section class="panel" aria-labelledby="driver-title">
       <p class="eyebrow">Music FFT</p>
       <h1 id="driver-title">Color Driver</h1>
-      <p class="lede">Move the display's colors while the music plays. Changes act at once.</p>
+      <p class="lede">Move the display's colors while the music plays, or make a theme to keep.</p>
+      <div class="picks" role="radiogroup" aria-label="What the wheel colors">
+        <label><input type="radio" name="mode" value="display" checked> <span>On the display</span></label>
+        <label><input type="radio" name="mode" value="theme"> <span>A theme</span></label>
+      </div>
     </section>
+
+    <div id="display" class="driver-mode">
+    <div id="stopped" class="banner" role="status" hidden></div>
 
     <section id="off" class="panel" aria-labelledby="off-title" hidden>
       <h2 class="section-title" id="off-title">The colors come from a theme</h2>
@@ -40,9 +45,11 @@
       </div>
       <p id="now" class="driver-now"></p>
 
-      <div class="wheel-box">
-        <canvas id="wheel" width="320" height="320" role="img" aria-label="Color wheel: hues on the ring, shades on the disc. The sliders under Fine tune choose the same."></canvas>
-        <svg id="marks" viewBox="0 0 320 320" aria-hidden="true"></svg>
+      <div id="wheel-host">
+        <div class="wheel-box">
+          <canvas id="wheel" width="320" height="320" role="img" aria-label="Color wheel: hues on the ring, shades on the disc. The sliders under Fine tune choose the same."></canvas>
+          <svg id="marks" viewBox="0 0 320 320" aria-hidden="true"></svg>
+        </div>
       </div>
       <p class="field-help driver-hint">Drag a dot, or tap a color. Ring: hue. Disc: softer to stronger, brighter to deeper.</p>
 
@@ -113,7 +120,128 @@
         </div>
         <p class="field-help">Keeps the layers and the colors as they are on the panel. Without it, a restart goes back to the start color.</p>
       </form>
+      <button id="make-theme" class="button secondary small" type="button">Make a theme of the bars' colors</button>
     </section>
+    </div>
+
+    <div id="theme" class="driver-mode" hidden>
+    <section class="panel" aria-labelledby="theme-one-title">
+      <div class="section-head">
+        <h2 class="section-title" id="theme-one-title"></h2>
+        <span id="theme-one-place" class="section-hint"></span>
+      </div>
+      <div id="theme-wheel-host"></div>
+      <p class="field-help driver-hint">Drag a dot, or tap a color. Ring: hue. Disc: softer to stronger, brighter to deeper.</p>
+      <div class="maker-tools">
+        <input id="theme-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Color code" aria-describedby="theme-code-error">
+        <button id="theme-add" class="button" type="button">Add</button>
+        <button id="theme-remove" class="button" type="button">Remove</button>
+      </div>
+      <p id="theme-code-error" class="field-error" aria-live="polite" hidden></p>
+      <div id="theme-place-row"></div>
+      <details class="driver-fine">
+        <summary>Fine tune</summary>
+        <div id="theme-sliders"></div>
+      </details>
+    </section>
+
+    <section class="panel" aria-labelledby="theme-colors-title">
+      <div class="section-head">
+        <h2 class="section-title" id="theme-colors-title">Colors</h2>
+        <span id="theme-count" class="section-hint"></span>
+      </div>
+      <div id="theme-lists" class="picks" role="radiogroup" aria-label="Colors to change" hidden></div>
+      <div id="theme-stage" class="maker-stage">
+        <canvas id="theme-bars" width="256" height="416" role="img" aria-label="Simulated bars in the theme's colors"></canvas>
+        <i id="theme-strip" aria-hidden="true"></i>
+        <ol id="theme-bands" aria-label="Colors, the first at the bottom"></ol>
+      </div>
+      <p id="theme-stage-help" class="field-help"></p>
+      <div id="theme-gray" class="maker-gray" role="status" hidden>
+        <span id="theme-gray-text"></span>
+        <button id="theme-between" class="button secondary small" type="button">Add a color between</button>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="theme-tiles-title">
+      <h2 class="section-title" id="theme-tiles-title">Your themes</h2>
+      <div id="theme-trouble" class="banner" role="status" hidden></div>
+      <div id="theme-tiles" class="maker-tiles" role="group" aria-labelledby="theme-tiles-title"></div>
+      <details id="theme-start" class="driver-fine">
+        <summary>Start from a copy</summary>
+        <div id="theme-sources"></div>
+      </details>
+    </section>
+
+    <section class="panel" aria-labelledby="theme-how-title">
+      <h2 class="section-title" id="theme-how-title">What Generate makes</h2>
+      <fieldset class="driver-choice">
+        <legend class="field-label">Scheme</legend>
+        <div id="theme-schemes" class="dials"></div>
+      </fieldset>
+      <fieldset class="driver-choice">
+        <legend class="field-label">Top color, from the bottom one</legend>
+        <div id="theme-tops" class="dials"></div>
+      </fieldset>
+      <fieldset class="driver-choice">
+        <legend class="field-label">Shades</legend>
+        <div id="theme-shades" class="picks"></div>
+      </fieldset>
+    </section>
+
+    <section class="panel" aria-labelledby="theme-title">
+      <h2 class="section-title" id="theme-title">Name and save</h2>
+      <form id="theme-save-form" class="field">
+        <label class="field-label" for="theme-name">Name</label>
+        <div class="driver-save">
+          <input id="theme-name" type="text" autocomplete="off">
+          <button id="theme-save" class="button primary" type="submit">Save</button>
+        </div>
+      </form>
+      <div id="theme-message" class="message" role="status" aria-live="polite" hidden></div>
+      <fieldset class="driver-choice">
+        <legend class="field-label">Colors run</legend>
+        <div id="theme-axes" class="picks"></div>
+      </fieldset>
+      <fieldset class="driver-choice">
+        <legend class="field-label">Between colors</legend>
+        <div id="theme-steps" class="picks"></div>
+      </fieldset>
+      <details class="driver-fine">
+        <summary>More</summary>
+        <div class="field">
+          <label class="field-label" for="theme-overflow">Bars taller than the panel</label>
+          <select id="theme-overflow"></select>
+          <p class="field-help">Such bars start again from the bottom, in these colors. With colors of their own, choose the list to change above the bars.</p>
+          <div id="theme-overflow-tools" class="maker-row" hidden>
+            <button id="theme-overflow-add" class="button secondary small" type="button">Add a list</button>
+            <button id="theme-overflow-remove" class="button secondary small" type="button"></button>
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="theme-category">Category</label>
+          <input id="theme-category" type="text" autocomplete="off" list="theme-categories">
+          <datalist id="theme-categories"></datalist>
+          <p class="field-help">The group that has it in the Theme lists.</p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="theme-description">Description</label>
+          <input id="theme-description" type="text" autocomplete="off">
+        </div>
+        <p id="theme-id" class="field-help theme-id"></p>
+      </details>
+      <div id="theme-saved-tools" class="maker-row" hidden>
+        <button id="theme-copy" class="button secondary small" type="button">Make a copy</button>
+        <button id="theme-delete" class="button secondary small danger-text" type="button">Delete</button>
+      </div>
+    </section>
+
+    <div class="driver-go maker-go">
+      <button id="theme-undo" class="button" type="button" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
+      <button id="theme-redo" class="button" type="button" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
+      <button id="theme-generate" class="button primary" type="button">Generate</button>
+    </div>
+    </div>
   </main>
 
   <footer class="footer"><span id="last-updated">Waiting for Music FFT</span></footer>

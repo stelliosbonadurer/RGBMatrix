@@ -9,7 +9,7 @@ export default async function (ctx) {
   const sceneName = `Song scene ${run.run_id}`;
   const layers = page.getByRole("region", { name: "Layers" });
   const scenes = page.getByRole("region", { name: "Scenes" });
-  const analyzer = page.locator("details.analyzer-row");
+  const analyzer = page.locator("details.analyzer-row:not(.colors-row)");
   const toggle = analyzer.getByRole("checkbox", { name: "Song recognition" });
   const saved = async () => (await api("/api/v1/song-recognition")).json;
   const questions = () => ctx.dialogs.filter((d) => d.message.startsWith("This needs song recognition")).length;

@@ -16,6 +16,8 @@ its journey has its own runner with a stand-in.
 - `driver-nudge` moves at once: Warmer, Cooler, Softer, Bolder, Surprise me, Start color.
 - `driver-match` sets each visible bars layer's part.
 - `driver-save` saves the running layers and the steered colors as a scene.
+- `driver-theme` makes a theme of the bars' colors. Making themes is in
+  [FFT custom themes](./fft-custom-themes.md).
 
 ## How to get to it (user POV)
 
@@ -27,4 +29,4 @@ its journey has its own runner with a stand-in.
   stops its own server. The page, routes, structure, steering, and plan are the real code; the
   supervisor, microphone, and panel aren't, so it proves nothing about the panel.
 - With nothing running: `bin/rgbm-browser shot /color-driver --name driver-stopped` on a
-  normal run shows a banner and no controls.
+  normal run opens on `A theme`; `On the display` shows a banner and no controls.

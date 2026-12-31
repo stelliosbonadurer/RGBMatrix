@@ -209,14 +209,13 @@ class JavaScriptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout[-4000:] + result.stderr[-2000:])
 
 
-# Builds documents the way the themes editor does and says whether the page
+# Builds documents the way the Theme Maker does and says whether the page
 # accepts each; the parser must agree (fft-themes D-008, D-012, M3 criterion 2).
 _THEME_CASES_SCRIPT = r"""
 const themes = await import(process.argv[1]);
 const full = () => {
-  let list = [{position: 0, color: [255, 0, 0]}, {position: 1, color: [0, 0, 255]}];
-  while (list.length < themes.MAX_STOPS) list = themes.addStop(list);
-  return list;
+  return Array.from({length: themes.MAX_STOPS}, (_stop, index) =>
+    ({position: index / (themes.MAX_STOPS - 1), color: [255 - index, 0, index]}));
 };
 const theme = (changes = {}) => {
   const made = themes.newTheme([]);
@@ -265,22 +264,22 @@ for (const source of themes.themeSources(builtins, []).sources) {
 const longest = theme({name: `my_${'a'.repeat(29)}`, category: 'Chill'});
 copies.push(longest, themes.copyTheme(themes.themeSources([], [longest]).sources[0], [longest]));
 cases.copies = {themes: copies};
-// Color tools (fft-authoring-workflow M5): Copy/Complement insertions up to the stop
-// cap, and every harmony generated from chromatic and gray colors.
-let derived = [{position: 0, color: [255, 46, 136]}, {position: 1, color: [0, 64, 255]}];
-for (let step = 0; derived.length < themes.MAX_STOPS; step += 1) {
-  const index = step % derived.length;
-  const color = derived[index].color;
-  derived = themes.deriveStop(derived, index, step % 2 ? themes.complementColor(color) : color);
-}
-cases.derived = {themes: [theme({name: 'my_derived', stops: derived, overflow: [derived]})]};
-const generated = [longest];
-for (const harmony of Object.keys(themes.HARMONIES)) {
-  for (const color of [[255, 46, 136], [128, 128, 128], [0, 0, 0], [255, 255, 255]]) {
-    generated.push(themes.harmonyTheme(longest, 16, color, harmony, generated));
+// What the Theme Maker saves: every scheme and shade, from few to the most colors, blended
+// and in hard steps, with overflow colors of each kind.
+const maker = await import(new URL('theme_maker.js', process.argv[1]));
+const made = [];
+for (const [scheme] of maker.SCHEMES) {
+  for (const [shades] of maker.SHADES) {
+    let draft = maker.newDraft();
+    let list = maker.generated({...draft.lists[0], scheme, shades, top: maker.TOPS[made.length % maker.TOPS.length][0]});
+    for (let more = made.length % 13; more > 0; more -= 1) list = maker.inserted(list, 1 + more % (list.colors.length - 1));
+    list = maker.placed(list, 1, 0.12345);
+    if (made.length % 2) list = maker.withSteps(list, true);
+    draft = maker.withOverflow(maker.withList(draft, 0, list), maker.OVERFLOWS[made.length % 3][0]);
+    made.push(maker.themeOf(draft, themes.newTheme(made)));
   }
 }
-cases.generated = {themes: generated};
+cases.made = {themes: made};
 const out = Object.fromEntries(Object.entries(cases).map(([name, document]) =>
   [name, {document, ok: Object.keys(themes.themeErrors(document)).length === 0}]));
 const parityDocument = {themes: [theme({
@@ -326,7 +325,7 @@ class CustomThemeDocumentTests(unittest.TestCase):
         expected = {"new_theme", "legacy_without_category", "legacy_without_display_name",
                     "longest_display_name", "equal_display_names", "no_break_spaces", "empty",
                     "longest_name_and_description", "longest_category", "full_lists",
-                    "thirty_two", "near_the_cap", "copies", "derived", "generated"}
+                    "thirty_two", "near_the_cap", "copies", "made"}
         self.assertEqual({name for name, case in cases.items() if case["ok"]}, expected)
         for name, case in cases.items():
             with self.subTest(case=name):

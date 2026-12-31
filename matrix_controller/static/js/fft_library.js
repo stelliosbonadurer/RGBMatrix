@@ -174,7 +174,7 @@ function layerSection(keys) {
 function themeSection(keys) {
   const parts = [];
   if (view.themes.error) parts.push(sectionError(`Custom themes are unavailable: ${view.themes.error}`,
-    'Nothing here can be changed until the custom-themes file is repaired on the Music FFT page.'));
+    'Nothing here can be changed until that file is removed on the Color Driver page.'));
   const groups = library.themeGroups(view);
   if (groups.length) parts.push(grouped(groups, item => themeCard(item, keys), 'Themes', group => group.themes));
   else if (!view.themes.error) parts.push(h('p', {className: 'meta'}, 'No themes to show.'));
@@ -290,6 +290,10 @@ function themeCard(item, keys) {
       if (!item.overflow.length) body.append(h('p', {className: 'meta'}, 'No overflow colors: loud bars wrap in the main colors.'));
     } else {
       body.append(h('p', {className: 'meta'}, 'Drawn by code, so it has no color list. The badge shows its colors.'));
+    }
+    if (item.stops && !view.themes.error) {
+      body.append(h('a', {className: 'driver-link', href: `${themes.MAKER_PAGE}#${item.name}`},
+        item.builtin ? 'Make a theme from it ›' : 'Change its colors ›'));
     }
     if (!item.builtin && !view.themes.error) body.append(themeActions(item, key));
     if (note) body.append(note);

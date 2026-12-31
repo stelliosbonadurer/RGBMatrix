@@ -1,0 +1,245 @@
+// fft-theme-maker: make, save, change, copy, and delete a theme on the Color Driver page.
+// Music FFT need not run. See features/fft-custom-themes.md.
+//
+//   bin/rgbm-browser journey journeys/fft-theme-maker.mjs --name fft-theme-maker
+
+export default async function (ctx) {
+  const { page, step, check, api, base, freshPage } = ctx;
+  const FILE = "/api/v1/programs/fft/files/themes";
+  const part = page.locator("#theme");
+  const button = (name) => part.getByRole("button", { name, exact: true });
+  // The bar at the bottom can cover a choice, so these click without a place on the screen.
+  const radio = (name, value) => page.locator(`input[name="theme-${name}"][value="${value}"]`).evaluate((input) => input.click());
+  const codes = (on = page) => on.locator("#theme-bands small").allTextContents();
+  const same = (one, other) => JSON.stringify(one) === JSON.stringify(other);
+  const saved = async () => (await api(FILE)).json.document?.themes || [];
+  const tiles = () => page.locator("#theme-tiles .maker-tile").allInnerTexts();
+  const message = (text) => page.locator("#theme-message").filter({ hasText: text }).waitFor();
+  const code = page.getByLabel("Color code");
+  const name = page.locator("#theme-name");
+  const pick = (index) => page.locator("#theme-bands .pick").nth(index).click();
+  const toWheel = () => page.locator("#wheel").evaluate((wheel) => scrollTo(0, wheel.getBoundingClientRect().top + scrollY - 80));
+  async function placeOf(hue, track) {
+    const box = await page.locator("#wheel").boundingBox();
+    const angle = ((hue - 119) * Math.PI) / 180;
+    const radius = (track / 320) * box.width;
+    return [box.x + box.width / 2 + radius * Math.cos(angle), box.y + box.height / 2 + radius * Math.sin(angle)];
+  }
+  ctx.allowConsole.push(/409/); // the two devices below
+
+  await step("the page opens on a new theme when nothing runs", async () => {
+    await page.goto(base + "/color-driver", { waitUntil: "networkidle" });
+    await part.waitFor();
+    check(!(await page.locator("#display").isVisible()), "the display's part shows too");
+    check(await page.locator("#theme-wheel-host #wheel").isVisible(), "the wheel is not here");
+    check((await codes()).length === 4 && (await tiles()).length === 1, (await tiles()).join());
+    await page.waitForTimeout(200);
+    return page.getByRole("main");
+  });
+
+  await step("Generate keeps the locked color; Undo and Redo", async () => {
+    const start = await codes();
+    await part.getByRole("button", { name: "Lock color 2" }).click();
+    await button("Generate").click();
+    const made = await codes();
+    check(made[1] === start[1] && made[0] !== start[0] && made[3] !== start[3], `${start} to ${made}`);
+    await button("Undo").click();
+    check(same(await codes(), start), "Undo");
+    await button("Redo").click();
+    check(same(await codes(), made), "Redo");
+    await page.locator("#theme-title").click();
+    await page.keyboard.press("Space");
+    check((await codes())[0] !== made[0], "the space bar");
+    return page.locator("#theme-stage");
+  });
+
+  await step("drag on the wheel: the top follows the first color", async () => {
+    await radio("top", "opposite");
+    await pick(0);
+    const start = await codes();
+    await toWheel();
+    const hue = Number(await page.locator("#theme-hue").inputValue());
+    await page.mouse.move(...(await placeOf(hue, 122)));
+    await page.mouse.down();
+    for (let part = 1; part <= 5; part += 1) await page.mouse.move(...(await placeOf(hue + part * 12, 122)));
+    await page.mouse.up();
+    const now = Number(await page.locator("#theme-hue").inputValue());
+    check(Math.abs(((now - hue - 60 + 540) % 360) - 180) <= 3, `${hue} to ${now}`);
+    const moved = await codes();
+    check(moved[0] !== start[0] && moved[3] !== start[3] && moved[1] === start[1] && moved[2] === start[2], `${start} to ${moved}`);
+    await button("Undo").click(); // the whole drag is one step
+    check(same(await codes(), start), "Undo after a drag");
+    return page.getByRole("main");
+  });
+
+  await step("a code, a white top, more and fewer colors, another order", async () => {
+    await pick(1);
+    await code.fill("#12zz");
+    await code.press("Enter");
+    await page.locator("#theme-code-error").filter({ hasText: "Not a color" }).waitFor();
+    await code.fill("0, 80, 255");
+    await code.press("Enter");
+    check((await codes())[1] === "#0050ff", (await codes()).join());
+    await radio("top", "white");
+    check((await codes())[3] === "#ffffff", (await codes()).join());
+    await button("Add").click();
+    check((await codes()).length === 5, "Add");
+    await button("Remove").click();
+    check((await codes()).length === 4, "Remove");
+    const before = await codes();
+    const grips = page.locator("#theme-bands .grip");
+    await grips.nth(1).focus();
+    await page.keyboard.press("ArrowUp");
+    check(same(await codes(), [before[0], before[2], before[1], before[3]]), "the arrow key");
+    await page.locator("#theme-stage").evaluate((stage) => scrollTo(0, stage.getBoundingClientRect().top + scrollY - 80));
+    const [from, to] = [await grips.nth(2).boundingBox(), await grips.nth(1).boundingBox()];
+    await page.mouse.move(from.x + 10, from.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 10, to.y + 10, { steps: 5 });
+    await page.mouse.up();
+    check(same(await codes(), before), `the drag: ${await codes()}`);
+    return page.locator("#theme-stage");
+  });
+
+  await step("a gray blend is pointed out and mended", async () => {
+    await pick(2);
+    await code.fill("#ff8c00");
+    await code.press("Enter");
+    await page.locator("#theme-gray").filter({ hasText: "Colors 2 and 3 turn gray" }).waitFor();
+    await button("Add a color between").click();
+    check((await codes()).length === 5 && !(await page.locator("#theme-gray").isVisible()), "still gray");
+    return page.locator("#theme-stage");
+  });
+
+  let first;
+  await step("save it with a name", async () => {
+    await name.fill("Sunny Deep");
+    await button("Save").click();
+    await message("Saved Sunny Deep.");
+    [first] = await saved();
+    check(first.name === "my_sunny_deep" || first.name.startsWith("my_"), first.name);
+    check(first.display_name === "Sunny Deep" && first.axis === "height" && first.stops.length === 5, JSON.stringify(first));
+    check(same(first.stops[1].color, [0, 80, 255]), "the code's color is not exact");
+    check(await button("Save").isDisabled(), "Save is on with nothing to save");
+    return page.getByRole("main");
+  });
+
+  await step("it opens again from its link, unchanged", async () => {
+    const other = await freshPage();
+    await other.goto(`${base}/color-driver#${first.name}`, { waitUntil: "networkidle" });
+    check((await other.locator("#theme-name").inputValue()) === "Sunny Deep", "another theme opened");
+    check(same(await codes(other), await codes()), "the colors differ");
+    check(await other.locator("#theme-save").isDisabled(), "opening it changed it");
+    return other.locator("#theme-stage");
+  });
+
+  await step("hard steps across the panel, overflow, and a new name keep its ID", async () => {
+    await radio("steps", "steps");
+    await radio("axis", "column");
+    await part.locator("summary", { hasText: "More" }).click();
+    await page.locator("#theme-overflow").selectOption("own");
+    check((await page.locator("#theme-lists label").allTextContents()).join() === "Main,Overflow 1,Overflow 2", "the lists");
+    await page.locator("#theme-overflow-remove").click();
+    await page.locator("#theme-category").fill("Evenings");
+    await page.locator("#theme-description").fill("Blue to orange");
+    await name.fill("Late");
+    await button("Save").click();
+    await message("Saved Late.");
+    const [now, ...rest] = await saved();
+    check(!rest.length && now.name === first.name && now.display_name === "Late" && now.axis === "column", JSON.stringify(now));
+    check(now.stops.length === 10 && now.overflow.length === 1 && now.category === "Evenings", JSON.stringify(now));
+    return page.getByRole("main");
+  });
+
+  await step("a copy of it, and a copy of a built-in", async () => {
+    await button("Make a copy").click();
+    await button("Save").click();
+    await message("Saved ");
+    check((await saved()).length === 2, "the copy");
+    await part.locator("summary", { hasText: "Start from a copy" }).click();
+    await part.locator("#theme-sources summary", { hasText: "Default Vice" }).click();
+    await part.getByRole("button", { name: /^Copy .*vice_city/ }).click();
+    await button("Save").click();
+    await message("Saved ");
+    const all = await saved();
+    check(all.length === 3 && all[2].overflow.length === 2, JSON.stringify(all[2]));
+    return page.getByRole("main");
+  });
+
+  await step("switching asks before it drops changes", async () => {
+    await button("Generate").click();
+    const before = await codes();
+    ctx.answerDialogs = "dismiss";
+    await page.locator("#theme-tiles .maker-tile").nth(1).click();
+    check(ctx.dialogs.at(-1)?.message.startsWith("Discard the changes"), "no question");
+    check(same(await codes(), before), "the changes are gone");
+    ctx.answerDialogs = "accept";
+    await page.locator("#theme-tiles .maker-tile").nth(1).click();
+    check((await name.inputValue()) === "Late", await name.inputValue());
+    return page.locator("#theme-tiles");
+  });
+
+  // Another device saves while this page has changes. Its save says so to other tabs only.
+  const elsewhere = async (change) => {
+    const { revision, document } = (await api(FILE)).json;
+    change(document.themes);
+    const reply = await api(FILE, { method: "PUT", body: { expected_revision: revision, document } });
+    check(reply.status === 200, JSON.stringify(reply.json));
+  };
+  await step("two devices: another theme's change is kept, the same theme's asks", async () => {
+    await page.locator("#theme-description").fill("Mine");
+    await elsewhere((all) => { all[1].description = "Theirs"; });
+    await button("Save").click();
+    await message("Saved Late.");
+    let all = await saved();
+    check(all[0].description === "Mine" && all[1].description === "Theirs", all.map((theme) => theme.description).join());
+    await page.locator("#theme-description").fill("Mine again");
+    await elsewhere((all) => { all[0].description = "Theirs too"; });
+    await button("Save").click();
+    await message("changed on another device");
+    check((await saved())[0].description === "Theirs too", "it was replaced without a word");
+    await button("Save").click();
+    await message("Saved Late.");
+    check((await saved())[0].description === "Mine again", "the second try");
+    return page.locator("#theme-message");
+  });
+
+  await step("delete one", async () => {
+    await button("Delete").click();
+    await message("Deleted Late.");
+    check(ctx.dialogs.at(-1).message.startsWith("Delete theme Late?") && (await saved()).length === 2 && (await tiles()).length === 3, ctx.dialogs.at(-1).message);
+    return page.locator("#theme-tiles");
+  });
+
+  await step("a small phone: nothing is cut off or wider than the page", async () => {
+    await page.setViewportSize({ width: 340, height: 700 });
+    await part.locator("summary", { hasText: "Fine tune" }).click();
+    const wide = await page.evaluate(() => [...document.querySelectorAll("#theme *")].filter((item) => item.offsetParent
+      && !item.closest(".maker-tiles") && item.getBoundingClientRect().right > innerWidth + 1).map((item) => item.id || item.className));
+    check(!wide.length && (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), wide.join());
+    await page.screenshot({ path: `${process.env.TMPDIR || "/tmp"}/maker_small.png`, fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    return page.getByRole("main");
+  });
+
+  await step("the wheel goes back to the display's part", async () => {
+    await page.getByLabel("On the display").check();
+    check(!(await part.isVisible()) && (await page.locator("#display").isVisible()), "the parts didn't change");
+    await page.getByLabel("A theme", { exact: true }).check();
+    check(await page.locator("#theme-wheel-host #wheel").isVisible(), "the wheel stayed behind");
+    return page.getByRole("main");
+  });
+
+  await step("Music FFT's page and the library lead here", async () => {
+    await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
+    const section = page.getByRole("region", { name: "Custom themes" });
+    const links = section.locator("a");
+    check((await links.count()) === 3, `${await links.count()} links`);
+    check((await links.last().getAttribute("href")).startsWith("/color-driver#my_"), "a link");
+    await section.screenshot({ path: `${process.env.TMPDIR || "/tmp"}/maker_links.png` });
+    await links.first().click();
+    await page.waitForURL("**/color-driver#themes");
+    await part.waitFor();
+    return page.getByRole("main");
+  });
+}

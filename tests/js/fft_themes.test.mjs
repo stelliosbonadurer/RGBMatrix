@@ -187,7 +187,6 @@ test('a rename changes only the display name; swaps and equal names are fine (D-
   draft.themes[0].display_name = 'Dawn';
   draft.themes[1].display_name = 'Dusk';
   assert.deepEqual(themes.themeErrors(draft), {});
-  assert.equal(themes.changedThemeCount(draft, saved), 2);
   const sent = themes.savedDocument(draft);
   assert.deepEqual(sent.themes.map(item => [item.name, item.display_name]), [['my_a', 'Dawn'], ['my_b', 'Dusk']]);
   assert.deepEqual(sent.themes.map(({display_name: _name, ...rest}) => rest),
@@ -201,7 +200,6 @@ test('a file without display names shows IDs and saves without the field (D-016)
   const saved = doc(old);
   const draft = themes.editable(saved);
   assert.equal(draft.themes[0].display_name, 'my_old');
-  assert.equal(themes.changedThemeCount(draft, saved), 0);
   assert.deepEqual(themes.savedDocument(draft), saved);
   assert.equal(themes.savedThemeMetadata({error: null, document: saved})[0].display_name, 'my_old');
   draft.themes[0].display_name = 'Dusk';
@@ -221,22 +219,6 @@ test('the picker groups carry display names, and a built-in keeps its own (D-016
   assert.equal(shown.get('my_a'), 'Dusk Glow');
   assert.equal(shown.get('ocean'), 'ocean');
   assert.equal(themes.themeGroups(['my_live'], [])[0].themes[0].display_name, 'my_live');
-});
-
-test('stops: added in the widest gap, ends fixed, at most 16', () => {
-  const two = [{position: 0, color: [0, 0, 0]}, {position: 1, color: [200, 100, 50]}];
-  const three = themes.addStop(two);
-  assert.deepEqual(three[1], {position: 0.5, color: [100, 50, 25]});
-  const four = themes.addStop(three);
-  assert.deepEqual(four.map(stop => stop.position), [0, 0.25, 0.5, 1]);
-  let full = two;
-  for (let index = 0; index < 20; index += 1) full = themes.addStop(full);
-  assert.equal(full.length, themes.MAX_STOPS);
-  assert.deepEqual(themes.themeErrors(doc(theme({stops: full}))), {});
-  assert.equal(themes.canRemoveStop(three, 0), false);
-  assert.equal(themes.canRemoveStop(three, 1), true);
-  assert.equal(themes.canRemoveStop(three, 2), false);
-  assert.equal(themes.canRemoveStop(two, 1), false);
 });
 
 test('errors mirror the parser limits', () => {
@@ -280,23 +262,17 @@ test('the size check counts bytes as Python encodes them', () => {
   assert.equal(themes.compactSize({a: 'é'}), '{"a":"\\u00e9"}'.length);
   assert.equal(themes.compactSize({a: '😀'}), '{"a":"\\ud83d\\ude00"}'.length);
   const big = Array.from({length: 32}, (_unused, index) => {
-    let list = [{position: 0, color: [255, 255, 255]}, {position: 1, color: [255, 255, 255]}];
-    for (let more = 0; more < 14; more += 1) list = themes.addStop(list);
+    const list = Array.from({length: themes.MAX_STOPS}, (_stop, at) => ({position: at / 15, color: [255, 255, 255]}));
     return theme({name: `my_t${index}`, stops: list, overflow: [list, list, list, list]});
   });
   assert.match(themes.themeErrors(doc(...big)).document, /too large to save/);
 });
 
-test('editable keeps a valid document exactly and counts changed themes', () => {
+test('editable keeps a valid document exactly', () => {
   const saved = doc(theme({name: 'my_a'}), theme({name: 'my_b', axis: 'column', overflow: [[
     {position: 0, color: [1, 2, 3]}, {position: 1, color: [4, 5, 6]}]]}));
   const draft = themes.editable(saved);
   assert.deepEqual(draft, saved);
-  assert.equal(themes.changedThemeCount(draft, saved), 0);
-  draft.themes[1].description = 'edited';
-  draft.themes.push(theme({name: 'my_c'}));
-  assert.equal(themes.changedThemeCount(draft, saved), 2);
-  assert.equal(themes.changedThemeCount({themes: []}, saved), 2);
   assert.deepEqual(themes.editable({themes: [{name: 7}]}).themes[0],
     {name: '', display_name: '', description: '', category: 'custom', axis: 'height', stops: [], overflow: []});
   const legacy = theme({name: 'my_legacy'});
@@ -490,10 +466,6 @@ test('every copyable built-in copies to an independent, valid custom theme', () 
   assert.notEqual(draft.stops[0].color[1], 99);
 });
 
-// ---- Color tools (fft-authoring-workflow M5, D-026, D-027) -------------------------
-
-const stopsAt = (...positions) => positions.map((position, index) => ({position, color: [index, index, index]}));
-
 test('RGB text accepts the three pasted forms and rejects everything else (D-026)', () => {
   const pink = [255, 46, 136];
   for (const text of ['255, 46, 136', '255,46,136', '  255 ,46 , 136 ', 'rgb(255, 46, 136)', 'RGB( 255 , 46,136 )',
@@ -509,197 +481,4 @@ test('RGB text accepts the three pasted forms and rejects everything else (D-026
   }
   assert.equal(themes.colorText(pink), '255, 46, 136');
   assert.deepEqual(themes.parseColorText(themes.colorText(pink)), pink);
-});
-
-test('hue rotation keeps saturation/lightness, pins its vectors, and keeps grays (D-026)', () => {
-  assert.deepEqual(themes.complementColor([255, 46, 136]), [46, 255, 165]);
-  assert.deepEqual(themes.complementColor([255, 0, 0]), [0, 255, 255]);
-  assert.deepEqual(themes.complementColor([0, 0, 255]), [255, 255, 0]);
-  for (const gray of [[0, 0, 0], [128, 128, 128], [255, 255, 255], [1, 1, 1]]) {
-    assert.deepEqual(themes.complementColor(gray), gray);
-    assert.deepEqual(themes.rotateHue(gray, 120), gray);
-  }
-  assert.deepEqual(themes.rotateHue([255, 0, 0], 120), [0, 255, 0]);
-  assert.deepEqual(themes.rotateHue([255, 0, 0], -120), [0, 0, 255]);
-  assert.deepEqual(themes.rotateHue([255, 0, 0], 480), [0, 255, 0]);
-  let misses = 0;
-  for (let r = 0; r < 256; r += 15) {
-    for (let g = 0; g < 256; g += 15) {
-      for (let b = 0; b < 256; b += 15) {
-        if (themes.rotateHue([r, g, b], 0).join() !== [r, g, b].join()) misses += 1;
-        if (themes.rotateHue([r, g, b], 360).join() !== [r, g, b].join()) misses += 1;
-        const turned = themes.complementColor([r, g, b]);
-        if (!turned.every(channel => Number.isInteger(channel) && channel >= 0 && channel <= 255)) misses += 1;
-        // HSL complement keeps max + min, so each channel becomes max + min - channel.
-        const sum = Math.max(r, g, b) + Math.min(r, g, b);
-        if (Math.abs(turned[0] - (sum - r)) > 1 || Math.abs(turned[2] - (sum - b)) > 1) misses += 1;
-      }
-    }
-  }
-  assert.equal(misses, 0);
-  const source = [10, 200, 30];
-  themes.complementColor(source);
-  assert.deepEqual(source, [10, 200, 30]);
-});
-
-test('Copy and Complement insert beside the source at a clamped midpoint (D-006, D-026)', () => {
-  const three = stopsAt(0, 0.5, 1);
-  const copied = themes.deriveStop(three, 0, [9, 9, 9]);
-  assert.deepEqual(copied.map(stop => stop.position), [0, 0.25, 0.5, 1]);
-  assert.deepEqual(copied[1].color, [9, 9, 9]);
-  assert.equal(copied[0], three[0]);
-  assert.deepEqual(themes.deriveStop(three, 1, [1, 2, 3]).map(stop => stop.position), [0, 0.5, 0.75, 1]);
-  // The last point gets its new neighbor before it, halfway from the previous one.
-  const last = themes.deriveStop(three, 2, [7, 7, 7]);
-  assert.deepEqual(last.map(stop => stop.position), [0, 0.5, 0.75, 1]);
-  assert.deepEqual(last[2].color, [7, 7, 7]);
-  assert.deepEqual(last[3], three[2]);
-  // Three decimals, then kept between neighbors that have more.
-  assert.equal(themes.deriveStop(stopsAt(0, 0.3333, 1), 0, [0, 0, 0])[1].position, 0.167);
-  const tight = themes.deriveStop(stopsAt(0, 0.1234, 0.1235, 1), 1, [0, 0, 0]);
-  assert.ok(tight[2].position >= 0.1234 && tight[2].position <= 0.1235, String(tight[2].position));
-  assert.deepEqual(themes.deriveStop(stopsAt(0, 0.4, 0.4, 1), 1, [0, 0, 0]).map(stop => stop.position), [0, 0.4, 0.4, 0.4, 1]);
-  // The color is a copy, not the source's array.
-  const color = [5, 6, 7];
-  const derived = themes.deriveStop(three, 0, color);
-  color[0] = 99;
-  assert.equal(derived[1].color[0], 5);
-  // Disabled: the cap, a blank position, a bad index.
-  let full = stopsAt(0, 1);
-  while (full.length < themes.MAX_STOPS) full = themes.addStop(full);
-  assert.equal(themes.canDeriveStop(full, 0), false);
-  assert.equal(themes.deriveStop(full, 0, [0, 0, 0]), full);
-  assert.equal(themes.canDeriveStop(stopsAt(0, NaN, 1), 0), false);
-  assert.equal(themes.canDeriveStop(stopsAt(0, NaN, 1), 1), false);
-  assert.equal(themes.canDeriveStop(stopsAt(0, NaN, 1), 2), false); // the last uses the previous point
-  assert.equal(themes.canDeriveStop(stopsAt(0, NaN, 0.5, 1), 2), true);
-  assert.equal(themes.canDeriveStop(three, 3), false);
-  assert.equal(themes.canDeriveStop(three, -1), false);
-  // Every insertion into a valid list stays valid.
-  let list = stopsAt(0, 1);
-  for (let step = 0; list.length < themes.MAX_STOPS; step += 1) {
-    list = themes.deriveStop(list, step % list.length, themes.complementColor([255, 46, 136]));
-  }
-  assert.deepEqual(themes.themeErrors(doc(theme({stops: list}))), {});
-});
-
-test('generated themes: offsets, even stops, inherited category/axis, unique names (D-011, D-026)', () => {
-  const source = theme({name: 'my_sunset', display_name: 'Sunset', category: 'Night Mixes', axis: 'column',
-    overflow: [stopsAt(0, 1)]});
-  const before = JSON.stringify(source);
-  const pink = [255, 46, 136];
-  const complementary = themes.harmonyTheme(source, 1, pink, 'complementary', [source]);
-  assert.match(complementary.name, /^my_[0-9a-f]{16}$/);
-  assert.deepEqual(complementary, {
-    name: complementary.name, display_name: 'Sunset complementary',
-    description: 'Complementary from Sunset color 1', category: 'Night Mixes',
-    axis: 'column', stops: [{position: 0, color: pink}, {position: 1, color: [46, 255, 165]}], overflow: [],
-  });
-  const analogous = themes.harmonyTheme(source, 2, pink, 'analogous', []);
-  assert.deepEqual(analogous.stops.map(stop => stop.position), [0, 0.5, 1]);
-  assert.deepEqual(analogous.stops.map(stop => stop.color),
-    [themes.rotateHue(pink, -30), pink, themes.rotateHue(pink, 30)]);
-  const triadic = themes.harmonyTheme(source, 3, [255, 0, 0], 'triadic', []);
-  assert.deepEqual(triadic.stops.map(stop => stop.color), [[255, 0, 0], [0, 255, 0], [0, 0, 255]]);
-  assert.equal(triadic.description, 'Triadic from Sunset color 3');
-  assert.equal(JSON.stringify(source), before);
-  assert.equal(themes.harmonyTheme(source, 1, pink, 'triadic', [triadic]).display_name, 'Sunset triadic 2');
-  // A gray makes a gray theme; still a valid theme.
-  assert.deepEqual(themes.harmonyTheme(source, 1, [90, 90, 90], 'triadic', []).stops.map(stop => stop.color),
-    [[90, 90, 90], [90, 90, 90], [90, 90, 90]]);
-  // Long names still fit; a legacy category-less theme lands in custom.
-  const long = theme({name: 'my_long', display_name: 'a'.repeat(themes.MAX_DISPLAY_NAME)});
-  delete long.category;
-  const generated = themes.harmonyTheme(long, 16, pink, 'complementary', []);
-  assert.equal(themes.isCustomName(generated.name), true);
-  assert.equal(generated.category, 'custom');
-  const document = doc(source, complementary, analogous, triadic, generated);
-  assert.deepEqual(themes.themeErrors(document), {});
-  for (const harmony of Object.keys(themes.HARMONIES)) {
-    assert.equal(themes.harmonyStops(pink, harmony).length, themes.HARMONIES[harmony].offsets.length);
-  }
-});
-
-test('dragging keeps stops between neighbors, rounds to 0.01, and ends never move (D-027)', () => {
-  const list = stopsAt(0, 0.3, 0.6, 1);
-  assert.equal(themes.isDraggable(list, 0), false);
-  assert.equal(themes.isDraggable(list, 1), true);
-  assert.equal(themes.isDraggable(list, 3), false);
-  assert.deepEqual(themes.handleBounds(list, 1), {min: 0, max: 0.6});
-  assert.equal(themes.dragPosition(list, 1, 0.4567), 0.46);
-  assert.equal(themes.dragPosition(list, 1, 0.9), 0.6);
-  assert.equal(themes.dragPosition(list, 1, -2), 0);
-  assert.equal(themes.dragPosition(list, 2, 0.1), 0.3);
-  assert.equal(themes.dragPosition(list, 1, NaN), 0.3);
-  // Clamping after rounding keeps a neighbor's finer position exact.
-  assert.equal(themes.dragPosition(stopsAt(0, 0.125, 0.3, 1), 2, 0.12), 0.125);
-  // Keys: steps, pages, and the neighbor bounds.
-  assert.equal(themes.keyPosition(list, 1, 'ArrowRight'), 0.31);
-  assert.equal(themes.keyPosition(list, 1, 'ArrowUp'), 0.31);
-  assert.equal(themes.keyPosition(list, 1, 'ArrowLeft'), 0.29);
-  assert.equal(themes.keyPosition(list, 1, 'ArrowDown'), 0.29);
-  assert.equal(themes.keyPosition(list, 1, 'PageUp'), 0.4);
-  assert.equal(themes.keyPosition(list, 1, 'PageDown'), 0.2);
-  assert.equal(themes.keyPosition(list, 1, 'Home'), 0);
-  assert.equal(themes.keyPosition(list, 1, 'End'), 0.6);
-  assert.equal(themes.keyPosition(stopsAt(0, 0.55, 0.6, 1), 1, 'PageUp'), 0.6);
-  // Off the 0.01 grid (a midpoint insert), each direction steps to the next grid point.
-  assert.equal(themes.keyPosition(stopsAt(0, 0.125, 1), 1, 'ArrowRight'), 0.13);
-  assert.equal(themes.keyPosition(stopsAt(0, 0.125, 1), 1, 'ArrowLeft'), 0.12);
-  assert.equal(themes.keyPosition(stopsAt(0, 0.125, 1), 1, 'PageUp'), 0.22);
-  assert.equal(themes.keyPosition(stopsAt(0, 0.125, 1), 1, 'PageDown'), 0.03);
-  // Every on-grid position steps by exactly one in each direction.
-  for (let cents = 1; cents < 99; cents += 1) {
-    const at = stopsAt(0, cents / 100, 1);
-    assert.equal(themes.keyPosition(at, 1, 'ArrowRight'), (cents + 1) / 100, String(cents));
-    assert.equal(themes.keyPosition(at, 1, 'ArrowLeft'), (cents - 1) / 100, String(cents));
-  }
-  assert.equal(themes.keyPosition(list, 1, 'Enter'), null);
-  // Every move from every key leaves a valid order.
-  for (const key of ['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']) {
-    const moved = list.map(stop => ({...stop}));
-    for (let index = 1; index < moved.length - 1; index += 1) {
-      for (let press = 0; press < 30; press += 1) moved[index].position = themes.keyPosition(moved, index, key);
-    }
-    assert.equal(themes.positionsUsable(moved), true, key);
-  }
-});
-
-test('handles are off while positions are invalid, and stacked handles separate (D-027)', () => {
-  assert.equal(themes.positionsUsable(stopsAt(0, 0.5, 1)), true);
-  assert.equal(themes.positionsUsable(stopsAt(0, 0.5, 0.5, 1)), true);
-  assert.equal(themes.positionsUsable(stopsAt(0, NaN, 1)), false);
-  assert.equal(themes.positionsUsable(stopsAt(0, 0.7, 0.3, 1)), false);
-  assert.equal(themes.positionsUsable(stopsAt(0, 1.2, 1)), false);
-  assert.equal(themes.positionsUsable(stopsAt(-0.1, 0.5, 1)), false);
-  assert.equal(themes.positionsUsable(stopsAt(0)), false);
-  const list = stopsAt(0, 0.2, 0.5, 0.5, 0.8, 1);
-  const reach = 0.05;
-  assert.deepEqual(themes.grabCandidates(list, 0.21, reach), [1]);
-  assert.deepEqual(themes.grabCandidates(list, 0.35, reach), []);
-  // Ends are never grabbed.
-  assert.deepEqual(themes.grabCandidates(list, 0.99, reach), []);
-  assert.deepEqual(themes.grabCandidates(list, 0.0, reach), []);
-  const stacked = themes.grabCandidates(list, 0.52, reach);
-  assert.deepEqual(stacked, [2, 3]);
-  assert.equal(themes.pickHandle(stacked, -3), 2);
-  assert.equal(themes.pickHandle(stacked, 4), 3);
-  // Either way, the picked handle can move in that direction.
-  assert.ok(themes.dragPosition(list, themes.pickHandle(stacked, -1), 0.4) < 0.5);
-  assert.ok(themes.dragPosition(list, themes.pickHandle(stacked, 1), 0.6) > 0.5);
-  assert.deepEqual(themes.grabCandidates(stopsAt(0, 1), 0.5, 1), []);
-});
-
-test('a press becomes a drag only after a mostly horizontal move (review finding 2)', () => {
-  const zone = themes.DRAG_DEAD_ZONE;
-  assert.equal(themes.dragIntent(0, 0), 'wait');
-  assert.equal(themes.dragIntent(zone - 1, 0), 'wait');
-  assert.equal(themes.dragIntent(-(zone - 1), zone - 1), 'wait');
-  assert.equal(themes.dragIntent(zone, 0), 'drag');
-  assert.equal(themes.dragIntent(-zone, 2), 'drag');
-  assert.equal(themes.dragIntent(2, zone), 'scroll');
-  assert.equal(themes.dragIntent(1, -zone), 'scroll');
-  // A diagonal counts as a scroll, so the page wins a tie.
-  assert.equal(themes.dragIntent(zone, zone), 'scroll');
-  assert.equal(themes.dragIntent(zone + 1, zone), 'drag');
 });

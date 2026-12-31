@@ -525,11 +525,11 @@ Flight Tracker's private home file (below the API).
   section that is part of the page's one draft.
 - FFT: `themes` ("Custom themes"), `my_programs/fft_program/config/custom_themes.json`
   (`{"themes": []}`), checked by `themes/custom.parse_custom_themes` (fft-themes M2,
-  D-008/D-009/D-012). It has no generic `fields`: the FFT program module supplies its
-  own editor (`fft_themes_editor.js`, rules in `programs/fft_themes.js`), which
-  `program.js` draws in place of the generic one, so an unusable saved file still
-  shows its note and Remove (fft-themes D-016, amending D-011). That section saves on
-  its own (Save themes) and is never saved by Launch or Send update (D-014). A theme's
+  D-008/D-009/D-012). It has no generic `fields`: the FFT program module supplies a
+  section of links, which `program.js` draws in place of the generic one. The themes
+  are made and changed on the Color Driver page (`/color-driver`, `theme_maker.js`, rules in
+  `programs/theme_maker.js`), one theme at a time, and an unusable saved file is removed
+  there. Launch and Send update never save them (D-014). A theme's
   `name` is its permanent ID, made by the page for a new theme; the optional
   `display_name` is what the pages show and may repeat (quick-items D-016 to D-018), so a
   rename is one ordinary themes `PUT` and no scene or layer changes. Saved

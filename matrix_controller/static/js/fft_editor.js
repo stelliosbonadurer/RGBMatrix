@@ -9,13 +9,11 @@
 // The number fields are the draft: the graph writes into them.
 
 import {api} from './api.js';
-import {announceSaved} from './fft_saved_assets.js';
 import {createBluetoothControls} from './fft_bluetooth_controls.js';
 import {createLayerGraph} from './fft_graph.js';
 import {createPresetControls} from './fft_preset_controls.js';
 import {createSongControls} from './fft_song_controls.js';
-import {createThemeList, createThemePicker} from './fft_theme_picker.js';
-import {createThemesEditor} from './fft_themes_editor.js';
+import {badgeTile, createThemeList, createThemePicker} from './fft_theme_picker.js';
 import {filesChangedSinceLaunch, parseValue} from './model.js';
 import * as fft from './programs/fft.js';
 import * as bluetoothRules from './programs/fft_bluetooth.js';
@@ -28,32 +26,43 @@ import {createField, h} from './ui.js';
 
 export const id = fft.id;
 
-// The custom themes file (fft-themes M3, D-014, D-016): program.js keeps the
-// snapshot and draws this editor in place of the generic one; it saves on its own.
-// The editor's New theme panel copies built-ins from the page's current Theme
-// metadata (fft-authoring-workflow D-023), which the FFT editor below keeps here.
-// The Category suggestions follow every theme the picker shows (D-024).
-let builtinThemeMetadata = [];
-let pickerThemeMetadata = [];
-export const fileEditors = {
-  [fftThemes.FILE_NAME]: (snapshot, options) => createThemesEditor(snapshot, {
-    ...options,
-    builtinThemes: () => builtinThemeMetadata,
-    pickerThemes: () => pickerThemeMetadata,
-  }),
-};
-export const fileText = {
-  [fftThemes.FILE_NAME]: {
-    noun: 'custom themes',
-    saved: 'Custom themes saved on the Pi. Layers can pick them now; Music FFT loads them when it next launches.',
-    outsideChange: 'Custom themes were changed on another device. Your theme edits are kept.',
-  },
-};
+// The custom themes file: this page only lists the saved themes, which the layers' Theme
+// choices need, and links to the Theme Maker on the Color Driver page, which changes them.
+// program.js keeps the snapshot and draws this in place of its generic editor.
+export const fileEditors = {[fftThemes.FILE_NAME]: createThemeLinks};
 
-// A saved or removed custom-themes file is announced to the FFT Library and other
-// Music FFT tabs (fft-authoring-workflow D-037); program.js calls this.
-export function fileSaved(name) {
-  if (name === fftThemes.FILE_NAME) announceSaved('themes');
+function createThemeLinks() {
+  const note = h('p', {className: 'note', hidden: true},
+    "The saved themes can't be used, so launches have none. The Color Driver page says why and can remove the file.");
+  const list = h('ul', {className: 'theme-links', 'aria-label': 'Custom themes'});
+  let saved = null;
+  const setSaved = document => {
+    if (document === saved) return;
+    saved = document;
+    list.replaceChildren(...(document?.themes || []).map(theme => h('li', {},
+      h('a', {href: `${fftThemes.MAKER_PAGE}#${theme.name}`}, badgeTile(theme.stops), fftThemes.displayName(theme)))));
+    list.hidden = !list.children.length;
+  };
+  return {
+    element: h('section', {className: 'panel', 'aria-labelledby': 'custom-themes-title'},
+      h('div', {className: 'section-head'},
+        h('h2', {className: 'section-title', id: 'custom-themes-title'}, 'Custom themes'),
+        h('a', {className: 'library-link', href: `${fftThemes.MAKER_PAGE}#themes`}, 'Make a theme ›')),
+      note,
+      h('p', {className: 'field-help'}, "Themes of your own for the layers' Theme setting. A new or changed one shows from the next launch."),
+      list),
+    banner: h('div', {hidden: true}),
+    selfSaving: true,
+    read: () => ({document: saved, errors: {}}),
+    write: setSaved,
+    setSaved,
+    changeCount: () => 0,
+    setState() {},
+    setDisabled() {},
+    setUnusable(error) {
+      note.hidden = !error;
+    },
+  };
 }
 
 const SNAPSHOT_WAIT_MS = 15000;
@@ -1390,8 +1399,6 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     rawInfo = structure;
     infoLive = live;
     info = fftThemes.themeInfo(structure, savedThemes, live);
-    pickerThemeMetadata = fft.layerTypes(info).flatMap(type => fftThemes.themeMetadata(info, type.layer_type) || []);
-    builtinThemeMetadata = pickerThemeMetadata.filter(theme => !fftThemes.isCustomName(theme?.name));
   }
 
   // `live`: the structure is a running FFT's (a snapshot), not the catalog.

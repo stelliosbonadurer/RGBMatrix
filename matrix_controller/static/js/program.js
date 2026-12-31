@@ -486,7 +486,6 @@ async function saveChangedFiles() {
     const {document} = entry.editor.read();
     try {
       setSnapshot(name, entry, await api.saveProgramFile(programId, name, entry.snapshot.revision, document));
-      extension?.fileSaved?.(name);
       showBanner(entry.editor.banner, '');
       saved.push(entry.snapshot.label);
     } catch (error) {
@@ -515,7 +514,6 @@ async function removeUnusableFile(name) {
   render();
   try {
     setSnapshot(name, entry, await api.removeProgramFile(programId, name));
-    extension?.fileSaved?.(name);
     loadSavedFile(entry);
     showMessage(el.message, `The unusable saved file was removed. Launches use the default ${entry.snapshot.label.toLowerCase()}.`);
   } catch (error) {
@@ -539,7 +537,6 @@ async function saveOwnFile(name) {
   render();
   try {
     const note = setSnapshot(name, entry, await api.saveProgramFile(programId, name, entry.snapshot.revision, document));
-    extension?.fileSaved?.(name);
     loadSavedFile(entry);
     const saved = entry.text.saved || `${entry.snapshot.label} saved.`;
     showMessage(el.message, note ? `${saved} ${note}` : saved, note ? 'error' : 'info');

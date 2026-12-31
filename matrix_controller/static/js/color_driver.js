@@ -1,18 +1,20 @@
-// The Color Driver page (ADR-0016): steer the color map of a running Music FFT.
+// The Color Driver page: steer the color map of a running Music FFT (ADR-0016), or make a
+// theme with the same wheel (theme_maker.js).
 // What is picked on the wheel is a draft of the whole look, which one small command sends;
 // with Live on it goes while the finger moves. What belongs to the structure (the map on
 // or off, a layer's part) goes as a whole document, like everything else.
 
 import {api} from './api.js';
 import {announceSaved} from './fft_saved_assets.js';
+import {CENTER, DISC, RING_IN, createWheel, dial, mark, onDisc, onRing, svg} from './color_wheel.js';
 import * as map from './programs/color_map.js';
 import {partThemes} from './programs/fft_colors.js';
 import {presetBody} from './programs/fft_presets.js';
+import * as maker from './theme_maker.js';
 import {h, poll, showBanner, showMessage, stamp} from './ui.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => document.querySelectorAll(selector);
-const SVG = 'http://www.w3.org/2000/svg';
 const PART_LABELS = {display_main: 'Main', display_support: 'Support', display_accent: 'Accent', display_accent2: 'Accent 2'};
 const PART_MARKS = {support: 'S', accent: 'A', accent2: '2'};
 const STOPPED = "Music FFT isn't running. Start it, and the color map shows here.";
@@ -40,85 +42,11 @@ const timing = () => ({seconds: way() === 'cut' ? 0 : Number($('time').value), w
 
 // ---- The wheel -----------------------------------------------------------------------
 
-const SIZE = 320;
-const CENTER = SIZE / 2;
-const [RING_OUT, RING_IN, DISC] = [152, 92, 82]; // radii
 const [POINT_TRACK, PART_TRACK] = [136, 108]; // the bars' two colors outside, the parts inside
 // A finger this near a dot takes it. Less for the parts, so the ring outside them stays free.
 const [POINT_REACH, PART_REACH] = [20, 16];
-const STEPS = 32; // of strength and of light on the disc
 
-function paintRing(context) {
-  const image = context.createImageData(SIZE, SIZE);
-  const table = Array.from({length: 360}, (_item, hue) => map.colorAt(hue, 1));
-  for (let y = 0; y < SIZE; y += 1) {
-    for (let x = 0; x < SIZE; x += 1) {
-      const [dx, dy] = [x + 0.5 - CENTER, y + 0.5 - CENTER];
-      const far = Math.hypot(dx, dy);
-      const edge = Math.min(RING_OUT - far, far - RING_IN) + 0.5; // smooth rims
-      if (edge > 0) image.data.set([...table[map.hueAt(dx, dy)], 255 * Math.min(1, edge)], (y * SIZE + x) * 4);
-    }
-  }
-  return image;
-}
-
-// Each pixel of the disc: where it is among the STEPS, worked out once.
-function discPlaces() {
-  const places = [];
-  for (let y = -DISC; y < DISC; y += 1) {
-    for (let x = -DISC; x < DISC; x += 1) {
-      const edge = DISC - Math.hypot(x + 0.5, y + 0.5) + 0.5;
-      if (edge <= 0) continue;
-      const {strength, light} = map.shadeAt((x + 0.5) / DISC, (y + 0.5) / DISC);
-      places.push([((CENTER + y) * SIZE + CENTER + x) * 4, strength * STEPS,
-        (light - map.LIGHT_MIN) / (1 - map.LIGHT_MIN) * STEPS, 255 * Math.min(1, edge)]);
-    }
-  }
-  return places;
-}
-
-let wheelImage = null;
-let places = null;
-let discHue = null;
-
-function paintWheel(hue) {
-  if (hue === discHue) return;
-  discHue = hue;
-  const context = $('wheel').getContext('2d');
-  wheelImage ||= paintRing(context);
-  places ||= discPlaces();
-  const table = Array.from({length: STEPS + 1}, (_item, strength) => Array.from({length: STEPS + 1}, (_other, light) =>
-    map.colorAt(hue, strength / STEPS, map.LIGHT_MIN + (1 - map.LIGHT_MIN) * light / STEPS)));
-  for (const [at, strength, light, alpha] of places) {
-    const [s, l] = [Math.min(STEPS - 1, Math.floor(strength)), Math.min(STEPS - 1, Math.floor(light))];
-    const [ps, pl] = [strength - s, light - l];
-    for (let channel = 0; channel < 3; channel += 1) {
-      wheelImage.data[at + channel] = (table[s][l][channel] * (1 - pl) + table[s][l + 1][channel] * pl) * (1 - ps) +
-        (table[s + 1][l][channel] * (1 - pl) + table[s + 1][l + 1][channel] * pl) * ps;
-    }
-    wheelImage.data[at + 3] = alpha;
-  }
-  context.putImageData(wheelImage, 0, 0);
-}
-
-function svg(name, attributes, ...children) {
-  const element = document.createElementNS(SVG, name);
-  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
-  element.append(...children);
-  return element;
-}
-
-const spot = ({x, y}, radius) => ({x: CENTER + x * radius, y: CENTER + y * radius});
-const onRing = (hue, track) => spot(map.placeOnRing(hue), track);
-const onDisc = point => spot(map.placeOnDisc(point), DISC);
-
-function mark({x, y}, className, radius, [r, g, b], label = '') {
-  const circle = svg('circle', {r: radius});
-  circle.style.fill = map.css([r, g, b]);
-  const dark = 0.3 * r + 0.6 * g + 0.1 * b < 90;
-  const text = label ? [svg('text', {dy: '0.35em', class: dark ? 'on-dark' : ''}, label)] : [];
-  return svg('g', {class: className, transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})`}, circle, ...text);
-}
+const wheel = createWheel($('wheel'), $('marks'));
 
 const elapsedOf = move => move.elapsed + (performance.now() - receivedAt) / 1000;
 const moving = move => move.seconds > 0 && elapsedOf(move) < move.seconds;
@@ -144,8 +72,7 @@ function runningMarks() {
 
 function drawMarks() {
   cancelAnimationFrame(drawing);
-  if (report?.source !== 'map') {
-    $('marks').replaceChildren();
+  if (report?.source !== 'map' || $('display').hidden) {
     return;
   }
   const shown = look();
@@ -168,8 +95,8 @@ function drawMarks() {
   // White has no place on the ring: its dot is only on the disc, and stays there.
   if (shown.top === 'white') marks.push(mark(onDisc(map.topPoint(shown)), 'mark-part', 9, [255, 255, 255], 'T'));
   if (some || draft) marks.push(...runningMarks());
-  $('marks').replaceChildren(...marks);
-  paintWheel(Math.round(shown.points[free() ? chosen : 0].hue) % 360);
+  wheel.draw(marks);
+  wheel.paint(Math.round(shown.points[free() ? chosen : 0].hue) % 360);
   drawNow();
   if (some && !document.hidden) drawing = requestAnimationFrame(drawMarks);
 }
@@ -183,12 +110,6 @@ function drawNow() {
 // ---- Picking ---------------------------------------------------------------------------
 
 let held = null; // what the finger moves: a handle, 'tap' for the ring, or 'shade'
-
-function placeOf(event) {
-  const box = $('wheel').getBoundingClientRect();
-  const scale = SIZE / box.width;
-  return {x: (event.clientX - box.left) * scale - CENTER, y: (event.clientY - box.top) * scale - CENTER};
-}
 
 function take({x, y}) {
   if (Math.hypot(x, y) < (DISC + RING_IN) / 2) return 'shade';
@@ -298,16 +219,6 @@ function buildSliders() {
 
 // ---- The dials -------------------------------------------------------------------------
 
-// A small wheel with the main color at the top and a hand to each other one.
-function dial(hands, white = false) {
-  const at = degrees => ({x: 17 + 11 * Math.sin(degrees * Math.PI / 180), y: 17 - 11 * Math.cos(degrees * Math.PI / 180)});
-  return svg('svg', {viewBox: '0 0 34 34', 'aria-hidden': 'true'}, svg('circle', {class: 'rim', cx: 17, cy: 17, r: 15}),
-    ...[0, ...hands].flatMap((degrees, index) => {
-      const {x, y} = at(degrees);
-      return [svg('line', {x1: 17, y1: 17, x2: x, y2: y}), svg('circle', {cx: x, cy: y, r: index ? 2.6 : 3.8})];
-    }), ...(white ? [svg('circle', {class: 'white', cx: 17, cy: 17, r: 5})] : []));
-}
-
 const DIAL_LOOK = {distance: 42, complement: false, angles: [-75, 30, 150], top_distance: 42,
   points: [{hue: 0}, {hue: 75}]};
 
@@ -344,6 +255,7 @@ function refresh() {
   $('time').disabled = way() === 'cut';
   $('go-bar').hidden = !draft || live();
   $('go').disabled = $('undo').disabled = busy;
+  $('make-theme').hidden = !on;
   $('go').textContent = draft ? `Transition: ${map.describe(draft)}` : '';
   for (const button of all('[data-nudge], #home, #turn-on, #turn-off, #save')) button.disabled = busy;
   const colors = (draft && draftPreview?.colors) || report.preview;
@@ -477,19 +389,37 @@ $('time').value = '3';
 buildSliders();
 buildDials();
 
-const wheel = $('wheel');
-wheel.addEventListener('pointerdown', event => {
-  if (!report) return;
-  wheel.setPointerCapture(event.pointerId);
-  const place = placeOf(event);
-  held = take(place);
-  if (held === 'tap' || held === 'shade') drag(place); // a dot only moves when dragged
-  else refresh();
+const steering = {
+  down(place) {
+    if (!report) return;
+    held = take(place);
+    if (held === 'tap' || held === 'shade') drag(place); // a dot only moves when dragged
+    else refresh();
+  },
+  move(place) {
+    if (held && report) drag(place);
+  },
+  up() {
+    held = null;
+  },
+};
+
+// The page has two uses for the wheel: the display's colors, and making a theme.
+function setMode(mode, linked) {
+  const making = mode === 'theme';
+  all('input[name="mode"]').forEach(input => { input.checked = input.value === mode; });
+  $('theme').hidden = !making;
+  $('display').hidden = making;
+  if (making) maker.show(wheel, linked);
+  else {
+    wheel.take($('wheel-host'), steering);
+    if (report) refresh();
+  }
+}
+all('input[name="mode"]').forEach(input => input.addEventListener('change', () => setMode(input.value)));
+$('make-theme').addEventListener('click', async () => {
+  if (await maker.openColors(report.preview.main)) setMode('theme');
 });
-wheel.addEventListener('pointermove', event => {
-  if (held && report && wheel.hasPointerCapture(event.pointerId)) drag(placeOf(event));
-});
-for (const end of ['pointerup', 'pointercancel']) wheel.addEventListener(end, () => { held = null; });
 
 $('way').addEventListener('change', refresh);
 $('live').addEventListener('change', () => {
@@ -529,5 +459,11 @@ $('turn-off').addEventListener('click', () => {
 });
 $('save-form').addEventListener('submit', saveScene);
 
-poll(1000, load);
-load();
+async function start() {
+  const linked = window.location.hash.slice(1); // a theme's name, or `themes`
+  setMode(linked ? 'theme' : 'display', linked);
+  await load();
+  if (!linked && !snapshot) setMode('theme'); // nothing runs to be steered
+  poll(1000, load);
+}
+start();

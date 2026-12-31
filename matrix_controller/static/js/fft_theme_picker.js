@@ -1,7 +1,6 @@
 // The categorized Theme picker (fft-authoring-workflow M4, D-020–D-022), the list of
 // themes a rotation goes through, and the
-// category disclosures it shares with the themes editor's New theme panel
-// (D-023). The grouping, labels, and memory rules are in programs/fft_themes.js.
+// category disclosures it shares with the Theme Maker's copies (D-023). The grouping, labels, and memory rules are in programs/fft_themes.js.
 //
 // The picker wraps the shared field (ui.js createField): its native <select> stays
 // in the field, hidden, and holds the value, so read, write, setChoices, the

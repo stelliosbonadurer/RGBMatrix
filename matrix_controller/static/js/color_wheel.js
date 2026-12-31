@@ -1,0 +1,126 @@
+// The color wheel that the Color Driver and the Theme Maker share: a ring of hues round a
+// disc of shades, the dots on it, and the small dials of the schemes. The colors and places
+// are in programs/color_map.js; what a drag does is each page's own.
+
+import * as map from './programs/color_map.js';
+
+const SVG = 'http://www.w3.org/2000/svg';
+const SIZE = 320;
+export const CENTER = SIZE / 2;
+export const [RING_OUT, RING_IN, DISC] = [152, 92, 82]; // radii
+const STEPS = 32; // of strength and of light on the disc
+
+export function svg(name, attributes, ...children) {
+  const element = document.createElementNS(SVG, name);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  element.append(...children);
+  return element;
+}
+
+const spot = ({x, y}, radius) => ({x: CENTER + x * radius, y: CENTER + y * radius});
+export const onRing = (hue, track) => spot(map.placeOnRing(hue), track);
+export const onDisc = (point, darkest) => spot(map.placeOnDisc(point, darkest), DISC);
+
+// Whether text on a color must be white to be read.
+export const isDark = ([r, g, b]) => 0.3 * r + 0.6 * g + 0.1 * b < 90;
+
+export function mark({x, y}, className, radius, rgb, label = '') {
+  const circle = svg('circle', {r: radius});
+  circle.style.fill = map.css(rgb);
+  const text = label ? [svg('text', {dy: '0.35em', class: isDark(rgb) ? 'on-dark' : ''}, label)] : [];
+  return svg('g', {class: className, transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})`}, circle, ...text);
+}
+
+// A small wheel with the main color at the top and a hand to each other one.
+export function dial(hands, white = false) {
+  const at = degrees => ({x: 17 + 11 * Math.sin(degrees * Math.PI / 180), y: 17 - 11 * Math.cos(degrees * Math.PI / 180)});
+  return svg('svg', {viewBox: '0 0 34 34', 'aria-hidden': 'true'}, svg('circle', {class: 'rim', cx: 17, cy: 17, r: 15}),
+    ...[0, ...hands].flatMap((degrees, index) => {
+      const {x, y} = at(degrees);
+      return [svg('line', {x1: 17, y1: 17, x2: x, y2: y}), svg('circle', {cx: x, cy: y, r: index ? 2.6 : 3.8})];
+    }), ...(white ? [svg('circle', {class: 'white', cx: 17, cy: 17, r: 5})] : []));
+}
+
+function paintRing(context) {
+  const image = context.createImageData(SIZE, SIZE);
+  const table = Array.from({length: 360}, (_item, hue) => map.colorAt(hue, 1));
+  for (let y = 0; y < SIZE; y += 1) {
+    for (let x = 0; x < SIZE; x += 1) {
+      const [dx, dy] = [x + 0.5 - CENTER, y + 0.5 - CENTER];
+      const far = Math.hypot(dx, dy);
+      const edge = Math.min(RING_OUT - far, far - RING_IN) + 0.5; // smooth rims
+      if (edge > 0) image.data.set([...table[map.hueAt(dx, dy)], 255 * Math.min(1, edge)], (y * SIZE + x) * 4);
+    }
+  }
+  return image;
+}
+
+// Each pixel of the disc: where it is among the STEPS, worked out once.
+function discPlaces(darkest) {
+  const places = [];
+  for (let y = -DISC; y < DISC; y += 1) {
+    for (let x = -DISC; x < DISC; x += 1) {
+      const edge = DISC - Math.hypot(x + 0.5, y + 0.5) + 0.5;
+      if (edge <= 0) continue;
+      const {strength, light} = map.shadeAt((x + 0.5) / DISC, (y + 0.5) / DISC, darkest);
+      places.push([((CENTER + y) * SIZE + CENTER + x) * 4, strength * STEPS,
+        (light - darkest) / (1 - darkest) * STEPS, 255 * Math.min(1, edge)]);
+    }
+  }
+  return places;
+}
+
+// The page's one wheel: a canvas of SIZE by SIZE with the dots over it. Who `take`s it gets
+// the pointer: `down`, `move` (each with the place from the center), and `up`.
+export function createWheel(canvas, marks) {
+  let image = null;
+  let user = null;
+  let shown = ''; // the disc's hue and darkest shade
+  const places = new Map(); // darkest shade -> discPlaces
+
+  // The disc shows the shades of one hue, a whole number of degrees, down to `darkest`.
+  function paint(hue, darkest = map.LIGHT_MIN) {
+    if (shown === `${hue} ${darkest}`) return;
+    shown = `${hue} ${darkest}`;
+    const context = canvas.getContext('2d');
+    image ||= paintRing(context);
+    if (!places.has(darkest)) places.set(darkest, discPlaces(darkest));
+    const table = Array.from({length: STEPS + 1}, (_item, strength) => Array.from({length: STEPS + 1}, (_other, light) =>
+      map.colorAt(hue, strength / STEPS, darkest + (1 - darkest) * light / STEPS)));
+    for (const [at, strength, light, alpha] of places.get(darkest)) {
+      const [s, l] = [Math.min(STEPS - 1, Math.floor(strength)), Math.min(STEPS - 1, Math.floor(light))];
+      const [ps, pl] = [strength - s, light - l];
+      for (let channel = 0; channel < 3; channel += 1) {
+        image.data[at + channel] = (table[s][l][channel] * (1 - pl) + table[s][l + 1][channel] * pl) * (1 - ps) +
+          (table[s + 1][l][channel] * (1 - pl) + table[s + 1][l + 1][channel] * pl) * ps;
+      }
+      image.data[at + 3] = alpha;
+    }
+    context.putImageData(image, 0, 0);
+  }
+
+  // Where a pointer is, from the center.
+  function placeOf(event) {
+    const box = canvas.getBoundingClientRect();
+    const scale = SIZE / box.width;
+    return {x: (event.clientX - box.left) * scale - CENTER, y: (event.clientY - box.top) * scale - CENTER};
+  }
+
+  canvas.addEventListener('pointerdown', event => {
+    canvas.setPointerCapture(event.pointerId);
+    user?.down(placeOf(event));
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (canvas.hasPointerCapture(event.pointerId)) user?.move(placeOf(event));
+  });
+  for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, () => user?.up());
+
+  // Moves the wheel to `host`, too, where its new user has it.
+  function take(host, next) {
+    user?.up();
+    user = next;
+    host.append(canvas.parentElement);
+  }
+
+  return {paint, take, draw: dots => marks.replaceChildren(...dots)};
+}

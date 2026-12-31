@@ -166,34 +166,37 @@ peaks included, and can't brighten them past the theme's own.
 ### Saved on the Pi (no code)
 
 Custom themes are FFT's program config file, saved by the web service on the Pi
-(`<state directory>/program-files/fft.themes.json`). Edit them in the FFT page's
-**Custom themes** section: **+ New theme** starts a blank theme or a copy of any
-custom theme or of a built-in defined by color stops (the `vice_*` themes; the code-
-drawn built-ins can't be copied and the page says so). Set its name (1 to 40
-characters; two themes may share one), description, category (a new theme starts in
-Custom; pick a suggested category or type one, up to 40 characters), color direction,
-colors, and overflow colors (each list previews as a gradient), and press **Save
-themes**. The section saves on its own; Launch and Send update never save it. The API
-is `GET`/`PUT /api/v1/programs/fft/files/themes`.
+(`<state directory>/program-files/fft.themes.json`). Make them on the **Color Driver** page
+(`/color-driver`) under **A theme**, on the same wheel that steers the display. Music FFT need
+not run. Its page's **Custom themes** section and the FFT Library link there. The API is
+`GET`/`PUT /api/v1/programs/fft/files/themes`.
+
+- **Start** with a new theme, a copy of any theme made of color stops (themes drawn by code can't
+  be copied, and the page says so), or **Make a theme of the bars' colors** while the color map
+  is on.
+- **Generate** fills every color that isn't locked, so lock the ones to keep. The first locked
+  color sets the hue. **What Generate makes** has the scheme, the top color from the bottom
+  one, and the shades. The space bar generates too; Undo and Redo go through every change.
+- **Change a color** on the wheel, with the sliders under Fine tune, or by its code: `255, 46, 136`,
+  `rgb(255, 46, 136)`, or `#FF2E88` (the `#` is optional). A typed or saved color stays exact until
+  it is moved.
+- **The list** runs up the bars, beside simulated ones. Add or remove colors (2 to 16, or 8 with
+  hard steps), drag a handle or use the arrow keys for another order, and set a color's **Place**.
+  Where two blend through gray the page says so and offers a color between them.
+- **Name and save** has the name (1 to 40 characters; two themes may share one), up the bars or
+  across the panel, and blended or hard steps. **More** has the colors for bars taller than the
+  panel, the category, and the description.
+
+Each theme saves on its own; Launch and Send update never save one. If another device changed
+the same theme meanwhile, the page says so before it replaces that.
 
 **Renaming.** Every custom theme has a permanent ID that layers, scenes, and saved layers
 store. A new theme gets a random one (`my_` and 16 hex digits); a theme saved before
 display names keeps its old name as its ID and shows it until it is renamed. Changing a
 theme's name and saving changes only what the pages call it, so nothing that uses it
-changes. The editor and the FFT Library show the ID. Messages about a theme that isn't
+changes. The page (under More) and the FFT Library show the ID. Messages about a theme that isn't
 saved use the last name the open page saw, otherwise the ID. Like any themes save, a rename makes the next Send update a
 relaunch while a layer uses a custom theme.
-
-Each color has a picker and a text field that takes `255, 46, 136`,
-`rgb(255, 46, 136)`, or `#FF2E88` (the `#` is optional) and shows the color as `R, G, B`; text that isn't a
-color is marked and leaves the color unchanged. **Copy** and **Complement** add a
-point beside the color (halfway to the next point, or halfway from the previous one for
-the last point), the complement being the color with its HSL hue turned 180° (grays
-stay gray). **Generate…** makes a new complementary, analogous, or triadic theme from
-the color, in the same category and direction, without changing the theme it came from.
-Drag a point's handle on the preview, or focus it and use the arrow keys, PageUp/PageDown,
-Home, and End, to move it between its neighbors; the ends stay at 0 and 1, and the
-position fields remain for exact values.
 
 Each FFT launch receives the saved file in `RGB_MATRIX_PROGRAM_CONFIG` and registers
 its themes before building any layer, so a saved change applies from the next launch.
@@ -202,7 +205,7 @@ a custom theme after the themes were saved makes Send update a relaunch. A run w
 that variable reads the tracked default `config/custom_themes.json` (no custom themes).
 
 If the saved file can't be used (it was edited by hand, or a later version no longer
-accepts it), the section says why and offers **Remove the saved file**; until then
+accepts it), the Color Driver page says why under Your themes and offers **Remove the saved file**; until then
 launches use no custom themes.
 
 **A missing theme.** A scene or saved layer can name a custom theme that is no longer

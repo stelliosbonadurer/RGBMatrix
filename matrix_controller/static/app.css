@@ -1142,9 +1142,6 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 
 /* ---- Custom FFT themes (fft-themes M3, D-015) ------------------------------ */
 
-.themes-section .theme-list { margin-bottom: 4px; }
-.themes-section .empty-themes { padding: 8px 0; }
-.themes-section .file-actions { align-items: center; }
 .theme-swatch {
   flex: none;
   width: 40px;
@@ -1153,83 +1150,6 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
   border: 1px solid var(--line-strong);
   border-radius: 6px;
 }
-/* Wraps, so the ID that tells equal names apart is never cut off (quick-items D-018). */
-.theme-row .layer-summary { padding-left: 52px; overflow-wrap: anywhere; white-space: normal; }
-.theme-preview {
-  height: 22px;
-  margin-bottom: 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-small);
-}
-.stop-editor { display: grid; gap: 6px; }
-.stop-editor > .button { justify-self: start; }
-.stop-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-/* fft-authoring-workflow M5 (D-025 as amended): picker, RGB text, position; then the
-   actions and remove. "255, 255, 255" needs about 9rem of 16px mono on a phone. */
-.stop-row { display: grid; gap: 4px; }
-.stop-line {
-  display: grid;
-  grid-template-columns: 44px minmax(9rem, 1fr) minmax(4rem, 5.5rem);
-  align-items: center;
-  gap: 6px;
-}
-.stop-row .color-input { width: 44px; height: 40px; }
-.stop-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.stop-actions .button.small { padding: 0 10px; }
-.stop-actions .icon-button { margin-left: auto; }
-.stop-text-error { padding-left: 50px; }
-.stop-generate {
-  display: grid;
-  gap: 6px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-small);
-  background: var(--surface);
-}
-.stop-generate > .field-help { margin: 0; }
-.stop-generate > .button { justify-self: start; }
-/* D-027: vertical swipes scroll the page; horizontal drags move a handle. */
-.stop-track {
-  position: relative;
-  height: 32px;
-  margin: 0 8px 8px;
-  touch-action: pan-y;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
-.stop-track-bar { position: absolute; inset: 0; height: auto; margin: 0; }
-.stop-handle {
-  position: absolute;
-  top: 50%;
-  width: 14px;
-  height: 38px;
-  transform: translate(-50%, -50%);
-  border: 2px solid var(--text);
-  border-radius: 7px;
-  background: rgb(0 0 0 / 35%);
-  box-shadow: 0 0 0 1px var(--bg);
-  cursor: grab;
-}
-.stop-handle:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
-.stop-handle[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
-.stop-handle-end { width: 6px; border-width: 1px; opacity: .6; cursor: default; }
-.stop-position, .color-text {
-  width: 100%;
-  min-height: 40px;
-  padding: 0 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-small);
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: 16px; /* 16px stops iOS from zooming into the field */
-}
-.stop-position:read-only { color: var(--muted); }
-.stop-position:disabled, .color-text:disabled { opacity: .55; }
-.color-text[aria-invalid="true"] { border-color: var(--danger); }
-.overflow-list { display: grid; gap: 6px; margin-bottom: 10px; }
-.overflow-list > .button { justify-self: start; }
 .theme-id { overflow-wrap: anywhere; font-family: var(--mono); }
 
 /* ---- Categorized Theme picker and New theme (fft-authoring-workflow M4) ---- */
@@ -1301,17 +1221,6 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.theme-start {
-  display: grid;
-  gap: 8px;
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-small);
-  background: var(--surface);
-}
-.theme-start > .button { justify-self: start; }
-.theme-start > .subsection-title { margin: 0; }
 
 /* ---- FFT Library (fft-authoring-workflow M7 part b, D-012, D-038) ------------ */
 
@@ -1443,3 +1352,47 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .driver-save input { flex: 1; min-width: 0; }
 .driver-help { margin-bottom: 12px; }
 .driver-link { display: inline-block; margin: 6px 0; }
+
+/* ---- Theme Maker ------------------------------------------------------------------------- */
+
+.maker-tiles { display: flex; gap: 8px; margin-top: 12px; padding: 0 2px 4px; overflow-x: auto; }
+.maker-tile { flex: none; width: 88px; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--muted); font-size: 12px; cursor: pointer; }
+.maker-tile i { display: grid; place-items: center; height: 34px; margin-bottom: 4px; border-radius: 6px; font-size: 20px; font-style: normal; }
+.maker-tile span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maker-tile[aria-pressed="true"] { border-color: var(--cyan); color: var(--text); }
+.maker-stage { display: grid; grid-template-columns: 34% 8px minmax(0, 1fr); gap: 8px; height: 320px; margin: 10px 0 8px; }
+.maker-stage canvas { width: 100%; height: 100%; border-radius: 9px; background: #04050a; }
+.maker-stage > i { border-radius: 4px; }
+.maker-stage ol { display: flex; flex-direction: column-reverse; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.maker-band { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 44px 36px; align-items: center; min-height: 0; border-radius: 9px; color: #000; overflow: hidden; }
+.maker-band.on-dark { color: #fff; }
+.maker-band.chosen { box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 5px #000; }
+.maker-band button { height: 100%; min-height: 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.maker-band button:focus-visible { outline-offset: -4px; }
+.maker-band .pick { padding: 0 0 0 12px; line-height: 1.2; text-align: left; }
+.maker-band b, .maker-band small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maker-band b { font-size: 14px; }
+.maker-band b::first-letter { text-transform: uppercase; }
+.maker-band small { font: 12px var(--mono); opacity: .8; }
+.maker-band svg, .maker-go svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+.maker-band .lock { opacity: .45; }
+.maker-band .lock[aria-pressed="true"] { opacity: 1; }
+.maker-band .lock[aria-pressed="true"] rect { fill: currentColor; }
+.maker-band .grip { opacity: .6; touch-action: none; cursor: grab; }
+.maker-gray { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: 10px; margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 10px; font-size: 13px; }
+.maker-tools { display: grid; grid-template-columns: minmax(0, 1fr) max-content max-content; gap: 8px; margin: 12px 0 4px; }
+.maker-tools input { min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: #080a11; font: 16px var(--mono); }
+.maker-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.maker-go { grid-template-columns: 52px 52px minmax(0, 1fr); }
+.maker-go .button[aria-label] { padding: 0; }
+.picks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin-top: 8px; }
+.picks label { position: relative; display: grid; place-items: center; min-height: 44px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; line-height: 1.2; text-align: center; cursor: pointer; }
+.picks input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.picks label:has(input:checked) { border-color: var(--cyan); color: var(--cyan); }
+.picks label:has(input:disabled) { opacity: .5; }
+.picks label:has(input:focus-visible) { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.theme-links { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; padding: 0; list-style: none; }
+.theme-links a { display: flex; align-items: center; gap: 8px; min-height: 36px; color: var(--text); overflow-wrap: anywhere; }
+.theme-links .theme-swatch { margin-left: 0; }
+.driver-mode { display: grid; gap: 14px; min-width: 0; }
+.driver-mode > * { min-width: 0; }
