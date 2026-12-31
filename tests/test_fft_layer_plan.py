@@ -684,6 +684,9 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
                 "dynamic_cycle_speed": "theme",
                 "dynamic_frozen": "theme",
                 "spread_falloff": "spread_radius",
+                "aggregation": "frequency_scale",
+                "floor_points": "frequency_scale",
+                "weight_points": "frequency_scale",
                 "particle_count": "particles_enabled",
                 "particle_radius": "particles_enabled",
                 "particle_color": "particles_enabled",
@@ -848,26 +851,26 @@ class FrequencyScaleFieldTests(unittest.TestCase):
         self.descriptor_fields = current_bars_settings_descriptor()["fields"]
         self.defaults = current_bars_settings_from_runtime(Settings())
 
-    def test_the_descriptor_offers_log_and_linear_after_max_hz(self) -> None:
+    def test_the_descriptor_offers_log_linear_and_notes_after_max_hz(self) -> None:
         names = [field["name"] for field in self.descriptor_fields]
         self.assertEqual(names.index("frequency_scale"), names.index("max_freq") + 1)
         field = self.descriptor_fields[names.index("frequency_scale")]
         self.assertEqual(
             (field["label"], field["group"], field["type"], field["choices"], field["default"]),
-            ("Frequency scale", "range", "choice", ["log", "linear"], "log"),
+            ("Bars show", "range", "choice", ["log", "linear", "notes"], "log"),
         )
-        # The help explains the tradeoff and recommends neither scale (D-001).
-        self.assertIn("log:", field["help"])
-        self.assertIn("linear:", field["help"])
+        # The help explains each and recommends none (D-001).
+        self.assertEqual(set(field["choice_help"]), set(field["choices"]))
+        self.assertEqual(set(field["choice_labels"]), set(field["choices"]))
         points = self.descriptor_fields[names.index("weight_points")]
         position = next(item for item in points["item_fields"] if item["name"] == "position")
         self.assertNotIn("log-spaced", position["help"])
-        self.assertIn("frequency scale", position["help"])
+        self.assertIn("as the bars are", position["help"])
 
-    def test_the_launch_default_is_log_and_both_scales_validate(self) -> None:
+    def test_the_launch_default_is_log_and_every_choice_validates(self) -> None:
         self.assertEqual(Settings().frequency.frequency_scale, "log")
         self.assertEqual(self.defaults["frequency_scale"], "log")
-        for scale in ("log", "linear"):
+        for scale in ("log", "linear", "notes"):
             with self.subTest(scale=scale):
                 normalized = normalize_current_bars_settings(
                     {**self.defaults, "frequency_scale": scale}, DIRECT_OUTPUT_PATH

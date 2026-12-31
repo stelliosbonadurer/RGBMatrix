@@ -181,6 +181,20 @@ window does. Background noise reads differently between windows, so check the no
 after changing one. Layers share the FFTs of windows they have in common, so an analysis
 never runs more than five.
 
+### Notes
+
+Set **Bars show** to **Notes (C to B)** in a bars layer's Range & weighting section. Its 12
+bars are the notes of the scale, each adding up that note in every octave between Min Hz
+and Max Hz. Themes, peaks, particles, and levels work as usual.
+
+- It listens with overlapping 8192-sample windows unless the layer's Analysis section says
+  otherwise. Shorter windows react faster but mix up neighboring notes, and so does a window
+  per frequency.
+- For guitar, a range of about 80 to 2000 Hz keeps the notes and drops much of the rest.
+- A note's overtones light other notes a little, the fifth above it most. Drums light all of
+  them. Below about 200 Hz two neighboring notes at once can run together.
+- Only the base noise floor applies: raise it if bars move in a quiet room.
+
 ### USB mic blocks
 
 The USB mic delivers 256 samples per callback, with a latency that gives the driver a
@@ -204,7 +218,7 @@ frequency_scale: str = 'log' # How bars divide the range: 'log' or 'linear'
 ```
 
 `frequency_scale` is the launch layer's scale; at runtime each layer has its own
-(the Frequency scale field on the FFT page). `log` (the default) gives each bar the
+(Bars show on the FFT page). `log` (the default) gives each bar the
 same musical interval, so bass bars are narrow and treble bars wide. `linear` gives
 each bar the same number of Hz. The program never picks or switches the scale for
 you. A narrow log range can have bars with no FFT bin in them, because the bass bars

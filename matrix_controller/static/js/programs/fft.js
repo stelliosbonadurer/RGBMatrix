@@ -8,7 +8,7 @@
 // last one draws on top and is the top row of the list (D-054).
 
 import {parseValue, sameValue} from '../model.js';
-import {FREQUENCY_SCALES, convertPoints, hzAt} from './fft_layout.js';
+import {FREQUENCY_SCALES, NOTES, convertPoints, hzAt} from './fft_layout.js';
 
 export const id = 'fft';
 
@@ -849,7 +849,8 @@ export function layerSummary(layer, labelOf = id => id) {
   const settings = layer.settings || {};
   const lines = [];
   if (Number.isFinite(settings.min_freq) && Number.isFinite(settings.max_freq)) {
-    lines.push(`${formatHz(settings.min_freq)}–${formatHz(settings.max_freq)}`);
+    const range = `${formatHz(settings.min_freq)}–${formatHz(settings.max_freq)}`;
+    lines.push(settings.frequency_scale === NOTES ? `Notes, ${range}` : range);
   }
   if (typeof settings.theme === 'string') lines.push(labelOf(settings.theme));
   if (!layer.visible) {

@@ -231,6 +231,8 @@ class SettingsReferenceTests(unittest.TestCase):
         reviewed = {
             "analysis_window": ("analysis_method", ["overlapping", "separate"]),
             "window_cycles": ("analysis_method", ["per_frequency"]),
+            **{name: ("frequency_scale", ["log", "linear"])
+               for name in ("aggregation", "floor_points", "weight_points")},
             "auto_level_headroom": auto, "auto_level_attack_seconds": auto,
             "auto_level_release_seconds": auto, "auto_level_max_boost_db": auto,
             "peak_color_mode": peaks, "peak_hold_seconds": peaks, "peak_fall_rate": peaks,

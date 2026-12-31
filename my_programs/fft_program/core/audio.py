@@ -784,7 +784,9 @@ class AudioProcessor:
         """
 
         destination.fill(0)
-        if len(plan.lit):
+        if plan.notes is not None:
+            plan.notes.fill(magnitudes, destination)  # its allocations are named there
+        elif len(plan.lit):
             # One call for all the bars: a Python loop over them took most of a block's
             # time with several ranges. Allocates one float64 per bar that has bins,
             # and for band energy one per bin in the range.

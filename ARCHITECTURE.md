@@ -209,6 +209,10 @@ $$
 e_i=f_{min}\left(\frac{f_{max}}{f_{min}}\right)^{i/B}.
 $$
 
+A third value, `notes`, divides nothing: 12 bars show the notes C to B, all octaves of the
+range together ([ADR-0013](docs/decisions/0013-notes.md)). The rest of this section is about
+the first two.
+
 Bar $i$ owns every FFT bin whose center frequency is in the half-open interval
 $[e_i,e_{i+1})$. A bar with no FFT-bin center in its interval is exactly zero. This
 can happen in narrow low-frequency logarithmic bars; the editor hatches those bars.
@@ -455,11 +459,11 @@ step ([ADR-0012](docs/decisions/0012-analysis-per-layer.md)). Changing it is a l
 | --- | --- | --- | --- |
 | `min_freq` | number, 1-24000 | `100` | Lowest frequency in Hz shown by the leftmost bar. |
 | `max_freq` | number, 1-24000 | `6300` | Highest frequency in Hz shown by the rightmost bar. It must be above Min Hz and at most half the sample rate. |
-| `frequency_scale` | `log` or `linear` | `log` | How the bars divide the range. log: each bar covers the same musical interval, so bass bars are narrow and treble bars wide. linear: each bar covers the same number of Hz. Weighting and floor points are placed along this scale. |
+| `frequency_scale` | `log`, `linear`, or `notes` | `log` | How the bars divide the range. Weighting and floor points are placed along the log or linear scale; Notes uses neither. |
 | `noise_floor_dbfs` | number, -120 to -20 | `-65` | Level subtracted from every bar before weighting, in dB below full scale. Raise it (toward -20) if bars move with no audio; lower it (toward -120) to show quieter sound. The floor points shape it per bar; Calibrate noise floor sets both from the room. |
-| `floor_points` | 1-16 points | `[{"position": 0.0, "offset_db": 0.0}]` | Noise floor curve: each bar's floor is the base floor plus the offset at its position, linear between points and flat beyond the first and last, kept between -120 and -20 dBFS. One point at 0 dB is a flat floor. Points are sorted by position, and two points can't share one. Each point has `position` 0-1 and `offset_db` -100 to 100. |
-| `aggregation` | `mean`, `band_energy`, or `max` | `mean` | How the FFT bins in one bar combine: mean (their average), band_energy (their total energy, so wide treble bars read higher), or max (the loudest bin). Each reads a full-scale tone as 0 dBFS in a bar that holds the tone. |
-| `weight_points` | 1-16 points | see below | Frequency weighting curve: linear between points, flat beyond the first and last. Points are sorted by position, and two points can't share one. Each point has `position` 0-1 and `weight` 0-100. |
+| `floor_points` | 1-16 points | `[{"position": 0.0, "offset_db": 0.0}]` | Noise floor curve: each bar's floor is the base floor plus the offset at its position, linear between points and flat beyond the first and last, kept between -120 and -20 dBFS. One point at 0 dB is a flat floor. Points are sorted by position, and two points can't share one. Each point has `position` 0-1 and `offset_db` -100 to 100. Used only when `frequency_scale` is `log` or `linear`. |
+| `aggregation` | `mean`, `band_energy`, or `max` | `mean` | How the FFT bins in one bar combine: mean (their average), band_energy (their total energy, so wide treble bars read higher), or max (the loudest bin). Each reads a full-scale tone as 0 dBFS in a bar that holds the tone. Used only when `frequency_scale` is `log` or `linear`. |
+| `weight_points` | 1-16 points | see below | Frequency weighting curve: linear between points, flat beyond the first and last. Points are sorted by position, and two points can't share one. Each point has `position` 0-1 and `weight` 0-100. Used only when `frequency_scale` is `log` or `linear`. |
 
 The default `weight_points` are:
 

@@ -548,7 +548,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         if (values.position !== undefined) item.position.value = String(values.position);
         if (values[valueName] !== undefined) item.value.value = String(values[valueName]);
       },
-      setRange(minHz, maxHz, nextScale = 'log') {
+      setRange(minHz, maxHz, nextScale = 'log') { // notes places points as log does
         range = Number.isFinite(minHz) && Number.isFinite(maxHz) && minHz > 0 && maxHz > minHz ? [minHz, maxHz] : null;
         scale = fftLayout.FREQUENCY_SCALES.includes(nextScale) ? nextScale : 'log';
       },
@@ -638,6 +638,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     );
     const fields = new Map();
     const pointLists = new Map(); // points field name -> its list editor
+    const partElements = new Map(); // the Range section's labelled parts
     const sections = [];
     let calibrator = null;
     const body = h('div', {className: 'layer-body', id: bodyId, hidden: true},
@@ -659,6 +660,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
             h('p', {className: 'field-help'}, part.help),
             fieldsBox);
           parts.set(part.id, {element, fieldsBox});
+          partElements.set(part.id, element);
           container.append(element);
         }
       }
@@ -700,9 +702,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         allButton.addEventListener('click', () => calibrateNoiseFloor(uid, {all: true}));
         // First in the Noise floor part: calibrate, then fine-tune below.
         const box = parts.get('floor')?.fieldsBox || container;
-        box.prepend(h('div', {className: 'noise-floor-calibration'},
-          h('div', {className: 'calibration-buttons'}, button, allButton), note));
-        calibrator = {button, allButton, note};
+        const element = h('div', {className: 'noise-floor-calibration'},
+          h('div', {className: 'calibration-buttons'}, button, allButton), note);
+        box.prepend(element);
+        calibrator = {element, button, allButton, note};
       }
       sections.push({id: section.id, element: disclosure, fields: section.fields.map(field => field.name)});
       body.append(disclosure);
@@ -719,7 +722,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const row = {
       uid, layer_type: layer.layer_type, analyzer_id: layer.analyzer_id, descriptor, extraSettings,
       element, handle, title, unsent, visibleInput, chevron, summary, up, down, remove, body, layerError,
-      nameField, fields, pointLists, sections, graph, saver, calibrator, graphGood: null,
+      nameField, fields, pointLists, partElements, sections, graph, saver, calibrator, graphGood: null,
       memoryName: String(layer.layer_id ?? '').trim(),
       // The scale at the last refresh: what a scale switch converts from (D-014).
       scaleShown: layer.settings?.[fftLayout.GRAPH_FIELDS.scale],
@@ -816,7 +819,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     }
     if (inBounds(names.floor, settings[names.floor])) good.floor = settings[names.floor];
     // Never null or unknown, so the layout always has a scale (M2 parked item).
-    if (fftLayout.FREQUENCY_SCALES.includes(settings[names.scale])) good.frequencyScale = settings[names.scale];
+    const axis = fftLayout.axisScale(settings[names.scale]);
+    if (fftLayout.FREQUENCY_SCALES.includes(axis)) good.frequencyScale = axis;
     // Each list's typed points, or a point's last valid values while it is invalid.
     const shownPoints = name => {
       const list = row.pointLists.get(name);
@@ -934,7 +938,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const row = rows.get(openUid);
     const floorField = row?.fields.get(fftLayout.GRAPH_FIELDS.floor);
     const rangeSection = row?.sections.find(section => section.id === 'range');
-    if (!row?.graph || !floorField || floorField.element.hidden ||
+    // Notes have no floor graph to mark.
+    const notes = row?.fields.get(fftLayout.GRAPH_FIELDS.scale)?.read().value === fftLayout.NOTES;
+    if (!row?.graph || notes || !floorField || floorField.element.hidden ||
         !rangeSection || rangeSection.element.hidden || !rangeSection.element.open) return null;
     const layer = draft.layers.find(item => item.uid === openUid);
     const applied = baseline.layers.find(item => item.uid === openUid) || null;
@@ -1004,6 +1010,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const layer = draft.layers.find(item => item.uid === uid);
     const applied = baseline.layers.find(item => item.uid === uid);
     if (!row || !layer || !applied) return {error: 'Send this layer before calibrating.'};
+    if (layer.settings[fftLayout.GRAPH_FIELDS.scale] === fftLayout.NOTES) {
+      return {error: 'Calibration is for frequency bars; set the base floor by hand for notes.'};
+    }
     const state = fftLayout.meterState(applied.settings, layer.settings);
     if (state !== 'live') return {error: 'Send the range changes before calibrating.'};
     return {runId: snapshot.run_id, layerId: applied.layer_id, row, layer};
@@ -1507,7 +1516,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
   // Rewrites a row's weight and floor points from scale `from` to `to`, keeping
   // their Hz (D-014, D-028), and the graph's last valid copies of them.
-  function convertRowPoints(row, from, to) {
+  function convertRowPoints(row, was, now) {
+    const [from, to] = [fftLayout.axisScale(was), fftLayout.axisScale(now)];
     const scales = fftLayout.FREQUENCY_SCALES;
     if (!row?.pointLists.size || from === to || !scales.includes(from) || !scales.includes(to)) return;
     const range = conversionRange(row);
@@ -1526,7 +1536,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   // The points a curve's "Restore default" gives this row (D-008, D-018): the new
   // layer default in the row's scale, over the range a scale switch converts over.
   function restoreTarget(row, field) {
-    const scale = row.fields.get(fftLayout.GRAPH_FIELDS.scale)?.read().value ?? 'log';
+    const scale = fftLayout.axisScale(row.fields.get(fftLayout.GRAPH_FIELDS.scale)?.read().value ?? 'log');
     return fft.restoredPoints(field, scale, conversionRange(row));
   }
 
@@ -1757,6 +1767,11 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         section.element.hidden = !section.fields.some(fieldName => shownByName[fieldName]);
       }
       row.scaleShown = layer.settings[fftLayout.GRAPH_FIELDS.scale];
+      // Notes have no curves along the range: no weighting, floor graph, or calibration.
+      const notes = row.scaleShown === fftLayout.NOTES;
+      if (row.partElements.has('weighting')) row.partElements.get('weighting').hidden = notes;
+      if (row.graph) row.graph.floor.hidden = notes;
+      if (row.calibrator) row.calibrator.element.hidden = notes;
       if (row.graph) row.graph.render(graphModel(row, layer, locked, draft.context));
       // After the graph, so the range it converts over is this refresh's (D-035):
       // enabled unless the curve is already the default; a list with errors isn't.

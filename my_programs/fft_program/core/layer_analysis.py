@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np  # type: ignore
 
+from core.analysis_plan import FREQUENCY_SCALE_NOTES
 from core.frequency_windows import LONGEST_WINDOW, WINDOW_SIZES, FrequencyWindows
 
 SHARED = "shared"  # the Analyzer section's analysis
@@ -32,7 +33,7 @@ LAYER_ANALYSIS_FIELDS: tuple[dict[str, Any], ...] = (
          "separate": "Separate windows", PER_FREQUENCY: "Window per frequency",
      },
      "choice_help": {
-         SHARED: "uses the Analyzer section's method and window.",
+         SHARED: "uses the Analyzer section's method and window. Notes are the exception: they always use overlapping 8192 windows, which they need to tell neighbors apart.",
          "overlapping": "this layer's own window length, analyzed after every step.",
          "separate": "its own window length, each window all new sound. Long ones move in visible steps.",
          PER_FREQUENCY: "long windows for bass and short ones for treble, with its own detail against speed.",
@@ -68,13 +69,19 @@ def launch_analysis(audio: Any) -> LayerAnalysis:
 
 
 def layer_analysis(settings: Mapping[str, Any], audio: Any) -> LayerAnalysis | None:
-    """A layer's validated choice on this launch's capture, or None for the shared one."""
+    """A layer's validated choice on this launch's capture, or None for the shared one.
+
+    Notes never share a window that is too short for them: without a choice of their own
+    they get the longest, overlapping (ADR-0013).
+    """
 
     method = settings["analysis_method"]
-    if method == SHARED:
+    notes = method == SHARED and settings.get("frequency_scale") == FREQUENCY_SCALE_NOTES
+    if method == SHARED and not notes:
         return None
     per_frequency = method == PER_FREQUENCY
-    size = LONGEST_WINDOW if per_frequency else int(settings["analysis_window"])
+    longest = per_frequency or notes
+    size = LONGEST_WINDOW if longest else int(settings["analysis_window"])
     # A step can't be shorter than a capture block.
     hop = size if method == "separate" else max(
         audio.callback_size, min(size, audio.max_hop_size)

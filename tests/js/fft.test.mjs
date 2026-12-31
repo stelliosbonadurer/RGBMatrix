@@ -43,7 +43,7 @@ test('the catalog has the shape the page reads', () => {
   const groups = fft.settingGroups(descriptor);
   assert.deepEqual(groups.map(group => group.label), ['Analysis', 'Range & weighting', 'Level', 'Look', 'Peaks', 'Motion', 'Dynamic theme', 'Particles']);
   assert.deepEqual(groups[0].fields.map(field => field.label), ['Analysis', 'Window (samples)', 'Detail against speed']);
-  assert.deepEqual(groups[1].fields.map(field => field.label), ['Min Hz', 'Max Hz', 'Frequency scale', 'Base floor (dBFS)', 'Floor points', 'Bar aggregation', 'Weighting points']);
+  assert.deepEqual(groups[1].fields.map(field => field.label), ['Min Hz', 'Max Hz', 'Bars show', 'Base floor (dBFS)', 'Floor points', 'Bar aggregation', 'Weighting points']);
   assert.deepEqual(groups[2].fields.map(field => field.label), ['Auto level', 'Headroom', 'Attack (s)', 'Release (s)', 'Max auto boost (dB)', 'Gain', 'Response curve']);
   assert.deepEqual(groups[3].fields.map(field => field.label).slice(-2), ['Spread (columns)', 'Spread falloff']);
   // The default layer is every descriptor default.

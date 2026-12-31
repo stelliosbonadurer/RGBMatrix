@@ -59,7 +59,11 @@ export function interp(x, xp, fp) {
 export const byPosition = points => [...points].sort((a, b) => a.position - b.position);
 
 // A layer's frequency_scale values (fft-frequency-projection D-019).
+// Its third value, notes, divides nothing: 12 bars fold every octave of the range
+// together (ADR-0013). Curve points keep their places on the log scale meanwhile.
 export const FREQUENCY_SCALES = Object.freeze(['log', 'linear']);
+export const NOTES = 'notes';
+export const axisScale = scale => (scale === NOTES ? 'log' : scale);
 
 // Bar edges, FFT bins per bar, bar centers, their 0–1 positions, and weights.
 // `scale` spaces the edges and positions: log (logspace, log10(c/min)/log10(max/min))

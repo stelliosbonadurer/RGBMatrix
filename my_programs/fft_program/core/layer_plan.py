@@ -685,6 +685,7 @@ CURRENT_BARS_SETTING_GROUPS = (
     {"id": "particles", "label": "Particles"},
 )
 _WHEN_PEAKS = {"field": "peak_enabled", "values": [True]}
+_WHEN_FREQUENCIES = {"field": "frequency_scale", "values": ["log", "linear"]}
 _WHEN_AUTO_LEVEL = {"field": "auto_level", "values": [True]}
 _WHEN_SPREAD = {
     "field": "spread_radius",
@@ -779,21 +780,30 @@ def current_bars_settings_descriptor() -> dict[str, object]:
             {"name": "max_freq", "label": "Max Hz", "group": "range",
              "type": "number", "min": 1.0, "max": 24000.0, "default": 6300.0,
              "help": "Highest frequency in Hz shown by the rightmost bar. It must be above Min Hz and at most half the sample rate."},
-            {"name": "frequency_scale", "label": "Frequency scale", "group": "range",
+            {"name": "frequency_scale", "label": "Bars show", "group": "range",
              "type": "choice", "choices": list(FREQUENCY_SCALES),
              "default": FREQUENCY_SCALE_DEFAULT,
-             "help": "How the bars divide the range. log: each bar covers the same musical interval, so bass bars are narrow and treble bars wide. linear: each bar covers the same number of Hz. Weighting and floor points are placed along this scale."},
+             "choice_labels": {
+                 "log": "Frequencies (log)", "linear": "Frequencies (linear)", "notes": "Notes (C to B)",
+             },
+             "choice_help": {
+                 "log": "each bar covers the same musical interval, so bass bars are narrow and treble bars wide.",
+                 "linear": "each bar covers the same number of Hz.",
+                 "notes": "12 bars, C to B, each adding up its note in every octave of the range. A note's overtones light other notes a little.",
+             },
+             "help": "How the bars divide the range. Weighting and floor points are placed along the log or linear scale; Notes uses neither."},
             {"name": "noise_floor_dbfs", "label": "Base floor (dBFS)", "group": "range",
              "type": "number", "min": NOISE_FLOOR_DBFS_MIN, "max": NOISE_FLOOR_DBFS_MAX,
              "default": NOISE_FLOOR_DBFS_DEFAULT,
              "help": "Level subtracted from every bar before weighting, in dB below full scale. Raise it (toward -20) if bars move with no audio; lower it (toward -120) to show quieter sound. The floor points shape it per bar; Calibrate noise floor sets both from the room."},
             {"name": "floor_points", "label": "Floor points", "group": "range",
+             "shown_when": dict(_WHEN_FREQUENCIES),
              "type": "points",
              "min_items": MIN_FLOOR_POINTS, "max_items": MAX_FLOOR_POINTS,
              "item_fields": [
                  {"name": "position", "label": "Position", "type": "number",
                   "min": WEIGHT_POSITION_MIN, "max": WEIGHT_POSITION_MAX,
-                  "help": "Place along the layer's range: 0 is min_freq, 1 is max_freq, spaced by the layer's frequency scale."},
+                  "help": "Place along the layer's range: 0 is min_freq, 1 is max_freq, spaced as the bars are."},
                  {"name": "offset_db", "label": "Offset (dB)", "type": "number",
                   "min": FLOOR_OFFSET_DB_MIN, "max": FLOOR_OFFSET_DB_MAX,
                   "help": "Added to the noise floor for the bars at this position, in dB."},
@@ -804,15 +814,17 @@ def current_bars_settings_descriptor() -> dict[str, object]:
              ],
              "help": "Noise floor curve: each bar's floor is the base floor plus the offset at its position, linear between points and flat beyond the first and last, kept between -120 and -20 dBFS. One point at 0 dB is a flat floor. Points are sorted by position, and two points can't share one."},
             {"name": "aggregation", "label": "Bar aggregation", "group": "range",
+             "shown_when": dict(_WHEN_FREQUENCIES),
              "type": "choice", "choices": list(AGGREGATIONS), "default": AGGREGATION_DEFAULT,
              "help": "How the FFT bins in one bar combine: mean (their average), band_energy (their total energy, so wide treble bars read higher), or max (the loudest bin). Each reads a full-scale tone as 0 dBFS in a bar that holds the tone."},
             {"name": "weight_points", "label": "Weighting points", "group": "range",
+             "shown_when": dict(_WHEN_FREQUENCIES),
              "type": "points",
              "min_items": MIN_WEIGHT_POINTS, "max_items": MAX_WEIGHT_POINTS,
              "item_fields": [
                  {"name": "position", "label": "Position", "type": "number",
                   "min": WEIGHT_POSITION_MIN, "max": WEIGHT_POSITION_MAX,
-                  "help": "Place along the layer's range: 0 is min_freq, 1 is max_freq, spaced by the layer's frequency scale."},
+                  "help": "Place along the layer's range: 0 is min_freq, 1 is max_freq, spaced as the bars are."},
                  {"name": "weight", "label": "Weight", "type": "number", "min": WEIGHT_MIN, "max": WEIGHT_MAX,
                   "help": "Multiplier for the bars at this position."},
              ],

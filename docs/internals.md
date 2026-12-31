@@ -331,6 +331,9 @@ Identities are deliberately separate (fft-modular-runtime M7 D-001/D-002):
 - **transform**: Hann, `block_size`, `fft_size`. The launch has exactly one
   (`AnalyzerRegistry` rejects a second); a layer's own analysis adds its window's, on the same
   capture ([ADR-0012](decisions/0012-analysis-per-layer.md)).
+- **notes**: `frequency_scale: notes` makes a projection read the 12 notes (`core/notes.py`,
+  [ADR-0013](decisions/0013-notes.md)) instead of dividing its range. For the bare values,
+  ask `create_projection` for 12 columns.
 - **projection**: the seven range/weight settings above and the analysis they read. These
   are per-layer, not analyzers. Equivalent projections deduplicate to one `AudioProjection`. The
   primary projection always exists and is never removed.
