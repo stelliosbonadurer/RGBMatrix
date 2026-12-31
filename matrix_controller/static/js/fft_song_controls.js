@@ -1,4 +1,4 @@
-// The Music FFT page's Song recognition switch (ADR-0011), in the analyzer row. It
+// The Evolvi Music page's Song recognition switch (ADR-0011), in the analyzer row. It
 // acts on the Pi at once and isn't part of the draft. The rules are in
 // programs/fft_song.js; fft_editor.js places this and calls noticeLayers().
 

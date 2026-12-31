@@ -1,8 +1,8 @@
 # FFT custom themes
 
 Custom themes are named color-stop themes that any layer's Theme setting can use. They are
-made on the Color Driver page (`/color-driver`) under **A theme**, one at a time, and stored as
-the Music FFT program's `themes` file. Music FFT need not run.
+made on the Color Driver page (`/color-driver`) under **Theme creator**, one at a time, and stored as
+the Evolvi Music program's `themes` file. Evolvi Music need not run.
 
 ## Sub-features
 
@@ -20,9 +20,9 @@ the Music FFT program's `themes` file. Music FFT need not run.
 ## How to get to it (user POV)
 
 - FFT Library, Themes: `Make a theme ›`, and a link on each theme's card.
-- Color Driver: `A theme`; a tile under Custom themes, then `Edit`; or `Save as theme` beside a color, then `Open it`.
+- Color Driver: `Theme creator`; a tile under Custom themes, then `Edit`; or `Save as theme` beside a color, then `Open it`.
 - `/color-driver#<name>` opens that theme, or a copy of a built-in. With nothing running the
-  page opens on `A theme`.
+  page opens on `Theme creator`.
 
 ## Driving it with rgbm-browser
 

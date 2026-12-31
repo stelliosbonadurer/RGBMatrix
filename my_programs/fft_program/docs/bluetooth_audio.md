@@ -29,7 +29,7 @@ as the phone's active media output; do not restart the matrix service.
 
 ## Pair and manage phones from the web service
 
-The web service can do the pairing below without SSH. On the Music FFT page
+The web service can do the pairing below without SSH. On the Evolvi Music page
 (`/programs/fft`), open the **Analyzer** row:
 
 1. Under **Bluetooth phones**, tap **Pair a new phone**. The Pi stays visible to new

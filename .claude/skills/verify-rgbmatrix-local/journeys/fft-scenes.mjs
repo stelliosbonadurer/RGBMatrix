@@ -76,9 +76,9 @@ export default async function ({ page, step, check, api, freshPage, base, run })
   await step("library lists the scene", async () => {
     // The bar at the top stays while the page scrolls. Leaving the edited FFT page asks
     // first; the runner accepts it and logs it in journey.log.
-    const nav = page.getByRole("navigation", { name: "Music FFT" });
+    const nav = page.getByRole("navigation", { name: "Evolvi Music" });
     const current = () => nav.locator("[aria-current=page]").textContent();
-    check((await current()) === "Layers", `Music FFT is ${await current()}`);
+    check((await current()) === "Layers", `Evolvi Music is ${await current()}`);
     await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
     check((await nav.boundingBox()).y === 0, `the bar is at ${(await nav.boundingBox()).y}`);
     check((await page.locator('a[href="/fft-library"]').count()) === 1, "another link to the library");

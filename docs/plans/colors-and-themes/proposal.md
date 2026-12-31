@@ -7,7 +7,7 @@ needs its own approval. The ideas are the user's unless marked *(added)*.
 
 ## Goal
 
-Today each Music FFT layer names one theme and keeps it until someone edits the layer.
+Today each Evolvi Music layer names one theme and keeps it until someone edits the layer.
 The goal is color that changes by itself, follows the music, works across layers, and can
 be steered from the phone.
 
@@ -143,7 +143,7 @@ The picture is from a working mock-up that uses the driver's real wheel code. It
 | For | Moving colors while the music plays | Making a theme to keep |
 | Result | The run's colors, or a scene | A saved custom theme |
 | Starts from | One main color and a scheme | A list of colors, some locked |
-| Needs Music FFT running | Yes | No, but for Live |
+| Needs Evolvi Music running | Yes | No, but for Live |
 
 **On the page**
 
@@ -174,7 +174,7 @@ A theme edited by hand can still have a gray blend. The page says so and offers 
 **What it changes**
 
 - The file format stays the same: colors are stops, and hard steps are stops in pairs.
-- Music FFT's Custom themes section became links, so that no setting is in two places.
+- Evolvi Music's Custom themes section became links, so that no setting is in two places.
   The page does all that section did: rename, copy, delete, overflow, category. On 2026-12-31 the
   section moved to the Color Driver page (the user's wish), where a theme can be edited or set as Color 1.
 - Both parts share the page's one wheel (`color_wheel.js`). A theme has a
@@ -187,7 +187,7 @@ A theme edited by hand can still have a gray blend. The page says so and offers 
 | Step | Build | Why apart |
 | --- | --- | --- |
 | A | The page, saving to the themes file | Page work only; the running FFT doesn't change |
-| B | Live on the panel, and saved themes that work without restarting Music FFT | FFT reads themes only when it starts, so both need a new small command, and an addition to ADR-0016 |
+| B | Live on the panel, and saved themes that work without restarting Evolvi Music | FFT reads themes only when it starts, so both need a new small command, and an addition to ADR-0016 |
 
 Until step B, a new theme shows after the next start, as now. Live would change only the
 layers that have a part of the shared colors, and end when the page closes.

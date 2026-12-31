@@ -159,7 +159,7 @@ function presetSection(keys) {
   }
   const groups = library.presetGroups(view.presets.entries, 'preset');
   if (groups.length) parts.push(grouped(groups, entry => presetCard(entry, keys), 'Saved scenes', group => group.presets));
-  else parts.push(h('p', {className: 'meta'}, 'No saved scenes yet. Save the page as a scene on Music FFT.'));
+  else parts.push(h('p', {className: 'meta'}, 'No saved scenes yet. Save the page as a scene on Evolvi Music.'));
   return parts;
 }
 
@@ -167,7 +167,7 @@ function layerSection(keys) {
   if (view.presets.error) return [sectionError(`Saved layers are unavailable: ${view.presets.error}`,
     'Nothing here can be changed until the scene and layer store is repaired.')];
   const groups = library.presetGroups(view.presets.entries, presets.LAYER_KIND);
-  if (!groups.length) return [h('p', {className: 'meta'}, 'No saved layers yet. Use Save layer… in a layer on Music FFT.')];
+  if (!groups.length) return [h('p', {className: 'meta'}, 'No saved layers yet. Use Save layer… in a layer on Evolvi Music.')];
   return [grouped(groups, entry => presetCard(entry, keys), 'Saved layers', group => group.presets)];
 }
 

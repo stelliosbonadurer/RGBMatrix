@@ -1,6 +1,6 @@
 # FFT layer editor
 
-The Layers panel on the Music FFT page edits the draft layer stack (1 to 8
+The Layers panel on the Evolvi Music page edits the draft layer stack (1 to 8
 layers, each `current-bars`, `music-automata`, `clock`, or `album-art`): add, open and change settings, rename, hide, reorder,
 remove, and discard. A layer can be saved by name and added to any page later. Every
 change is a local draft counted as unsent changes until the user launches.
@@ -19,7 +19,7 @@ change is a local draft counted as unsent changes until the user launches.
 
 ## How to get to it (user POV)
 
-- Music FFT page (`/programs/fft`), Layers panel, and the fixed bottom bar (unsent-change count, `Discard`).
+- Evolvi Music page (`/programs/fft`), Layers panel, and the fixed bottom bar (unsent-change count, `Discard`).
 - Saved layers are also listed in the FFT Library, Layers section.
 
 ## Driving it with rgbm-browser

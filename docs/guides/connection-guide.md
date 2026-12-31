@@ -110,7 +110,7 @@ them on the Pi; each program uses them at its next launch, so a running program 
 the form with the `matrix` block of the config file (then **Save**). Program pages
 show the shared values read-only.
 
-Music FFT's page adds the layer editor, scenes and saved layers, custom themes, the
+Evolvi Music's page adds the layer editor, scenes and saved layers, custom themes, the
 noise-floor calibration, and Bluetooth phone controls; the FFT Library
 (`/fft-library`) manages saved scenes, layers, and themes.
 

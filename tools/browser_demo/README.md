@@ -1,7 +1,7 @@
 # Browser demo: phone and Pi in one tab
 
 Branch `browser-demo-spike`. This is a portfolio demo with the controller's real phone
-pages on the left and the Pi on the right. The Pi's real control plane and Music FFT
+pages on the left and the Pi on the right. The Pi's real control plane and Evolvi Music
 runtime run as Python in the browser through Pyodide 0.25.1 (Python 3.11,
 NumPy 1.26). There's no server: a static host serves everything.
 
@@ -38,7 +38,7 @@ The pages use absolute paths. `build_bundle.py` rewrites each known form to a
 works under any URL prefix. If a page gains an absolute path no rule covers, the build
 and `tests/test_browser_demo_host.py` fail.
 
-Only Music FFT is listed: the other programs need their own frame drivers. Bluetooth
+Only Evolvi Music is listed: the other programs need their own frame drivers. Bluetooth
 reports unavailable, and Wi-Fi setup shows a stub page.
 
 ## Run it

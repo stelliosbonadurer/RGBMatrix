@@ -75,7 +75,7 @@ layer shows its Theme first, then the list in order, then starts again.
 
 Layers can share one set of colors, so they match. Give each layer a theme from the **Display
 Colors** group, then set the colors on the **Colors** page (the Color Driver, in the bar at the top)
-while Music FFT runs. There **Color 1** comes **from a theme** or **from the wheel**. The **Display colors** section
+while Evolvi Music runs. There **Color 1** comes **from a theme** or **from the wheel**. The **Display colors** section
 of the main page says what they are; there they only change with a scene.
 
 | Theme | Colors | Meant for |
@@ -137,7 +137,7 @@ a theme and back keeps the color where it was steered.
   way down.
 - **Transition:** what you pick waits for the button. Choose a time and a way: Around goes
   through the hues between, Through dark dims and comes back, Cut changes at once. Until you press it the pick
-  waits, also when you leave the page and come back, as long as Music FFT keeps running.
+  waits, also when you leave the page and come back, as long as Evolvi Music keeps running.
 - **Buttons:** Warmer, Cooler, Softer, and Bolder take a step; Surprise me jumps to a random,
   clearly different color; Start color goes back to the launch's or the scene's.
 - **Fine tune** has the same choices as sliders. **Quick change** is the same list
@@ -146,7 +146,7 @@ a theme and back keeps the color where it was steered.
   color, from its height. It turns the Gradient setting of every layer that has one of these colors on or
   off, at once. A layer can still have its own, in its settings.
 - Editing layers keeps the colors where you steered them, and so does **Relaunch with changes** on the Music
-  FFT page. Stopping and launching again doesn't; to keep them, save a scene on this page. A scene saved on the Music FFT page keeps the start color.
+  FFT page. Stopping and launching again doesn't; to keep them, save a scene on this page. A scene saved on the Evolvi Music page keeps the start color.
 
 Why it works this way: [ADR-0016](../../../docs/decisions/0016-color-map-steering.md).
 
@@ -193,11 +193,11 @@ peaks included, and can't brighten them past the theme's own.
 
 Custom themes are FFT's program config file, saved by the web service on the Pi
 (`<state directory>/program-files/fft.themes.json`). Make them on the **Color Driver** page
-(`/color-driver`) under **A theme**, on the same wheel that steers the display. Music FFT need
+(`/color-driver`) under **Theme creator**, on the same wheel that steers the display. Evolvi Music need
 not run. The Library links there. The API is `GET`/`PUT /api/v1/programs/fft/files/themes`.
 
 **Custom themes**, at the bottom of that page, has the saved ones in folders. While the wheel steers the
-display, tap one for **Edit**, which opens it under **A theme**, and **Set as Color 1**. Music FFT
+display, tap one for **Edit**, which opens it under **Theme creator**, and **Set as Color 1**. Evolvi Music
 loads the themes when it starts, so for a new or changed one the page asks to restart it; the
 layers, the settings, and the steered scheme stay. An open theme has the same button beside
 **Make a copy**.
@@ -239,7 +239,7 @@ a custom theme after the themes were saved makes Send update a relaunch. A run w
 that variable reads the tracked default `config/custom_themes.json` (no custom themes).
 
 If the saved file can't be used (it was edited by hand, or a later version no longer
-accepts it), the Color Driver page says why under **A theme** and offers **Remove the saved file**; until then
+accepts it), the Color Driver page says why under **Theme creator** and offers **Remove the saved file**; until then
 launches use no custom themes.
 
 **A missing theme.** A scene or saved layer can name a custom theme that is no longer

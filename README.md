@@ -10,7 +10,7 @@ panel. You don't need a keyboard, SSH, or a monitor.
 
 ## Features
 
-- **Music FFT visualizer.** One audio capture and one FFT per audio block, drawn as up
+- **Evolvi Music visualizer.** One audio capture and one FFT per audio block, drawn as up
   to eight stacked bar layers. Each layer has its own frequency range, weighting curve,
   noise floor, and color theme.
 - **Phone control page.** Each program has its own page with edit-then-submit
@@ -156,7 +156,7 @@ path.
 | Program | ID | What it shows |
 | --- | --- | --- |
 | Connection info | `system_info` | Wi-Fi name, controller address, and pairing code. Shown at boot. |
-| Music FFT | `fft` | Layered spectrum bars from the mic or a Bluetooth phone |
+| Evolvi Music | `fft` | Layered spectrum bars from the mic or a Bluetooth phone |
 | Sorting algorithms | `sorts` | Animated sorts, one at a time or in a random loop |
 | Graph traversal | `graph_traversal` | BFS, DFS, Dijkstra, components, and Prim/Kruskal on a seeded planar graph |
 

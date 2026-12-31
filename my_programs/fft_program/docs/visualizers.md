@@ -80,7 +80,7 @@ speaker or source. A full-size cover hides what is below it: move it under the b
 
 Install ShazamIO on the Pi once, from the checkout: `deploy/album-art/install.sh`
 (`uninstall.sh` removes it). Then turn on **Song recognition** under Analyzer on the
-Music FFT page: it is off at first, and adding this layer asks about it. Until both are
+Evolvi Music page: it is off at first, and adding this layer asks about it. Until both are
 done the layer shows a gray note with a red slash. A plain gray note means it is
 listening. The page's line under the switch says which it is.
 

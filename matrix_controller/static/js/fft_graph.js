@@ -1,4 +1,4 @@
-// The Music FFT layer graph (web-control-refactor M5 slice 2, D-058–D-060): one
+// The Evolvi Music layer graph (web-control-refactor M5 slice 2, D-058–D-060): one
 // layer's range strip, detail graph, and floor graph (fft-frequency-projection
 // D-031, which replaced the one-handle floor lane). The number fields stay the
 // source of truth (fft_editor.js): a drag or a key calls back with new values,

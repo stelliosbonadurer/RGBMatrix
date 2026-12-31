@@ -13,9 +13,9 @@ structure documents, which compile a new plan and change the revision for every 
 ## Decision
 
 - The Color Driver page is the only place that sets the shared colors (the user's wish, 2026-12-31):
-  Color 1 from the wheel or from a theme, with the theme's rotation. Music FFT's page had fields
+  Color 1 from the wheel or from a theme, with the theme's rotation. Evolvi Music's page had fields
   for them too; it now only carries them along with what it sends and saves. So they can't be
-  set while Music FFT is stopped, only loaded with a scene.
+  set while Evolvi Music is stopped, only loaded with a scene.
 - The shared colors get a `source`: a theme, or the **map**. What is chosen on the map is one
   **look**: the bars' bottom color as a `point` (hue, strength, light), how their `top` color
   follows from it, and the scheme that places the other parts.
@@ -38,7 +38,7 @@ structure documents, which compile a new plan and change the revision for every 
 - A preview gives each color as a theme's stops, so the page can save one as a theme as it is.
 - The document holds the look at the **start**. Where the colors are now belongs to the run,
   like a layer's bars. An edit keeps what was steered unless it changes that in the document;
-  the points and the scheme count apart. A relaunch from Music FFT's page with
+  the points and the scheme count apart. A relaunch from Evolvi Music's page with
   changes is an edit too: the page takes the steered look into the new start, unless other colors were
   chosen there. Any other restart goes back to the start, and saving a scene
   on the Color Driver page stores the look the map is going to (the user's choice).
@@ -70,7 +70,7 @@ structure documents, which compile a new plan and change the revision for every 
   `themes/color_map.py` and `themes/harmony.py`. One set of test vectors holds both.
 - Moving colors are worked out at most every 0.05 s on the render thread, with new tables.
 - A preview works the parts' colors out on the listener thread, about 1 ms on the Mac.
-- With a theme, Music FFT's own page has all the settings. With the map it shows only that
+- With a theme, Evolvi Music's own page has all the settings. With the map it shows only that
   the map is on and a link here, so nothing can be set in two places at once.
   Saving a scene there stores the start.
 - Not built: music moving the colors, free roam, limits on the colors allowed, and Paletton's

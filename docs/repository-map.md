@@ -11,7 +11,7 @@ source is authoritative for anything finer.
 | `python3 -m matrix_controller.boot_code` | Pairing code reader | Prints the six-digit code shown on the matrix for the current boot. |
 | `python3 -m matrix_network.service` | Privileged network helper | NetworkManager known-network/fallback-AP policy behind a local Unix socket. Run by systemd as root. |
 | `python3 -m matrix_network.recovery_input` | Physical recovery watcher | `gpiomon` plus a five-second GPIO 19 hold requests the setup AP. Run by systemd as root. |
-| `my_programs/fft_program/main.py` | Music FFT (`fft`) | The modular audio visualizer: shared capture and FFT, ordered layers, two output backends, live and structural control. |
+| `my_programs/fft_program/main.py` | Evolvi Music (`fft`) | The modular audio visualizer: shared capture and FFT, ordered layers, two output backends, live and structural control. |
 | `my_programs/visualize_sorts.py` | Sorting (`sorts`) | Terminal menu on a TTY; `single`, `all`, `random` service modes. |
 | `my_programs/dsa_visualizations/graph_traversal.py` | Graph traversal (`graph_traversal`) | BFS/DFS/Dijkstra, components, Prim/Kruskal, split views, on a seeded planar graph. |
 | `my_programs/system_info.py` | Connection info (`system_info`) | Boot display: SSID, controller address, pairing code. Replaced by any other launch. |

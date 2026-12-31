@@ -337,7 +337,7 @@ breathing border), `alert_hold_seconds` 3–300 (30),
   when a device joins network" (off by default, saved in the state directory's
   `network-watch-settings.json`) replaces the running program with Network Watcher for
   the arrival's card, 5 s breathing and 10 s still, then relaunches it with the same
-  options, Music FFT with its live layers. A launch or stop made meanwhile wins. Other
+  options, Evolvi Music with its live layers. A launch or stop made meanwhile wins. Other
   programs start over, so an edited or paused Cellular Automata board is lost; with
   `scan_network` on it shows arrivals itself and isn't replaced.
 - **Panel side** (`snapshot.py`). A thread reads that file once a second; frames only

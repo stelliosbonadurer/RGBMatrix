@@ -1,4 +1,4 @@
-// The Music FFT page's Bluetooth phones (web-control-refactor M5 slice 4: D-065,
+// The Evolvi Music page's Bluetooth phones (web-control-refactor M5 slice 4: D-065,
 // D-073): the pairing window, the one pending request, and each paired phone, at
 // the end of the analyzer row. Actions reach the Pi at once and aren't part of the
 // draft. The rules are in programs/fft_bluetooth.js; fft_editor.js places this and

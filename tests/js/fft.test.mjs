@@ -1,4 +1,4 @@
-// Music FFT page rules (web-control-refactor M5 slice 1), run by tests/test_web_pages.py.
+// Evolvi Music page rules (web-control-refactor M5 slice 1), run by tests/test_web_pages.py.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -356,12 +356,12 @@ test('the window reads in samples and time at the page rate (fft-analysis-window
   assert.equal(fft.windowFact(2048, 44100), '2048 samples · 46.4 ms');
   assert.equal(fft.windowFact(2048, 44100, {untilLaunch: true}), '2048 samples · 46.4 ms (until launch)');
   assert.equal(fft.windowFact(null, 44100), '—');
-  const help = fft.windowHelp('Music FFT');
+  const help = fft.windowHelp('Evolvi Music');
   const text = help.map(item => item.text).join('\n');
   assert.match(text, /how much real sound each analysis looks at\./);
   assert.match(text, /always 8192 points; filling a shorter window with zeros smooths the picture but adds no detail\./);
   assert.match(text, /about 3 dB lower each time the window doubles/);
-  assert.match(text, /Changing it relaunches Music FFT\.$/);
+  assert.match(text, /Changing it relaunches Evolvi Music\.$/);
   // One bullet for each choice the controller lists, then what holds for all.
   const bullets = fft.helpBullets(help, [512, 2048], String);
   assert.deepEqual(bullets.map(([name]) => name), ['512', '2048', null, null, null, null]);
@@ -464,9 +464,9 @@ test('Send update relaunches only for the source or the matrix settings (D-062)'
   assert.deepEqual(fft.relaunchReasons({status, draft: {source: 'usb-mic'}, specs: {}, matrixChanged: false}), []);
   const both = fft.relaunchReasons({status, draft: {source: 'bluetooth'}, specs: {}, matrixChanged: true});
   assert.deepEqual(both, ['the audio source changed', 'the matrix settings changed since launch']);
-  assert.equal(fft.relaunchText('Music FFT', both),
-    'Relaunches Music FFT: the audio source changed and the matrix settings changed since launch.');
-  assert.equal(fft.relaunchText('Music FFT', []), '');
+  assert.equal(fft.relaunchText('Evolvi Music', both),
+    'Relaunches Evolvi Music: the audio source changed and the matrix settings changed since launch.');
+  assert.equal(fft.relaunchText('Evolvi Music', []), '');
 });
 
 test('Send update relaunches for a changed analysis window (fft-analysis-window D-003)', () => {

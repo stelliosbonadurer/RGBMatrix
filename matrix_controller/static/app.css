@@ -104,13 +104,17 @@ h1, h2, p { margin: 0; }
   padding: 8px 0;
 }
 
+/* Evolvi Music's pages have its name in the middle, whatever is at the sides. */
+.topbar:has(.music-title:not([hidden])) { display: grid; grid-template-columns: 1fr auto 1fr; }
+.topbar:has(.music-title:not([hidden])) .brand { justify-self: end; }
+.music-title { font-size: 16px; font-weight: 750; white-space: nowrap; }
 .topbar-nav { display: flex; align-items: center; gap: 14px; }
 .home-topbar { flex-wrap: wrap; }
 
 .back-link { color: var(--text); }
 .topbar-link:hover, .back-link:hover { color: var(--cyan); }
 
-/* The pages of Music FFT. It stays at the top, as the action bar does at the bottom. */
+/* The pages of Evolvi Music. It stays at the top, as the action bar does at the bottom. */
 .music-nav {
   position: sticky;
   top: 0;
@@ -786,7 +790,7 @@ details.panel[open] > summary { margin-bottom: 12px; }
   margin-top: 14px;
 }
 
-/* ---- Music FFT page (M5, D-052–D-066) ----------------------------------- */
+/* ---- Evolvi Music page (M5, D-052–D-066) ----------------------------------- */
 
 .program-editor { display: grid; gap: 14px; min-width: 0; }
 .program-editor:empty { display: none; }

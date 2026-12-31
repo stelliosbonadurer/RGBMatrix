@@ -1,4 +1,4 @@
-// The Music FFT page's draft (web-control-refactor M5 slices 1–4): the presets
+// The Evolvi Music page's draft (web-control-refactor M5 slices 1–4): the presets
 // (fft_preset_controls.js), the analyzer row with the Bluetooth phones
 // (fft_bluetooth_controls.js, D-065), the output selector, and the layer list
 // with each layer's settings and graph (D-058–D-060). program.js keeps the
@@ -1119,7 +1119,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   // scale, and aggregation must still match the Pi; floor-only edits are safe
   // because the meter is upstream of them (auto-noise-floor D-001).
   function calibrationTarget(draft, uid) {
-    if (!runLive()) return {error: 'Launch Music FFT before calibrating.'};
+    if (!runLive()) return {error: 'Launch Evolvi Music before calibrating.'};
     if (fft.analyzerChanges(analyzer, baseline).length) {
       return {error: 'Send the analyzer changes before calibrating.'};
     }

@@ -1,8 +1,8 @@
-"""The saved "Song recognition" switch (ADR-0011): may Music FFT ask Shazam for songs?
+"""The saved "Song recognition" switch (ADR-0011): may Evolvi Music ask Shazam for songs?
 
 Off until someone turns it on. The switch is only the permission: with it on, lookups
 still run only while a visible layer uses the song. Every launch gets it in
-``SONG_RECOGNITION_ENVIRONMENT``; a running Music FFT gets it over its control channel.
+``SONG_RECOGNITION_ENVIRONMENT``; a running Evolvi Music gets it over its control channel.
 A file that can't be read counts as off, and the next change replaces it.
 """
 
@@ -50,7 +50,7 @@ def parse_change(payload: Mapping[str, Any]) -> bool:
 
 
 def song_recognition_status(store: SongRecognitionStore, supervisor: Any) -> dict[str, Any]:
-    """``{enabled, state}``, after giving a running Music FFT the saved switch.
+    """``{enabled, state}``, after giving a running Evolvi Music the saved switch.
 
     The switch goes along on every read too, so a run that was starting when it changed
     catches up. ``state`` is the finder's own (``core/song_finder.py``), or

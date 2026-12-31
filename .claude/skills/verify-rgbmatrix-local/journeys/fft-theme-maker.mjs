@@ -1,5 +1,5 @@
 // fft-theme-maker: make, save, change, copy, and delete a theme on the Color Driver page.
-// Music FFT need not run. See features/fft-custom-themes.md.
+// Evolvi Music need not run. See features/fft-custom-themes.md.
 //
 //   bin/rgbm-browser journey journeys/fft-theme-maker.mjs --name fft-theme-maker
 
@@ -185,7 +185,7 @@ export default async function (ctx) {
     await button("Save").click();
     await message("Saved ");
     check((await saved()).length === 2, "the copy");
-    await page.getByLabel("On the display").check(); // a copy leads back from there
+    await page.getByLabel("Live edit").check(); // a copy leads back from there
     await page.locator("summary", { hasText: "Start from a copy" }).click();
     await page.locator("#theme-sources summary", { hasText: "Default Vice" }).click();
     await page.getByRole("button", { name: /^Copy .*vice_city/ }).click();
@@ -271,17 +271,17 @@ export default async function (ctx) {
   await step("the wheel goes back to the display's part", async () => {
     const wheelAt = () => page.locator("#wheel").evaluate((wheel) => wheel.getBoundingClientRect().top + scrollY);
     const place = await wheelAt();
-    await page.getByLabel("On the display").check();
+    await page.getByLabel("Live edit").check();
     check((await wheelAt()) === place, `the wheel moved from ${place} to ${await wheelAt()}`);
     check(await page.locator("#wheel-box.idle").isVisible() && !(await button("Generate").isVisible()), "the wheel works with nothing to steer");
     check(!(await part.isVisible()) && (await page.locator("#display").isVisible()), "the parts didn't change");
-    await page.getByLabel("A theme", { exact: true }).check();
+    await page.getByLabel("Theme creator").check();
     check((await wheelAt()) === place, "the wheel moved back elsewhere");
     return page.getByRole("main");
   });
 
   await step("the custom themes stay below, where a tap offers to edit one", async () => {
-    await page.getByLabel("On the display").check();
+    await page.getByLabel("Live edit").check();
     const tile = page.locator("#theme-tiles .theme-choices .maker-tile").first();
     const label = await tile.innerText();
     await tile.click();
@@ -298,12 +298,12 @@ export default async function (ctx) {
     return page.locator("#theme-yours");
   });
 
-  await step("Music FFT's page no longer lists them, but its layers can pick them", async () => {
+  await step("Evolvi Music's page no longer lists them, but its layers can pick them", async () => {
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
     check((await page.getByText("Custom themes", { exact: true }).count()) === 0, "the section is still there");
     const [theme] = await saved();
     check((await page.locator(`li.layer-row [data-name="theme"] input[value="${theme.name}"]`).count()) > 0, "no layer can pick it");
-    await page.getByRole("navigation", { name: "Music FFT" }).getByRole("link", { name: "Colors" }).click();
+    await page.getByRole("navigation", { name: "Evolvi Music" }).getByRole("link", { name: "Colors" }).click();
     await page.waitForURL("**/color-driver");
     return page.getByRole("main");
   });

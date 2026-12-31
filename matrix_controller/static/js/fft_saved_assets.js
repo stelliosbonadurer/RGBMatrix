@@ -1,4 +1,4 @@
-// Saved-asset announcements between Music FFT tabs (fft-authoring-workflow D-036,
+// Saved-asset announcements between Evolvi Music tabs (fft-authoring-workflow D-036,
 // D-037). After a preset or the custom-themes file changes on the Pi, the page that
 // changed it posts {kind} on one same-origin BroadcastChannel. Each listener
 // decides what to refresh: the Library re-reads either kind, while the main FFT

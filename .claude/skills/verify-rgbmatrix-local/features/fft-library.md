@@ -1,6 +1,6 @@
 # FFT Library
 
-The FFT Library page (`/fft-library`) lists everything saved for Music FFT, grouped by
+The FFT Library page (`/fft-library`) lists everything saved for Evolvi Music, grouped by
 category: scenes, saved layers, and themes (built-in and custom). Changes made here
 reach the store at once, and built-ins are read-only.
 
@@ -16,7 +16,7 @@ reach the store at once, and built-ins are read-only.
 
 ## How to get to it (user POV)
 
-- `Library` in the bar at the top of every Music FFT page, or open `/fft-library`.
+- `Library` in the bar at the top of every Evolvi Music page, or open `/fft-library`.
 - `Layers` in the same bar returns to the FFT page.
 
 ## Driving it with rgbm-browser
@@ -28,8 +28,8 @@ Preconditions:
 
 - **Empty state** (fresh run). The summary reads
   `0 of 32 saved (0 scenes, 0 layers) · 0 custom themes`. Scenes shows only
-  `Default`, plus `No saved scenes yet. Save the page as a scene on Music FFT.`
-  Layers reads `No saved layers yet. Use Save layer… in a layer on Music FFT.`
+  `Default`, plus `No saved scenes yet. Save the page as a scene on Evolvi Music.`
+  Layers reads `No saved layers yet. Use Save layer… in a layer on Evolvi Music.`
 - **Listing** (driven by fft-scenes). In region `Scenes`, group `Saved scenes`, open
   `locator(":scope > details > summary", { hasText: "Uncategorized" })`. Its text is
   `Uncategorized · 1` and the scene name is visible.

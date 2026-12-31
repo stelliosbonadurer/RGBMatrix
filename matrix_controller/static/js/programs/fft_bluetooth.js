@@ -1,4 +1,4 @@
-// Bluetooth phones and the audio source on the Music FFT page (web-control-refactor
+// Bluetooth phones and the audio source on the Evolvi Music page (web-control-refactor
 // M5 slice 4: D-065, D-073; the API is M3's D-026–D-030). Pure, so node --test
 // covers it; fft_bluetooth_controls.js draws it.
 //

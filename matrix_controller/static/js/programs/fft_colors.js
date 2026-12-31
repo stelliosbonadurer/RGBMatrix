@@ -1,4 +1,4 @@
-// The display's shared colors on the Music FFT page (ADR-0015): one theme and scheme
+// The display's shared colors on the Evolvi Music page (ADR-0015): one theme and scheme
 // beside the layers, and the parts of it that a layer can pick as its theme. No DOM here;
 // fft_editor.js draws it and tests/js/fft_colors.test.mjs covers it.
 

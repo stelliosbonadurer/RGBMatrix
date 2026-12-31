@@ -1,4 +1,4 @@
-// Music FFT Bluetooth rules (web-control-refactor M5 slice 4), run by tests/test_web_pages.py.
+// Evolvi Music Bluetooth rules (web-control-refactor M5 slice 4), run by tests/test_web_pages.py.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

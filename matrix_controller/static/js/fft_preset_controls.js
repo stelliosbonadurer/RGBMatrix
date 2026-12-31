@@ -1,4 +1,4 @@
-// The Music FFT page's scenes and saved layers (web-control-refactor M5 slice 3):
+// The Evolvi Music page's scenes and saved layers (web-control-refactor M5 slice 3):
 // the Scenes panel (D-063, D-071), "Add a saved layer…" in the Layers header, and
 // "Save layer…" in an open layer (D-070), which saves a new layer or updates a saved
 // one (quick-items D-004). Their actions reach the Pi at once and

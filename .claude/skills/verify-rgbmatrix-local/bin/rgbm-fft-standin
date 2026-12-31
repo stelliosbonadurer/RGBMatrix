@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run one journey against a running Music FFT, which the Mac can't start by itself.
+"""Run one journey against a running Evolvi Music, which the Mac can't start by itself.
 
     bin/rgbm-fft-standin journeys/fft-color-driver.mjs --name fft-color-driver
 

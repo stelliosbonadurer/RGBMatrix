@@ -23,7 +23,7 @@ worker.onmessage = ({data}) => {
     say(data.text);
     $('phone-loading').textContent = data.text;
   } else if (data.type === 'ready') {
-    say(`The Pi is up (${(data.loadMs / 1000).toFixed(1)} s). Open Music FFT on the phone, then pick an audio source.`);
+    say(`The Pi is up (${(data.loadMs / 1000).toFixed(1)} s). Open Evolvi Music on the phone, then pick an audio source.`);
     showPhone();
     for (const id of [...SOURCES, 'src-file']) $(id).disabled = false;
   } else if (data.type === 'frame') drawFrame(new Uint8Array(data.pixels), data.width, data.height, data.brightness);
@@ -31,7 +31,7 @@ worker.onmessage = ({data}) => {
   else if (data.type === 'stats') {
     $('stats').textContent = data.running
       ? `${data.fps.toFixed(0)} fps · frame ${data.renderMeanMs.toFixed(2)} ms (p95 ${data.renderP95Ms.toFixed(2)}) · Pi busy ${data.busyPercent.toFixed(0)}%`
-      : 'panel idle: start Music FFT on the phone';
+      : 'panel idle: start Evolvi Music on the phone';
   } else if (data.type === 'reset-done') location.reload();
   else if (data.type === 'error') say(data.message, true);
 };

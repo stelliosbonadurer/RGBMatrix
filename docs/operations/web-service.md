@@ -69,7 +69,7 @@ registered program, with its options and help text, a Launch/Terminate toggle, a
 "Runs with" flag line, and a fixed bottom bar whose button launches with the draft
 or, while the program runs, sends the update by relaunching. Fields are a local
 draft; polling refreshes only status. Wi-Fi provisioning stays separate at `/setup`.
-Music FFT uses the generic page until M5. The service provides:
+Evolvi Music uses the generic page until M5. The service provides:
 
 - an explicit allowlist containing `system_info`, `fft`, `sorts`, `graph_traversal`,
   `cellular_automata`, `network_watcher`, and `flight_tracker`;
@@ -496,15 +496,15 @@ PUT /api/v1/matrix-settings   {expected_revision, values}   (all 18 values) -> t
 
 ### Song recognition
 
-Whether Music FFT may look up the playing song ([ADR-0011](../decisions/0011-song-lookups-from-the-pi.md)).
-Off until someone turns it on, on the Music FFT page under Analyzer.
+Whether Evolvi Music may look up the playing song ([ADR-0011](../decisions/0011-song-lookups-from-the-pi.md)).
+Off until someone turns it on, on the Evolvi Music page under Analyzer.
 
 ```text
 GET /api/v1/song-recognition              -> {enabled, state}
 PUT /api/v1/song-recognition   {enabled}  -> {enabled, state}
 ```
 
-- Both need control access. A change applies to a running Music FFT at once, and both
+- Both need control access. A change applies to a running Evolvi Music at once, and both
   send it the saved value, so a run that was starting catches up at the page's next read.
 - `state` is `not_running`, `starting`, `unknown`, `off` (nothing visible uses it),
   `listening`, `found`, `limited` (Shazam refuses for now), `error`, `unavailable`

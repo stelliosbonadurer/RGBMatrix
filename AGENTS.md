@@ -1,10 +1,12 @@
 # Agent instructions
 
-Evolvi RGB: a Raspberry Pi 4 drives a 64×64 HUB75 panel, controlled from a phone. The
-main program is a real-time music FFT visualizer. "Evolvi RGB" is the display name only;
-code, env vars, storage keys, systemd units, and Pi paths keep their `rgb_Matrix` /
-`rgb-matrix` names. Don't rename them without a scoped project. The source is
-authoritative: when a doc disagrees with the code, trust the code and fix the doc.
+Evolvi RGB: a Raspberry Pi 4 drives a 64×64 HUB75 panel, controlled from a phone. The main
+program is a real-time music FFT visualizer. "Evolvi RGB" is the display name only; code,
+env vars, storage keys, systemd units, and Pi paths keep their `rgb_Matrix` / `rgb-matrix`
+names. Likewise the visualizer is shown as "Evolvi Music" (until 2026-12-31 "Music FFT"),
+and its program ID, files, and code stay `fft`. Don't rename them without a scoped
+project. The source is authoritative: when a doc disagrees with the code, trust the code
+and fix the doc.
 
 ## Map
 
@@ -12,7 +14,7 @@ authoritative: when a doc disagrees with the code, trust the code and fix the do
 | --- | --- | --- |
 | Control plane: HTTP service, phone pages, one supervised child | `matrix_controller/` | [ARCHITECTURE.md](ARCHITECTURE.md), [docs/internals.md](docs/internals.md) |
 | Network plane: root helper, setup AP, recovery button | `matrix_network/` | [docs/operations/network-fallback.md](docs/operations/network-fallback.md) |
-| Music FFT runtime (layers, projections, backends) | `my_programs/fft_program/` | [docs/internals.md](docs/internals.md#fft-runtime-module-ownership) |
+| Evolvi Music runtime (layers, projections, backends) | `my_programs/fft_program/` | [docs/internals.md](docs/internals.md#fft-runtime-module-ownership) |
 | Other managed programs | `my_programs/` (sorts, graph traversal, cellular automata, network watcher, system info) | [docs/programs.md](docs/programs.md) |
 | Pi deploy/check, FFT layer tool | `tools/pi/`, `tools/fft_layers.py` | [docs/development.md](docs/development.md#pi-cycle-scripts) |
 | Config, deploy assets, tests | `config/`, `deploy/`, `tests/` | [docs/repository-map.md](docs/repository-map.md) |

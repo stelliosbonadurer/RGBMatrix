@@ -284,7 +284,7 @@ export function deleteThemeText(name, references, {presetsUsable = true, fallbac
       lines.push(`• ${reference.name} (${kindNoun(reference)}): ${reference.layers.join(', ')}`);
     }
   }
-  lines.push('A running Music FFT keeps it until it next launches.');
+  lines.push('A running Evolvi Music keeps it until it next launches.');
   return lines.join('\n');
 }
 

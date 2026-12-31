@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install ShazamIO for Music FFT's album-art layer, apart from the system's Python.
+# Install ShazamIO for Evolvi Music's album-art layer, apart from the system's Python.
 #
 # The visualization drops to the daemon account, which can't read a home directory,
 # so the packages go under /opt. Wheels only: nothing is built or run as root here

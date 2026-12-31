@@ -1,6 +1,6 @@
 // The Theme Maker, a part of the Color Driver page: make a custom theme by locking the colors
 // to keep and generating the rest. It changes one theme at a time and saves it into the
-// program's themes file; Music FFT need not run. The rules are in programs/theme_maker.js.
+// program's themes file; Evolvi Music need not run. The rules are in programs/theme_maker.js.
 // The page's one wheel is lent to it (color_wheel.js) while it shows.
 
 import {api} from './api.js';
@@ -651,7 +651,7 @@ const save = () => working(async () => {
   origin = JSON.stringify(theme);
   baseline = JSON.stringify(theme);
   drawTiles();
-  say(`Saved ${theme.display_name}. Layers can pick it now; Music FFT shows it from its next launch.`);
+  say(`Saved ${theme.display_name}. Layers can pick it now; Evolvi Music shows it from its next launch.`);
 }, 'Could not save the theme.');
 
 const remove = () => {

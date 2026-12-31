@@ -3,7 +3,7 @@
 // status, the stored matrix settings, and the saved program files, never the draft.
 // A program's config file editor (M4b, D-044, D-048) is part of the same draft:
 // a submit saves a changed file first, then launches. A program module with
-// `createEditor` (Music FFT, M5) owns its own draft and submit instead of the
+// `createEditor` (Evolvi Music, M5) owns its own draft and submit instead of the
 // options form; this file keeps the shell around it. A module's `fileEditors`
 // replace the generic editor for a file; one with `selfSaving` has its own Save
 // and Discard and is never saved by a submit (fft-themes D-014, D-016). A module's
@@ -88,7 +88,8 @@ const el = {
 
 const programId = decodeURIComponent(location.pathname.split('/')[2]);
 const extension = EXTENSIONS[programId] || null;
-document.getElementById('music-nav').hidden = programId !== 'fft';
+for (const id of ['music-title', 'music-nav']) document.getElementById(id).hidden = programId !== 'fft';
+el.name.classList.toggle('visually-hidden', programId === 'fft'); // the bar above has it
 
 let programs = [];
 let program = null;
@@ -104,7 +105,7 @@ let fileBusy = false; // a program file removal or own-section save is in flight
 let polling = false;
 let previousMst = false;
 let ruleErrors = {};
-let editor = null; // a program module's own draft (Music FFT)
+let editor = null; // a program module's own draft (Evolvi Music)
 let live = null; // a program module's live panel (Cellular automata)
 let liveSends = 0; // counts live-field sends, so only the newest one's reply is applied
 const fields = new Map();
@@ -562,7 +563,7 @@ function filesHaveErrors() {
   return [...files.values()].some(entry => Object.keys(entry.editor.read().errors).length > 0);
 }
 
-// The program module's editor submits its own draft (Music FFT, D-062).
+// The program module's editor submits its own draft (Evolvi Music, D-062).
 async function submitEditor(kind) {
   if (fileBusy || !editor.valid()) return;
   const relaunch = editor.relaunchReasons(status, matrixChangedSinceLaunch(status, matrix?.values)).length > 0;

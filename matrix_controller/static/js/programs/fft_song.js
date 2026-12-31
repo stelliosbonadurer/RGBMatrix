@@ -1,4 +1,4 @@
-// Song recognition on the Music FFT page (ADR-0011): which layers need the switch,
+// Song recognition on the Evolvi Music page (ADR-0011): which layers need the switch,
 // and what the Analyzer row says about it. No DOM here; fft_song_controls.js draws it
 // and tests/js/fft_song.test.mjs covers it.
 
@@ -44,14 +44,14 @@ export const HELP = 'Lets the Pi name the playing song, for album art layers, al
 
 const STATES = {
   off: 'On. No visible layer uses it right now, so nothing is sent.',
-  not_running: 'On. Music FFT isn\'t running, so nothing is sent.',
-  starting: 'On. Music FFT is starting.',
+  not_running: 'On. Evolvi Music isn\'t running, so nothing is sent.',
+  starting: 'On. Evolvi Music is starting.',
   listening: 'Listening for the song.',
   found: 'Found the playing song.',
   limited: 'Shazam is refusing lookups for now. The Pi tries again by itself.',
   error: 'The last lookup failed. The Pi tries again by itself.',
   unavailable: 'ShazamIO isn\'t installed on the Pi. Run deploy/album-art/install.sh there.',
-  stopped: 'It stopped after an error. Relaunch Music FFT to start it again.',
+  stopped: 'It stopped after an error. Relaunch Evolvi Music to start it again.',
 };
 const PROBLEMS = new Set(['limited', 'error', 'unavailable', 'stopped']);
 

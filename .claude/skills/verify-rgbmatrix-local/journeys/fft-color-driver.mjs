@@ -309,14 +309,14 @@ export default async function (ctx) {
   await step("with Live on the panel follows the finger", async () => {
     const [wheel, live] = [await page.locator("#wheel-box").boundingBox(), await page.locator("#live-row").boundingBox()];
     check(live.y - wheel.y - wheel.height < 20, "Live is not right below the wheel");
-    await page.getByLabel("Live").check();
+    await page.getByLabel("Live: colors follow my finger").check();
     await drag(100, 150, BARS);
     const report = await until("the drag", (r) => near(hues(r)[0], 150, 2));
     check(report.look.points[1].hue === 30, "the top moved");
     check(!(await go.isVisible()), "Live has a button to press");
     await radio("scheme", "free").check();
     await until("free parts", (r) => r.look.scheme === "free");
-    await page.getByLabel("Live").uncheck();
+    await page.getByLabel("Live: colors follow my finger").uncheck();
     return main;
   });
 
@@ -412,7 +412,7 @@ export default async function (ctx) {
     return page.locator("#driver");
   });
 
-  await step("a relaunch from Music FFT's page sends the steered colors", async () => {
+  await step("a relaunch from Evolvi Music's page sends the steered colors", async () => {
     const { look, preview } = await colors();
     let sent = null;
     await page.route("**/api/v1/run", async (route) => {
@@ -465,7 +465,7 @@ export default async function (ctx) {
     check((await page.locator("#theme-name").inputValue()) === (await themes())[1].display_name, "another theme opened");
     const wheelAt = () => page.locator("#wheel").evaluate((wheel) => wheel.getBoundingClientRect().top + scrollY);
     const place = await wheelAt();
-    await page.getByLabel("On the display").evaluate((input) => input.click());
+    await page.getByLabel("Live edit").evaluate((input) => input.click());
     check((await wheelAt()) === place, `the wheel moved from ${place} to ${await wheelAt()}`);
     await legend("Color 1, bottom of the bars");
     await button("Even blend").click();
@@ -498,7 +498,7 @@ export default async function (ctx) {
     return main;
   });
 
-  // The two themes saved from the lines above: Music FFT hasn't loaded them.
+  // The two themes saved from the lines above: Evolvi Music hasn't loaded them.
   const tiles = page.locator("#theme-tiles");
   const actions = tiles.locator(".maker-actions");
   const setAs = button("Set as Color 1");
@@ -513,7 +513,7 @@ export default async function (ctx) {
     await actions.screenshot({ path: `${process.env.TMPDIR || "/tmp"}/driver_actions.png` });
     ctx.answerDialogs = "dismiss";
     await setAs.click();
-    check(ctx.dialogs.at(-1).message.startsWith("Restart Music FFT to show"), ctx.dialogs.at(-1).message);
+    check(ctx.dialogs.at(-1).message.startsWith("Restart Evolvi Music to show"), ctx.dialogs.at(-1).message);
     check((await api("/api/v1/runtime")).json.run_id === before.run_id, "it restarted without a yes");
     ctx.answerDialogs = "accept";
     await setAs.click();

@@ -512,7 +512,7 @@ saved before kinds and categories existed is a scene in `uncategorized`, even wh
 has one layer. See the controller's web-service operations guide for the
 `/api/v1/presets` and `/api/v1/fft-library` contracts.
 
-On the Music FFT page:
+On the Evolvi Music page:
 
 - The **Scenes** panel's picker lists Default first, then each scene category as its
   own group that opens and closes on its own. Pick a scene, then **Load** it; ⋯ edits
@@ -544,7 +544,7 @@ On the Music FFT page:
 
 ### FFT Library
 
-The bar at the top of the Music FFT pages has **Layers** (the main page), **Colors** (the
+The bar at the top of the Evolvi Music pages has **Layers** (the main page), **Colors** (the
 Color Driver), and **Library**, which opens `/fft-library`. With unsent edits, the main page
 asks before leaving. The library
 lists, each in categories that open and close on their own:
@@ -566,7 +566,7 @@ current revision: if it was changed or deleted elsewhere first, the library says
 re-reads, and changes nothing. Deleting a scene also clears this browser's
 remembered loaded scene when it is that one. Deleting a custom theme first lists
 the scenes and saved layers whose layers use it; they are kept and switch to
-the default theme when loaded, and a running Music FFT keeps the theme until it next
+the default theme when loaded, and a running Evolvi Music keeps the theme until it next
 launches. When the saved scenes and layers or the custom-themes file can't be read, that section
 shows why and offers no changes. An unusable custom-themes file can be removed on
 the Color Driver page; an unusable scene and layer store is never overwritten and must be
@@ -575,7 +575,7 @@ repaired operationally.
 The two pages keep up with each other: a change saved on one is announced to the
 other open tabs of this browser. The library re-reads either saved section; Music
 FFT re-reads scenes and layers, and its existing poll follows custom-theme file changes. Each
-page also re-reads when it is shown again. The Music FFT page never changes its
+page also re-reads when it is shown again. The Evolvi Music page never changes its
 draft for this; its open categories are remembered apart from the library's.
 
 ## Multiple Standard Views

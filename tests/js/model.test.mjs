@@ -125,7 +125,7 @@ function model(status, extra = {}) {
     status,
     programId: 'sorts',
     programName: 'Sorting Algorithms',
-    otherName: status?.visualization_id && status.visualization_id !== 'sorts' ? 'Music FFT' : null,
+    otherName: status?.visualization_id && status.visualization_id !== 'sorts' ? 'Evolvi Music' : null,
     dirty: false,
     matrixChanged: false,
     valid: true,
@@ -154,7 +154,7 @@ test('D-037 button table', () => {
   const other = model({state: 'running', visualization_id: 'fft'});
   assert.equal(other.top.action, 'launch');
   assert.equal(other.bottom.label, 'Launch with these settings');
-  assert.equal(other.statusText, 'Music FFT is running. Launch replaces it.');
+  assert.equal(other.statusText, 'Evolvi Music is running. Launch replaces it.');
 
   const starting = model({state: 'starting', visualization_id: 'sorts'});
   assert.deepEqual([starting.top.label, starting.top.disabled, starting.bottom.disabled], ['Starting…', true, true]);
@@ -189,11 +189,11 @@ test('D-037 button table', () => {
 });
 
 test('home strip and row badges', () => {
-  const nameOf = id => ({fft: 'Music FFT', sorts: 'Sorting Algorithms'}[id] || id);
+  const nameOf = id => ({fft: 'Evolvi Music', sorts: 'Sorting Algorithms'}[id] || id);
   assert.deepEqual(nowPlaying({state: 'idle', visualization_id: null}, nameOf),
     {name: 'Nothing running', detail: 'The matrix is free.', tone: 'idle', activeId: null, canStop: false});
   const running = nowPlaying({state: 'running', visualization_id: 'fft'}, nameOf);
-  assert.deepEqual([running.name, running.detail, running.activeId, running.canStop], ['Music FFT', 'Running', 'fft', true]);
+  assert.deepEqual([running.name, running.detail, running.activeId, running.canStop], ['Evolvi Music', 'Running', 'fft', true]);
   assert.equal(nowPlaying({state: 'stopping', visualization_id: 'fft'}, nameOf).canStop, false);
   const failed = nowPlaying({state: 'failed', visualization_id: null, last_visualization_id: 'sorts', last_error: 'boom'}, nameOf);
   assert.deepEqual([failed.name, failed.detail, failed.failedId, failed.canStop],

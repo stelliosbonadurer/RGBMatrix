@@ -1,4 +1,4 @@
-// The Color Driver page: set the shared colors of a running Music FFT, or make a theme with the
+// The Color Driver page: set the shared colors of a running Evolvi Music, or make a theme with the
 // same wheel (theme_maker.js). Color 1 comes from the color map, which is steered on the wheel
 // (ADR-0016), or from a theme, such as one of the saved ones the page lists.
 // What is picked on the wheel is a draft of the whole look, which one small command sends;
@@ -22,7 +22,7 @@ import {createField, h, poll, showBanner, showMessage, stamp} from './ui.js';
 const $ = id => document.getElementById(id);
 const all = selector => document.querySelectorAll(selector);
 const numberOf = part => part.slice(-1); // color2: 2
-const STOPPED = "Music FFT isn't running. Start it, and the display's colors show here.";
+const STOPPED = "Evolvi Music isn't running. Start it, and the display's colors show here.";
 // Live: one command at most this often, each a short move, so the panel follows evenly.
 const LIVE_MS = 100;
 const LIVE_SECONDS = 0.12;
@@ -365,7 +365,7 @@ $('previews').addEventListener('click', async event => {
   try {
     const theme = await maker.saveColors(stops);
     savedColor = theme.name;
-    $('saved-color-text').textContent = `Saved Color ${numberOf(color)} as ${theme.display_name}. Music FFT shows it from its next launch.`;
+    $('saved-color-text').textContent = `Saved Color ${numberOf(color)} as ${theme.display_name}. Evolvi Music shows it from its next launch.`;
     $('saved-color').hidden = false;
     say('');
   } catch (error) {
@@ -431,7 +431,7 @@ let waiting = null;
 let waitTimer = 0;
 const shared = () => ({...snapshot.structure.colors, ...waiting});
 const schemeOf = ({scheme, distance, complement, angles}) => ({scheme, distance, complement, angles});
-// A theme as the pickers name it: Music FFT's page has the same names.
+// A theme as the pickers name it: Evolvi Music's page has the same names.
 const nameOf = ({name}) => (fftThemes.isCustomName(name) ? maker.nameOf(name) : name);
 const sharedTheme = () => plainMetadata(snapshot.structure).find(theme => theme.name === shared().theme);
 
@@ -536,11 +536,11 @@ maker.setHost({
     window.scrollTo(0, 0); // to the wheel
   },
   useState(theme) {
-    if (!snapshot) return {text: 'Set as Color 1', disabled: true, why: "Music FFT isn't running."};
-    if (restarting) return {text: 'Restarting Music FFT…', disabled: true, why: ''};
+    if (!snapshot) return {text: 'Set as Color 1', disabled: true, why: "Evolvi Music isn't running."};
+    if (restarting) return {text: 'Restarting Evolvi Music…', disabled: true, why: ''};
     const isNow = themed() && shared().theme === theme.name && isLoaded(theme);
     return {text: isNow ? 'This is Color 1' : 'Set as Color 1', disabled: isNow || busy,
-      why: isLoaded(theme) ? '' : 'It is new or changed, so Music FFT has to restart to show it.'};
+      why: isLoaded(theme) ? '' : 'It is new or changed, so Evolvi Music has to restart to show it.'};
   },
   async use(theme) {
     if (!snapshot || busy || !theme) return;
@@ -548,7 +548,7 @@ maker.setHost({
       setSource({source: 'theme', theme: theme.name});
       return;
     }
-    if (!window.confirm(`Restart Music FFT to show ${fftThemes.displayName(theme)}? The panel is dark for some seconds. Its layers and settings stay.`)) return;
+    if (!window.confirm(`Restart Evolvi Music to show ${fftThemes.displayName(theme)}? The panel is dark for some seconds. Its layers and settings stay.`)) return;
     if (!await restartWith(theme.name)) $('message').scrollIntoView({block: 'center'});
   },
 });
@@ -569,8 +569,8 @@ async function restartWith(theme) {
     const {run_id: run} = await api.run('fft', before.parameters, document);
     for (const end = Date.now() + RESTART_MS; ;) {
       const status = await api.status().catch(() => null);
-      if (status?.state === 'failed') throw new Error(`Music FFT stopped: ${status.last_error || 'it gave no reason'}`);
-      if (status && String(status.run_id) !== String(run)) throw new Error('Music FFT was stopped or replaced meanwhile.');
+      if (status?.state === 'failed') throw new Error(`Evolvi Music stopped: ${status.last_error || 'it gave no reason'}`);
+      if (status && String(status.run_id) !== String(run)) throw new Error('Evolvi Music was stopped or replaced meanwhile.');
       const next = await api.runtime().catch(() => null);
       if (String(next?.run_id) === String(run)) {
         const colors = await api.runtimeColors();
@@ -579,10 +579,10 @@ async function restartWith(theme) {
         $('saved-color').hidden = true; // it says that a launch is needed
         break;
       }
-      if (Date.now() > end) throw new Error("Music FFT is starting, but its layers haven't loaded yet.");
+      if (Date.now() > end) throw new Error("Evolvi Music is starting, but its layers haven't loaded yet.");
       await new Promise(again_ => { setTimeout(again_, 300); });
     }
-    if (snapshot.structure.colors.theme !== theme) throw new Error("Music FFT couldn't load that theme.");
+    if (snapshot.structure.colors.theme !== theme) throw new Error("Evolvi Music couldn't load that theme.");
   }, () => { restarting = false; });
   if (!done) {
     snapshot = report = null; // whatever runs now
@@ -594,7 +594,7 @@ async function restartWith(theme) {
 
 // ---- What the layers have ---------------------------------------------------------------
 
-// The picker's names, as Music FFT's page has them, and the colors on the panel now.
+// The picker's names, as Evolvi Music's page has them, and the colors on the panel now.
 function themesOf(layerType) {
   const {structure} = snapshot;
   const themes = fftThemes.themeMetadata(structure, layerType);
@@ -723,7 +723,7 @@ async function working(task, answered = () => {}) {
     return true;
   } catch (error) {
     say(error.code === 'revision_conflict' || error.code === 'stale_run'
-      ? 'Music FFT was changed elsewhere meanwhile. This page shows it now; try again.' : error.message, 'error');
+      ? 'Evolvi Music was changed elsewhere meanwhile. This page shows it now; try again.' : error.message, 'error');
     return false;
   } finally {
     busy = false;
@@ -761,7 +761,7 @@ async function saveScene(event) {
   if (!saved) return;
   announceSaved('presets');
   $('scene-name').value = '';
-  say(`Saved ${name}. Load it under Scenes on Music FFT.`);
+  say(`Saved ${name}. Load it under Scenes on Evolvi Music.`);
 }
 
 // ---- Start -----------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 """Show a joining device on the panel over whatever is running, then put that back.
 
 One program owns the panel, so an alert is a short Network Watcher run in place of the
-current program, which is then relaunched with the same options (Music FFT with the
+current program, which is then relaunched with the same options (Evolvi Music with the
 layers it had, unsaved edits included). Any launch or stop made meanwhile wins: nothing
 is put back over it. Runs on its own thread, never on the scan thread.
 """

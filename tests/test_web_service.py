@@ -127,7 +127,7 @@ class FakeSupervisor:
         }
 
     def list_visualizations(self):
-        return [{"id": "fft", "name": "Music FFT", "parameters": []}]
+        return [{"id": "fft", "name": "Evolvi Music", "parameters": []}]
 
     def status(self):
         return {"state": "idle", "visualization_id": None}
@@ -308,7 +308,7 @@ class WebServiceTests(unittest.TestCase):
         self.assertIn('src="/static/js/telemetry.js"', body)
         self.assertEqual(headers["Content-Security-Policy"], PAGE_CONTENT_SECURITY_POLICY)
 
-        # fft-authoring-workflow D-012/D-036: the library page links back to Music FFT.
+        # fft-authoring-workflow D-012/D-036: the library page links back to Evolvi Music.
         status, headers, body = self.request_raw("/fft-library")
         self.assertEqual(status, 200)
         self.assertEqual(headers.get_content_type(), "text/html")

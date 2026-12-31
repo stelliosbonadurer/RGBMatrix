@@ -1,6 +1,6 @@
 # FFT panel check
 
-The check runs Music FFT on the deployed commit with real audio input and the real
+The check runs Evolvi Music on the deployed commit with real audio input and the real
 panel, for a bounded time, under telemetry. It then gates frame delivery, analysis
 freshness, callback rate, and throttling. It's the standard hardware proof for any
 FFT, audio, layer, backend, or data-plane change.

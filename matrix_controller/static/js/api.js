@@ -62,12 +62,12 @@ export const api = {
     request('PUT', filePath(visualizationId, name), {expected_revision: expectedRevision, document}),
   // Only clears a saved file the program can't use (D-047).
   removeProgramFile: (visualizationId, name) => request('DELETE', filePath(visualizationId, name)),
-  // `structure` (Music FFT only) is the layer structure to launch with (D-016).
+  // `structure` (Evolvi Music only) is the layer structure to launch with (D-016).
   run: (visualizationId, parameters, structure) =>
     request('POST', '/api/v1/run', structure === undefined
       ? {visualization_id: visualizationId, parameters}
       : {visualization_id: visualizationId, parameters, structure}),
-  // Music FFT (M5): the layer catalog while stopped (D-049), the running
+  // Evolvi Music (M5): the layer catalog while stopped (D-049), the running
   // snapshot, and structure.set.
   fftCatalog: () => request('GET', '/static/fft_catalog.json'),
   // Cellular automata's library patterns as RLE (cellular-automata D-025).
@@ -82,7 +82,7 @@ export const api = {
   // The color map's points (ADR-0016): read them, or move them with one command.
   runtimeColors: () => request('GET', '/api/v1/runtime/colors'),
   steerColors: (runId, command) => request('POST', '/api/v1/runtime/colors', {run_id: runId, command}),
-  // Music FFT presets saved on the Pi (D-063, D-071). Each change carries the
+  // Evolvi Music presets saved on the Pi (D-063, D-071). Each change carries the
   // revision the page last saw; a newer one answers 409.
   presets: () => request('GET', '/api/v1/presets'),
   preset: presetId => request('GET', presetPath(presetId)),

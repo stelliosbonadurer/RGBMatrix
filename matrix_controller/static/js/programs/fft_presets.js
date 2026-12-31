@@ -1,4 +1,4 @@
-// Music FFT scenes and saved layers on the page (web-control-refactor M5 slice 3:
+// Evolvi Music scenes and saved layers on the page (web-control-refactor M5 slice 3:
 // D-063, D-064, D-070–D-072). Pure, so node --test covers it;
 // fft_preset_controls.js draws it. The code says preset for either; people read
 // scene for a whole page and (saved) layer for one layer (quick-items D-001, D-002).

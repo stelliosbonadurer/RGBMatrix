@@ -1,4 +1,4 @@
-// Music FFT layer graph rules (web-control-refactor M5 slice 2), run by
+// Evolvi Music layer graph rules (web-control-refactor M5 slice 2), run by
 // tests/test_web_pages.py.
 import test from 'node:test';
 import assert from 'node:assert/strict';

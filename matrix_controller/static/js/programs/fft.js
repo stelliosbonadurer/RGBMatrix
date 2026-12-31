@@ -1,4 +1,4 @@
-// Music FFT page rules (web-control-refactor M5 slice 1, D-049–D-066). Pure, so
+// Evolvi Music page rules (web-control-refactor M5 slice 1, D-049–D-066). Pure, so
 // node --test covers it; fft_editor.js draws the page from it.
 //
 // A "structure" is the running snapshot's `structure` or the catalog file's

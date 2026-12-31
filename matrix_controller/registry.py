@@ -368,7 +368,7 @@ def build_default_registry(
             ),
             VisualizationSpec(
                 visualization_id="fft",
-                display_name="Music FFT",
+                display_name="Evolvi Music",
                 description="Real-time audio spectrum visualization.",
                 script_path=root / "my_programs" / "fft_program" / "main.py",
                 working_directory=root / "my_programs" / "fft_program",

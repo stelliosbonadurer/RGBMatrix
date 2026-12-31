@@ -1,6 +1,6 @@
 # FFT scenes
 
-A scene is the whole Music FFT page (output backend plus every layer and its settings)
+A scene is the whole Evolvi Music page (output backend plus every layer and its settings)
 saved by name in the controller's store. A user saves the current draft as a new
 scene, loads a saved scene back into the page, and finds it in the FFT Library.
 Loading only fills the page; nothing reaches the panel until the user launches.
@@ -16,7 +16,7 @@ Loading only fills the page; nothing reaches the panel until the user launches.
 
 ## How to get to it (user POV)
 
-- Music FFT page (`/programs/fft`), the Scenes panel: the scene picker, `Load`, `Save as new…`, `Save to <name>`, and the `More actions for this scene` menu.
+- Evolvi Music page (`/programs/fft`), the Scenes panel: the scene picker, `Load`, `Save as new…`, `Save to <name>`, and the `More actions for this scene` menu.
 - The FFT Library (`/fft-library`, or `Library` in the bar at the top), Scenes section.
 
 ## Driving it with rgbm-browser

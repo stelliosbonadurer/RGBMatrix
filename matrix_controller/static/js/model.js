@@ -277,7 +277,7 @@ export function runKey(status, programId) {
 }
 
 // The D-037 state table: what the top toggle and the bottom button do. `relaunch`
-// (Music FFT, D-062) says a running update must relaunch rather than go live.
+// (Evolvi Music, D-062) says a running update must relaunch rather than go live.
 export function buttonModel({status, programId, programName, otherName, dirty, matrixChanged, filesChanged = false, valid, pending, relaunch = false}) {
   const state = status?.state || 'unknown';
   const active = status?.visualization_id === programId;

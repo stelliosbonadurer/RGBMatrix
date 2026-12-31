@@ -1,4 +1,4 @@
-// Music FFT layer graph rules (web-control-refactor M5 slice 2, D-058–D-060).
+// Evolvi Music layer graph rules (web-control-refactor M5 slice 2, D-058–D-060).
 // Pure, so node --test covers it; fft_graph.js draws from it.
 //
 // projectionLayout is core.analysis_plan.projection_layout (D-023) in JavaScript,
