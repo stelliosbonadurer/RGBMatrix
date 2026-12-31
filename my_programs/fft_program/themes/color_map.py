@@ -135,6 +135,7 @@ class Look(NamedTuple):
     harmony: Harmony = Harmony()
     bottom_dim: float = 0.0  # how much darker the bars are at the bottom
     blend: Tuple[float, float, float] = EVEN
+    top_white: float = 1.0  # how far a white top goes from the bottom's color to white
 
 
 class State(NamedTuple):
@@ -169,8 +170,11 @@ def _clear(hue: float, other: float, way: str) -> float:
 
 
 def _top_shade(look: Look) -> Tuple[float, ...]:
-    """The top's strength and light: its own when free, else the bottom's, or white."""
-    return (0.0, 1.0) if look.top == WHITE else look.points[-1][1:]
+    """The top's strength and light: its own when free, else the bottom's, or on the way to white."""
+    strength, light = look.points[-1][1:]
+    if look.top != WHITE:
+        return strength, light
+    return strength * (1.0 - look.top_white), light + (1.0 - light) * look.top_white
 
 
 def at_rest(home: Look) -> State:
@@ -247,8 +251,8 @@ def sent_home(state: State, now: float, seconds: float, way: str) -> State:
 
 
 def _same_points(one: Look, other: Look) -> bool:
-    return (one.top, one.top_distance, one.bottom_dim, one.blend, len(one.points)) == (
-        other.top, other.top_distance, other.bottom_dim, other.blend, len(other.points)
+    return (one.top, one.top_distance, one.top_white, one.bottom_dim, one.blend, len(one.points)) == (
+        other.top, other.top_distance, other.top_white, other.bottom_dim, other.blend, len(other.points)
     ) and all(_near(a, b) for a, b in zip(one.points, other.points))
 
 
@@ -259,7 +263,7 @@ def carried_over(home: Look, previous: State, now: float) -> State:
     look = previous.look
     if not (_same_points(home, previous.home) or _same_points(home, look)):
         look = look._replace(points=home.points, top=home.top, top_distance=home.top_distance,
-                             bottom_dim=home.bottom_dim, blend=home.blend)
+                             top_white=home.top_white, bottom_dim=home.bottom_dim, blend=home.blend)
     if home.harmony not in (previous.home.harmony, look.harmony):
         look = look._replace(harmony=home.harmony)
     return go(previous, now, look, 0.0, CUT)._replace(home=home)

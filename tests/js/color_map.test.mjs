@@ -11,7 +11,7 @@ const {structure} = read('../../matrix_controller/static/fft_catalog.json');
 
 const point = (hue, strength = 1, light = 1) => ({hue, strength, light});
 const look = changes => ({points: [point(250)], top: 'same', top_distance: 50, scheme: 'neighbors', distance: 50,
-  complement: false, angles: [-50, 50, 180], bottom_dim: 0, blend: [0, 0.5, 1], ...changes});
+  complement: false, angles: [-50, 50, 180], bottom_dim: 0, blend: [0, 0.5, 1], top_white: 1, ...changes});
 const near = (value, expected, by, message) => assert.ok(Math.abs(value - expected) <= by, `${message}: ${value} for ${expected}`);
 
 test('the wheel has the panel\'s colors', () => {
@@ -148,6 +148,7 @@ test('names say the hue, the strength, and the light', () => {
   assert.equal(map.nameOf(point(55, 0.3, 0.5)), 'deep soft orange');
   assert.equal(map.nameOf(point(55, 0)), 'white');
   assert.equal(map.describe(look({top: 'white'})), 'blue to white · Adjacent');
+  assert.equal(map.describe(look({top: 'white', top_white: 0.6})), 'blue to soft blue · Adjacent');
   assert.equal(map.describe(look({top: 'opposite', scheme: 'triad'})), 'blue to orange · Triad');
 });
 

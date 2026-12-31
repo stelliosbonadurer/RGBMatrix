@@ -128,6 +128,7 @@
    ],
    "top": "same",
    "top_distance": 50.0,
+   "top_white": 1.0,
    "blend": [
     0.0,
     0.5,
@@ -3739,6 +3740,7 @@
      ],
      "top": "same",
      "top_distance": 50.0,
+     "top_white": 1.0,
      "blend": [
       0.0,
       0.5,

@@ -74,9 +74,21 @@ export default async function ({ page, step, check, api, freshPage, base, run })
   });
 
   await step("library lists the scene", async () => {
-    // Leaving the edited FFT page raises the beforeunload leave guard; the runner
-    // accepts it and logs it in journey.log.
-    await page.goto(base + "/fft-library", { waitUntil: "networkidle" });
+    // The bar at the top stays while the page scrolls. Leaving the edited FFT page asks
+    // first; the runner accepts it and logs it in journey.log.
+    const nav = page.getByRole("navigation", { name: "Music FFT" });
+    const current = () => nav.locator("[aria-current=page]").textContent();
+    check((await current()) === "Layers", `Music FFT is ${await current()}`);
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    check((await nav.boundingBox()).y === 0, `the bar is at ${(await nav.boundingBox()).y}`);
+    check((await page.locator('a[href="/fft-library"]').count()) === 1, "another link to the library");
+    await nav.getByRole("link", { name: "Colors" }).click();
+    await page.waitForURL("**/color-driver");
+    check((await current()) === "Colors", `the Color Driver is ${await current()}`);
+    await nav.getByRole("link", { name: "Library" }).click();
+    await page.waitForURL("**/fft-library");
+    await page.waitForLoadState("networkidle");
+    check((await current()) === "Library", `the library is ${await current()}`);
     const region = page.getByRole("region", { name: "Scenes" });
     const group = region.getByRole("group", { name: "Saved scenes" });
     // Category level only: each scene card inside is also a <details>.

@@ -88,6 +88,7 @@ const el = {
 
 const programId = decodeURIComponent(location.pathname.split('/')[2]);
 const extension = EXTENSIONS[programId] || null;
+document.getElementById('music-nav').hidden = programId !== 'fft';
 
 let programs = [];
 let program = null;

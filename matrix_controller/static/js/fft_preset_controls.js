@@ -151,9 +151,7 @@ export function createPresetControls(host) {
   const line = h('section', {className: 'panel preset-panel', 'aria-labelledby': `fft-presets-${number}`},
     h('div', {className: 'section-head'},
       h('h2', {className: 'section-title', id: `fft-presets-${number}`}, 'Scenes'),
-      h('span', {className: 'section-hint'}, 'saved on the Pi · Load fills the page, nothing is sent'),
-      // D-036: same tab; the leave guard (D-038) asks before unsent edits go.
-      h('a', {className: 'library-link', href: '/fft-library'}, 'FFT Library ›')),
+      h('span', {className: 'section-hint'}, 'saved on the Pi · Load fills the page, nothing is sent')),
     h('div', {className: 'preset-row'}, pickerButton, loadButton, menu),
     pickerPanel,
     description,

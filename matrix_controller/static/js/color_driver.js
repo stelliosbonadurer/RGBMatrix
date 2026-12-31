@@ -95,8 +95,8 @@ function drawMarks() {
   }
   shown.points.forEach((point, index) => marks.push(
     mark(onDisc(point), 'mark-now', 11, map.colorOf(point), free() ? '1T'[index] : '')));
-  // White has no place on the ring: its dot is only on the disc, and stays there.
-  if (shown.top === 'white') marks.push(mark(onDisc(map.topPoint(shown)), 'mark-part', 9, [255, 255, 255], 'T'));
+  // A white top keeps the bottom's hue: its dot is only on the disc, as far as it is white.
+  if (shown.top === 'white') marks.push(mark(onDisc(map.topPoint(shown)), 'mark-part', 9, map.colorOf(map.topPoint(shown)), 'T'));
   if (some || draft) marks.push(...runningMarks());
   wheel.draw(marks);
   wheel.paint(Math.round(shown.points[free() ? chosen : 0].hue) % 360);
@@ -154,7 +154,8 @@ function drag({x, y}) {
 const same = (one, other) => JSON.stringify(one) === JSON.stringify(other);
 
 function pick(next) {
-  draft = same(next, report.look) ? null : next;
+  // While a command is on its way, the report is of before it: the old look is a pick then.
+  draft = !busy && !streaming && same(next, report.look) ? null : next;
   keep();
   if (live()) stream();
   else preview();
@@ -237,6 +238,8 @@ const SLIDERS = {
     write: value => map.withShade(look(), chosen, {strength: value / 100})},
   light: {label: 'Light', min: map.LIGHT_MIN * 100, max: 100, read: () => Math.round(point().light * 100), text: value => `${value} %`,
     write: value => map.withShade(look(), chosen, {light: value / 100})},
+  white: {label: 'White at the top', min: 10, max: 100, host: 'dim-host', shown: () => look().top === 'white',
+    read: () => Math.round(look().top_white * 100), text: value => `${value} %`, write: value => ({...look(), top_white: value / 100})},
   dim: {label: 'Darker at the bottom', max: 60, host: 'dim-host', read: () => Math.round(look().bottom_dim * 100),
     text: value => (value ? `${value} %` : 'off'), write: value => ({...look(), bottom_dim: value / 100})},
   distance: {label: 'Distance of the colors', min: map.DISTANCE[0], max: map.DISTANCE[1], shown: () => map.hasDistance(look()),

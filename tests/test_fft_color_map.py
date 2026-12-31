@@ -59,6 +59,7 @@ def vectors() -> dict:
         "previews": [[look_settings(look), list(preview(look).values())] for look in (
             one(BLUE), two((177.0, 1.0, 0.74), (40.0, 0.6, 1.0)),
             Look(((177.0, 1.0, 0.74),), WHITE, 50.0, chosen, 0.33, (0.464, 0.732, 1.0)),
+            Look(((177.0, 1.0, 0.74),), WHITE, top_white=0.4),
             Look(((20.0, 0.8, 0.9),), NEIGHBORS, -40.0, Harmony(TRIAD, 30.0, True), 0.0, (0.1, 0.3, 0.8)))],
         "turned": [[list(rgb), turn, list(turned(rgb, turn))] for rgb in shown for turn in (0.0, 50.0, -130.0)],
     }
@@ -199,6 +200,7 @@ BAD_LOOKS = (
     ({"top": FREE}, "points"), ({"top": FREE, "points": [_POINT] * 3}, "points"),
     ({"top": "family"}, "top"), ({"top": []}, "top"), ({"top_distance": 91}, "top_distance"),
     ({"bottom_dim": 0.7}, "bottom_dim"), ({"bottom_dim": True}, "bottom_dim"),
+    *(({"top_white": white}, "top_white") for white in (1.1, -0.1, None, True)),
     *(({"blend": blend}, "blend") for blend in (None, [], [0, 1], [0, 0.5, 1.1], [0.6, 0.5, 1], [0, "a", 1], 0.5)),
     ({"scheme": "same"}, "scheme"), ({"distance": "9"}, "distance"), ({"complement": 1}, "complement"),
     ({"angles": [0, 0]}, "angles"), ({"angles": [0, 0, 181]}, "angles"), ({"angles": None}, "angles"),
@@ -265,6 +267,25 @@ class LayerTests(unittest.TestCase):
             self.assertAlmostEqual(middle[0, 0, 0] / one[0, 0, 0], 0.8, 1)
             self.assertAlmostEqual(last[0, 0, 0] / one[0, 0, 0], 0.6, 1)
             np.testing.assert_allclose(last[-1], one[-1], atol=0.01)
+
+    def test_a_white_top_goes_only_as_far_as_asked_and_glides(self) -> None:
+        plan = self.commit(self.layer("a", COLOR1), top=WHITE)
+        theme = plan.layers[0].presentation_state.visualizer.theme
+        self.frame(plan, 0.0)
+        bottom, white = theme.get_color(0.0), theme.get_color(1.0)
+        self.assertEqual(white, (255, 255, 255))
+        self.steer(plan, 2, "around", top="white", top_white=0.5)
+        strengths = []
+        for now in (0.0, 1.0, 2.0):
+            self.frame(plan, now)
+            strengths.append(color_map.point_of(theme.get_color(1.0))[1])
+        self.assertEqual(strengths, sorted(strengths))
+        np.testing.assert_allclose(strengths[1:], (0.25, 0.5), atol=0.04)  # the color table's steps
+        self.assertEqual(theme.get_color(0.0), bottom)
+        # A home with another share of white is a change that someone made there.
+        home = one(BLUE, top=WHITE, top_white=0.5)
+        state = color_map.at_rest(home)
+        self.assertEqual(color_map.carried_over(home._replace(top_white=0.8), state, 1.0).look.top_white, 0.8)
 
     def test_the_blend_leaves_both_ends_solid_and_crosses_over_at_its_middle(self) -> None:
         plan = self.commit(*(self.layer(part, part) for part in PART_NAMES), top=WHITE, scheme=TETRAD)
@@ -393,7 +414,7 @@ class LayerTests(unittest.TestCase):
 
 class OldDocumentTests(unittest.TestCase):
     def test_colors_from_before_the_newer_settings_still_load(self) -> None:
-        old = {name: value for name, value in default_shared_colors().items() if name not in ("bottom_dim", "blend")}
+        old = {name: value for name, value in default_shared_colors().items() if name not in ("bottom_dim", "blend", "top_white")}
         self.assertEqual(_Runtime().document([], colors=old).colors, default_shared_colors())
 
 

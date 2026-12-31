@@ -25,7 +25,8 @@ its journey has its own runner with a stand-in.
 
 ## How to get to it (user POV)
 
-- Music FFT, Display colors section, `Color Driver ›`.
+- `Colors` in the bar at the top of every Music FFT page, or `Open the Color Driver ›` in its
+  Display colors section.
 
 ## Driving it
 

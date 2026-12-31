@@ -187,8 +187,20 @@ export default async function (ctx) {
     await go.filter({ hasText: / to white · Triad/ }).click();
     await until("the white top", (r) => r.look.top === "white" && r.top.to.strength === 0);
     await legend("Color 1, top of the bars");
+    const white = page.getByLabel("White at the top");
+    check((await white.inputValue()) === "100", "it isn't all white at first");
+    await white.fill("60");
+    check(await go.filter({ hasText: / to soft /}).isVisible(), await go.textContent());
+    await go.click();
+    const { preview, look: { points: [bottom] } } = await until("a top that is partly white", (r) =>
+      r.look.top_white === 0.6 && Math.abs(r.top.to.strength - r.look.points[0].strength * 0.4) < 0.001);
+    check(Math.min(...preview.color1.at(-1).color) < 250 && bottom.strength > 0.5, JSON.stringify(preview.color1.at(-1)));
+    await white.fill("100");
+    await go.click();
+    await until("all white again", (r) => r.look.top_white === 1);
     await page.setViewportSize({ width: 340, height: 700 });
     await radio("top", "opposite").check();
+    check(!(await white.isVisible()), "its slider shows without a white top");
     await radio("scheme", "neighbors").check();
     const bar = await page.locator("#go-bar").boundingBox();
     const [wide, high, seen] = await page.evaluate(() => [document.documentElement.scrollWidth, innerHeight, innerWidth]);

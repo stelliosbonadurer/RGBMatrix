@@ -130,7 +130,7 @@ def default_shared_colors() -> dict[str, object]:
     return {
         "source": FROM_THEME, "theme": "ocean",
         "points": [{"hue": 250.0, "strength": 1.0, "light": 1.0}],
-        "top": SAME, "top_distance": DISTANCE, "blend": list(EVEN), "bottom_dim": 0.0,
+        "top": SAME, "top_distance": DISTANCE, "top_white": 1.0, "blend": list(EVEN), "bottom_dim": 0.0,
         "scheme": NEIGHBORS, "distance": DISTANCE, "complement": False, "angles": list(ANGLES),
         **ROTATION_DEFAULTS, "rotation_themes": [],
     }
@@ -138,8 +138,8 @@ def default_shared_colors() -> dict[str, object]:
 
 SHARED_COLOR_NAMES = frozenset(default_shared_colors())
 # What can be steered while the colors come from the map, together a ``Look``.
-LOOK_NAMES = ("points", "top", "top_distance", "blend", "bottom_dim", "scheme", "distance", "complement", "angles")
-_PLACED = ("points", "top", "top_distance", "blend", "bottom_dim", "angles")  # of those, what has no field
+LOOK_NAMES = ("points", "top", "top_distance", "top_white", "blend", "bottom_dim", "scheme", "distance", "complement", "angles")
+_PLACED = ("points", "top", "top_distance", "top_white", "blend", "bottom_dim", "angles")  # of those, what has no field
 
 
 def shared_colors_descriptor() -> dict[str, object]:
@@ -193,7 +193,7 @@ def normalize_shared_colors(value: Mapping[str, object]) -> dict[str, object]:
 
     if not isinstance(value, Mapping):
         raise LayerSettingsError("colors must be an object")
-    settings = {"bottom_dim": 0.0, "blend": list(EVEN), **value}  # scenes from before these lack them
+    settings = {"top_white": 1.0, "bottom_dim": 0.0, "blend": list(EVEN), **value}  # scenes from before these lack them
     exact_fields(settings, SHARED_COLOR_NAMES, "colors")
     if not isinstance(settings["source"], str) or settings["source"] not in SOURCES:
         raise LayerSettingsError("source must be one of " + ", ".join(SOURCES), field="source")
@@ -219,6 +219,7 @@ def check_look(settings: dict[str, object]) -> None:
     for name in ("distance", "top_distance"):
         settings[name] = number_setting(settings, name, -DISTANCE_MAX, DISTANCE_MAX)
     settings["bottom_dim"] = number_setting(settings, "bottom_dim", 0.0, DIM_MAX)
+    settings["top_white"] = number_setting(settings, "top_white", 0.0, 1.0)
     blend = settings["blend"]
     if not isinstance(blend, list) or len(blend) != len(EVEN):
         raise LayerSettingsError(f"blend must be a list of {len(EVEN)} numbers", field="blend")
@@ -241,7 +242,7 @@ def harmony_of(settings: Mapping[str, Any]) -> Harmony:
 def look_of(settings: Mapping[str, Any]) -> Look:
     points = tuple((point["hue"], point["strength"], point["light"]) for point in settings["points"])
     return Look(points, settings["top"], settings["top_distance"], harmony_of(settings),
-                settings["bottom_dim"], tuple(settings["blend"]))
+                settings["bottom_dim"], tuple(settings["blend"]), settings["top_white"])
 
 
 def look_settings(look: Look) -> dict[str, object]:
@@ -249,7 +250,7 @@ def look_settings(look: Look) -> dict[str, object]:
 
     harmony = look.harmony
     return {"points": [point_report(point) for point in look.points], "top": look.top,
-            "top_distance": look.top_distance, "blend": list(look.blend), "bottom_dim": look.bottom_dim,
+            "top_distance": look.top_distance, "top_white": look.top_white, "blend": list(look.blend), "bottom_dim": look.bottom_dim,
             "scheme": harmony.scheme, "distance": harmony.distance,
             "complement": harmony.complement, "angles": list(harmony.angles)}
 

@@ -110,6 +110,32 @@ h1, h2, p { margin: 0; }
 .back-link { color: var(--text); }
 .topbar-link:hover, .back-link:hover { color: var(--cyan); }
 
+/* The pages of Music FFT. It stays at the top, as the action bar does at the bottom. */
+.music-nav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0 max(var(--gutter), calc((100% - 44rem) / 2 + var(--gutter)));
+  border-bottom: 1px solid var(--line-strong);
+  background: rgb(9 11 18 / 94%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.music-nav > * {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  font-weight: 650;
+  text-decoration: none;
+}
+.music-nav > a:hover { color: var(--text); }
+.music-nav > [aria-current] { border-color: var(--cyan); color: var(--cyan); }
+html:has(.music-nav:not([hidden])) { scroll-padding-top: 58px; }
+
 /* ---- Page and panels ------------------------------------------------------ */
 
 .page {

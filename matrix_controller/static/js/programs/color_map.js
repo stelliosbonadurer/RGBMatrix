@@ -184,8 +184,11 @@ export function topAngle({top, top_distance: distance, points}) {
   return {same: 0, white: 0, neighbors: distance, opposite: 180}[top];
 }
 
-export const topPoint = look => look.points[1] || {...look.points[0], ...(look.top === 'white' ? {strength: 0, light: 1} : {}),
-  hue: wrap(look.points[0].hue + topAngle(look))};
+// A white top is `top_white` of the way from the bottom's color to white.
+const whitened = ({strength, light}, part) => ({strength: strength * (1 - part), light: light + (1 - light) * part});
+export const topPoint = look => look.points[1] || {...look.points[0],
+  ...(look.top === 'white' ? whitened(look.points[0], look.top_white) : {}), hue: wrap(look.points[0].hue + topAngle(look))};
+
 // ---- Where up the bars the bottom's color goes over into the top's --------------------------
 // `blend`: only the bottom's up to the first place, only the top's from the last, and halfway
 // between them at the second.

@@ -110,8 +110,8 @@ Why it works this way: [ADR-0015](../../../docs/decisions/0015-shared-colors.md)
 
 ### Color Driver
 
-Instead of a theme, the shared colors can come from a **color map**. Open **Color Driver**
-from the Display colors section while Music FFT runs, and turn the map on.
+Instead of a theme, the shared colors can come from a **color map**. Open **Colors**
+in the bar at the top while Music FFT runs, and turn the map on.
 
 - **Wheel:** the ring has the hues, with a dot for each color (1 to 4), and T for the top of
   Color 1's bars; a legend under the wheel names them. The disc has the shade of all of them: softer to
@@ -127,6 +127,8 @@ from the Display colors section while Music FFT runs, and turn the map on.
 - **Scheme** and **Top of the bars** are chosen the same way. The top can be the same color, fade to
   white, follow the bottom in a scheme, or be free, with a color and shade of its own. The scheme
   turns bottom and top together for the other colors.
+- **White at the top**, with a white top, says how white it gets, from 10 to 100 %. Less leaves
+  it a paler and brighter color of the bottom's hue.
 - **Darker at the bottom** dims the foot of the bars, up to 60 %. Off, a bar has its dot's color all the
   way down.
 - **Transition:** what you pick waits for the button. Choose a time and a way: Around goes
@@ -188,7 +190,7 @@ peaks included, and can't brighten them past the theme's own.
 Custom themes are FFT's program config file, saved by the web service on the Pi
 (`<state directory>/program-files/fft.themes.json`). Make them on the **Color Driver** page
 (`/color-driver`) under **A theme**, on the same wheel that steers the display. Music FFT need
-not run. Its page's **Custom themes** section and the FFT Library link there. The API is
+not run. Its page's **Custom themes** section and the Library link there. The API is
 `GET`/`PUT /api/v1/programs/fft/files/themes`.
 
 - **Start** with a new theme, a copy of any theme made of color stops (themes drawn by code can't

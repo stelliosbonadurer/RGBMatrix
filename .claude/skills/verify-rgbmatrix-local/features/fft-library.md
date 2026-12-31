@@ -16,8 +16,8 @@ reach the store at once, and built-ins are read-only.
 
 ## How to get to it (user POV)
 
-- `FFT Library ›` in the Music FFT Scenes panel, or open `/fft-library`.
-- `‹ Music FFT` returns to the FFT page.
+- `Library` in the bar at the top of every Music FFT page, or open `/fft-library`.
+- `Layers` in the same bar returns to the FFT page.
 
 ## Driving it with rgbm-browser
 

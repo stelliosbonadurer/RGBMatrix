@@ -28,6 +28,8 @@ export default async function (ctx) {
   await step("the section says that no layer uses it", async () => {
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
     check((await summary()) === "ocean · Adjacent · not used", `summary ${await summary()}`);
+    const marker = colors.locator("> summary .changed-marker");
+    check(!(await marker.isVisible()), "it says that something changed");
     await colors.locator("summary").first().click();
     check(await colors.locator(".note").isVisible(), "the hint isn't shown");
     check(!(await field("rotation_themes").isVisible()), "the list shows while rotation is off");
@@ -91,6 +93,7 @@ export default async function (ctx) {
     check(names.includes("warm") && !names.some((name) => name.startsWith("display_")), `offers ${names}`);
     await pick(colors, "warm");
     await field("scheme").locator("select").selectOption("opposite");
+    check(await colors.locator("> summary .changed-marker").isVisible(), "no mark for the change");
     await field("rotation_enabled").locator("input").check();
     await field("rotation_themes").getByRole("button", { name: "+ Add themes" }).click();
     const box = field("rotation_themes").locator('input[value="forest"]');

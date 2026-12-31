@@ -19,7 +19,7 @@ structure documents, which compile a new plan and change the revision for every 
   tetrad, or free, with a **distance** in degrees; a negative one mirrors the scheme. Adjacent
   and triad can add the opposite. The top color has the same kinds of rule: same, adjacent,
   triad, opposite, or free. Only a free top has a point of its own. It can also be white
-  (the user's wish after seeing the panel).
+  (the user's wish after seeing the panel), as far as `top_white` says: all the way at first.
 - Four-color schemes need a fourth part (`display_color_4`). A scheme with fewer colors repeats its
   last. Themes use the schemes too, not only the map.
 - **Every color is Color 1 turned**: both ends of its bars, at the same strength and light, so

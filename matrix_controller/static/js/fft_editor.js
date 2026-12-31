@@ -334,7 +334,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     }
     const count = draft.layers.filter(layer => colorRules.takesPart(layer, info)).length;
     colorsNote.hidden = count > 0;
-    colorsMarker.hidden = sameJson(baseline.colors, draft.colors);
+    colorsMarker.hidden = Object.keys(draft.colors).every(name => sameJson(baseline.colors?.[name], draft.colors[name]));
     colorsSummary.textContent = colorRules.colorsSummary(draft.colors, info, count, themeLabel);
   }
 

@@ -544,8 +544,9 @@ On the Music FFT page:
 
 ### FFT Library
 
-**FFT Library ›** in the Scenes panel opens `/fft-library` in the same tab (with
-unsent edits, the page asks before leaving); **‹ Music FFT** goes back. The library
+The bar at the top of the Music FFT pages has **Layers** (the main page), **Colors** (the
+Color Driver), and **Library**, which opens `/fft-library`. With unsent edits, the main page
+asks before leaving. The library
 lists, each in categories that open and close on their own:
 
 - **Scenes**: the built-in Default, then every saved scene;
