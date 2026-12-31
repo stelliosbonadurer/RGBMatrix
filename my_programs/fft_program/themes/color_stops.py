@@ -53,18 +53,23 @@ def build_lut(
 ) -> Tuple[RGB, ...]:
     """Interpolate stops linearly in RGB into ``size`` boosted colors."""
     table = []
-    segment = 0
+    segment = -1
+    end = -1.0
+    last = len(stops) - 2
     for index in range(size):
         ratio = index / (size - 1)
-        while segment < len(stops) - 2 and ratio > stops[segment + 1][0]:
+        if segment < 0 or (ratio > end and segment < last):
             segment += 1
-        (start, low), (end, high) = stops[segment], stops[segment + 1]
-        span = end - start
+            while segment < last and ratio > stops[segment + 1][0]:
+                segment += 1
+            (start, (r0, g0, b0)), (end, (r1, g1, b1)) = stops[segment], stops[segment + 1]
+            span = end - start
         t = 0.0 if span <= 0.0 else min(1.0, max(0.0, (ratio - start) / span))
-        table.append(tuple(
-            min(255, int(int(a + (b - a) * t) * brightness_boost))
-            for a, b in zip(low, high)
-        ))
+        # Written out for each channel: colors that move with the music build tables all the time.
+        r = int(int(r0 + (r1 - r0) * t) * brightness_boost)
+        g = int(int(g0 + (g1 - g0) * t) * brightness_boost)
+        b = int(int(b0 + (b1 - b0) * t) * brightness_boost)
+        table.append((r if r < 255 else 255, g if g < 255 else 255, b if b < 255 else 255))
     return tuple(table)
 
 

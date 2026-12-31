@@ -10,6 +10,7 @@ import {createQuickChange} from './fft_quick_change.js';
 import {createThemeList, createThemePicker} from './fft_theme_picker.js';
 import {announceSaved} from './fft_saved_assets.js';
 import {CENTER, DISC, RING_IN, createWheel, dial, isNear, mark, onDisc, onRing, svg} from './color_wheel.js';
+import {createMusic} from './color_music.js';
 import * as map from './programs/color_map.js';
 import {descriptorFor, isShown, lockedNames, settingParameter} from './programs/fft.js';
 import {colorsDescriptor, layerThemes, partThemes, plainChoices, plainMetadata, takesPart} from './programs/fft_colors.js';
@@ -69,9 +70,11 @@ function handles() {
 // Whether the bars' top has a dot of its own. White's is only on the disc.
 const hasTop = list => look().top === 'white' || list.some(([name]) => name === 'top');
 
-// Where the panel's colors are now, while they aren't where the dots are.
+// Where the panel's colors are now, with what the music does, while they aren't where the dots are.
 function runningMarks() {
-  const [bottom, top, turns] = moves().map(move => map.moveAt(move, elapsedOf(move)).at);
+  const shift = music.shiftNow();
+  const [first, last, turns] = moves().map(move => map.moveAt(move, elapsedOf(move)).at);
+  const [bottom, top] = [map.shifted(first, shift), map.shifted(last, shift)];
   const dot = (hue, track) => mark(onRing(hue, track), 'mark-running', 5, map.colorAt(hue, 1));
   return [...turns.filter(turn => map.wrap(turn) !== 0).map(turn => dot(bottom.hue + turn, PART_TRACK)),
     dot(top.hue, POINT_TRACK), dot(bottom.hue, POINT_TRACK),
@@ -82,7 +85,7 @@ function drawMarks() {
   cancelAnimationFrame(drawing);
   if (report?.source !== 'map' || !steers()) return;
   const shown = look();
-  const some = moves().some(moving);
+  const some = moves().some(moving) || music.gliding();
   const list = handles();
   const two = hasTop(list);
   const marks = list.map(([, hue]) => {
@@ -100,7 +103,8 @@ function drawMarks() {
     mark(onDisc(point), 'mark-now', 11, map.colorOf(point), free() ? '1T'[index] : '')));
   // A white top keeps the bottom's hue: its dot is only on the disc, as far as it is white.
   if (shown.top === 'white') marks.push(mark(onDisc(map.topPoint(shown)), 'mark-part', 9, map.colorOf(map.topPoint(shown)), 'T'));
-  if (some || draft) marks.push(...runningMarks());
+  if (moves().some(moving) || draft) marks.push(...runningMarks());
+  else if (music.isOn()) marks.unshift(...runningMarks()); // under the dots, which they seldom leave far
   wheel.draw(marks);
   wheel.paint(Math.round(shown.points[free() ? chosen : 0].hue) % 360);
   drawNow();
@@ -119,7 +123,7 @@ function explain() {
     ...list.filter(([, , track]) => track === PART_TRACK).map(([name, hue]) =>
       [[{rgb: map.colorOf({...bottom, hue}), label: numberOf(name)}], `Color ${numberOf(name)}`]),
     ...(free() ? [] : [[[{rgb: map.colorOf(bottom)}], 'Shade of all of them']]),
-    ...(draft || moves().some(moving) ? [[[{rgb: map.colorOf(report.bottom.to), small: true}], 'On the panel now']] : []),
+    ...(draft || music.isOn() || moves().some(moving) ? [[[{rgb: map.colorOf(report.bottom.to), small: true}], 'On the panel now']] : []),
   ]);
 }
 
@@ -291,7 +295,7 @@ function buildDials() {
 const lineColors = () => (themed()
   ? Object.fromEntries(map.partStops({...shared(), source: 'theme'}, sharedTheme()?.badge || [])
     .map((stops, index) => [`color${index + 1}`, stops]))
-  : (draft && draftPreview?.colors) || report.preview);
+  : (draft && draftPreview?.colors) || (!draft && report.shown) || report.preview);
 const percent = place => String(Number((place * 100).toFixed(1)));
 
 const COLORS = ['color1', ...map.PARTS];
@@ -467,11 +471,16 @@ $('saved-color-open').addEventListener('click', () => {
   if (maker.openTheme(savedColor)) setMode('theme');
 });
 
+// ---- The music's part --------------------------------------------------------------------
+
+const music = createMusic({change: setShared, freeze: on => steer({do: 'freeze', on})});
+
 // ---- Drawing the page ------------------------------------------------------------------
 
 function refresh() {
   const on = report?.source === 'map';
-  $('driver').hidden = $('match').hidden = !snapshot;
+  $('driver').hidden = $('music').hidden = $('match').hidden = !snapshot;
+  if (!snapshot) $('freeze').hidden = true;
   maker.drawUse();
   if (steers()) {
     $('live-row').hidden = !on;
@@ -489,6 +498,7 @@ function refresh() {
   $('fine-tune').hidden = !on && !map.hasDistance(look());
   drawSource();
   const shown = look();
+  music.draw(shared(), report, shown.points[0].strength);
   if (!free()) chosen = 0;
   for (const [name, {read, text, shown: isVisible}] of Object.entries(SLIDERS)) {
     const value = read();
@@ -506,7 +516,7 @@ function refresh() {
   $('go-bar').hidden = !on || !draft || live() || !steers();
   $('go').disabled = $('undo').disabled = busy;
   $('go').textContent = draft ? `Transition: ${map.describe(draft)}` : '';
-  for (const button of all('[data-nudge], #home, #save')) button.disabled = busy;
+  for (const button of all('[data-nudge], #home, #save, #freeze')) button.disabled = busy;
   drawLines();
   drawLayers();
   drawMarks();
@@ -903,7 +913,7 @@ function setMode(mode, linked) {
   $('theme').hidden = !making;
   $('display').hidden = making;
   $('theme-others').hidden = !making;
-  $('live-row').hidden = $('go-bar').hidden = true;
+  $('live-row').hidden = $('go-bar').hidden = $('freeze').hidden = true;
   if (making) maker.show(wheel, linked);
   else {
     wheel.take(steering);
@@ -949,6 +959,11 @@ async function start() {
   setMode(linked ? 'theme' : 'display', linked);
   await load();
   if (!linked && !snapshot) setMode('theme'); // nothing runs to be steered
-  poll(1000, load);
+  // More often while the music moves the colors, for the meters and the lines.
+  let ticks = 0;
+  poll(250, async () => {
+    ticks += 1;
+    if (ticks % 4 === 0 || music.isListening()) await load();
+  });
 }
 start();

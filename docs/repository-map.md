@@ -70,6 +70,7 @@ my_programs/fft_program/
 │   ├── clock_layer.py      clock layer type: time of day with format, zone, size, and placement
 │   ├── album_art_layer.py  album-art layer type: the playing song's cover, one SetImage per frame
 │   ├── album_palette.py    the album themes' colors, from one cover (OKLab clusters)
+│   ├── color_motion.py     how the music shifts the color map: loudness and tone
 │   ├── note_colors.py      the note themes' colors, from one 12-value notes reading per plan
 │   ├── song_finder.py      when to look a song up, the finder thread, and the helper process's owner
 │   ├── song_helper.py      the helper process: ShazamIO and the cover download, run from /opt's Python

@@ -30,6 +30,13 @@ test('a color finds the same place on the page as on the panel', () => {
   }
 });
 
+test('the music shifts a point on the page as on the panel', () => {
+  for (const [[hue, strength, light], [turn, part], expected] of vectors.shifted) {
+    const at = map.shifted(point(hue, strength, light), {hue: turn, strength: part});
+    [at.hue, at.strength, at.light].forEach((value, index) => near(value, expected[index], 1e-5, `${hue} ${turn}`));
+  }
+});
+
 test('a point and the turns move on the page as they do on the panel', () => {
   const move = {from: point(10, 0.2, 0.5), to: point(190), seconds: 4};
   for (const [way, now, expected] of vectors.moves) {

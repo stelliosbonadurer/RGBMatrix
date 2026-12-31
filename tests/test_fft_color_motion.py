@@ -1,0 +1,280 @@
+"""The music moves the color map (ADR-0017): what is heard, and what it does to the colors."""
+
+from __future__ import annotations
+
+import unittest
+
+try:
+    import numpy as np
+except ModuleNotFoundError as exc:
+    raise unittest.SkipTest("color motion tests require NumPy") from exc
+
+# First: it imports the FFT core with a stand-in for sounddevice.
+from tests.test_fft_layer_analysis import _Runtime, _test_input  # noqa: E402
+from tests.test_fft_shared_colors import apart  # noqa: E402
+from color_steering import SteeringReport, apply_steering, parse_steering  # noqa: E402
+from core.color_motion import COLUMNS, HUE_SHIFT, STRENGTH_SHIFT, Hearing  # noqa: E402
+from core.shared_colors import MUSIC_DEFAULTS, default_shared_colors, look_settings, preview  # noqa: E402
+from structural_control import StructuralValidationError  # noqa: E402
+from themes import color_map  # noqa: E402
+from themes.parts import COLOR1, COLOR2  # noqa: E402
+
+RATE = 44_100
+STEP = 1 / 30
+
+
+def music(seconds: float, gain: float = 1.0, bright: float = 0.0, start: float = 0.0) -> np.ndarray:
+    """A chord, a kick on every beat at 120 BPM, and with ``bright`` more of the high partials."""
+    t = start + np.arange(round(seconds * RATE)) / RATE
+    slope = 1.5 - bright
+    chord = sum(np.sin(2 * np.pi * note * partial * t) / partial**slope
+                for note in (110.0, 138.6, 164.8) for partial in range(1, 30))
+    beat = t % 0.5
+    kick = np.sin(2 * np.pi * 55 * beat) * np.exp(-beat / 0.08)
+    return (gain * (0.03 * chord + 0.2 * kick)).astype(np.float32)
+
+
+def levels(db: float, place: float = 6.0) -> list[float]:
+    """The same sound in all columns, but tilted round ``place``."""
+    shape = np.exp(-0.5 * ((np.arange(COLUMNS) - place) / 2.0) ** 2)
+    return (10 ** (db / 20) * shape / np.linalg.norm(shape)).tolist()
+
+
+class HearingTests(unittest.TestCase):
+    def hear(self, hearing, seconds, *args) -> list[tuple[float, float]]:
+        return [hearing.hear(levels(*args), STEP) for _ in range(round(seconds / STEP))]
+
+    def test_a_steady_sound_is_no_change_from_the_first_moment(self) -> None:
+        heard = self.hear(Hearing(), 20, -30.0)
+        np.testing.assert_allclose(heard, 0.0, atol=1e-6)
+
+    def test_louder_shows_within_two_seconds_and_becomes_the_usual(self) -> None:
+        for quiet in (-20.0, -40.0):  # whatever the volume
+            hearing = Hearing()
+            self.hear(hearing, 20, quiet)
+            heard = self.hear(hearing, 2, quiet + 6.0)
+            self.assertGreater(heard[-1][0], 4.0)
+            self.assertLess(self.hear(hearing, 40, quiet + 6.0)[-1][0], 0.2)
+            self.assertLess(self.hear(hearing, 2, quiet)[-1][0], -4.0)
+
+    def test_tone_is_in_octaves_and_does_not_follow_the_volume(self) -> None:
+        hearing = Hearing()
+        self.hear(hearing, 20, -30.0)
+        self.assertAlmostEqual(self.hear(hearing, 2, -10.0)[-1][1], 0.0, places=6)
+        # Two columns up is 1.08 octaves; some of it is the usual already.
+        self.assertGreater(self.hear(hearing, 2, -10.0, 8.0)[-1][1], 0.75)
+        self.assertLess(self.hear(hearing, 4, -10.0, 4.0)[-1][1], -0.75)
+
+    def test_silence_is_no_change_and_the_averages_wait(self) -> None:
+        hearing = Hearing()
+        self.assertEqual(hearing.hear([0.0] * COLUMNS, STEP), (0.0, 0.0))
+        self.hear(hearing, 20, -30.0)
+        loud = self.hear(hearing, 2, -24.0)[-1]
+        self.assertEqual(hearing.hear([0.0] * COLUMNS, STEP), loud)  # a rest in the music
+        self.assertEqual(self.hear(hearing, 60, -90.0)[-1], (0.0, 0.0))
+        self.assertAlmostEqual(self.hear(hearing, STEP, -24.0)[-1][0], loud[0], delta=0.3)
+
+
+class _Playing(unittest.TestCase):
+    def setUp(self) -> None:
+        with _test_input():
+            self.runtime = _Runtime()
+        self.owner = self.runtime.processor
+
+    def layer(self, name: str, theme: str, visible: bool = True, **settings) -> dict:
+        return {**self.runtime.bars, "layer_id": name, "visible": visible,
+                "settings": {**self.runtime.bars["settings"], "theme": theme, **settings}}
+
+    def commit(self, *layers, hue=177.0, strength=0.6, previous=None, **colors):
+        plan = self.runtime.commit(list(layers), colors={
+            **default_shared_colors(), "source": "map", "points": [{"hue": hue, "strength": strength, "light": 1.0}],
+            "music_influence": 1.0, **colors})
+        if previous is not None:
+            plan.adopt_state_from(previous)
+        return plan
+
+    def play(self, plan, samples: np.ndarray) -> list[tuple[float, float]]:
+        """The shift after each block."""
+        size, shifts = self.owner.audio_settings.callback_size, []
+        for start in range(0, len(samples) - size + 1, size):
+            self.owner._audio_callback(samples[start:start + size].reshape(-1, 1), size, None, None)
+            self.owner._process_latest_samples_once()
+            self.runtime.clock.now += size / RATE
+            plan.prepare_frame()
+            shifts.append(plan.colors.map.shift)
+        return shifts
+
+    def shown(self, plan, layer: int = 0):
+        """Hue and strength at the foot of a layer's bars."""
+        return color_map.point_of(plan.layers[layer].presentation_state.visualizer.theme.get_color(0.0))[:2]
+
+    def steer(self, plan, **command) -> None:
+        apply_steering(plan.colors, parse_steering(command).steer)
+
+
+class MovingTests(_Playing):
+    def test_loud_is_bolder_quiet_is_softer_at_any_volume(self) -> None:
+        for volume in (1.0, 0.1):
+            with self.subTest(volume=volume):
+                plan = self.commit(self.layer("a", COLOR1), self.layer("b", COLOR2), music_tone=False)
+                steady = self.play(plan, music(8, 0.5 * volume))
+                self.assertLess(max(abs(strength) for _turn, strength in steady[len(steady) // 2:]), 0.06)
+                self.play(plan, music(2, volume, start=8))
+                self.assertEqual(plan.colors.map.shift[0], 0.0)
+                self.assertGreater(plan.colors.map.shift[1], 0.5 * STRENGTH_SHIFT)
+                for layer in (0, 1):
+                    self.assertGreater(self.shown(plan, layer)[1], 0.7)
+                self.play(plan, music(2, 0.25 * volume, start=10))
+                self.assertLess(self.shown(plan)[1], 0.48)
+
+    def test_the_last_seconds_become_the_usual(self) -> None:
+        plan = self.commit(self.layer("a", COLOR1))
+        self.play(plan, music(6, 0.4))
+        self.play(plan, music(24, 1.0))
+        self.assertLess(abs(plan.colors.map.shift[1]), 0.08)
+
+    def test_bright_leans_warm_and_dark_leans_cool_and_the_scheme_holds(self) -> None:
+        plan = self.commit(self.layer("a", COLOR1), self.layer("b", COLOR2), scheme="opposite", music_loudness=False)
+        self.play(plan, music(6))
+        self.play(plan, music(2, bright=0.7, start=6))
+        warm = self.shown(plan)[0]
+        self.assertLess(apart(warm, 55.0), 122.0 - 0.5 * HUE_SHIFT)  # from 177 by way of green
+        self.assertLess(apart(self.shown(plan, 1)[0], warm + 180.0), 4.0)
+        self.play(plan, music(4, bright=-0.8, start=8))
+        self.assertLess(apart(self.shown(plan)[0], 245.0), 68.0 - 0.5 * HUE_SHIFT)
+
+    def test_it_never_goes_past_orange_or_blue(self) -> None:
+        plan = self.commit(self.layer("a", COLOR1), hue=65.0)
+        self.play(plan, music(4))
+        turns = [turn for turn, _strength in self.play(plan, music(3, bright=0.9))]
+        self.assertGreaterEqual(min(turns), -10.0)
+        self.assertLess(min(turns), -7.0)
+
+    def test_silence_brings_the_colors_back(self) -> None:
+        plan = self.commit(self.layer("a", COLOR1))
+        self.play(plan, music(5, 0.3))
+        self.play(plan, music(2))
+        self.assertNotEqual(plan.colors.map.shift, color_map.STILL)
+        self.play(plan, np.zeros(5 * RATE, np.float32))
+        self.assertEqual(plan.colors.map.shift, color_map.STILL)
+
+    def test_a_white_top_stays_white(self) -> None:
+        self.assertEqual(color_map.shifted((10.0, 0.0, 1.0), (20.0, 0.4)), (30.0, 0.0, 1.0))
+        self.assertEqual(color_map.shifted((10.0, 0.9, 1.0), (0.0, 0.4)), (10.0, 1.0, 1.0))
+
+
+class SteeringTests(_Playing):
+    def moved(self, **colors):
+        plan = self.commit(self.layer("a", COLOR1), **colors)
+        self.play(plan, music(5, 0.3))
+        self.play(plan, music(2, bright=0.5))
+        self.assertNotEqual(plan.colors.map.shift, color_map.STILL)
+        return plan
+
+    def test_a_moved_dot_goes_where_it_is_put_with_the_shift_on_top(self) -> None:
+        plan = self.moved()
+        shift = plan.colors.map.shift
+        look = {**look_settings(plan.colors.map.state.look), "points": [{"hue": 120.0, "strength": 0.5, "light": 1.0}]}
+        self.steer(plan, do="go", look=look, seconds=0, way="cut")
+        plan.colors.map.look(self.runtime.clock.now)
+        self.assertEqual(plan.colors.map.shift, shift)
+        self.assertEqual(plan.colors.map.state.look.points[0][0], 120.0)
+        ((hue, strength, _light), _), *_ = plan.colors.map._now
+        self.assertAlmostEqual(hue, 120.0 + shift[0])
+        self.assertAlmostEqual(strength, 0.5 * (1.0 + shift[1]))
+
+    def test_an_edit_and_another_influence_go_on_from_the_shift(self) -> None:
+        plan = self.moved()
+        shift = plan.colors.map.shift
+        edited = self.commit(self.layer("a", COLOR1, gain=2.0), previous=plan)
+        self.assertEqual(edited.colors.map.shift, shift)
+        after = self.play(edited, music(0.1, bright=0.5, start=2))
+        self.assertLess(max(abs(a[0] - b[0]) for a, b in zip(after, [shift, *after])), 6.0)
+        off = self.commit(self.layer("a", COLOR1), previous=edited, music_influence=0.0)
+        self.assertIsNone(off.colors.motion.view)
+        path = self.play(off, music(3))  # it glides back
+        self.assertGreater(len({one for one in path}), 4)
+        self.assertEqual(path[-1], color_map.STILL)
+
+    def test_freeze_holds_the_shift_over_sound_and_edits(self) -> None:
+        plan = self.moved()
+        self.steer(plan, do="freeze", on=True)
+        shift = plan.colors.map.shift
+        self.play(plan, music(3, 0.1))
+        plan = self.commit(self.layer("a", COLOR1, gain=2.0), previous=plan)
+        self.play(plan, music(1, 0.1))
+        plan = self.commit(self.layer("a", COLOR1), previous=plan, music_influence=0.0)
+        self.play(plan, music(1, 0.1))
+        self.assertEqual(plan.colors.map.shift, shift)
+        self.steer(plan, do="nudge", point="both", kind="warmer", seconds=0, way="cut")
+        self.assertTrue(plan.colors.map.state.frozen)
+        self.steer(plan, do="freeze", on=False)
+        self.play(plan, music(4))
+        self.assertEqual(plan.colors.map.shift, color_map.STILL)
+
+    def test_the_report_has_the_colors_as_they_show(self) -> None:
+        plan = self.moved()
+        report = SteeringReport().of(plan.colors)
+        turn, strength = plan.colors.map.shift
+        self.assertEqual(report["shift"], {"hue": round(turn, 2), "strength": round(strength, 4)})
+        self.assertGreater(report["heard"]["loudness"], 3.0)
+        self.assertGreater(report["heard"]["tone"], 0.1)
+        self.assertIs(report["frozen"], False)
+        first = report["shown"]["color1"][0]["color"]
+        theme = plan.layers[0].presentation_state.visualizer.theme
+        np.testing.assert_allclose(first, theme.get_color(0.0), atol=1)
+        self.assertEqual(report["preview"], preview(plan.colors.map.state.look))
+        self.assertNotEqual(report["preview"]["color1"][0]["color"], first)
+        still = SteeringReport().of(self.commit(self.layer("a", COLOR1), music_influence=0.0).colors)
+        self.assertEqual((still["shown"], still["heard"], still["shift"]), (None, None, {"hue": 0.0, "strength": 0.0}))
+
+
+class CostTests(_Playing):
+    def test_only_what_needs_the_reading_asks_for_it_and_once(self) -> None:
+        def views(*layers, **colors) -> int:
+            self.commit(*layers, **colors)
+            return len(self.owner._projection_records)
+        both = (self.layer("a", COLOR1), self.layer("b", COLOR2))
+        none = views(*both, music_influence=0.0)
+        self.assertEqual(views(*both), none + 1)
+        for name, layers, colors in (
+            ("no switch", both, {"music_loudness": False, "music_tone": False}),
+            ("a theme", both, {"source": "theme"}),
+            ("hidden", (self.layer("a", COLOR1, False), self.layer("b", "ocean")), {}),
+            ("no layer with a color", (self.layer("a", "ocean"),), {}),
+        ):
+            with self.subTest(name):
+                self.assertEqual(views(*layers, **colors), none)
+        self.assertFalse(self.owner.signals_active)
+
+    def test_without_influence_the_colors_are_never_worked_out_again(self) -> None:
+        plan = self.commit(self.layer("a", COLOR1), music_influence=0.0)
+        self.play(plan, music(0.2))
+        tables = plan.colors.map.tables(0, 1.0)
+        self.play(plan, music(1, 0.1))
+        self.assertIs(plan.colors.map.tables(0, 1.0), tables)
+
+    def test_steady_music_seldom_needs_new_colors(self) -> None:
+        plan = self.commit(self.layer("a", COLOR1))
+        self.play(plan, music(4))
+        shifts = self.play(plan, music(4, start=4))
+        self.assertLess(sum(a is not b for a, b in zip(shifts, shifts[1:])), 4 * 5)
+
+
+class DocumentTests(_Playing):
+    def test_older_colors_get_no_influence(self) -> None:
+        old = {name: value for name, value in default_shared_colors().items() if name not in MUSIC_DEFAULTS}
+        colors = self.runtime.document([self.runtime.bars], colors=old).colors
+        self.assertEqual({name: colors[name] for name in MUSIC_DEFAULTS}, MUSIC_DEFAULTS)
+        self.assertEqual(colors["music_influence"], 0.0)
+
+    def test_bad_settings_name_their_path(self) -> None:
+        for name, value in (("music_influence", 1.1), ("music_influence", True), ("music_influence", -0.1),
+                            ("music_loudness", 1), ("music_tone", None)):
+            with self.subTest(name=name, value=value), self.assertRaises(StructuralValidationError) as caught:
+                self.commit(self.layer("a", COLOR1), **{name: value})
+            self.assertIn(name, str(caught.exception.path))
+
+
+if __name__ == "__main__":
+    unittest.main()

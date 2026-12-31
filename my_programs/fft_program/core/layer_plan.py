@@ -1420,6 +1420,11 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
                 note_colors = note_colors_for(analyzer_registry, definition.analyzer, settings.audio)
             except ValueError as exc:
                 raise LayerPlanCompilationError(str(exc), layer_id=definition.layer_id) from exc
+        if definition.visible and takes_part and shared_colors.from_map and shared_colors.motion.wanted:
+            try:
+                shared_colors.motion.listen(analyzer_registry, definition.analyzer)
+            except ValueError as exc:
+                raise LayerPlanCompilationError(str(exc), layer_id=definition.layer_id) from exc
         presentation = _CurrentBarsPresentation(
             ScalingProcessor(
                 scaling_settings=layer_settings.scaling,

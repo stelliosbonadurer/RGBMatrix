@@ -145,6 +145,13 @@ a theme and back keeps the color where it was steered.
   waits, also when you leave the page and come back, as long as Evolvi Music keeps running.
 - **Buttons:** Warmer, Cooler, Softer, and Bolder take a step; Surprise me jumps to a random,
   clearly different color; Start color goes back to the launch's or the scene's.
+- **Follow the music** lets the music move the colors round where you put them, as far as
+  **Music influence** says; it is off at first. **Loudness**: louder passages are bolder, quieter ones softer.
+  **Tone**: brighter sound leans toward orange, darker toward blue. Each has a meter that compares the
+  sound now with its last seconds. When the music goes on the same, the colors come back. The lines and the small dots on
+  the wheel show the colors as they are now. A color at full strength can't get bolder. It needs Color 1 from the wheel.
+- **Freeze the colors here**, below the wheel while the music moves them, holds them, so **Save as theme**
+  can keep one. Tap it again to let them go on. A scene keeps the influence, but not Freeze.
 - **Fine tune** has the same choices as sliders. **Quick change** is the same list
   as in the Display colors section, but here a change shows on the panel at once.
 - **Gradient**, beside each color: on, the colors run along every bar as on the line; off, each bar is one
@@ -153,7 +160,8 @@ a theme and back keeps the color where it was steered.
 - Editing layers keeps the colors where you steered them, and so does **Relaunch with changes** on the Music
   FFT page. Stopping and launching again doesn't; to keep them, save a scene on this page. A scene saved on the Evolvi Music page keeps the start color.
 
-Why it works this way: [ADR-0016](../../../docs/decisions/0016-color-map-steering.md).
+Why it works this way: [ADR-0016](../../../docs/decisions/0016-color-map-steering.md) and
+[ADR-0017](../../../docs/decisions/0017-music-moves-the-colors.md).
 
 ## Selecting a Theme
 

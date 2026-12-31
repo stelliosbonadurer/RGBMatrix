@@ -154,15 +154,29 @@ class State(NamedTuple):
     blend: Move  # of the four colors' places, twelve in a row
     look: Look  # where all of it is going, or is
     home: Look  # the document's
+    frozen: bool = False  # the music's shift stays as it is
 
     @property
     def moves(self) -> Tuple[Move, ...]:
         return self[:5]  # type: ignore[return-value]
 
 
+Shift = Tuple[float, float]
+STILL: Shift = (0.0, 0.0)
+
+
 def _turn(degrees: float) -> float:
     """The shortest way round, -180 to 180."""
     return (degrees + 180.0) % 360.0 - 180.0
+
+
+def turn_between(hue: float, other: float) -> float:
+    return _turn(other - hue)
+
+
+def shifted(point: Point, shift: Shift) -> Point:
+    """A point as the music shows it: turned, and with a part more or less strength, so white stays white."""
+    return point[0] + shift[0], min(1.0, point[1] * (1.0 + shift[1])), point[2]
 
 
 def _near(one: Sequence[float], other: Sequence[float]) -> bool:
@@ -225,7 +239,7 @@ def go(state: State, now: float, look: Look, seconds: float, way: str) -> State:
     blend = state.blend
     if any(abs(a - b) > 0.0001 for a, b in zip(look.blends, blend.end)):
         blend = Move(blend.at(now)[0], look.blends, now, seconds, way)
-    return State(bottom, top, turns, dim, blend, look, state.home)
+    return State(bottom, top, turns, dim, blend, look, state.home, state.frozen)
 
 
 def nudged(
@@ -314,8 +328,10 @@ class ColorMap:
 
     def __init__(self, home: Look, clock: Callable[[], float]) -> None:
         self.state = at_rest(home)
+        self.shift = STILL  # the music's: degrees, and a part of the strength (core/color_motion.py)
         self.clock = clock
         self._drawn: Optional[State] = None  # the state the colors are of
+        self._shifted = self.shift  # and the shift
         self._next = 0.0  # when to look again; never once the points have arrived
         self._now: Tuple[Any, ...] = ()  # the points, turns, and so on that they are of
         self._stops: Dict[int, Tuple[Sequence[ColorStop], ...]] = {}
@@ -324,12 +340,14 @@ class ColorMap:
 
     def look(self, now: float) -> None:
         """Take the points' new places, if they moved, at most every ``STEP_SECONDS``."""
-        state = self.state
-        if state is self._drawn and now < self._next:
+        state, shift = self.state, self.shift
+        if state is self._drawn and shift is self._shifted and now < self._next:
             return
         resting = all(move.part(now) >= 1.0 for move in state.moves)
         self._drawn, self._next = state, math.inf if resting else now + STEP_SECONDS
-        self._now = tuple(move.at(now) for move in state.moves)
+        self._shifted = shift
+        (bottom, shown0), (top, shown1), *rest = (move.at(now) for move in state.moves)
+        self._now = ((shifted(bottom, shift), shown0), (shifted(top, shift), shown1), *rest)
         self._stops.clear()
         self._built.clear()
 
@@ -356,6 +374,7 @@ class ColorMap:
 
 __all__ = [
     "AROUND", "BOTH", "BOTTOM", "COOLER", "CUT", "ColorMap", "DIM_MAX", "DIP", "EVEN", "LIGHT_MIN", "LINKED", "Look",
-    "MOVE_SECONDS_MAX", "Move", "NUDGES", "Point", "RGB", "State", "TOP", "WARMER",
+    "MOVE_SECONDS_MAX", "Move", "NUDGES", "Point", "RGB", "STILL", "Shift", "State", "TOP", "WARMER",
     "WAYS", "WHICH", "at_rest", "carried_over", "color_at", "go", "nudged", "point_of", "sent_home",
+    "shifted", "turn_between",
 ]

@@ -6,9 +6,9 @@ decisions that outlive a project are in [`../decisions/`](../decisions/README.md
 ## Active
 
 - [colors-and-themes](colors-and-themes/proposal.md): colors that change by themselves, match
-  across layers, and are steered from the phone. Steps 1 to 4 are built. Next, not built:
-  [the music moves the colors](colors-and-themes/music-moves-colors.md), which adds the
-  loudness, tone, and beat analyzers. Started 2026-12-30.
+  across layers, and are steered from the phone. Steps 1 to 4 are built, and of
+  [the music moves the colors](colors-and-themes/music-moves-colors.md) part A (loudness and
+  tone). Next: big moments, then a beat tracker. Started 2026-12-30.
 - [audio-analysis-expansion](audio-analysis-expansion/SCOPE.md): research and architecture
   for onset, rhythm, pitch, harmony, timbre, waveform, and harmonic/percussive
   features. M0 proposal complete; implementation is paused for review. Started

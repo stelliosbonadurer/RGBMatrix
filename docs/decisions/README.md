@@ -22,6 +22,7 @@ what replaced it.
 | [0014](0014-color-from-notes.md) | Themes can follow the notes, with hues round the circle of fifths | Accepted 2026-12-30 |
 | [0015](0015-shared-colors.md) | Layers can share one set of colors by taking a part: main, support, or accent | Accepted 2026-12-30 |
 | [0016](0016-color-map-steering.md) | Colors can come from a color map with schemes, steered with a small message | Accepted 2026-12-30 (an exception to 0005) |
+| [0017](0017-music-moves-the-colors.md) | The music shifts the color map, read from one small bar view | Accepted 2026-12-31 |
 
 ## Conventions
 

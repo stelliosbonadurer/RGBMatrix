@@ -41,6 +41,9 @@ test('an older scene keeps what was picked on the map, and only gets the setting
   const {bottom_dim: _new, blend: _newer, own_blends: _own, top_white: _newest, ...older} = {...info.colors, source: 'map', points: [{hue: 1, strength: 0.9, light: 1}], top: 'white'};
   assert.deepEqual(colors.reconcileColors(older, info).colors, {...older, bottom_dim: 0, blend: [0, 0.5, 1],
     own_blends: [null, null, null, null], top_white: 1});
+  const {music_influence: _none, music_loudness: _off, music_tone: _on, ...still} = older; // from before the music moved them
+  assert.equal(colors.reconcileColors(still, info).colors.music_influence, 0);
+  assert.deepEqual(colors.reconcileColors(still, info).colors.points, older.points);
   assert.deepEqual(colors.reconcileColors({...older, points: 'x'}, info).colors.points, info.colors.points);
 });
 
@@ -120,7 +123,8 @@ test('errors, fallbacks, and theme references name the display colors', () => {
 
 test('what the Color Driver placed travels with the colors, and its theme asks for nothing', () => {
   const placed = {points: [{hue: 10, strength: 1, light: 1}, {hue: 200, strength: 0.5, light: 0.6}], top: 'free',
-    top_distance: 30, angles: [-10, 20, 30], bottom_dim: 0.3, blend: [0.1, 0.2, 0.9], own_blends: [null, [0, 0.2, 1], null, null], top_white: 0.6};
+    top_distance: 30, angles: [-10, 20, 30], bottom_dim: 0.3, blend: [0.1, 0.2, 0.9], own_blends: [null, [0, 0.2, 1], null, null], top_white: 0.6,
+    music_influence: 0.4, music_loudness: false, music_tone: true};
   assert.deepEqual(colors.placedNames(info).sort(), Object.keys(placed).sort());
   const kept = value => colors.reconcileColors({...info.colors, ...value}, info).colors;
   assert.deepEqual(kept(placed), {...info.colors, ...placed});

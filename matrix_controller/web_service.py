@@ -143,6 +143,7 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/file_editor.js": ("js/file_editor.js", _JAVASCRIPT),
     "/static/js/fft_editor.js": ("js/fft_editor.js", _JAVASCRIPT),
     "/static/js/color_driver.js": ("js/color_driver.js", _JAVASCRIPT),
+    "/static/js/color_music.js": ("js/color_music.js", _JAVASCRIPT),
     "/static/js/color_wheel.js": ("js/color_wheel.js", _JAVASCRIPT),
     "/static/js/theme_maker.js": ("js/theme_maker.js", _JAVASCRIPT),
     "/static/js/fft_graph.js": ("js/fft_graph.js", _JAVASCRIPT),

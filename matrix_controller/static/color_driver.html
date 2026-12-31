@@ -40,6 +40,7 @@
         <svg id="marks" viewBox="0 0 320 320" aria-hidden="true"></svg>
       </div>
       <label id="live-row" class="driver-switch" hidden>Live: colors follow my finger<input id="live" class="switch" type="checkbox"></label>
+      <button id="freeze" class="button secondary driver-wide" type="button" hidden></button>
       <ul id="legend" class="legend" aria-label="Dots on the wheel"></ul>
       <p class="field-help">Drag a dot, or tap a color. Ring: hue. Disc: softer to stronger, brighter to deeper.</p>
     </section>
@@ -113,6 +114,26 @@
         <button id="home" class="button" type="button">Start color</button>
       </div>
       <p class="field-help driver-help wheel-only">These act at once, with the time and way above. Start color goes back to the launch's or the scene's.</p>
+    </section>
+
+    <section id="music" class="panel" aria-labelledby="music-title" hidden>
+      <h2 class="section-title" id="music-title">Follow the music</h2>
+      <p class="field-help">The music moves the colors round where you put them, and the scheme stays. When it goes on the same for some seconds, they come back.</p>
+      <div class="field driver-slider">
+        <div class="field-head"><label class="field-label" for="music-influence">Music influence</label><span id="music-influence-value" class="meta"></span></div>
+        <input id="music-influence" type="range" min="0" max="100" step="1">
+      </div>
+      <p id="music-note" class="note" hidden></p>
+      <div id="music-parts" hidden>
+        <label class="driver-switch">Loudness<input id="music-loudness" class="switch" type="checkbox"></label>
+        <div id="music-loudness-meter" class="music-meter" aria-hidden="true"><i></i></div>
+        <p class="music-ends field-help"><span>Quieter: softer</span> <span>Louder: bolder</span></p>
+        <p id="music-full" class="field-help">Color 1 is about as strong as it can be, so loud music can't make it bolder. Less Strength, under Fine tune, leaves room.</p>
+        <label class="driver-switch">Tone<input id="music-tone" class="switch" type="checkbox"></label>
+        <div id="music-tone-meter" class="music-meter" aria-hidden="true"><i></i></div>
+        <p class="music-ends field-help"><span>Darker: toward blue</span> <span>Brighter: toward orange</span></p>
+        <p class="field-help">The meters compare the sound now with its last seconds.</p>
+      </div>
     </section>
 
     <section id="match" class="panel" aria-labelledby="match-title" hidden>

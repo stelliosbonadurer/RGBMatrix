@@ -17,7 +17,7 @@ from core.shared_colors import (
 )
 from matrix_controller.runtime_transport import RuntimeControlError
 from themes import color_map
-from themes.color_map import MOVE_SECONDS_MAX, NUDGES, Look, Move, State, WAYS, WHICH
+from themes.color_map import MOVE_SECONDS_MAX, NUDGES, STILL, Look, Move, Shift, State, WAYS, WHICH
 
 Steer = Callable[[State, float], State]
 
@@ -26,6 +26,7 @@ COMMANDS: dict[str, frozenset[str]] = {
     "go": frozenset({"look", "seconds", "way"}),
     "nudge": frozenset({"point", "kind", "seconds", "way"}),
     "home": frozenset({"seconds", "way"}),
+    "freeze": frozenset({"on"}),
     "preview": frozenset({"look"}),
 }
 
@@ -79,6 +80,11 @@ def parse_steering(command: object) -> Steering:
     look = _look(command["look"]) if "look" in COMMANDS[do] else None
     if do == "preview":
         return Steering(None, look)
+    if do == "freeze":
+        frozen = command["on"]
+        if not isinstance(frozen, bool):
+            raise _refuse("on must be a boolean", "on")
+        return Steering(lambda state, _now: state._replace(frozen=frozen))
     if do == "go":
         return Steering(lambda state, now: color_map.go(state, now, look, seconds, way))  # type: ignore[arg-type]
     if do == "nudge":
@@ -107,6 +113,8 @@ class SteeringReport:
     def __init__(self) -> None:
         self._previewed: Look | None = None
         self._preview: dict[str, Any] = {}
+        self._shifted: tuple[Look, Shift] | None = None
+        self._shown: dict[str, Any] = {}
 
     def of(self, colors: SharedColors | None, look: Look | None = None) -> dict[str, Any]:
         """``look``: show the parts' colors of this one, not of where the map is going."""
@@ -118,6 +126,10 @@ class SteeringReport:
         look = look or state.look
         if self._previewed != look:
             self._previewed, self._preview = look, preview(look)
+        shift, change = colors.map.shift, colors.motion.change
+        moved = colors.from_map and shift != STILL
+        if moved and self._shifted != (state.look, shift):
+            self._shifted, self._shown = (state.look, shift), preview(state.look, shift)
         return {
             "source": "map" if colors.from_map else "theme",
             "look": look_settings(state.look),
@@ -128,6 +140,11 @@ class SteeringReport:
             "dim": _move(state.dim, now, list),
             "blend": _move(state.blend, now, list),
             "preview": self._preview,
+            # The music's part: what it does to the colors, those as they show, and what is heard.
+            "shift": {"hue": round(shift[0], 2), "strength": round(shift[1], 4)},
+            "shown": self._shown if moved else None,
+            "heard": change and {"loudness": round(change[0], 2), "tone": round(change[1], 3)},
+            "frozen": state.frozen,
         }
 
 

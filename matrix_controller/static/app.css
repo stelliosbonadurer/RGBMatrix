@@ -1425,6 +1425,14 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .driver-help { margin-bottom: 12px; }
 .driver-link { display: inline-block; margin: 6px 0; }
 #source-fields { margin: 14px 0; }
+.music-meter { position: relative; height: 10px; margin-top: 2px; border-radius: 5px; background: #080a11; overflow: hidden; }
+.music-meter i { position: absolute; top: 0; bottom: 0; background: var(--cyan); transition: left .3s linear, width .3s linear; }
+.music-meter::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; background: var(--muted); }
+.music-meter.idle i { background: var(--muted); }
+.music-ends { display: flex; justify-content: space-between; gap: 12px; margin: 4px 0 12px; }
+#music > .field-help { margin-bottom: 14px; }
+#music .note { margin: 12px 0 0; }
+#freeze[aria-pressed="true"] { border-color: var(--cyan); background: rgb(77 231 255 / 18%); }
 
 /* ---- Theme Maker ------------------------------------------------------------------------- */
 

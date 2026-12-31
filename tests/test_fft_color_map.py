@@ -62,6 +62,9 @@ def vectors() -> dict:
             Look(((177.0, 1.0, 0.74),), WHITE, top_white=0.4),
             one(BLUE, top=WHITE, blend=(0.1, 0.4, 0.9), own_blends=(None, (0.0, 0.2, 0.3), None, (0.5, 0.5, 1.0))),
             Look(((20.0, 0.8, 0.9),), NEIGHBORS, -40.0, Harmony(TRIAD, 30.0, True), 0.0, (0.1, 0.3, 0.8)))],
+        "shifted": [[list(point), list(shift), [round(value, 6) for value in color_map.shifted(point, shift)]]
+                    for point in ((250.0, 0.5, 0.8), (20.0, 0.0, 1.0), (300.0, 0.9, 1.0))
+                    for shift in (color_map.STILL, (25.5, 0.4), (-40.0, -0.4))],
         "turned": [[list(rgb), turn, list(turned(rgb, turn))] for rgb in shown for turn in (0.0, 50.0, -130.0)],
     }
 
@@ -512,6 +515,7 @@ class SteeringTests(unittest.TestCase):
             ([], "command"), ({}, "command.do"), ({"do": "spin"}, "command.do"), ({"do": []}, "command.do"),
             ({**go, "more": 1}, "command"), ({"do": "go"}, "command"), ({**go, "way": []}, "command.way"),
             ({**go, "seconds": 601}, "command.seconds"), ({**go, "seconds": float("nan")}, "command.seconds"),
+            ({"do": "freeze"}, "command"), ({"do": "freeze", "on": 1}, "command.on"),
             ({**nudge, "kind": "louder"}, "command.kind"), ({**nudge, "point": "left"}, "command.point"),
             ({**go, "look": 1}, "command.look"), ({**go, "look": {}}, "command.look"),
             *(({**go, "look": {**look(), **change}}, f"command.look.{field}") for change, field in BAD_LOOKS),
@@ -519,7 +523,7 @@ class SteeringTests(unittest.TestCase):
             with self.subTest(command=command), self.assertRaises(RuntimeControlError) as caught:
                 parse_steering(command)
             self.assertEqual((caught.exception.code, caught.exception.path), ("invalid_value", path))
-        self.assertEqual(set(COMMANDS), {"go", "nudge", "home", "preview"})
+        self.assertEqual(set(COMMANDS), {"go", "nudge", "home", "preview", "freeze"})
 
     def test_the_preview_is_worked_out_once_per_look(self) -> None:
         report, colors = SteeringReport(), self.active.active.colors

@@ -11,11 +11,12 @@ from collections.abc import Callable, Mapping, Sequence
 import time
 from typing import Any
 
+from core.color_motion import ColorMotion
 from core.setting_checks import LayerSettingsError, exact_fields, number_setting
 from themes import get_theme, list_themes
 from themes.album import AlbumTheme
 from themes.base import BaseTheme
-from themes.color_map import DIM_MAX, EVEN, LIGHT_MIN, LINKED, ColorMap, Look, carried_over
+from themes.color_map import DIM_MAX, EVEN, LIGHT_MIN, LINKED, STILL, ColorMap, Look, Shift, carried_over
 from themes.gradients import DynamicLateralGradientTheme
 from themes.harmony import (
     ANGLES, DISTANCE, DISTANCE_MAX, FREE, NEIGHBORS, SAME, SCHEMES, TETRAD, TOPS, TRIAD, Harmony,
@@ -122,6 +123,8 @@ SOURCES = (FROM_THEME, FROM_MAP)
 _WHEN_THEME = {"field": "source", "values": [FROM_THEME]}
 _WITH_DISTANCE = {"field": "scheme", "values": [NEIGHBORS, TRIAD, TETRAD]}
 MAX_POINTS = 2
+# How far the music moves the map's colors, and by what (``color_motion.py``).
+MUSIC_DEFAULTS: dict[str, object] = {"music_influence": 0.0, "music_loudness": True, "music_tone": True}
 
 
 def default_shared_colors() -> dict[str, object]:
@@ -133,7 +136,7 @@ def default_shared_colors() -> dict[str, object]:
         "top": SAME, "top_distance": DISTANCE, "top_white": 1.0, "blend": list(EVEN),
         "own_blends": list(LINKED), "bottom_dim": 0.0,
         "scheme": NEIGHBORS, "distance": DISTANCE, "complement": False, "angles": list(ANGLES),
-        **ROTATION_DEFAULTS, "rotation_themes": [],
+        **MUSIC_DEFAULTS, **ROTATION_DEFAULTS, "rotation_themes": [],
     }
 
 
@@ -141,6 +144,7 @@ SHARED_COLOR_NAMES = frozenset(default_shared_colors())
 # What can be steered while the colors come from the map, together a ``Look``.
 LOOK_NAMES = ("points", "top", "top_distance", "top_white", "blend", "own_blends", "bottom_dim", "scheme", "distance", "complement", "angles")
 _PLACED = ("points", "top", "top_distance", "top_white", "blend", "own_blends", "bottom_dim", "angles")  # of those, what has no field
+_PLACED += tuple(MUSIC_DEFAULTS)
 
 
 def shared_colors_descriptor() -> dict[str, object]:
@@ -150,7 +154,7 @@ def shared_colors_descriptor() -> dict[str, object]:
     rotation[0]["shown_when"] = dict(_WHEN_THEME)
     return {
         "part_themes": list(PART_NAMES),
-        # Not fields: the Color Driver page places them on the map.
+        # Not fields: the Color Driver page has controls of its own for them.
         "placed": {name: default_shared_colors()[name] for name in _PLACED},
         "fields": [
             {"name": "source", "label": "Colors from", "type": "choice", "choices": list(SOURCES),
@@ -195,7 +199,7 @@ def normalize_shared_colors(value: Mapping[str, object]) -> dict[str, object]:
     if not isinstance(value, Mapping):
         raise LayerSettingsError("colors must be an object")
     # Scenes from before these lack them.
-    settings = {"top_white": 1.0, "bottom_dim": 0.0, "blend": list(EVEN), "own_blends": list(LINKED), **value}
+    settings = {"top_white": 1.0, "bottom_dim": 0.0, "blend": list(EVEN), "own_blends": list(LINKED), **MUSIC_DEFAULTS, **value}
     exact_fields(settings, SHARED_COLOR_NAMES, "colors")
     if not isinstance(settings["source"], str) or settings["source"] not in SOURCES:
         raise LayerSettingsError("source must be one of " + ", ".join(SOURCES), field="source")
@@ -205,6 +209,10 @@ def normalize_shared_colors(value: Mapping[str, object]) -> dict[str, object]:
     if theme in PART_NAMES:
         raise LayerSettingsError("the shared colors can't come from themselves", field="theme")
     check_look(settings)
+    settings["music_influence"] = number_setting(settings, "music_influence", 0.0, 1.0)
+    for name in ("music_loudness", "music_tone"):
+        if not isinstance(settings[name], bool):
+            raise LayerSettingsError(f"{name} must be a boolean", field=name)
     check_rotation(settings)
     return settings
 
@@ -303,6 +311,7 @@ class SharedColors:
         self.from_map = settings["source"] == FROM_MAP
         # There with a theme too, so going to one and back keeps where it was steered.
         self.map = ColorMap(look_of(settings), clock)
+        self.motion = ColorMotion(settings, self.map)
         self.names = () if self.from_map else rotation_names(settings)
         self.by_song = len(self.names) > 1 and settings["rotation_change"] != BY_TIME
         self._fade_seconds = float(settings["rotation_fade_seconds"])  # type: ignore[arg-type]
@@ -332,6 +341,7 @@ class SharedColors:
         """Keep what was steered over an edit (its layers keep a rotation)."""
 
         self.map.state = carried_over(self.map.state.home, previous.map.state, self.map.clock())
+        self.motion.adopt(previous.motion)
 
     @staticmethod
     def _first(source: PartSource, brightness: float) -> BaseTheme:
@@ -347,6 +357,7 @@ class SharedColors:
         """Pass a song's and the notes' colors on. Every layer calls it; the first does it."""
 
         if self.from_map:
+            self.motion.update(now)
             self.map.look(now)
         for theme in self._album:
             theme.update(covers, now)
@@ -354,16 +365,19 @@ class SharedColors:
             theme.update(notes, now)
 
 
-def preview(look: Look) -> dict[str, list[dict[str, object]]]:
+def preview(look: Look, shift: Shift = STILL) -> dict[str, list[dict[str, object]]]:
     """Each color as a theme's stops, once ``look`` has arrived. Any thread may ask."""
 
     source = ColorMap(look, lambda: 0.0)
+    if shift != STILL:
+        source.shift = shift
+        source.look(0.0)
     return {f"color{part + 1}": [{"position": place, "color": list(rgb)} for place, rgb in source.stops(part)[0]]
             for part in range(len(PART_NAMES))}
 
 
 __all__ = [
-    "FROM_MAP", "FROM_THEME", "LOOK_NAMES", "MAX_ROTATION_THEMES", "ROTATION_DEFAULTS",
+    "FROM_MAP", "FROM_THEME", "LOOK_NAMES", "MAX_ROTATION_THEMES", "MUSIC_DEFAULTS", "ROTATION_DEFAULTS",
     "SHARED_COLOR_NAMES", "SharedColors", "check_look", "check_rotation", "default_shared_colors",
     "look_of", "look_settings", "normalize_shared_colors", "point_report", "preview",
     "rotation_fields", "rotation_names", "shared_colors_descriptor",

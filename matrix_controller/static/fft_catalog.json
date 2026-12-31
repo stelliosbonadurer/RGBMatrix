@@ -149,6 +149,9 @@
     50.0,
     180.0
    ],
+   "music_influence": 0.0,
+   "music_loudness": true,
+   "music_tone": true,
    "rotation_enabled": false,
    "rotation_themes": [],
    "rotation_change": "time",
@@ -3763,7 +3766,10 @@
       -50.0,
       50.0,
       180.0
-     ]
+     ],
+     "music_influence": 0.0,
+     "music_loudness": true,
+     "music_tone": true
     },
     "fields": [
      {

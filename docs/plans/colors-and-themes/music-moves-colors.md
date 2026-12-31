@@ -1,6 +1,7 @@
 # The music moves the colors: plan
 
-Status: designed 2026-12-31, not built. Each part needs the user's go-ahead. These are steps 5
+Status: part A is built, 2026-12-31, tested on the Mac only ([ADR-0017](../../decisions/0017-music-moves-the-colors.md)).
+Parts B and C are designed, not built, and each needs the user's go-ahead. These are steps 5
 and 6 of the [colors plan](proposal.md#order), now split in three so each can be judged on
 the panel before the next.
 
@@ -46,13 +47,14 @@ It works when Color 1 comes from the wheel. With a theme, the controls say so.
 ### The analysis
 
 `core/music_signals.py` already has a loudness, but its reference follows the music within
-seconds, so a chorus soon reads like a verse. These are new signals beside it; the ones
-Music automata reads don't change.
+seconds, so a chorus soon reads like a verse. *Built differently than planned:* not as more
+signals there, which would also detect onsets in every block, but as a small bar view of the
+spectrum, like the notes' (`core/color_motion.py`).
 
-| Reading | From each block | Published |
+| Reading | From the spectrum | Averages |
 | --- | --- | --- |
 | Loudness | Energy from 40 to 16000 Hz, in dB | A short average (about 0.5 s) and a long one (about 10 s) |
-| Tone | The middle of the spectrum's energy, in octaves | The same two |
+| Tone | The middle of the sound, in octaves | The same two |
 
 What moves the colors is the short average minus the long one, so neither the volume nor the
 microphone matters. In silence the averages hold and the colors go back to their center.
@@ -64,14 +66,15 @@ microphone matters. In silence the averages hold and the colors go back to their
 | 6 dB above or below the last seconds | Strength up or down by 0.4 |
 | Half an octave brighter or darker | Up to 40° toward orange or blue |
 
-- The render thread reads the values at most 20 times a second and shifts the points in
+- The render thread reads the values at most 60 times a second and shifts the points in
   `themes/color_map.py`. New color tables are made only when the shift changed enough to see.
 - The settings are one more entry of the shared colors (`core/shared_colors.py`); scenes keep them.
   Freeze is a steering command (`color_steering.py`) and belongs to the run.
 - The shift and the readings go in the steering report, which the page already polls.
-- Record the decision in an ADR.
 
 ### Done when
+
+Built and checked on the Mac: 1 to 7. Point 8 is open.
 
 1. With influence 0, colors and analysis work are the same as before.
 2. On generated sound, a passage 6 dB louder makes the colors bolder within 2 s, and they are back

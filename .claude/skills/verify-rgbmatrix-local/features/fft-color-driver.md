@@ -21,6 +21,8 @@ its journey has its own runner with a stand-in.
 - `driver-keep` keeps a pick that isn't sent when the page is left or the network is lost, and the steered
   colors when Evolvi Music's page relaunches.
 - `driver-live`, right below the wheel, sends picks while the finger moves.
+- `driver-music` lets the music move the colors: Music influence, a switch and a meter each for Loudness and
+  Tone, and Freeze, right below the wheel. The lines and the small dots show the colors as they are now.
 - `driver-nudge` moves at once: Warmer, Cooler, Softer, Bolder, Surprise me, Start color.
 - `driver-match` sets each visible bars layer's part.
 - `driver-save` saves the running layers and the steered colors as a scene.
@@ -36,5 +38,7 @@ its journey has its own runner with a stand-in.
 - `bin/rgbm-fft-standin journeys/fft-color-driver.mjs --name fft-color-driver`. It starts and
   stops its own server. A launch there loads the saved themes and the structure. The page, routes, structure, steering, and plan are the real code; the
   supervisor, microphone, and panel aren't, so it proves nothing about the panel.
+- `journeys/fft-color-music.mjs`, with the same runner, does `driver-music`. The stand-in's sound is quiet and
+  dull for five seconds, then loud and bright for five.
 - With nothing running: `bin/rgbm-browser shot /color-driver --name driver-stopped` on a
   normal run opens on `Theme creator`; `Live edit` shows a banner and no controls.

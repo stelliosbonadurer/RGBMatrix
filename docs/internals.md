@@ -481,6 +481,10 @@ of the bars' two colors, of the turns of Colors 2 to 4 (`themes/harmony.py`), of
 of the blend's three places,
 which `color_steering.py` replaces between frames for a `colors` operation; `OrderedLayerPlan`
 hands it to the next plan in `adopt_state_from`, whether or not a layer shows it.
+The map's `shift` is the music's ([ADR-0017](decisions/0017-music-moves-the-colors.md)). With an influence
+set, the plan's one `ColorMotion` (`core/color_motion.py`) leases a 16-column projection of the launch's
+spectrum at most 60 times a second and replaces the shift when the change can be seen; the map then works its colors
+out again. With no influence, or no visible layer with a part, the projection isn't there.
 Adding a theme means defining it (a class, or a `color_stop_theme(...)` in
 `palettes.py`) and registering it in `themes/registry.py`; `test_fft_catalog` then
 prints the command that regenerates the page catalog. Only the FFT process validates theme names (`core/layer_plan.py`); the

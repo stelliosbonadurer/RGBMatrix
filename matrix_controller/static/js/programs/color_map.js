@@ -189,6 +189,9 @@ const whitened = ({strength, light}, part) => ({strength: strength * (1 - part),
 export const topPoint = look => look.points[1] || {...look.points[0],
   ...(look.top === 'white' ? whitened(look.points[0], look.top_white) : {}), hue: wrap(look.points[0].hue + topAngle(look))};
 
+// A point as the music shows it, shifted by degrees and by a part of its strength.
+export const shifted = (at, shift) => ({...at, hue: at.hue + shift.hue, strength: Math.min(1, at.strength * (1 + shift.strength))});
+
 // ---- Where up the bars the bottom's color goes over into the top's --------------------------
 // `blend`: only the bottom's up to the first place, only the top's from the last, and halfway
 // between them at the second. The colors that are linked share it; any other has its own in

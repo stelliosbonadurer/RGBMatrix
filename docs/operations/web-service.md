@@ -345,6 +345,11 @@ and answers the same. It changes no revision. Commands, with exactly these field
 | `nudge` | `point`, `kind`, `seconds`, `way` | `warmer`, `cooler`, `softer`, `bolder`, or `surprise` |
 | `home` | `seconds`, `way` | Back to the document's look |
 | `preview` | `look` | Move nothing; answer with this look's part colors |
+| `freeze` | `on` | Hold the music's shift where it is, or let it go on ([ADR-0017](../decisions/0017-music-moves-the-colors.md)) |
+
+The answer also has the music's part: `shift` (`hue` in degrees, `strength` as a part of it), `shown`, the
+part colors with that shift or null without one, `heard` (`loudness` in dB and `tone` in octaves against the
+last seconds, or null when nothing is read), and `frozen`.
 
 A `look` has the fields `points`, `top`, `top_distance`, `scheme`, `distance`, `complement`,
 and `angles` of the structure's `colors`, all of them. `point` is `bottom`, `top`, or `both`,

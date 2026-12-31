@@ -97,10 +97,15 @@ class Standin:
 
     def render(self) -> None:
         random = np.random.default_rng(1)
+        # Five quiet, dull seconds, then five loud, bright ones, for the colors that follow the music.
+        dull = np.exp(-np.fft.rfftfreq(512, 1 / 44100) / 2000)
         while not self.done.wait(1 / 60):
+            sound = random.standard_normal(512) * 0.1
+            if time.monotonic() % 10 < 5:
+                sound = np.fft.irfft(np.fft.rfft(sound) * dull, 512) * 0.5
             with self.lock:
                 self.coordinator.process_pending()
-                self.runtime.feed(random.standard_normal(512) * 0.1)
+                self.runtime.feed(sound)
                 self.active.begin_frame().prepare_frame()
 
     def ask(self, operation, payload, run_id):
