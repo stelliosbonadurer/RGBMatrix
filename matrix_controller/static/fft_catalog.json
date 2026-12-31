@@ -3470,7 +3470,7 @@
     "pillow-bulk"
    ],
    "limits": {
-    "max_layers": 8
+    "max_layers": 16
    },
    "actions": [
     "structure.set"

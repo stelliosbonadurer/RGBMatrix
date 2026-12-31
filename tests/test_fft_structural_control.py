@@ -256,8 +256,8 @@ class StructureDocumentTests(unittest.TestCase):
         def one(**overrides):
             return _document([_layer(settings, **overrides)])
 
-        nine = _document([
-            _layer(settings, layer_id=f"layer-{index}") for index in range(9)
+        too_many = _document([
+            _layer(settings, layer_id=f"layer-{index}") for index in range(17)
         ])
         cases = (
             ("not a document", "invalid_structure", "structure"),
@@ -265,7 +265,7 @@ class StructureDocumentTests(unittest.TestCase):
             ({**_document([]), "operations": []}, "invalid_structure", "structure"),
             ({"output_backend": "automatic", "layers": []}, "invalid_value", "structure.output_backend"),
             ({"output_backend": "direct", "layers": {}}, "invalid_structure", "structure.layers"),
-            (nine, "limit_exceeded", "structure.layers"),
+            (too_many, "limit_exceeded", "structure.layers"),
             (_document(["layer"]), "invalid_structure", "structure.layers[0]"),
             (one(extra=True), "invalid_structure", "structure.layers[0]"),
             (_document([_layer(settings), _layer(settings)]), "invalid_value", "structure.layers[1].layer_id"),
@@ -946,7 +946,7 @@ class StructuralCoordinatorTests(unittest.TestCase):
             ],
             document["layers"],
         )
-        self.assertEqual(structure["capabilities"]["limits"], {"max_layers": 8})
+        self.assertEqual(structure["capabilities"]["limits"], {"max_layers": 16})
         self.assertEqual(structure["capabilities"]["actions"], ["structure.set"])
         self.assertNotIn("operations", structure["capabilities"])
         self.assertEqual(structure["available_analyzer_ids"], ["main-audio", "music-signals"])

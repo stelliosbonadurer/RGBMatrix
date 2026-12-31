@@ -31,7 +31,9 @@ from core.particles import (  # noqa: E402
     PARTICLE_FIELDS,
     ParticleField,
     ParticlePool,
+    _SLOTS,
 )
+from core.runtime_graph import MAX_RUNTIME_LAYERS  # noqa: E402
 from structural_control import (  # noqa: E402
     StructuralValidationError,
     launch_theme_fallbacks,
@@ -420,7 +422,9 @@ class InteractionTests(unittest.TestCase):
     def test_a_full_crowd_stays_sound(self) -> None:
         rng = np.random.default_rng(5)
         fields = crowd(*(field(count=PARTICLE_COUNT_MAX, kick=3.0, bounce=0.9, slide=2.0,
-                               scatter=2.0, fade_seconds=0.2, seed=n) for n in range(8)))
+                               scatter=2.0, fade_seconds=0.2, seed=n)
+                         for n in range(MAX_RUNTIME_LAYERS)))
+        self.assertEqual(_SLOTS, MAX_RUNTIME_LAYERS * PARTICLE_COUNT_MAX)
         now = 0.0
         for frame in range(400):
             now += rng.choice([0.0, 0.0125, 0.05, 0.4])

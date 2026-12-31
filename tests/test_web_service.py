@@ -587,7 +587,7 @@ class WebServiceTests(unittest.TestCase):
 
     @staticmethod
     def _largest_structure_document() -> dict:
-        """8 layers with 64-character IDs, every setting, and 16 weight and floor points.
+        """16 layers with 64-character IDs, every setting, and 16 weight and floor points.
 
         The keys come from the generated FFT catalog's default layer, so the
         fixture follows the real settings; values are lengthened to their longest
@@ -630,7 +630,7 @@ class WebServiceTests(unittest.TestCase):
                     "analyzer_id": "main-audio", "visible": True,
                     "settings": dict(settings),
                 }
-                for index in range(8)
+                for index in range(16)
             ],
         }
 
@@ -1176,7 +1176,7 @@ class PresetApiTests(unittest.TestCase):
         oversize = self._structure_document()
         oversize["layers"][0]["settings"]["pad"] = ["x" * 250 for _ in range(32)]
         # About 40 KB: over the 32 KB structure cap, under the 64 KB request cap.
-        oversize["layers"] = [oversize["layers"][0]] * 5
+        oversize["layers"] = [oversize["layers"][0]] * 9
         self.assertGreater(len(json.dumps(oversize)), MAX_LAUNCH_STRUCTURE_BYTES)
         cases = {
             "duplicate name": (dict(self.preset_payload("WARM BASS")), 409, "name_conflict"),

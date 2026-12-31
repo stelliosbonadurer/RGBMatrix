@@ -349,7 +349,7 @@ launch, the boot display included, takes them from the matrix settings.
 
 For FFT the body may also carry `"structure": {"output_backend": ..., "layers":
 [...]}`, the same document `structure.set` takes. The web service bounds its JSON
-shape, and the supervisor checks its size (32 KiB) before stopping the current
+shape, and the supervisor checks its size (64 KiB) before stopping the current
 program. Only the child validates its contents. If they are invalid, the FFT runs
 its default layer and reports the problem as `structure.launch_error`. The run body
 accepts only `visualization_id`, `parameters`, and `structure`.
@@ -393,7 +393,7 @@ GET    /api/v1/fft-library           {presets: {presets: [full records], limits}
   (D-004, D-014). The M2 commit `631b8a2` alone fails page saves (D-011).
 - A create or replace that contains `parameters` (even `{}`) is refused
   (`invalid_preset`). `structure` gets the launch bounds (`validate_launch_structure`:
-  an object, the nesting and item caps, 32 KiB). Layer contents are checked only at
+  an object, the nesting and item caps, 64 KiB). Layer contents are checked only at
   launch, by the child.
 - Each stored record keeps a `parameters` object, written as `{}`, because earlier
   versions require the field (fft-analysis-window D-012). A record saved before

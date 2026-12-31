@@ -1551,7 +1551,7 @@ class LaunchStructureCheckTests(TempHostCase):
         self.assertIn("Launch structure: none (default layer)", result["results_markdown"])
 
     def test_bad_structures_are_refused_before_changes(self):
-        for raw in ("{not json", "[1, 2]", json.dumps({"pad": "x" * (32 * 1024)})):
+        for raw in ("{not json", "[1, 2]", json.dumps({"pad": "x" * (64 * 1024)})):
             with self.subTest(raw=raw[:12]):
                 host = FakeHost(Path(tempfile.mkdtemp(dir=self.root)))
                 code, result, _ = self.check_with(host, raw)
@@ -1608,7 +1608,7 @@ class MacLaunchStructureTests(MacCommandTests):
             "not json": self.write("bad.json", "{nope"),
             "list": self.write("list.json", "[]"),
             "nan": self.write("nan.json", '{"x": NaN}'),
-            "too large": self.write("big.json", json.dumps({"pad": "x" * (32 * 1024)})),
+            "too large": self.write("big.json", json.dumps({"pad": "x" * (64 * 1024)})),
         }
         for name, path in cases.items():
             with self.subTest(name=name):

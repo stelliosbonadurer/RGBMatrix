@@ -13,7 +13,7 @@ export default async function ({ page, step, check, api, base, run }) {
     await layers.locator("select").filter({ hasText: "music-automata" }).first().selectOption("clock");
     await layers.getByRole("button", { name: "+ Add layer" }).click();
     await layers.getByRole("button", { name: "Close clock 2" }).waitFor();
-    check(await layers.getByText("2 of 8").isVisible(), "count is not 2 of 8");
+    check(await layers.getByText("2 of 16").isVisible(), "count is not 2 of 16");
     return layers;
   });
 

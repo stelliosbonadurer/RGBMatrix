@@ -329,7 +329,7 @@ class PresetStoreTests(unittest.TestCase):
         oversize["layers"][0]["settings"]["pad"] = [
             "x" * 250 for _ in range(32)
         ]
-        oversize["layers"] = [oversize["layers"][0]] * 8
+        oversize["layers"] = [oversize["layers"][0]] * 16
         self.assertGreater(len(json.dumps(oversize)), MAX_LAUNCH_STRUCTURE_BYTES)
         structure = structure_document()
         invalid_creates = {

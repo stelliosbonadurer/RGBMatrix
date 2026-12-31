@@ -288,7 +288,7 @@ example `usb-mic:direct:60,bluetooth:direct:90`) in place of `--modes` and
 **Launch structure** (music-automata D-021). `check --launch-structure FILE` launches
 every run with that layer structure (the JSON a scene or `structure.set` uses),
 through `RGB_MATRIX_LAUNCH_STRUCTURE`. The Mac refuses (exit 2) a file that isn't a
-plain JSON object of at most 32 KiB compact. The structure is kept as
+plain JSON object of at most 64 KiB compact. The structure is kept as
 `launch-structure.json` in the evidence and named in the table header. A rejected
 structure falls back to the default bars layer, so each run also has a
 `launch_structure_applied` gate on the run log's "Applied the launch layer structure"

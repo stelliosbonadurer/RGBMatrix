@@ -48,7 +48,7 @@ LEVELS_OPERATION = "levels"
 LEVELS_TIMEOUT_SECONDS = 0.5
 # The saved Song recognition switch, given to a running FFT (ADR-0011).
 SONG_RECOGNITION_OPERATION = "song_recognition"
-# A whole FFT structure can compile up to eight distinct projection plans before
+# A whole FFT structure can compile up to 16 distinct projection plans before
 # the child replies. Calibrate all commonly makes those projections distinct by
 # giving every layer its own floor curve, so it needs more than the generic 1 s
 # runtime budget on the Pi. Keep the exception semantic and bounded; other runtime

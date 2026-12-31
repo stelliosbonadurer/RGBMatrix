@@ -63,7 +63,8 @@ from .song_recognition import (
 from .supervisor import VisualizationSupervisor
 
 
-MAX_REQUEST_BYTES = 64 * 1024
+# Room for the largest launch structure and the rest of its request.
+MAX_REQUEST_BYTES = 96 * 1024
 # Fields per object and items per list in a runtime command or launch structure. A
 # sanity bound: the byte caps and the child's own validator are the real limits.
 MAX_RUNTIME_CHANGES = 64

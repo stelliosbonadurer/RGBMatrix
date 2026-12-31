@@ -40,7 +40,7 @@ export const NEIGHBORHOOD_SIZES = {'von-neumann': 4, moore: 8};
 export const CYCLIC_COLORS_RANGE = [3, 16];
 export const MAX_PATTERNS = 64;
 export const MAX_NAME_LENGTH = 40;
-// The controller refuses a request body over 64 KiB; the file must fit in one.
+// The controller refuses a request body over 96 KiB; the file keeps well under it.
 export const MAX_REQUEST_BYTES = 64 * 1024;
 export const MIRRORS = ['off', 'left-right', 'top-bottom', 'both'];
 // D-022: one hex digit per cell, cut into strings of 128 digits (frame_codec.py).

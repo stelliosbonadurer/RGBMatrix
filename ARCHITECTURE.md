@@ -104,7 +104,7 @@ The FFT's configuration is split intentionally:
 ## FFT runtime architecture
 
 The FFT runtime has one capture stream, one analysis that every layer
-reads unless it chooses its own, and up to eight ordered display layers. Layers can use different ranges, frequency spacing,
+reads unless it chooses its own, and up to 16 ordered display layers. Layers can use different ranges, frequency spacing,
 noise floors, weighting curves, level behavior, and themes. Layers with the same analysis
 and projection settings share the same projected result; every layer still owns its own
 auto-level envelope, smoothing, peaks, and renderer state.
@@ -430,13 +430,13 @@ The complete live document has this shape:
 | Field | Contract |
 | --- | --- |
 | `output_backend` | `direct` (default and general-purpose) or `pillow-bulk` (restricted 64x64 comparison path). |
-| `layers` | Ordered bottom-to-top list, from zero through eight items. An empty list intentionally blanks the panel. |
+| `layers` | Ordered bottom-to-top list, from zero through 16 items. An empty list intentionally blanks the panel. |
 | `layer_id` | Unique, trimmed, nonempty string of at most 64 characters. Keeping an ID across an update preserves that layer's envelope, smoothing, peak, and particle state. |
 | `layer_type` | `current-bars` (spectrum bars, the tables below), `music-automata` (three Brian's Brain colonies driven by the `music-signals` analyzer, `direct` only), `clock` (the time of day, `direct` only), or `album-art` (the cover of the song playing, found through Shazam, `direct` only; [ADR-0011](docs/decisions/0011-song-lookups-from-the-pi.md)). The snapshot's `capabilities` lists the types; `core/layer_types.py` registers them. |
 | `analyzer_id` | `main-audio` (the launch-owned FFT analyzer) for `current-bars`, `clock`, and `album-art` (the last two ignore its result); `music-signals` for `music-automata`. |
 | `visible` | Boolean. Invisible layers remain in the structure but are not rendered. |
 
-The entire encoded launch structure is limited to 32 KiB. A raw structure replaces
+The entire encoded launch structure is limited to 64 KiB. A raw structure replaces
 the whole current layer list and backend; it is not a patch.
 
 ### Analysis

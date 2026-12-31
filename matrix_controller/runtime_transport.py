@@ -44,7 +44,7 @@ MAX_TIMEOUT_SECONDS = 10.0
 # launch (web-control-refactor D-016). The supervisor serializes it as compact JSON
 # into this variable; the child alone validates its contents.
 LAUNCH_STRUCTURE_ENVIRONMENT = "RGB_MATRIX_LAUNCH_STRUCTURE"
-MAX_LAUNCH_STRUCTURE_BYTES = 32 * 1024
+MAX_LAUNCH_STRUCTURE_BYTES = 64 * 1024
 # A program with a registered config file (web-control-refactor D-039) receives the
 # validated override saved on the Pi as compact JSON in this variable, and reads its
 # tracked file when the variable is absent (D-043). The supervisor always strips an

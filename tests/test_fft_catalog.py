@@ -120,7 +120,7 @@ class CatalogTests(unittest.TestCase):
     def test_catalog_holds_what_the_page_needs(self) -> None:
         structure = build_catalog()["structure"]
         capabilities = structure["capabilities"]
-        self.assertEqual(capabilities["limits"], {"max_layers": 8})
+        self.assertEqual(capabilities["limits"], {"max_layers": 16})
         self.assertEqual(capabilities["output_backends"], ["direct", "pillow-bulk"])
         self.assertEqual(
             structure["analyzers"][0]["settings"],

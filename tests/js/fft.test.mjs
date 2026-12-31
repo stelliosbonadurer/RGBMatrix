@@ -32,7 +32,7 @@ const layer = (name, settings = {}, extra = {}) => ({
 
 test('the catalog has the shape the page reads', () => {
   const structure = catalog.structure;
-  assert.equal(fft.maxLayers(structure), 8);
+  assert.equal(fft.maxLayers(structure), 16);
   assert.deepEqual(structure.capabilities.output_backends, ['direct', 'pillow-bulk']);
   assert.deepEqual(fft.outputBackends(structure), ['direct'], 'the page does not offer pillow-bulk');
   const facts = fft.analyzerFacts(structure, catalog.assumed_until_launch);

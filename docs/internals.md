@@ -48,7 +48,7 @@ bounded JSON requests (`GET /api/v1/runtime`, `POST /api/v1/runtime/actions`). F
 only command is the `structure.set` action; `PATCH /api/v1/runtime` was removed
 (web-control-refactor D-051). Run IDs and state revisions reject stale browser
 commands. A launch (`POST /api/v1/run`) for a live-control program may carry an
-initial `structure`; the supervisor checks only its JSON shape and size (32 KiB) and
+initial `structure`; the supervisor checks only its JSON shape and size (64 KiB) and
 passes it to the child in `RGB_MATRIX_LAUNCH_STRUCTURE`. Launch-only visualizations get a fixed "unsupported" snapshot without a
 socket wait. A program with a registered config file (Graph Traversal; FFT's custom themes) gets the
 override saved on the Pi in `RGB_MATRIX_PROGRAM_CONFIG`, set only by the supervisor
@@ -354,7 +354,7 @@ service forwards it to the child as `{"expected_revision": N, "command":
 {"operation": "action", "action": "structure.set", "args": {...}}}`. Snapshot layers
 have exactly the document's layer fields, so a client can send them back unchanged.
 Every field is required, layer IDs are unique trimmed strings of at most 64
-characters, and there are at most 8 layers (an empty list blanks the panel). Each
+characters, and there are at most 16 layers (an empty list blanks the panel). Each
 layer's `settings` is the complete `current-bars` object. The transaction:
 
 1. **capture** (render thread): check the revision and take the active definition.

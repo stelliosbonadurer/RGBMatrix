@@ -34,7 +34,7 @@ from visualizers.lines import line_drawer
 
 
 PARTICLE_COUNT_MAX = 128
-_SLOTS = 1024  # the most particles one sort can hold: 8 layers of 128
+_SLOTS = 2048  # the most particles one sort can hold: 16 layers of 128
 PARTICLE_RADIUS_MAX = 15
 PARTICLE_COLORS = ("white", "bar", "contrast", "peak", "theme")
 

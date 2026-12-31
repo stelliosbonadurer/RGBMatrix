@@ -65,7 +65,7 @@ MEASURE_DURATION_SECONDS = 900.0
 MEASURE_MAX_SAMPLES = 250000
 # Only the long measure-split call: probe every 30 s, give up after 5 silent minutes.
 # The FFT process's launch limit (matrix_controller.runtime_transport).
-MAX_LAUNCH_STRUCTURE_BYTES = 32 * 1024
+MAX_LAUNCH_STRUCTURE_BYTES = 64 * 1024
 SSH_KEEPALIVE_OPTIONS = ("-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=10")
 
 EXIT_OK = 0

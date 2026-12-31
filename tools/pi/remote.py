@@ -74,7 +74,7 @@ THROTTLE_STICKY_MASK = 0xF0000
 # so these copy matrix_controller.runtime_transport and fft_program/main.py; tests
 # hold them equal.
 LAUNCH_STRUCTURE_ENV = "RGB_MATRIX_LAUNCH_STRUCTURE"
-MAX_LAUNCH_STRUCTURE_BYTES = 32 * 1024
+MAX_LAUNCH_STRUCTURE_BYTES = 64 * 1024
 SONG_RECOGNITION_ENV = "RGB_MATRIX_SONG_RECOGNITION"  # the saved switch (ADR-0011)
 LAUNCH_APPLIED_LINE = "Applied the launch layer structure"
 LAUNCH_REJECTED_PREFIX = "Launch structure rejected"

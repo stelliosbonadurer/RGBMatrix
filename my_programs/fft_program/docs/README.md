@@ -35,7 +35,7 @@ structure with the revision-checked `structure.set` action:
 
 The child validates the whole document. It then activates it between two frames
 or rejects it whole, with a path such as `structure.layers[2].settings.max_freq`.
-Up to eight layers are allowed. A layer whose `layer_id` survives a submit keeps
+Up to 16 layers are allowed. A layer whose `layer_id` survives a submit keeps
 its auto-level state, smoothed bars, and peaks, even when its settings change; a new
 or renamed layer starts fresh. A launch through `POST /api/v1/run` may carry the same document as
 `structure`. If that document is invalid, the program runs the default single
