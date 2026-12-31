@@ -193,11 +193,12 @@ The sleep is the audio threads' one sure window, because `SwapOnVSync` holds the
 until the refresh. `core/pacing.py` sizes it (`RGBMATRIX_FFT_PACING=fixed` goes back to
 5 ms every frame): it times the panel's refresh with a few swaps at launch, then sleeps
 as long as it can while the frame, going by the third longest of the last 32, is ready
-1 ms before a refresh, and never less than 1 ms. The middle of those 32 decides how many
-refreshes a frame takes: one more as soon as it no longer fits, one fewer after 60
-roomy frames. A frame without that much room, or up to 1.5 ms too long, gets a trial of the
-faster speed after 3 s: up to 24 frames, of which 18 must fit. After a trial that fails, or a
-speed that lasts less than 10 s, the next one waits twice as long, up to 24 s
+1 ms before a refresh, and never less than 1 ms. The last 24 frames at a speed decide how many
+refreshes a frame takes: one more when 18 of them missed, one fewer when 18 would have fit
+that, so a short surge costs only its own frames. A faster speed is a trial until 18 of its
+first 24 frames fit; after one that fails the next waits 1 s, then twice as long each
+time, up to 24 s. A scene up to 1.5 ms too long is tried as well, after 3 s, as late wake-ups can
+make it look longer than it is
 ([measurements](benchmarks/2026-12-30-multi-layer-frame-rate.md)). If the swaps
 show no steady refresh it keeps the fixed sleep and prints "Adaptive pacing off".
 

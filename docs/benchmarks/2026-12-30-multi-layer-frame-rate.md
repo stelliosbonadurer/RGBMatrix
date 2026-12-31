@@ -14,8 +14,9 @@ a pause sized to each frame (`RGBMATRIX_FFT_PACING=adaptive`) beat the fixed 5 m
   four layers 67.6 to 134, one layer and particles no slower. The four layers'
   sound age, measured later at `194a64a`, is within the limit. The user made `adaptive`
   the default on 2026-12-30; `RGBMATRIX_FFT_PACING=fixed` goes back.
-- A launch could leave four layers at 67 FPS for up to a minute (2026-12-31). The pause now
-  tries the faster speed by itself; [in one short run on the Pi](#stuck-at-half-speed-after-a-launch-2026-12-31) it got there but did not stay.
+- Four layers could stay at 67 FPS for up to a minute (2026-12-31): short surges of loud music cost
+  [seconds at half speed](#stuck-at-half-speed-after-a-launch-2026-12-31). The pause now
+  [rides them out](#riding-out-surges-2026-12-31); simulated, not yet run on the Pi.
 
 ## Conditions
 
@@ -191,8 +192,8 @@ observations, not a planned comparison.
 frames take two refreshes. Taking one again needed 60 frames in a row with 1.5 ms to spare, which a scene
 that fills most of a refresh never has. If long sleeps also end late, that counts as work.
 
-**Fix.** After 3 s at the slower speed, a scene that fits or is within 1.5 ms of it gets a trial of
-the faster one; `core/pacing.py` and [internals](../internals.md) have the rules.
+**First fix** (`6d54f04`, since replaced). After 3 s at the slower speed, a scene that fits or is within 1.5 ms of it gets a trial of
+the faster one, in which 18 of 24 frames must fit.
 
 **Simulated:** the real pacer, a 7.45 ms refresh, two minutes, work varying by ±15 % with 3 %
 of frames 3 ms longer, long sleeps ending on time or 1 ms late, with and without 4 s of slow frames at first:
@@ -235,9 +236,34 @@ kept; one launch each, live music from the USB mic, not the same passage; CPU at
 - The log itself disturbed the first run: it printed once a second where the pacer counts it at once, which can cause a
   drop. In the second it printed elsewhere. So compare the first run's work, not its FPS.
 
+## Riding out surges (2026-12-31)
+
+A frame that misses at full speed costs only itself; half speed costs every frame. What half speed is for
+is the long pause it gives the audio threads. So now the speed changes only when 18 of the last
+24 frames say so, in either direction; [internals](../internals.md) has the rules.
+
+Simulated, the real pacer of each version, mean of three runs of 60 s. "Most possible" never slows down. The first two rows
+draw their work from what the Pi logged for each second (middle and 90th percentile), so they
+aren't the logged frames themselves:
+
+| Work | `68d43cf` | `6d54f04` | Now | Most possible | Speed changes a minute now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Four layers, logged run 1 | 70.5 | 116.4 | 125.7 | 127.5 | 3 |
+| Four layers, logged run 2 | 111.8 | 124.1 | 129.2 | 129.4 | 2 |
+| 5.4 ms, 7.2 ms for 0.25 s of every 3 s | 66.6 | 72.8 | 128.6 | 128.6 | 0 |
+| 5.4 ms, 7.2 ms for 1 s of every 4 s | 66.8 | 69.8 | 113.0 | 117.4 | 30 |
+| 5.4 ms, 7.2 ms for 10 s of every 20 s | 67.1 | 67.1 | 99.5 | 100.7 | 18 |
+| 6.0 ms ± 16 % | 68.8 | 71.2 | 100.1 | 100.1 | 0 |
+| 6.4 ms ± 16 % | 66.4 | 66.6 | 67.2 | 87.0 | 9 |
+| 7.2 ms ± 16 % | 66.5 | 66.5 | 66.6 | 71.3 | 9 |
+| 9.0 ms ± 16 % | 66.6 | 66.6 | 66.6 | 67.1 | 1 |
+
+The price: during a surge the audio threads get the 1 ms pause for up to 24 frames that miss, about a third of a second, before
+the pauses get long. Whether that loses sound shows only on the Pi.
+
 ## Still open
 
-- Riding out short surges at full speed, where each frame that doesn't fit costs only itself, and coming back sooner.
+- Whether the Pi does the same, with no sound lost in loud passages.
 - Cheaper drawing of bars with a height gradient and overflow, which would keep the four layers off the edge.
 
 - A scene that only just fits its refreshes gets pauses near the 1 ms minimum (the

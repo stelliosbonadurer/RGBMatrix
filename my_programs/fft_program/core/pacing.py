@@ -5,7 +5,11 @@ swap is the audio threads' one sure window. ``fixed`` pauses the same 5 ms every
 and a frame that then just misses a refresh waits a whole one more. ``adaptive`` pauses
 as long as it can while the frame still makes its refresh.
 
-Runs on the render thread only; a frame sorts a list of 32 floats.
+A scene can need more than it has for a moment, as loud music draws more. A frame that
+misses a refresh then costs only itself, but a slower speed costs every frame. So the
+speed changes only when most of the last frames say so, and comes back as soon as they do.
+
+Runs on the render thread only; a frame sorts a list of 32 floats and one of 24.
 """
 
 from __future__ import annotations
@@ -24,21 +28,19 @@ PACINGS = (FIXED_PACING, ADAPTIVE_PACING)
 MARGIN_SECONDS = 0.001  # aim to be ready this long before the refresh
 MIN_PAUSE_SECONDS = 0.001  # what the audio threads always get
 # The pause leaves room for the third longest of the last 32 frames, so one or two long
-# ones don't shorten it. How many refreshes a frame takes goes by the middle one: a
-# handful of long frames miss their own refresh, and don't slow the seconds after them.
+# ones don't shorten it.
 RECENT_FRAMES, IGNORED_FRAMES = 32, 2
-# Taking fewer refreshes a frame again needs this much room, for this many frames in a
-# row: a scene on the edge would otherwise flip between two speeds.
-FASTER_ROOM_SECONDS = 0.0015
-FASTER_FRAMES = 60
-# Long pauses can themselves make the work look longer, so a scene can stay slow that would
-# fit. When it is this close to fitting, a few frames with the short pause settle it: three
-# quarters must fit, or a scene on the edge would switch back and forth. A trial that fails,
-# or whose speed doesn't last, doubles the wait to the next.
-TRIAL_NEAR_SECONDS = 0.0015
-TRIAL_FRAMES, TRIAL_FITS = 24, 18
-TRIAL_WAIT_SECONDS_MIN, TRIAL_WAIT_SECONDS_MAX = 3.0, 24.0
-HELD_SECONDS = 10.0
+# How many refreshes a frame takes goes by the last 24 at that speed. When 18 of them missed,
+# it takes one more. When 18 would have fit one fewer, it tries that. The gap between the two
+# keeps a scene on the edge at one speed.
+JUDGED_FRAMES, MOST_FRAMES = 24, 18
+FASTER_ROOM_SECONDS = 0.0003
+# A faster speed is a trial until 18 of its first 24 frames fit. If they don't, the frames
+# looked shorter than they are, and the next trial waits: twice as long each time.
+RETRY_SECONDS_MIN, RETRY_SECONDS_MAX = 1.0, 24.0
+# Or they look longer: a long pause can end late, which counts as work. So a scene this
+# close to fitting is tried as well, but seldom.
+NEAR_SECONDS, NEAR_WAIT_SECONDS = 0.0015, 3.0
 # A panel refreshes between about 40 and 1,000 times a second. Outside that the swap
 # isn't waiting for a refresh, and there is nothing to aim at.
 REFRESH_SECONDS_MIN, REFRESH_SECONDS_MAX = 0.001, 0.025
@@ -72,18 +74,15 @@ class AdaptivePacer:
         self.fixed_pause = fixed_pause
         self.refresh = 0.0  # seconds; 0 while there is none to aim at
         self.work = 0.0  # what the pause leaves room for
-        self.usual_work = 0.0  # the middle recent frame
         self.refreshes = 1  # how many each frame takes
         self._clock = clock
         self._sleep = sleep
         self._tick = 0.0  # when the last swap returned: at a refresh
         self._ready: float | None = None  # when the last pause was due to end
-        self._roomy = 0
-        self._since = 0.0  # when this speed began, or the last trial of a faster one ended
-        self._wait = TRIAL_WAIT_SECONDS_MIN  # from then to the next trial
-        self._faster = False  # the last change was to a faster speed
-        self._trying = False
-        self._fit = self._missed = 0  # the trial's frames
+        self._since = 0.0  # when this speed began
+        self._trying: str | None = None  # this speed is a trial, and why: "fits" or "near"
+        self._waits = {"fits": 0.0, "near": NEAR_WAIT_SECONDS}  # from ``_since`` to the next one
+        self._needs: deque[float] = deque(maxlen=JUDGED_FRAMES)  # refresh to ready, at least
         self._recent: deque[float] = deque(maxlen=RECENT_FRAMES)
 
     def measure(self, swap: Callable[[], None]) -> None:
@@ -109,7 +108,6 @@ class AdaptivePacer:
         self._recent.append(self._clock() - self._ready)
         longest = sorted(self._recent, reverse=True)
         self.work = longest[min(IGNORED_FRAMES, len(longest) - 1)]
-        self.usual_work = longest[len(longest) // 2]
 
     def swapped(self) -> None:
         """The swap returned, so this is a refresh."""
@@ -132,56 +130,38 @@ class AdaptivePacer:
         if self.refresh <= 0.0:
             return self.fixed_pause
         spent = self._clock() - self._tick  # by the swap's bookkeeping
-        # The soonest the usual frame can be ready.
-        ready = spent + MIN_PAUSE_SECONDS + self.usual_work
-        least = max(1, math.ceil(ready / self.refresh))
-        if self._trying:
-            self._judge(spent)
-        elif least > self.refreshes:
-            self._slow_down(least)
-        elif least < self.refreshes and ready + FASTER_ROOM_SECONDS <= least * self.refresh:
-            self._roomy += 1
-            if self._roomy >= FASTER_FRAMES:
-                self._speed_up(least)
-        else:
-            self._roomy = 0
-            if (
-                self.refreshes > 1
-                and self._tick - self._since >= self._wait
-                and ready <= (self.refreshes - 1) * self.refresh + TRIAL_NEAR_SECONDS
-            ):
-                self._try_faster()
+        if self._recent:
+            # The soonest the last frame could have been ready.
+            self._needs.append(spent + MIN_PAUSE_SECONDS + self._recent[-1])
+            if len(self._needs) == JUDGED_FRAMES:
+                self._judge(sorted(self._needs))
         room = self.refreshes * self.refresh - spent - self.work - MARGIN_SECONDS
         return max(MIN_PAUSE_SECONDS, room)
 
-    def _speed_up(self, refreshes: int) -> None:
-        self.refreshes, self._roomy = refreshes, 0
-        self._since, self._faster = self._tick, True
+    def _judge(self, needs: list[float]) -> None:
+        """Keep the speed, or change it by what most frames needed, shortest first."""
+        time_left = self.refreshes * self.refresh
+        most, middle = needs[MOST_FRAMES - 1], needs[JUDGED_FRAMES // 2]
+        if most <= time_left:
+            if self._trying is not None:
+                self._trying = None
+                self._waits.update(fits=0.0, near=NEAR_WAIT_SECONDS)
+            if self.refreshes > 1:
+                fewer, held = time_left - self.refresh, self._tick - self._since
+                if most + FASTER_ROOM_SECONDS <= fewer and held >= self._waits["fits"]:
+                    self._change(self.refreshes - 1, "fits")
+                elif middle <= fewer + NEAR_SECONDS and held >= self._waits["near"]:
+                    self._change(self.refreshes - 1, "near")
+        elif self._trying is not None:
+            wait = max(RETRY_SECONDS_MIN, 2.0 * self._waits[self._trying])
+            self._waits[self._trying] = min(wait, RETRY_SECONDS_MAX)
+            self._change(self.refreshes + 1)
+        elif needs[JUDGED_FRAMES - MOST_FRAMES] > time_left:
+            self._change(max(self.refreshes + 1, math.ceil(middle / self.refresh)))
 
-    def _slow_down(self, refreshes: int) -> None:
-        brief = self._faster and self._tick - self._since < HELD_SECONDS
-        self._wait = min(2.0 * self._wait, TRIAL_WAIT_SECONDS_MAX) if brief else TRIAL_WAIT_SECONDS_MIN
-        self.refreshes, self._roomy = refreshes, 0
-        self._since, self._faster = self._tick, False
-
-    def _try_faster(self) -> None:
-        self.refreshes -= 1
-        self._trying, self._fit, self._missed = True, 0, 0
-        self._recent.clear()  # what the frames took after long pauses doesn't count
-
-    def _judge(self, spent: float) -> None:
-        """Count the trial's last frame; end the trial once enough have fit, or can't."""
-        if spent + MIN_PAUSE_SECONDS + self._recent[-1] <= self.refreshes * self.refresh:
-            self._fit += 1
-        else:
-            self._missed += 1
-        if self._fit >= TRIAL_FITS:
-            self._trying = False
-            self._speed_up(self.refreshes)
-        elif self._missed > TRIAL_FRAMES - TRIAL_FITS:
-            self._trying = False
-            self.refreshes += 1
-            self._since, self._wait = self._tick, min(2.0 * self._wait, TRIAL_WAIT_SECONDS_MAX)
+    def _change(self, refreshes: int, trying: str | None = None) -> None:
+        self.refreshes, self._trying, self._since = refreshes, trying, self._tick
+        self._needs.clear()
 
 
 __all__ = [

@@ -8,12 +8,11 @@ import unittest
 from tests import test_fft_music_automata as _paths  # noqa: F401  (stand-ins and sys.path)
 from core.pacing import (
     ADAPTIVE_PACING,
-    FASTER_FRAMES,
     FIXED_PACING,
+    JUDGED_FRAMES,
     MIN_PAUSE_SECONDS,
-    TRIAL_FRAMES,
-    TRIAL_WAIT_SECONDS_MAX,
-    TRIAL_WAIT_SECONDS_MIN,
+    NEAR_WAIT_SECONDS,
+    RETRY_SECONDS_MAX,
     AdaptivePacer,
     PacingError,
     resolve_pacing,
@@ -105,13 +104,45 @@ class AdaptivePacerTests(unittest.TestCase):
         panel.frames(0.0079, 100)
         self.assertEqual(set(panel.frames(0.0140, 100)[20:]), {3})
 
-    def test_it_speeds_up_again_only_after_a_run_of_roomy_frames(self):
+    def test_it_speeds_up_again_once_most_frames_would_fit(self):
         panel = measured()
         panel.frames(0.0070, 60)
-        taken = panel.frames(0.0026, FASTER_FRAMES + 60)
-        self.assertEqual(set(taken[:FASTER_FRAMES]), {2})
-        self.assertEqual(set(taken[-20:]), {1})
+        taken = panel.frames(0.0026, 60)
+        self.assertEqual(set(taken[:10]), {2})
+        self.assertEqual(set(taken[JUDGED_FRAMES:]), {1})
         self.assertEqual(sum(a != b for a, b in zip(taken, taken[1:])), 1)
+
+    def test_a_surge_costs_only_its_own_frames(self):
+        # Loud music draws more for a moment. On the Pi a quarter of a second of it cost
+        # four bar layers 3 to 24 s at half speed (2026-12-31).
+        panel = measured()
+        panel.frames(0.0054, 200)
+        for _ in range(20):
+            self.assertEqual(set(panel.frames(0.0070, 16)), {2})
+            self.assertEqual(set(panel.frames(0.0054, 100)), {1})
+
+    def test_after_a_loud_passage_it_is_back_within_half_a_second(self):
+        for seconds in (1, 10, 60):
+            with self.subTest(seconds=seconds):
+                panel = measured()
+                panel.frames(0.0054, 200)
+                panel.frames(0.0070, round(seconds / (2 * REFRESH)))
+                self.assertEqual(panel.pacer.refreshes, 2)  # the audio threads get long pauses
+                begun = panel.now
+                while panel.frame(0.0054) > 1:
+                    self.assertLess(panel.now, begun + 0.5)
+                self.assertEqual(set(panel.frames(0.0054, 1000)), {1})
+
+    def test_a_scene_on_the_edge_keeps_its_speed(self):
+        # Every other frame misses: neither speed has most of the frames on its side.
+        for start in (0.0026, 0.0070):
+            with self.subTest(start=start):
+                panel = measured()
+                panel.frames(start, 60)
+                speed = panel.pacer.refreshes
+                for index in range(150):
+                    panel.frame(0.0064 if index % 2 else 0.0061)
+                    self.assertEqual(panel.pacer.refreshes, speed)
 
     def test_a_slow_start_does_not_keep_a_scene_that_fits_slow(self):
         # Four bar layers on the Pi stayed at 67 fps for up to a minute after a launch.
@@ -124,8 +155,8 @@ class AdaptivePacerTests(unittest.TestCase):
                 begun = panel.now
                 while panel.pacer.refreshes > 1 and panel.now < begun + 60:
                     panel.frame(work)
-                self.assertLess(panel.now - begun, TRIAL_WAIT_SECONDS_MIN + 1)
-                self.assertEqual(set(panel.frames(work, 5000)[TRIAL_FRAMES:]), {1})
+                self.assertLess(panel.now - begun, NEAR_WAIT_SECONDS + 1)
+                self.assertEqual(set(panel.frames(work, 5000)[JUDGED_FRAMES:]), {1})
 
     def test_a_scene_that_does_not_fit_is_tried_less_and_less_and_looks_the_same(self):
         panel = measured()
@@ -139,9 +170,9 @@ class AdaptivePacerTests(unittest.TestCase):
                 trials.append(panel.now)
         waits = [round(b - a, 3) for a, b in zip(trials, trials[1:])]
         self.assertEqual(waits, sorted(waits))
-        self.assertGreaterEqual(waits[-1], TRIAL_WAIT_SECONDS_MAX)
+        self.assertGreaterEqual(waits[-1], RETRY_SECONDS_MAX)
         self.assertLessEqual(len(trials), 8)
-        self.assertLess(trying, 8 * TRIAL_FRAMES)
+        self.assertLessEqual(trying, 8 * JUDGED_FRAMES)
 
     def test_a_scene_far_from_fitting_is_never_tried(self):
         panel = measured()
@@ -150,20 +181,15 @@ class AdaptivePacerTests(unittest.TestCase):
             panel.frame(0.0100)
             self.assertEqual(panel.pacer.refreshes, 2)
 
-    def test_a_faster_speed_that_does_not_last_waits_longer_for_the_next(self):
+    def test_a_scene_that_only_looks_shorter_when_slow_does_not_flicker(self):
         panel = measured()
         panel.frames(0.0070, 60)
-        waits = []
-        for _ in range(3):
-            begun = panel.now
-            while panel.pacer.refreshes > 1:
-                panel.frame(0.0055)
-            waits.append(panel.now - begun)
-            panel.frames(0.0055, 100)
-            panel.frames(0.0070, 40)
-            self.assertEqual(panel.pacer.refreshes, 2)
-        self.assertGreater(waits[1], 1.5 * waits[0])
-        self.assertGreater(waits[2], 1.5 * waits[1])
+        changes, begun = 0, panel.now
+        while panel.now < begun + 120:
+            was = panel.pacer.refreshes
+            self.assertEqual(panel.frame(0.0055 if was == 2 else 0.0070), 2)
+            changes += panel.pacer.refreshes != was
+        self.assertLess(changes, 24)
 
     def test_a_refresh_that_drifts_is_followed(self):
         panel = measured()
