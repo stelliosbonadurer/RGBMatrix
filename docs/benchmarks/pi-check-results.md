@@ -319,3 +319,11 @@ result-age, or audio-failure numbers. Settled particles fade out and stop being 
 the room's sound wasn't recorded, so the balls may have been mostly hidden. Not measured:
 several layers with different analyses, many balls or interacting layers of them, or
 changing a layer's analysis live on the Pi. Nobody reported on the look.
+
+**Particles over the top, and a radius up to 15** (`a9d5b38`): the standard check (default
+layer, no particles, 512 window, 30 s) passed every gate: 134.8 swap FPS, 118.3 unique FPS,
+168.5 analyses/s, result-age p95 11.6 ms, 0.61 cores, no audio failures, 56.4 °C, throttled
+`0x0`. Evidence: `20261231T011649Z-a9d5b38`. The user's layers, restored after it with three
+visible and one of those with radius 4 particles, read 134.1 swap FPS and 119.4 unique FPS,
+slowest frame 15.0 ms: one reading over 4 s, 12 s after launch. Not measured: balls larger
+than radius 4. The user kept this version.
