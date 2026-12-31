@@ -43,4 +43,5 @@ steps of the plan (rotation, steering) will too.
   layers share one reading. Real recordings are not tested.
 - Mac: `notes` takes an analysis from 35 to 97 µs beside a 512 launch. Following the notes
   costs 0.09 ms at each of up to 30 updates a second with one layer, 0.36 ms with eight.
-- Not measured on the Pi, nor seen on the panel.
+- Pi: the standard check passed with this version ([results](../benchmarks/pi-check-results.md)),
+  without a note theme. A note theme is not measured there, nor seen on the panel.

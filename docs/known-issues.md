@@ -61,7 +61,7 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
   is about as near: 8 layers at their longest use 28 KB, and each new setting adds up to
   about 0.25 KB. A running FFT's snapshot must fit a 128 KiB frame (64 KiB until
   2026-12-30): descriptions of the settings take 39 KB of it, those layers 28 KB, and
-  custom themes the rest ([roadmap](roadmap.md#64-custom-themes-and-the-snapshot-size)).
+  custom themes the rest ([roadmap](roadmap.md#send-descriptions-once-not-with-every-status)).
   `test_web_service`'s largest-structure test builds from the catalog and fails first
   when a new setting would cross the field cap or the 32 KiB launch structure.
 - No audio source-loss detection or reopen. A dropped mic or phone can freeze or stop

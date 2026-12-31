@@ -23,7 +23,7 @@ Decisions D-016 to D-019 are in force. D-009 to D-015 (rewriting every record) w
 during intake, then superseded before any code when the user proposed IDs with display names.
 
 Parking lot, as the user agreed:
-[64 custom themes and the message size](../../../roadmap.md#64-custom-themes-and-the-snapshot-size)
+[64 custom themes and the message size](../../../roadmap.md#send-descriptions-once-not-with-every-status)
 (low, medium) and the [quick item](../../../roadmap.md#quick-items) "Separate IDs for layers
 inside scenes" (low).
 

@@ -334,3 +334,11 @@ than radius 4. The user kept this version.
 `20261231T013241Z-8abe8b9`. The user's layers, restored after it, read 133.8 swap FPS and
 116.6 unique FPS, slowest frame 7.6 ms: one reading. Not measured: a layer that shows notes.
 The user kept this version.
+
+**Color from notes, and higher limits** (`a367add`): the standard check (default layer, so
+no note theme, 512 window, 30 s) passed every gate: 134.5 swap FPS, 117.7 unique FPS, 166.8
+analyses/s, result-age p95 11.72 ms, 0.61 cores, no audio failures, 57.9 °C, throttled
+`0x0`. Evidence: `20261231T015310Z-a367add`. The user's eight layers, restored after it with
+two visible, read 133.4 swap FPS and 116.1 unique FPS, slowest frame 14.9 ms: one reading.
+Not measured: a layer with a note theme.
+The user kept this version.

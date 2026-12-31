@@ -267,7 +267,7 @@ milestone's intake; the recommendation is only a starting position.
 ## Deferred items
 
 - [Deprecate `pillow-bulk`](../../roadmap.md#deprecate-pillow-bulk), from M2 (medium).
-- [64 custom themes, and the running FFT's message size](../../roadmap.md#64-custom-themes-and-the-snapshot-size),
+- [64 custom themes, and the running FFT's message size](../../roadmap.md#send-descriptions-once-not-with-every-status),
   from M3 (low; message size medium).
 - [Quick item](../../roadmap.md#quick-items): "Separate IDs for layers inside scenes", from M3 (low).
 - [Quick item](../../roadmap.md#quick-items): "Retire `000000`, then pair for private reads", from M5 (low).

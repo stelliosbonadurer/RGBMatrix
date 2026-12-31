@@ -57,15 +57,26 @@ Rough plan from the user's ideas (2026-12-30): rotating themes, picking them by 
 steering from the phone, and layers whose colors match. Order, limits, and open questions:
 [proposal.md](plans/colors-and-themes/proposal.md).
 
-## 64 custom themes and the snapshot size
+## Send descriptions once, not with every status
 
-Low. A running FFT's snapshot must fit one control frame, 128 KiB since 2026-12-30, and
-carries every custom theme's stops twice (`badge` and `copy_source`, `themes/registry.py`).
-Estimated at `df00618`: 32 themes of 8 colors with two 4-color overflow lists is 54,617
-bytes; 64 themes of 5 colors is 69,785 bytes. Both now leave the settings' descriptions
-(39 KB) room, but not the longest 8 layers too (28 KB) in the 64-theme case. From reading
-the code, a snapshot over the frame fails outside its error handling and closes the control
-connection (not reproduced). Next, before raising the theme limit: send the stops once.
+The user's request (2026-12-30): find a better way to exchange information, because sending
+every setting's and theme's description each time is a waste. A running FFT's snapshot is
+mostly text that can't change while it runs: 39 KB of capabilities (labels, help, choices,
+theme badges) beside about 1 to 3 KB for each layer. Custom themes add their stops twice
+(`badge` and `copy_source`, `themes/registry.py`), which is what holds them at 32.
+
+- Idea, not decided: split the snapshot in two. The capabilities get a version (a hash), are
+  fetched once, and are kept by the service and the page; the snapshot then carries only the
+  layers, the revision, and that version. The page fetches them again when it changes.
+- `static/fft_catalog.json` already holds the built-in descriptions, but the running
+  program may be another version or have other custom themes, so it can't simply replace them.
+- Touches `my_programs/fft_program/runtime_control.py`, the service's runtime API, the page,
+  and `tools/fft_layers.py`, which all build from the snapshot
+  ([ADR-0005](decisions/0005-whole-structure-updates.md)).
+- Until then the frame is 128 KiB (raised from 64 on 2026-12-30). 8 layers at their longest
+  (28 KB) and 32 large custom themes (55 KB) fit; 64 themes may not. From reading the code, a
+  snapshot over the frame closes the control connection (not reproduced).
+- Next: measure how often each part is sent and who reads it, then choose.
 
 ## Phone location over HTTPS
 
