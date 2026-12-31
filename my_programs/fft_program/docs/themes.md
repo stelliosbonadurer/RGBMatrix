@@ -30,6 +30,9 @@ Themes control the colors used to render the visualization.
 | `album_vivid` | The cover's most colorful colors, even small ones | Dull covers with an accent |
 | `album_contrast` | The cover's two most different colors | Two-tone looks |
 | `album_skyline` | The cover's main colors across columns | Covers with several colors |
+| `notes` | The color of the strongest note playing now, dark → bright | Following the melody or bass |
+| `notes_chord` | Each note playing now side by side, wider when louder | Seeing what a chord is made of |
+| `notes_each` | The 12 note colors left to right, C to B | Bars that show notes |
 
 The `album*` themes change with each song, over about a second, with or without an
 album-art layer. They need ShazamIO on the Pi and the Song recognition switch (under
@@ -38,6 +41,15 @@ a visible layer (its bars or its particles) uses one; see
 [Album art layer](visualizers.md#album-art-layer). They show `ocean` until the first song
 is found and keep the last song's colors through silence and misses. A black and white
 cover gives grays.
+
+The `notes*` themes give each of the 12 notes its own color, going round the circle of
+fifths: C red, G orange, D yellow, A lime, E green, B cyan, F♯ light blue, C♯ blue, G♯
+indigo, D♯ violet, A♯ magenta, F pink. Notes a fifth apart sound related and look related.
+`notes` and `notes_chord` follow the music, mostly there 0.3 s after a note starts, need no
+internet or switch, and keep their last colors through silence and drums. They show
+`ocean` until the first note. `notes_each` doesn't move; it needs **Bars show** set to
+Notes. Why it works this way:
+[ADR-0014](../../../docs/decisions/0014-color-from-notes.md).
 
 The `vice_*` themes use the GTA VI Miami-sunset palette (approximate hex values in
 `themes/palettes.py`). Each single-color `vice_*` theme stays in its own hue, and its
@@ -52,7 +64,7 @@ Each layer's `theme` setting picks its theme: the Theme field on the FFT page, o
 `settings.theme` in a `structure.set` document. There is no `--theme` option.
 
 On the page, the Theme field shows the current theme's color badge and category.
-Pressing it opens the themes grouped by category (Default, Default Vice, Album Cover, Custom,
+Pressing it opens the themes grouped by category (Default, Default Vice, Album Cover, Notes, Custom,
 then custom categories), each with its badge. Each category opens and closes on its
 own, and this browser remembers which are open for every layer's picker. Categories
 whose names differ only in capitalization show as one group.

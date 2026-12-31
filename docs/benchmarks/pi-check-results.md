@@ -327,3 +327,10 @@ layer, no particles, 512 window, 30 s) passed every gate: 134.8 swap FPS, 118.3 
 visible and one of those with radius 4 particles, read 134.1 swap FPS and 119.4 unique FPS,
 slowest frame 15.0 ms: one reading over 4 s, 12 s after launch. Not measured: balls larger
 than radius 4. The user kept this version.
+
+**Notes** (`8abe8b9`): the standard check (default layer, so frequency bars, 512 window,
+30 s) passed every gate: 134.5 swap FPS, 118.1 unique FPS, 168.6 analyses/s, result-age p95
+11.45 ms, 0.61 cores, no audio failures, 56.0 °C, throttled `0x0`. Evidence:
+`20261231T013241Z-8abe8b9`. The user's layers, restored after it, read 133.8 swap FPS and
+116.6 unique FPS, slowest frame 7.6 ms: one reading. Not measured: a layer that shows notes.
+The user kept this version.

@@ -19,6 +19,7 @@ what replaced it.
 | [0011](0011-song-lookups-from-the-pi.md) | The album-art layer's helper process looks songs up online from the Pi; nothing else there does | Accepted 2026-12-30 |
 | [0012](0012-analysis-per-layer.md) | A bars layer can choose its own analysis, on the one capture; at most five FFTs per tick | Accepted 2026-12-30 (amends 0003) |
 | [0013](0013-notes.md) | The 12 notes are one shared reading of a spectrum; a bars layer shows them as a projection | Accepted 2026-12-30 |
+| [0014](0014-color-from-notes.md) | Themes can follow the notes, with hues round the circle of fifths | Accepted 2026-12-30 |
 
 ## Conventions
 

@@ -51,6 +51,12 @@ Built 2026-12-30: a bars layer can choose its own window or method
 ([ADR-0012](decisions/0012-analysis-per-layer.md)). Left: a step per layer, and stopping the
 launch's analysis when no layer reads it.
 
+## Colors and themes
+
+Rough plan from the user's ideas (2026-12-30): rotating themes, picking them by the music,
+steering from the phone, and layers whose colors match. Order, limits, and open questions:
+[proposal.md](plans/colors-and-themes/proposal.md).
+
 ## 64 custom themes and the snapshot size
 
 Low (64 themes), medium (message size). A running FFT's snapshot must fit one 64 KiB

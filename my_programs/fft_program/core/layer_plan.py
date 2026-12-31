@@ -86,9 +86,11 @@ from core.scaling import (
     SPREAD_RADIUS_MIN,
     ScalingProcessor,
 )
+from core.note_colors import NoteColors, note_colors_for
 from core.song_finder import finder_for
 from themes import get_theme, get_theme_metadata, list_themes
 from themes.album import ALBUM_THEMES, AlbumTheme
+from themes.notes import LIVE_NOTE_THEMES, NotesTheme
 from visualizers.bars_unified import BarsUnifiedVisualizer
 from visualizers.peaks import draw_peaks
 
@@ -97,6 +99,7 @@ CURRENT_BARS_LAYER_ID = "current-bars"
 CURRENT_BARS_LAYER_TYPE = "current-bars"
 _ORDERED_PLAN_CONSTRUCTION_TOKEN = object()
 _ALBUM_THEME_NAMES = frozenset(theme.name for theme in ALBUM_THEMES)
+_NOTE_THEME_NAMES = frozenset(theme.name for theme in LIVE_NOTE_THEMES)
 # Gain bounds and default (fft-level-controls D-001, D-021, D-022). The default
 # matches the retired overflow multiplier 1.5 over sensitivity scalar 1.0.
 GAIN_MIN = 0.1
@@ -513,6 +516,8 @@ class _CurrentBarsPresentation:
     __slots__ = (
         "album_themes",
         "clock",
+        "note_colors",
+        "note_themes",
         "particle_color",
         "particle_theme",
         "particles",
@@ -534,6 +539,7 @@ class _CurrentBarsPresentation:
         particle_color: str = "white",
         particle_theme: Any | None = None,
         song_finder: Any | None = None,
+        note_colors: NoteColors | None = None,
     ) -> None:
         self.scaler = scaler
         self.visualizer = visualizer
@@ -549,6 +555,12 @@ class _CurrentBarsPresentation:
             if isinstance(theme, AlbumTheme)
         )
         self.song_finder = song_finder
+        # The same for the notes; a hidden layer has the themes but not their colors.
+        self.note_themes = tuple(
+            theme for theme in (visualizer.theme, particle_theme)
+            if isinstance(theme, NotesTheme)
+        )
+        self.note_colors = note_colors
         # The scaler's own arrays: stable identities for every frame (D-028).
         self.smoothed = scaler.smoothed_bars
         self.peaks = scaler.peak_heights
@@ -563,6 +575,10 @@ class _CurrentBarsPresentation:
             finder.want()
             for theme in self.album_themes:
                 theme.update(finder.colors, now)
+        if self.note_colors is not None:
+            colors = self.note_colors.update(now)
+            for theme in self.note_themes:
+                theme.update(colors, now)
 
     def adopt_state(self, previous: object) -> None:
         """Keep a surviving layer's level, bars, peaks, and particles (D-007)."""
@@ -570,6 +586,8 @@ class _CurrentBarsPresentation:
             self.scaler.adopt_state(previous.scaler)
             if self.particles is not None and previous.particles is not None:
                 self.particles.adopt(previous.particles)
+            if self.note_colors is not None and previous.note_colors is not None:
+                self.note_colors.adopt(previous.note_colors)
 
     def smoothed_bars(self) -> np.ndarray:
         return self.smoothed
@@ -1273,6 +1291,7 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
     analyzer_registry = context.analyzer_registry
 
     particle_pool = ParticlePool()  # this plan's interacting particles
+    note_colors: NoteColors | None = None  # one for all of this plan's layers
 
     shared_output = None
     if graph.output_backend == PILLOW_BULK_OUTPUT_PATH:
@@ -1305,6 +1324,7 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
         _analyzer: Any,
         output_backend: str,
     ) -> LayerRuntimeComponents:
+        nonlocal note_colors
         normalized = normalize_current_bars_settings(
             thaw_settings(definition.settings),
             output_backend,
@@ -1322,6 +1342,13 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
         shown_themes = {normalized["theme"]}
         if particles is not None and normalized["particle_color"] == "theme":
             shown_themes.add(normalized["particle_theme"])
+        # A hidden layer isn't prepared, so it doesn't make the notes be read.
+        follows_notes = definition.visible and bool(shown_themes & _NOTE_THEME_NAMES)
+        if follows_notes and note_colors is None:
+            try:
+                note_colors = note_colors_for(analyzer_registry, definition.analyzer, settings.audio)
+            except ValueError as exc:
+                raise LayerPlanCompilationError(str(exc), layer_id=definition.layer_id) from exc
         presentation = _CurrentBarsPresentation(
             ScalingProcessor(
                 scaling_settings=layer_settings.scaling,
@@ -1344,6 +1371,7 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
             finder_for(analyzer_registry.resolve(definition.analyzer))
             if shown_themes & _ALBUM_THEME_NAMES
             else None,
+            note_colors if follows_notes else None,
         )
         if output_backend == DIRECT_OUTPUT_PATH:
             executor = _DirectBarsExecutor(presentation, height)

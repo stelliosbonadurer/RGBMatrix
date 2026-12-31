@@ -318,6 +318,9 @@
          "dynamic_lateral_gradient",
          "forest",
          "moonlight",
+         "notes",
+         "notes_chord",
+         "notes_each",
          "ocean",
          "rainbow",
          "vice_city",
@@ -1062,6 +1065,209 @@
             ]
            ]
           }
+         },
+         {
+          "name": "notes",
+          "description": "The color of the strongest note playing now; near ties blend",
+          "category": "notes",
+          "category_label": "Notes",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             127,
+             0,
+             0
+            ]
+           },
+           {
+            "position": 0.34,
+            "color": [
+             255,
+             140,
+             0
+            ]
+           },
+           {
+            "position": 0.67,
+            "color": [
+             0,
+             200,
+             110
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             0,
+             130,
+             255
+            ]
+           }
+          ],
+          "copy_source": null
+         },
+         {
+          "name": "notes_chord",
+          "description": "Each note playing now in its own color, side by side; louder ones are wider",
+          "category": "notes",
+          "category_label": "Notes",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             255,
+             0,
+             0
+            ]
+           },
+           {
+            "position": 0.35,
+            "color": [
+             255,
+             0,
+             0
+            ]
+           },
+           {
+            "position": 0.45,
+            "color": [
+             255,
+             140,
+             0
+            ]
+           },
+           {
+            "position": 0.65,
+            "color": [
+             255,
+             140,
+             0
+            ]
+           },
+           {
+            "position": 0.75,
+            "color": [
+             0,
+             255,
+             129
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             0,
+             255,
+             129
+            ]
+           }
+          ],
+          "copy_source": null
+         },
+         {
+          "name": "notes_each",
+          "description": "The 12 note colors left to right, C to B, for bars that show notes",
+          "category": "notes",
+          "category_label": "Notes",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             255,
+             0,
+             0
+            ]
+           },
+           {
+            "position": 0.09090909090909091,
+            "color": [
+             0,
+             115,
+             255
+            ]
+           },
+           {
+            "position": 0.18181818181818182,
+            "color": [
+             255,
+             216,
+             0
+            ]
+           },
+           {
+            "position": 0.2727272727272727,
+            "color": [
+             139,
+             0,
+             255
+            ]
+           },
+           {
+            "position": 0.36363636363636365,
+            "color": [
+             0,
+             255,
+             129
+            ]
+           },
+           {
+            "position": 0.45454545454545453,
+            "color": [
+             255,
+             0,
+             168
+            ]
+           },
+           {
+            "position": 0.5454545454545454,
+            "color": [
+             0,
+             184,
+             255
+            ]
+           },
+           {
+            "position": 0.6363636363636364,
+            "color": [
+             255,
+             140,
+             0
+            ]
+           },
+           {
+            "position": 0.7272727272727273,
+            "color": [
+             30,
+             0,
+             255
+            ]
+           },
+           {
+            "position": 0.8181818181818182,
+            "color": [
+             187,
+             255,
+             0
+            ]
+           },
+           {
+            "position": 0.9090909090909091,
+            "color": [
+             229,
+             0,
+             255
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             0,
+             249,
+             255
+            ]
+           }
+          ],
+          "copy_source": null
          },
          {
           "name": "ocean",
@@ -2518,6 +2724,9 @@
          "dynamic_lateral_gradient",
          "forest",
          "moonlight",
+         "notes",
+         "notes_chord",
+         "notes_each",
          "ocean",
          "rainbow",
          "vice_city",

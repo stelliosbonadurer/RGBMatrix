@@ -42,6 +42,8 @@ Preconditions:
   (named `art 2`; Placement shows only for a smaller size). Finding a song needs audio.
 - **Album themes.** `journeys/fft-album-themes.mjs` opens the theme picker's Album Cover
   group, picks `album_skyline`, and reads the saved scene back.
+- **Note themes.** `journeys/fft-note-themes.mjs` does the same for the Notes group and
+  `notes_chord`, which must not ask for Song recognition.
 - **Analysis method.** `journeys/fft-analysis-method.mjs` checks the default, the update rate
   each method states, what Launch sends (the request is caught), and Restore defaults.
 - **Analysis per layer.** `journeys/fft-layer-analysis.mjs` checks a bars layer's Analysis

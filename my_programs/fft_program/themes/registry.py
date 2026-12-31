@@ -13,6 +13,7 @@ from .gradients import (
     DynamicTheme,
     DynamicLateralGradientTheme,
 )
+from .notes import NOTE_THEMES
 from .palettes import PALETTE_THEMES
 
 # Global theme registry
@@ -22,6 +23,7 @@ CATEGORY_LABELS = {
     "default": "Default",
     "default_vice": "Default Vice",
     "album": "Album Cover",
+    "notes": "Notes",
     "custom": "Custom",
 }
 
@@ -79,6 +81,7 @@ def _register_builtin_themes():
         DynamicLateralGradientTheme,
         *PALETTE_THEMES,
         *ALBUM_THEMES,
+        *NOTE_THEMES,
     ]
     for theme_class in builtin_themes:
         _THEME_REGISTRY[theme_class.name] = theme_class

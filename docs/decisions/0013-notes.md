@@ -44,4 +44,5 @@ needs a window long enough to tell semitones apart, which a layer can now have
 - Mac, 256 step: a notes layer takes an analysis from 38 to 95 µs beside a 1024 launch, and
   from 145 to 181 µs beside a window per frequency. About 20 µs of that is reading the
   notes; the rest is what any 8192-window layer costs.
-- Not measured on the Pi.
+- Pi: the standard check passed with this version ([results](../benchmarks/pi-check-results.md)),
+  on frequency bars. A layer that shows notes is not measured there.

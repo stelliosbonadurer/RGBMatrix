@@ -57,9 +57,10 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
   Not yet seen on the panel (M5).
 - Every object in a runtime command is capped at 48 fields (`MAX_RUNTIME_CHANGES`,
   `matrix_controller/web_service.py`), and a layer's settings are one object, so
-  the 42 `current-bars` settings count toward it. The nearer limit is the 64 KiB
-  frame a running FFT's snapshot must fit: 8 layers at their longest use about 59 KB
-  before custom themes ([roadmap](roadmap.md#64-custom-themes-and-the-snapshot-size)).
+  the 46 `current-bars` settings count toward it. The nearer limit is the 64 KiB
+  frame a running FFT's snapshot must fit: descriptions of the settings take 39 KB of it,
+  and 8 layers at their longest 28 KB, which is already over before custom themes. Real
+  setups are smaller (7 layers: about 9 KB) ([roadmap](roadmap.md#64-custom-themes-and-the-snapshot-size)).
   `test_web_service`'s largest-structure test builds from the catalog and fails first
   when a new setting would cross the field cap or the 32 KiB launch structure.
 - No audio source-loss detection or reopen. A dropped mic or phone can freeze or stop

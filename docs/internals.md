@@ -452,11 +452,15 @@ and `contrast` peaks by it too (fft-frequency-projection D-017). Pillow-bulk fix
 it at 1.0, because it paints every layer from one table compiled from layer 0's
 theme (D-038). The color-stop built-ins (six `vice_*` and five Default themes) live in
 `themes/palettes.py`.
-The four `album*` themes (`themes/album.py`) follow the playing song: when a bars layer's
-theme or particle theme is one, its presentation calls `SongFinder.want()` and
-`AlbumTheme.update(finder.colors, now)` each frame. The finder's thread works the colors
-out once per song (`core/album_palette.py`); a theme swaps its 64-entry tables whole and
-fades between songs in 0.05 s steps.
+Themes whose colors change while they show extend `LiveTheme` (`themes/live.py`): the
+presentation calls `update(colors, now)` each frame, and the theme swaps its 64-entry
+tables whole, fading in 0.05 s steps when it has a fade. The four `album*` themes
+(`themes/album.py`) follow the playing song: the presentation also calls `SongFinder.want()`,
+and the finder's thread works the colors out once per song (`core/album_palette.py`).
+`notes` and `notes_chord` (`themes/notes.py`) follow one `NoteColors` per plan
+(`core/note_colors.py`), which leases a 12-column notes projection of its own at most 30
+times a second; the registry keeps that projection while a visible layer uses it, and
+`adopt_state` carries the colors over an edit ([ADR-0014](decisions/0014-color-from-notes.md)).
 Adding a theme means defining it (a class, or a `color_stop_theme(...)` in
 `palettes.py`) and registering it in `themes/registry.py`; `test_fft_catalog` then
 prints the command that regenerates the page catalog. Only the FFT process validates theme names (`core/layer_plan.py`); the

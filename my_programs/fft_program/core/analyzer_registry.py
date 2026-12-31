@@ -125,6 +125,7 @@ def _projection_candidate(
     definition: CompiledAnalyzerDefinition,
     settings: Mapping[str, object],
     analysis: LayerAnalysis | None = None,
+    columns: int | None = None,
 ) -> StandardAnalysisCandidate:
     return StandardAnalysisCandidate(
         schema_version=1,
@@ -134,7 +135,7 @@ def _projection_candidate(
             else analysis.block_size
         ),
         fft_size=settings["fft_size"],  # type: ignore[arg-type]
-        num_bins=definition.result_shape[0],
+        num_bins=definition.result_shape[0] if columns is None else columns,
         min_freq=settings["min_freq"],  # type: ignore[arg-type]
         max_freq=settings["max_freq"],  # type: ignore[arg-type]
         weight_points=canonical_weight_points(settings["weight_points"]),
@@ -499,11 +500,13 @@ class AnalyzerRegistry:
         analysis: LayerAnalysis | None = None,
         *,
         visible: bool = True,
+        columns: int | None = None,
     ) -> _AnalyzerRuntime:
         """Resolve one layer range onto the shared capture owner.
 
         ``analysis`` is the layer's own, or None for the launch's (ADR-0012). A hidden
         layer's own analysis gets an idle projection, so showing it makes another.
+        ``columns`` is for a reading that isn't drawn: how many values it has.
         """
         base = self._validate_shared_pipeline(definition)
         settings = dict(base)
@@ -513,10 +516,12 @@ class AnalyzerRegistry:
         key = self._layer_projection_key(definition, settings)
         if analysis is not None:
             key = (*key, analysis, visible)
+        if columns is not None:
+            key = (*key, "columns", columns)
         runtime = self._projection_runtimes.get(key)
         prepared = self._projection_prepared
         if runtime is None:
-            candidate = _projection_candidate(definition, settings, analysis)
+            candidate = _projection_candidate(definition, settings, analysis, columns)
             creator = getattr(self._owner, "create_projection", None)
             if not callable(creator):
                 raise AnalyzerRegistryError(
