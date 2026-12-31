@@ -21,7 +21,7 @@ from .parts import PART_THEMES
 _THEME_REGISTRY: Dict[str, Type[BaseTheme]] = {}
 
 CATEGORY_LABELS = {
-    "shared": "Display Colors",
+    "shared": "Mood Colors",
     "default": "Default",
     "default_vice": "Default Vice",
     "album": "Album Cover",

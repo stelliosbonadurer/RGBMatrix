@@ -46,7 +46,7 @@ export default async function (ctx) {
   const [BARS, PARTS] = [136, 108]; // the ring's two tracks
   const go = page.locator("#go");
   const linkedPlace = (name) => page.getByLabel(`Linked colors: ${name}`);
-  const chain = (part) => page.getByLabel(`Color ${part}: linked to the others`);
+  const chain = (part) => page.getByLabel(`Mood ${part}: linked to the others`);
   const radio = (name, value) => page.locator(`input[name="${name}"][value="${value}"]`);
   const hues = (r) => r.look.points.map((point) => point.hue);
 
@@ -91,7 +91,7 @@ export default async function (ctx) {
     check(false, `${what}: ${JSON.stringify((await running()).colors)}`);
   }
   const gradientOf = (part) => page.locator(`#preview-${part}`).evaluate((one) => getComputedStyle(one).backgroundImage);
-  async function choose(name) { // Color 1's theme
+  async function choose(name) { // Mood 1's theme
     await field("theme").locator(".theme-picker-button").click();
     const input = field("theme").locator(`input[value="${name}"]`);
     if (!(await input.isVisible())) await field("theme").locator("details", { has: page.locator(`input[value="${name}"]`) }).locator("summary").click();
@@ -99,7 +99,7 @@ export default async function (ctx) {
     await field("theme").locator(".theme-picker-button").click();
   }
 
-  await step("Color 1 comes from a theme, which is changed at once", async () => {
+  await step("Mood 1 comes from a theme, which is changed at once", async () => {
     await page.goto(base + "/color-driver", { waitUntil: "networkidle" });
     await page.locator("#driver").waitFor();
     check(await radio("source", "theme").isChecked(), "it isn't from a theme");
@@ -112,7 +112,7 @@ export default async function (ctx) {
     await choose("warm");
     await shared("the theme", (now) => now.theme === "warm");
     check((await gradientOf("color1")) !== first && (await gradientOf("color2")) !== second, "the lines stayed");
-    await now.filter({ hasText: "Color 1 is warm · Adjacent" }).waitFor();
+    await now.filter({ hasText: "Mood 1 is warm · Adjacent" }).waitFor();
     await radio("scheme", "opposite").check();
     await shared("the scheme", (now) => now.scheme === "opposite");
     check((await page.locator("#previews .color-row:visible").count()) === 4, "not a line for each color");
@@ -161,7 +161,7 @@ export default async function (ctx) {
     return page.locator("#driver");
   });
 
-  await step("Color 1 comes from the wheel", async () => {
+  await step("Mood 1 comes from the wheel", async () => {
     await radio("source", "map").check();
     await page.locator("#wheel-box:not(.idle)").waitFor();
     check((await running()).colors.source === "map", "the map is off");
@@ -174,7 +174,7 @@ export default async function (ctx) {
     check((await line.locator(".theme-picker-name").textContent()) === (await running()).layers[0].settings.theme, "another theme shows");
     await give("display_color_1");
     await page.locator("#unused").waitFor({ state: "hidden" });
-    check((await line.locator(".theme-picker-name").textContent()) === "display_color_1", "the line kept its theme");
+    check((await line.locator(".theme-picker-name").textContent()) === "Mood 1", "the line kept its theme");
     const { preview } = await colors();
     const swatch = await line.locator(".theme-picker-button .theme-swatch").evaluate((one) => getComputedStyle(one).backgroundImage);
     check(swatch.includes(`rgb(${preview.color1[0].color.join(", ")})`), `the swatch is ${swatch}`);
@@ -182,7 +182,7 @@ export default async function (ctx) {
   });
 
   await step("Gradient turns on for the layers with these colors, and the colors stay", async () => {
-    const gradient = page.getByLabel("Color 1: Gradient");
+    const gradient = page.getByLabel("Mood 1: Gradient");
     const { look } = await colors();
     check(!(await gradient.isChecked()), "it is on from the start");
     for (const on of [true, false]) {
@@ -322,7 +322,7 @@ export default async function (ctx) {
     await radio("top", "white").check();
     await go.filter({ hasText: / to white · Triad/ }).click();
     await until("the white top", (r) => r.look.top === "white" && r.top.to.strength === 0);
-    await legend("Color 1, top of the bars");
+    await legend("Mood 1, top of the bars");
     const white = page.getByLabel("White at the top");
     check((await white.inputValue()) === "100", "it isn't all white at first");
     await white.fill("60");
@@ -420,8 +420,8 @@ export default async function (ctx) {
   await step("three sections close, and stay closed after a reload", async () => {
     const folds = page.locator("details.driver-fold");
     check((await folds.evaluateAll((all) => all.map((one) => `${one.id} ${one.open}`).join())) === "driver true,steering true,music true", "they aren't open at first");
-    check(await page.locator("#driver > :last-child").getAttribute("id") === "fine-tune", "Display colors doesn't end after Fine tune");
-    for (const name of ["Display colors", "Steering", "Follow the music"]) await page.getByRole("heading", { name, exact: true }).click();
+    check(await page.locator("#driver > :last-child").getAttribute("id") === "fine-tune", "Mood Colors doesn't end after Fine tune");
+    for (const name of ["Mood Colors", "Steering", "Follow the music"]) await page.getByRole("heading", { name, exact: true }).click();
     await page.waitForFunction(() => JSON.parse(localStorage.getItem("rgbmatrix.color-driver.closed.v1") || "[]").length === 3);
     await page.reload({ waitUntil: "networkidle" });
     await page.locator("#steering").waitFor();
@@ -429,7 +429,7 @@ export default async function (ctx) {
     check(!(await page.locator("#previews").isVisible()) && !(await button("Warmer").isVisible()), "a closed one shows what is in it");
     check((await page.locator("#steering-hint").textContent()) === "3 seconds · Around" && (await page.locator("#music-hint").textContent()) === "off", "the closed ones don't say how they are set");
     await page.screenshot({ path: `${process.env.TMPDIR || "/tmp"}/driver_closed.png`, fullPage: true });
-    for (const name of ["Display colors", "Steering", "Follow the music"]) await page.getByRole("heading", { name, exact: true }).click();
+    for (const name of ["Mood Colors", "Steering", "Follow the music"]) await page.getByRole("heading", { name, exact: true }).click();
     check(await button("Warmer").isVisible(), "Steering stays closed");
     return main;
   });
@@ -483,34 +483,34 @@ export default async function (ctx) {
     const gradients = async () => (await running()).layers.map((one) => one.settings.gradient).join();
     const settled = () => page.waitForFunction(() => !document.querySelector("#home").disabled);
     const before = (await colors()).preview;
-    check((await chain(2).getAttribute("aria-pressed")) === "true" && !(await page.getByLabel("Color 2: solid up to").isVisible()), "Color 2 starts unlinked");
+    check((await chain(2).getAttribute("aria-pressed")) === "true" && !(await page.getByLabel("Mood 2: solid up to").isVisible()), "Mood 2 starts unlinked");
     await chain(2).click();
-    await until("Color 2 on its own", (r) => String(r.look.own_blends[1]) === String(r.look.blend) && !r.look.own_blends[0]);
+    await until("Mood 2 on its own", (r) => String(r.look.own_blends[1]) === String(r.look.blend) && !r.look.own_blends[0]);
     await settled();
     check(!(await go.isVisible()) && JSON.stringify((await colors()).preview) === JSON.stringify(before), "opening the chain changed the colors");
-    check((await page.locator("#linked-names").textContent()) === "Colors 1, 3 and 4, linked", await page.locator("#linked-names").textContent());
-    await page.getByLabel("Color 2: crossover at").fill("60");
-    await page.getByLabel("Color 2: crossover at").press("Enter");
+    check((await page.locator("#linked-names").textContent()) === "Moods 1, 3 and 4, linked", await page.locator("#linked-names").textContent());
+    await page.getByLabel("Mood 2: crossover at").fill("60");
+    await page.getByLabel("Mood 2: crossover at").press("Enter");
     await go.click();
     const { look } = await until("its crossover", (r) => r.look.own_blends[1]?.[1] === 0.6);
     check(look.blend[1] === 0.5, "the linked ones moved too");
     await settled();
     await page.locator('#layers [data-name="quick_theme"]').nth(1).waitFor();
-    await page.getByLabel("Color 2: Gradient").check();
+    await page.getByLabel("Mood 2: Gradient").check();
     await page.waitForFunction(() => !document.querySelector("#home").disabled);
     check((await gradients()) === "false,true", await gradients());
     await page.locator("#driver").screenshot({ path: `${process.env.TMPDIR || "/tmp"}/driver_chain.png` });
-    await page.getByLabel("Color 1: Gradient").check();
+    await page.getByLabel("Mood 1: Gradient").check();
     await settled();
-    await page.getByLabel("Color 1: Gradient").uncheck();
+    await page.getByLabel("Mood 1: Gradient").uncheck();
     await settled();
-    check((await gradients()) === "false,true", `Color 1 changed Color 2's: ${await gradients()}`);
+    check((await gradients()) === "false,true", `Mood 1 changed Mood 2's: ${await gradients()}`);
     await chain(2).click();
     await until("linked again", (r) => r.look.own_blends.every((own) => own === null));
     for (let tries = 0; tries < 40 && (await gradients()) !== "false,false"; tries += 1) await page.waitForTimeout(100);
     check((await gradients()) === "false,false", `it kept its Gradient: ${await gradients()}`);
     await settled();
-    await page.getByLabel("Color 2: Gradient").check(); // any linked one is all of them
+    await page.getByLabel("Mood 2: Gradient").check(); // any linked one is all of them
     for (let tries = 0; tries < 40 && (await gradients()) !== "true,true"; tries += 1) await page.waitForTimeout(100);
     check((await gradients()) === "true,true", await gradients());
     await settled();
@@ -552,7 +552,7 @@ export default async function (ctx) {
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
     // Each card's swatch is the steered color, not the one from the launch.
     const cards = await page.locator("li.layer-row").evaluateAll((rows) => rows.map((row) =>
-      [row.querySelector(".layer-summary").textContent.match(/display_color_(\d)/)?.[1],
+      [row.querySelector(".layer-summary").textContent.match(/Mood (\d)/)?.[1],
         getComputedStyle(row.querySelector(".theme-swatch")).backgroundImage]).filter(([part]) => part));
     check(cards.length > 0, "no card has a shared color");
     for (const [part, shown] of cards) {
@@ -560,7 +560,7 @@ export default async function (ctx) {
       const expected = preview[`color${part}`];
       check(stops.length === expected.length && stops.every((color, index) =>
         color.every((channel, at) => Math.abs(channel - expected[index].color[at]) <= 1)),
-      `Color ${part} shows ${shown} for ${JSON.stringify(expected)}`);
+      `Mood ${part} shows ${shown} for ${JSON.stringify(expected)}`);
     }
     const analyzer = page.locator("details.analyzer-row:not(.colors-row)");
     await analyzer.locator("> summary").click();
@@ -580,14 +580,14 @@ export default async function (ctx) {
   await step("a color is saved as a theme from its line, and opens", async () => {
     const themes = async () => (await api("/api/v1/programs/fft/files/themes")).json.document?.themes || [];
     const { preview, look } = await colors();
-    await button("Save Color 2 as a theme").click();
-    await page.locator("#saved-color").filter({ hasText: "Saved Color 2 as " }).waitFor();
+    await button("Save Mood 2 as a theme").click();
+    await page.locator("#saved-color").filter({ hasText: "Saved Mood 2 as " }).waitFor();
     const [theme] = await themes();
     const known = preview.color2.map((stop) => JSON.stringify([stop.position, stop.color]));
     check(theme.stops.every((stop) => known.includes(JSON.stringify([stop.position, stop.color]))), JSON.stringify(theme.stops));
     check(look.blend.every((place) => theme.stops.some((stop) => stop.position === place)) && theme.overflow.length === 2, JSON.stringify(theme));
-    await button("Save Color 1 as a theme").click();
-    await page.locator("#saved-color").filter({ hasText: "Saved Color 1 as " }).waitFor();
+    await button("Save Mood 1 as a theme").click();
+    await page.locator("#saved-color").filter({ hasText: "Saved Mood 1 as " }).waitFor();
     check((await themes()).length === 2, "not two themes");
     await button("Open it").click();
     await page.locator("#theme").waitFor();
@@ -596,7 +596,7 @@ export default async function (ctx) {
     const place = await wheelAt();
     await page.getByLabel("Live edit").evaluate((input) => input.click());
     check((await wheelAt()) === place, `the wheel moved from ${place} to ${await wheelAt()}`);
-    await legend("Color 1, bottom of the bars");
+    await legend("Mood 1, bottom of the bars");
     await page.locator("#linked-places").getByRole("button", { name: "Even blend" }).click();
     await go.click();
     await until("an even blend", (r) => String(r.look.blend) === "0,0.5,1");
@@ -627,7 +627,7 @@ export default async function (ctx) {
     return main;
   });
 
-  await step("a custom theme is set as Color 1 in the Theme creator, with a restart if it has to be loaded", async () => {
+  await step("a custom theme is set as Mood 1 in the Theme creator, with a restart if it has to be loaded", async () => {
     check(!(await page.locator("#theme-yours").isVisible()), "Live edit lists the custom themes");
     const [first, second] = (await api("/api/v1/programs/fft/files/themes")).json.document.themes;
     const before = (await api("/api/v1/runtime")).json;
@@ -643,7 +643,7 @@ export default async function (ctx) {
     check((await api("/api/v1/runtime")).json.run_id === before.run_id, "it restarted without a yes");
     ctx.answerDialogs = "accept";
     await use.click();
-    await use.filter({ hasText: "This is Color 1" }).waitFor();
+    await use.filter({ hasText: "This is Mood 1" }).waitFor();
     const after = (await api("/api/v1/runtime")).json;
     check(after.run_id !== before.run_id, "it didn't restart");
     const { source, theme, scheme, points } = after.structure.colors;
@@ -655,14 +655,14 @@ export default async function (ctx) {
     await use.click();
     await shared("the first theme", (now) => now.theme === first.name);
     check((await api("/api/v1/runtime")).json.run_id === after.run_id, "it restarted again");
-    await use.filter({ hasText: "This is Color 1" }).waitFor();
+    await use.filter({ hasText: "This is Mood 1" }).waitFor();
     await page.locator("#theme-generate").click();
     await why.filter({ hasText: "Save the changes" }).waitFor();
     await page.locator("#theme-save").click();
     await page.locator("#theme-use:enabled").waitFor();
     check((await why.textContent()).includes("has to restart"), "a changed theme needs no restart");
     await use.click();
-    await use.filter({ hasText: "This is Color 1" }).waitFor();
+    await use.filter({ hasText: "This is Mood 1" }).waitFor();
     check((await api("/api/v1/runtime")).json.run_id !== after.run_id, "it didn't restart");
     return main;
   });

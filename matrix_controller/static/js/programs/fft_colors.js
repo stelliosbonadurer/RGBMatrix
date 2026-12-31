@@ -8,8 +8,12 @@ import * as themes from './fft_themes.js';
 const copy = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
-// The parts, Color 1 to Color 4, as theme names; none from a controller without them.
+// The parts, Mood 1 to Mood 4, as theme names; none from a controller without them.
 export const partThemes = info => info?.capabilities?.colors?.part_themes || [];
+
+// What the pages call a part, as Mood 1; null for any other theme. Layers store its ID.
+export const partName = (info, name) => (partThemes(info).includes(name)
+  ? plainMetadata(info).find(theme => theme.name === name)?.display_name ?? null : null);
 
 // The themes that can be listed or shared: every Theme choice but the parts.
 export function plainChoices(info) {
@@ -123,5 +127,5 @@ export function colorsSummary(colors, info, count, labelOf = name => name) {
   ].join(' · ');
 }
 
-export const UNUSED = 'No layer uses these yet. Give a layer a theme from Display Colors: ' +
-  'Color 1 is the shared one, and Colors 2 to 4 go with it.';
+export const UNUSED = 'No layer uses these yet. Give a layer a theme from Mood Colors: ' +
+  'Mood 1 is the shared one, and Moods 2 to 4 go with it.';

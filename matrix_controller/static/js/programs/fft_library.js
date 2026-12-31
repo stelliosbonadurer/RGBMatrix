@@ -41,7 +41,7 @@ function builtinThemes(structure) {
       const source = isObject(item.copy_source) ? item.copy_source : null;
       byName.set(item.name, {
         name: item.name,
-        display_name: item.name,
+        display_name: themes.displayName(item), // its ID, but for the Mood Colors
         description: typeof item.description === 'string' ? item.description : '',
         category: typeof item.category === 'string' ? item.category : 'default',
         badge: Array.isArray(item.badge) ? item.badge : [],
@@ -129,8 +129,8 @@ export function presetFacts(entry, labelOf = id => id) {
   const backend = entry?.structure?.output_backend;
   if (typeof backend === 'string' && backend) facts.push(['Output', backend]);
   const colors = entry?.structure?.colors;
-  if (colors?.source === 'map') facts.push(['Display colors', 'From the wheel']);
-  else if (typeof colors?.theme === 'string') facts.push(['Display colors', themes.namedThemes({...colors, rotation_themes: colors.rotation_enabled ? colors.rotation_themes : []}).map(labelOf).join(', ')]);
+  if (colors?.source === 'map') facts.push(['Mood Colors', 'From the wheel']);
+  else if (typeof colors?.theme === 'string') facts.push(['Mood Colors', themes.namedThemes({...colors, rotation_themes: colors.rotation_enabled ? colors.rotation_themes : []}).map(labelOf).join(', ')]);
   facts.push(['Layers', String(layersOf(entry).length)]);
   return facts;
 }
@@ -256,13 +256,13 @@ export const stopText = stop => `${typeof stop?.position === 'number' ? numberTe
   Array.isArray(stop?.color) ? themes.colorText(stop.color) : '?'}`;
 
 // Every layer of a saved scene or layer whose Theme, particle theme, or rotation names `name`,
-// and the scene's display colors when they do: [{preset_id, name, kind, layers}],
+// and the scene's Mood Colors when they do: [{preset_id, name, kind, layers}],
 // in list order, `layers` named in the editor's order.
 export function themeReferences(entries, name) {
   const result = [];
   for (const entry of entries || []) {
     const layers = layerRows(entry).filter(layer => themes.namedThemes(layer?.settings).includes(name)).map(layerName);
-    if (themes.namedThemes(entry?.structure?.colors).includes(name)) layers.push('the display colors');
+    if (themes.namedThemes(entry?.structure?.colors).includes(name)) layers.push('the Mood Colors');
     if (layers.length) result.push({preset_id: entry.preset_id, name: entry.name, kind: presets.isLayerPreset(entry) ? presets.LAYER_KIND : 'preset', layers});
   }
   return result;

@@ -797,7 +797,7 @@ def current_bars_settings_descriptor() -> dict[str, object]:
             {"name": "theme", "label": "Theme", "group": "look",
              "type": "choice", "choices": list_themes(), "default": "ocean",
              "choice_metadata": get_theme_metadata(),
-             "help": "Color theme for this layer: it sets the bar, overflow, and peak colors. The Display Colors match other layers that use them; the Colors page sets them."},
+             "help": "Color theme for this layer: it sets the bar, overflow, and peak colors. The Mood Colors match other layers that use them; the Colors page sets them."},
             {"name": "brightness", "label": "Layer brightness", "group": "look",
              "type": "number", "min": BRIGHTNESS_MIN, "max": BRIGHTNESS_MAX,
              "default": BRIGHTNESS_DEFAULT,

@@ -27,6 +27,8 @@ match, with parts chosen by hand, and the first exactly the chosen theme.
   nearest hue for album themes). These rules couldn't be seen or set, and a yellow Support at that
   lightness is olive. To set a layer back there is its Brightness.
 - The themes are `display_color_1` to `display_color_4`, shown as Color 1 to Color 4 (the user's wish).
+  Since 2026-12-31 the pages call them **Mood 1 to Mood 4**, and all of them the **Mood Colors**, everywhere a layer's
+  theme is named too. The stored IDs stay, so that saved scenes and older versions keep working.
   Their first names, `display_main`, `display_support`, `display_accent`, and `display_accent2`, aren't
   known any more: no saved scene or layer had one. One that does gets the default theme, with a note.
 - One rotation for all. A layer that joins shows the current theme at once. A layer with a

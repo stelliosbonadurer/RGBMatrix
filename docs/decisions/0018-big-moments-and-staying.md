@@ -17,7 +17,7 @@ big moments, notes as a guide for the hue, and themes that change with the music
 - **Come back** measures against the last seconds, as before. **Stay** measures loudness and tone against a
   fixed point, which moves along only when the sound goes further than the whole effect. So a loud
   passage stays bold for as long as it lasts, silence changes nothing, and the way back starts at once.
-- **One time for all that comes back**, 3 to 60 s, 15 at first: a jump takes just that long, and loudness and tone are
+- **One time for all that comes back**, Return Speed on the page, 3 to 60 s, 15 at first: a jump takes just that long, and loudness and tone are
   measured against an average over two thirds of it. So a short time also makes those two act less.
 - **The hue goes by tone or by the strongest note**, not both: they would pull against each other. Notes use
   the reading and the colors of [ADR-0014](0014-color-from-notes.md). With Stay the hue walks from note to

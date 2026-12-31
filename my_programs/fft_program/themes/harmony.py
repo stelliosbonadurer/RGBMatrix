@@ -11,7 +11,7 @@ from typing import NamedTuple, Tuple
 
 SAME, SAME_FAMILY, NEIGHBORS, OPPOSITE = "same", "family", "neighbors", "opposite"
 TRIAD, TETRAD, FREE, WHITE = "triad", "tetrad", "free", "white"
-SCHEMES = (SAME_FAMILY, NEIGHBORS, OPPOSITE, TRIAD, TETRAD, FREE)  # for Colors 2 to 4
+SCHEMES = (SAME_FAMILY, NEIGHBORS, OPPOSITE, TRIAD, TETRAD, FREE)  # for Moods 2 to 4
 TOPS = (SAME, WHITE, NEIGHBORS, TRIAD, OPPOSITE, FREE)  # for the bars' top color
 DISTANCE, DISTANCE_MAX = 50.0, 90.0  # nearer, two of them look alike
 ANGLES = (-50.0, 50.0, 180.0)
@@ -21,11 +21,11 @@ class Harmony(NamedTuple):
     scheme: str = NEIGHBORS
     distance: float = DISTANCE
     complement: bool = False  # the opposite too, for neighbors and a triad
-    angles: Tuple[float, float, float] = ANGLES  # Colors 2 to 4, when free
+    angles: Tuple[float, float, float] = ANGLES  # Moods 2 to 4, when free
 
 
 class Turns(NamedTuple):
-    """The hues of Colors 2 to 4, from Color 1's."""
+    """The hues of Moods 2 to 4, from Mood 1's."""
 
     second: float
     third: float

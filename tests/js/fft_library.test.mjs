@@ -54,8 +54,8 @@ test('the view splits sections, keeps each section error apart, and adds the bui
   assert.equal(ocean.builtin, true);
   const sun = view.themes.items.find(item => item.name === 'my_sun');
   assert.deepEqual([sun.builtin, sun.category, sun.axis, sun.stops.length], [false, 'custom', 'column', 2]);
-  // Display Colors, Default, Default Vice, Album Cover, and Notes lead, then Custom, then the rest.
-  assert.deepEqual(view.themes.groups.map(group => group.label).slice(0, 6), ['Display Colors', 'Default', 'Default Vice', 'Album Cover', 'Notes', 'Custom']);
+  // Mood Colors, Default, Default Vice, Album Cover, and Notes lead, then Custom, then the rest.
+  assert.deepEqual(view.themes.groups.map(group => group.label).slice(0, 6), ['Mood Colors', 'Default', 'Default Vice', 'Album Cover', 'Notes', 'Custom']);
   assert.ok(library.themeGroups(view).every(group => group.key.startsWith('theme:')));
   assert.match(library.statusLine(view), /^2 of 32 saved \(1 scene, 1 layer\) · 2 custom themes$/);
 

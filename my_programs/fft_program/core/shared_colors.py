@@ -94,7 +94,7 @@ def check_rotation(settings: dict[str, object]) -> None:
         raise LayerSettingsError("rotation_themes has a theme that is not registered",
                                  field="rotation_themes")
     if set(listed) & set(PART_NAMES):
-        raise LayerSettingsError("rotation_themes can't have the display's shared colors",
+        raise LayerSettingsError("rotation_themes can't have the Mood Colors",
                                  field="rotation_themes")
     if (
         not isinstance(settings["rotation_change"], str)
@@ -173,11 +173,11 @@ def shared_colors_descriptor() -> dict[str, object]:
             {"name": "source", "label": "Colors from", "type": "choice", "choices": list(SOURCES),
              "default": FROM_THEME,
              "choice_labels": {"theme": "A theme", "map": "The wheel"},
-             "help": "What Color 1 is: a theme, or colors picked on the wheel, which can be steered."},
+             "help": "What Mood 1 is: a theme, or colors picked on the wheel, which can be steered."},
             # The page gives it the choices of a layer's Theme, without the parts.
             {"name": "theme", "label": "Theme", "type": "choice", "default": "ocean",
              "shown_when": dict(_WHEN_THEME),
-             "help": "What layers with Color 1 show, exactly. Colors 2 to 4 are the same, turned round the color wheel."},
+             "help": "What layers with Mood 1 show, exactly. Moods 2 to 4 are the same, turned round the color wheel."},
             # With the map, the Color Driver page has this and what depends on it.
             {"name": "scheme", "label": "Scheme", "type": "choice", "choices": list(SCHEMES),
              "default": NEIGHBORS, "shown_when": dict(_WHEN_THEME),
@@ -185,12 +185,12 @@ def shared_colors_descriptor() -> dict[str, object]:
                  "family": "One hue", "neighbors": "Adjacent", "opposite": "Opposite",
                  "triad": "Triad", "tetrad": "Tetrad", "free": "Free",
              },
-             "help": "How far round the color wheel Colors 2 to 4 are turned from Color 1. Nothing else about them changes.",
+             "help": "How far round the color wheel Moods 2 to 4 are turned from Mood 1. Nothing else about them changes.",
              "choice_help": {
-                 "family": "All of them are Color 1.",
-                 "neighbors": "Color 2 on one side of Color 1 and Color 3 on the other.",
+                 "family": "All of them are Mood 1.",
+                 "neighbors": "Mood 2 on one side of Mood 1 and Mood 3 on the other.",
                  "opposite": "The others from across the wheel.",
-                 "triad": "Colors 2 and 3 on either side of the opposite.",
+                 "triad": "Moods 2 and 3 on either side of the opposite.",
                  "tetrad": "Two pairs of opposites, so all four differ.",
                  "free": "Each where the Color Driver page put it.",
              }},
@@ -200,7 +200,7 @@ def shared_colors_descriptor() -> dict[str, object]:
              "help": "How far apart the scheme's hues lie. Below 0 the scheme is mirrored."},
             {"name": "complement", "label": "Add the opposite", "type": "boolean", "default": False,
              "shown_when": {"field": "scheme", "values": [NEIGHBORS, TRIAD]},
-             "help": "Color 4 is the one across the wheel from Color 1. Off, it is the same as Color 3."},
+             "help": "Mood 4 is the one across the wheel from Mood 1. Off, it is the same as Mood 3."},
             *rotation,
         ],
     }

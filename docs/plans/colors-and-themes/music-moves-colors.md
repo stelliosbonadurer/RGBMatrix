@@ -22,8 +22,8 @@ user put them, by as much as the user allows.
 - **The hand and the music don't compete.** The music's shift is kept apart from what was steered
   and added to it. A moved dot moves the center; the music goes on round it. Going to the
   start color, edits, and scenes work as now.
-- **The scheme holds.** The music turns the whole wheel, so Colors 2 to 4 and the top keep their
-  distances to Color 1.
+- **The scheme holds.** The music turns the whole wheel, so Moods 2 to 4 and the top keep their
+  distances to Mood 1.
 - **Off costs nothing.** With influence 0, or no visible layer that has a shared color, the
   analysis doesn't run.
 - **One capture, no added FFT** ([ADR-0003](../../decisions/0003-one-capture-one-transform.md)).
@@ -43,7 +43,7 @@ user put them, by as much as the user allows.
   influence is above 0.
 - The dots on the wheel move with the music, and the center stays marked.
 
-It works when Color 1 comes from the wheel. With a theme, the controls say so.
+It works when Mood 1 comes from the wheel. With a theme, the controls say so.
 
 ### The analysis
 
@@ -100,13 +100,13 @@ full influence three layers first lost up to 30 of 133 FPS, and since `6d54f04` 
 *Built 2026-12-31. The user found part A's strength right and asked that coming back be an option. So loudness, hue,
 and big moments each have Come back or Stay; Stay for big moments is the free roam below. Settled: quiet moments
 don't count; the jump is 90° to 180° at random, times the influence; the bass coming back counts too.
-How long coming back takes is a setting. The page also shows where Color 1 has been, on the ring.*
+How long coming back takes is a setting, Return Speed. The page also shows where Mood 1 has been, on the ring.*
 
 - **What counts:** the short loudness average rises well above the long one within about two
   seconds, after a quieter passage. At most one in about 8 s.
 - **What happens:** the colors jump to a hue at least 90° away, then drift back over about 15 s. With
   **free roam** the new place becomes the center.
-- **With a theme as Color 1:** a big moment can be one more reason to go to the next theme of the
+- **With a theme as Mood 1:** a big moment can be one more reason to go to the next theme of the
   rotation, beside a time and a new song.
 - **Notes:** the hue leans toward the strongest note's. It would fight with tone, so the hue
   follows one of the two, by choice.

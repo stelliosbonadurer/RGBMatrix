@@ -89,7 +89,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   // Theme ID -> display name, as last saved (quick-items D-016). A theme deleted
   // while this page is open keeps its name in messages and in a running FFT's choices.
   const themeLabels = new Map();
-  const themeLabel = id => themeLabels.get(id) ?? String(id);
+  const themeLabel = id => themeLabels.get(id) ?? colorRules.partName(info, id) ?? String(id);
   let themesRevision = 0; // the saved themes file's revision, for D-018
   let infoLive = false; // rawInfo is a run's structure and that run still runs
   let liveStructure = null; // the snapshot's structure for `snapshot`'s run
@@ -243,7 +243,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       outputError),
     outputNote);
 
-  // ---- Display colors (ADR-0015) --------------------------------------------------
+  // ---- Mood Colors (ADR-0015) --------------------------------------------------
 
   // What the layers show of the display's colors. It's collapsed, and hidden when the controller has none.
   const colorsSummary = h('span', {className: 'summary-hint'});
@@ -264,8 +264,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     h('p', {className: 'field-help'}, 'The theme of each layer that shows, top layer first. A change here is a change in the layer, and waits for the button at the bottom.'), quick.element);
   const colorsRow = h('details', {className: 'panel analyzer-row colors-row', hidden: true,
     onToggle: () => refreshQuick(readDraft())},
-    h('summary', {}, h('span', {className: 'summary-title'}, 'Display colors'), colorsMarker, colorsSummary),
-    h('p', {className: 'field-help'}, 'The layers with a theme from Display Colors share Colors 1 to 4, so they match. Set them under ',
+    h('summary', {}, h('span', {className: 'summary-title'}, 'Mood Colors'), colorsMarker, colorsSummary),
+    h('p', {className: 'field-help'}, 'The layers with a theme from Mood Colors share Moods 1 to 4, so they match. Set them under ',
       h('a', {href: '/color-driver'}, 'Colors'), '.'),
     colorsNote, colorsError,
     quickArea);
@@ -297,7 +297,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     colorsSummary.textContent = colorRules.colorsSummary(draft.colors, info, count, themeLabel);
   }
 
-  // The swatches of Colors 1 to 4 show what the display has: the colors on this page, or where
+  // The swatches of Moods 1 to 4 show what the display has: the colors on this page, or where
   // the Color Driver steered them in this run. The catalog's own are only samples.
   let steered = null; // the running FFT's color report
   let partBadges = new Map(); // theme name -> stops

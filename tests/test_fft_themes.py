@@ -148,7 +148,7 @@ class BuiltinPaletteThemeTests(unittest.TestCase):
         self.assertEqual(records["album"]["category_label"], "Album Cover")
         self.assertEqual({records[name]["category"] for name in NOTE_THEMES}, {"notes"})
         self.assertEqual(records["notes"]["category_label"], "Notes")
-        self.assertEqual({records[name]["category_label"] for name in PART_THEMES}, {"Display Colors"})
+        self.assertEqual({records[name]["category_label"] for name in PART_THEMES}, {"Mood Colors"})
         self.assertEqual(records["ocean"]["category_label"], "Default")
         self.assertEqual(records["vice_city"]["category_label"], "Default Vice")
         for name, record in records.items():

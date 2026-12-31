@@ -87,7 +87,7 @@ FRAME_RATE_HISTORY_PATH = "/api/v1/telemetry/frame-rate-periods"
 # D-016); polled about 4 Hz while a floor graph is open.
 RUNTIME_LEVELS_PATH = "/api/v1/runtime/levels"
 SONG_RECOGNITION_PATH = "/api/v1/song-recognition"
-# The saved moods, the display colors without layers (ADR-0019): read or replaced whole.
+# The saved moods, the Mood Colors without layers (ADR-0019): read or replaced whole.
 MOODS_PATH = "/api/v1/moods"
 # The color map's points: GET reads them, POST steers them (ADR-0016).
 RUNTIME_COLORS_PATH = "/api/v1/runtime/colors"

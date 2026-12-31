@@ -51,33 +51,29 @@
     <div id="stopped" class="banner" role="status" hidden></div>
 
     <details id="driver" class="panel driver-fold" open hidden>
-      <summary><h2 class="section-title" id="map-title">Display colors</h2></summary>
+      <summary><h2 class="section-title" id="map-title">Mood Colors</h2></summary>
       <fieldset class="driver-choice">
-        <legend class="field-label">Color 1</legend>
+        <legend class="field-label">Mood 1</legend>
         <div class="picks">
           <label><input type="radio" name="source" value="map"> <span>From the wheel</span></label>
           <label><input type="radio" name="source" value="theme"> <span>From a theme</span></label>
         </div>
       </fieldset>
       <div id="source-fields" class="fields" hidden></div>
-      <p id="lines-help" class="field-help">Each line runs from the bottom of the bars to the top. The scheme turns Color 1 round the ring for the others, and changes nothing else.</p>
+      <p id="lines-help" class="field-help">Each line runs from the bottom of the bars to the top. The scheme turns Mood 1 round the ring for the others, and changes nothing else.</p>
       <div id="previews" class="driver-lines"></div>
       <div id="saved-color" class="line-saved" role="status" hidden>
         <span id="saved-color-text"></span> <button id="saved-color-open" class="link-button" type="button">Open it</button>
       </div>
       <p id="lines-note" class="field-help" hidden></p>
       <div id="linked-places"></div>
-      <ul class="help-list field-help">
-        <li><b>Chain:</b> linked colors change together. Tap one's chain to give it settings of its own, and again to link it back.</li>
-        <li class="wheel-only"><b>Handles</b>, or numbers from 0 (bottom) to 100 (top): the bottom color is solid up to the left one, the top color from the right one, and they mix half and half at the middle one.</li>
-        <li><b>Gradient</b> on: the colors run along every bar, as on the line. Off: each bar is one color, from its height. It acts at once, on every layer with that color.</li>
-      </ul>
+      <p class="field-help"><b>Gradient</b> on: the colors run along every bar, as on the line. Off: each bar is one color, from its height. It acts at once, on every layer with that color.</p>
       <p id="gradient-some" class="field-help" hidden></p>
 
       <fieldset class="driver-choice">
         <legend class="field-label">Scheme</legend>
         <div id="schemes" class="dials"></div>
-        <label id="complement-row" class="driver-switch">Add the opposite as Color 4<input id="complement" class="switch" type="checkbox"></label>
+        <label id="complement-row" class="driver-switch">Add the opposite as Mood 4<input id="complement" class="switch" type="checkbox"></label>
       </fieldset>
 
       <fieldset class="driver-choice wheel-only">
@@ -122,7 +118,7 @@
 
     <details id="music" class="panel driver-fold" open hidden>
       <summary><h2 class="section-title" id="music-title">Follow the music</h2><span id="music-hint" class="summary-hint"></span></summary>
-      <p class="field-help">The music moves the colors from where you put them, and the scheme stays. The white line on the ring shows where Color 1 has been.</p>
+      <p class="field-help">The music moves the colors from where you put them, and the scheme stays. The white line on the ring shows where Mood 1 has been.</p>
       <div class="field driver-slider">
         <div class="field-head"><label class="field-label" for="music-influence">Music influence</label><span id="music-influence-value" class="meta"></span></div>
         <input id="music-influence" type="range" min="0" max="100" step="1">
@@ -134,9 +130,10 @@
           <li><b>Stay:</b> they stay where the music took them until it changes again, or you pick a color.</li>
         </ul>
         <div class="field driver-slider">
-          <div class="field-head"><label class="field-label" for="music-return">Come back in</label><span id="music-return-value" class="meta"></span></div>
+          <div class="field-head"><label class="field-label" for="music-return">Return Speed</label><span id="music-return-value" class="meta"></span></div>
           <input id="music-return" type="range" min="3" max="60" step="1">
-          <p class="field-help">For whatever is set to Come back. With a short time, loudness and tone move the colors less far, as they soon get used to the sound. Toward notes, the colors come back when the music stops.</p>
+          <p class="music-ends field-help"><span>Faster</span> <span>Slower</span></p>
+          <p class="field-help">How long the way back takes, for whatever is set to Come back. With a short time, loudness and tone move the colors less far, as they soon get used to the sound. Toward notes, the colors come back when the music stops.</p>
         </div>
         <div class="music-part">
           <label class="driver-switch">Loudness<input id="music-loudness" class="switch" type="checkbox"></label>
@@ -146,7 +143,7 @@
             <label><input type="radio" name="loudness-after" value="returns"> <span>Come back</span></label>
             <label><input type="radio" name="loudness-after" value="stays"> <span>Stay</span></label>
           </div>
-          <p id="music-full" class="field-help">Color 1 is about as strong as it can be, so loud music can't make it bolder. Less Strength, under Fine tune, leaves room.</p>
+          <p id="music-full" class="field-help">Mood 1 is about as strong as it can be, so loud music can't make it bolder. Less Strength, under Fine tune, leaves room.</p>
         </div>
         <div class="music-part">
           <label class="driver-switch">Hue<input id="music-tone" class="switch" type="checkbox"></label>
@@ -179,7 +176,7 @@
 
     <section id="moods" class="panel" aria-labelledby="moods-title" hidden>
       <h2 class="section-title" id="moods-title">Moods</h2>
-      <p class="field-help">A mood keeps the colors to start from and how the music moves them: Color 1, the scheme, the top, the handles, and Follow the music. The layers aren't in it, nor their Gradient switches. Tap one to start from it.</p>
+      <p class="field-help">A mood keeps the Mood Colors to start from and how the music moves them: Mood 1, the scheme, the top, the handles, and Follow the music. The layers aren't in it, nor their Gradient switches. Tap one to start from it.</p>
       <div id="mood-trouble" class="banner" role="status" hidden></div>
       <p id="mood-none" class="meta" hidden>None saved yet.</p>
       <div id="mood-tiles" class="mood-tiles"></div>
@@ -196,7 +193,7 @@
     <section id="match" class="panel" aria-labelledby="match-title" hidden>
       <h2 class="section-title" id="match-title">Quick change</h2>
       <p class="field-help">The theme of each layer that shows, top layer first. A change shows on the panel at once.</p>
-      <p id="unused" class="note" hidden>No layer shows the display colors yet. Give one a theme from Display Colors.</p>
+      <p id="unused" class="note" hidden>No layer shows the Mood Colors yet. Give one a theme from Mood Colors.</p>
       <p id="no-layers" class="meta" hidden>No layer with a theme is showing.</p>
       <div id="layers"></div>
     </section>
@@ -301,7 +298,7 @@
       </details>
       <div id="theme-saved-tools" hidden>
         <div class="maker-row">
-          <button id="theme-use" class="button secondary small" type="button">Set as Color 1</button>
+          <button id="theme-use" class="button secondary small" type="button">Set as Mood 1</button>
           <button id="theme-copy" class="button secondary small" type="button">Make a copy</button>
           <button id="theme-delete" class="button secondary small danger-text" type="button">Delete</button>
         </div>

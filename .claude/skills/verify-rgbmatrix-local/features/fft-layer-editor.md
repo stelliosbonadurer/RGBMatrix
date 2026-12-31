@@ -47,7 +47,7 @@ Preconditions:
 - **Theme rotation.** `journeys/fft-theme-rotation.mjs` turns Rotate themes on, picks, orders,
   and removes themes, checks that changing at a new song asks for Song recognition, and
   reads the saved scene back.
-- **Display colors.** `journeys/fft-display-colors.mjs` gives two layers a part from the Display
+- **Mood Colors.** `journeys/fft-display-colors.mjs` gives two layers a part from the Display
   Colors group, changes a layer's theme in Quick change and in the layer, checks the swatches on
   the cards, and loads and saves a scene whose colors are others. The Color Driver page sets those.
 - **Analysis method.** `journeys/fft-analysis-method.mjs` checks the default, the update rate

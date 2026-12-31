@@ -151,7 +151,7 @@ export function shadeAt(x, y, darkest = LIGHT_MIN) {
   };
 }
 
-// ---- Schemes: where the hues of Colors 2 to 4 lie from Color 1's, and the top's from the bottom's
+// ---- Schemes: where the hues of Moods 2 to 4 lie from Mood 1's, and the top's from the bottom's
 
 export const SCHEMES = [['family', 'One hue'], ['neighbors', 'Adjacent'], ['opposite', 'Opposite'],
   ['triad', 'Triad'], ['tetrad', 'Tetrad'], ['free', 'Free']];
@@ -168,7 +168,7 @@ export const hasDistance = look => ['neighbors', 'triad', 'tetrad'].includes(loo
 export const hasComplement = look => ['neighbors', 'triad'].includes(look.scheme);
 export const topHasDistance = look => ['neighbors', 'triad'].includes(look.top);
 
-// For Colors 2 to 4. A scheme with fewer repeats its last.
+// For Moods 2 to 4. A scheme with fewer repeats its last.
 export function turnsOf({scheme, distance, complement, angles}) {
   if (scheme === 'family') return [0, 0, 0];
   if (scheme === 'opposite') return [180, 180, 180];
@@ -195,7 +195,7 @@ export const shifted = (at, shift) => ({...at, hue: at.hue + shift.hue, strength
 // ---- Where up the bars the bottom's color goes over into the top's --------------------------
 // `blend`: only the bottom's up to the first place, only the top's from the last, and halfway
 // between them at the second. The colors that are linked share it; any other has its own in
-// `own_blends`, where a linked one has null. `part` is 0 for Color 1, and so on.
+// `own_blends`, where a linked one has null. `part` is 0 for Mood 1, and so on.
 
 export const EVEN = [0, 0.5, 1];
 export const isEven = blend => blend.every((place, index) => place === EVEN[index]);
@@ -225,14 +225,14 @@ export function withPlace(look, part, index, at) {
   return withBlend(look, part, [ends[0], round3(ends[0] + share * (ends[1] - ends[0])), ends[1]]);
 }
 
-// Color 1 at the three places: the bottom's, halfway, and the top's.
+// Mood 1 at the three places: the bottom's, halfway, and the top's.
 export function placeColors(look) {
   const [bottom, top] = [look.points[0], topPoint(look)];
   return [bottom, {hue: bottom.hue + topAngle(look) / 2, strength: (bottom.strength + top.strength) / 2,
     light: (bottom.light + top.light) / 2}, top];
 }
 
-// The stops of Colors 1 to 4 for a look, as the panel has them (themes/color_map.py).
+// The stops of Moods 1 to 4 for a look, as the panel has them (themes/color_map.py).
 function lookStops(look) {
   const [bottom, top] = [look.points[0], topPoint(look)];
   const span = topAngle(look);
@@ -252,8 +252,8 @@ const turned = (rgb, angle) => {
   return colorAt(hue + angle, strength, light);
 };
 
-// What Colors 1 to 4 look like with the display's `colors`, for their swatches. `stops` are the
-// shared theme's, which Colors 2 to 4 are turned from when the colors don't come from the map.
+// What Moods 1 to 4 look like with the display's `colors`, for their swatches. `stops` are the
+// shared theme's, which Moods 2 to 4 are turned from when the colors don't come from the map.
 export function partStops(colors, stops) {
   if (colors.source === 'map') return lookStops(colors);
   return [0, ...turnsOf(colors)].map(angle =>
@@ -276,7 +276,7 @@ const withPoint = (look, index, change) =>
 // The shade is the top's own only when the top is free.
 export const withShade = (look, index, shade) => withPoint(look, look.points[index] ? index : 0, shade);
 
-// The look after dragging a handle to a hue. A handle that the scheme fixes to Color 1 turns
+// The look after dragging a handle to a hue. A handle that the scheme fixes to Mood 1 turns
 // the whole wheel; the others change the distance.
 export function dragged(look, handle, hue) {
   if (handle === 'bottom') return withPoint(look, 0, {hue: round(hue)});

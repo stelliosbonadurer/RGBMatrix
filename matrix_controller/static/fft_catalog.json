@@ -879,10 +879,10 @@
          },
          {
           "name": "display_color_1",
-          "display_name": "Color 1",
+          "display_name": "Mood 1",
           "description": "The display's shared theme or color, exactly",
           "category": "shared",
-          "category_label": "Display Colors",
+          "category_label": "Mood Colors",
           "badge": [
            {
             "position": 0.0,
@@ -905,10 +905,10 @@
          },
          {
           "name": "display_color_2",
-          "display_name": "Color 2",
-          "description": "Color 1 turned round the color wheel, by the scheme",
+          "display_name": "Mood 2",
+          "description": "Mood 1 turned round the color wheel, by the scheme",
           "category": "shared",
-          "category_label": "Display Colors",
+          "category_label": "Mood Colors",
           "badge": [
            {
             "position": 0.0,
@@ -931,10 +931,10 @@
          },
          {
           "name": "display_color_3",
-          "display_name": "Color 3",
-          "description": "Color 1 turned round the color wheel the other way, or to its opposite",
+          "display_name": "Mood 3",
+          "description": "Mood 1 turned round the color wheel the other way, or to its opposite",
           "category": "shared",
-          "category_label": "Display Colors",
+          "category_label": "Mood Colors",
           "badge": [
            {
             "position": 0.0,
@@ -957,10 +957,10 @@
          },
          {
           "name": "display_color_4",
-          "display_name": "Color 4",
-          "description": "Another one, in the schemes that have four colors. In the others it is Color 3",
+          "display_name": "Mood 4",
+          "description": "Another one, in the schemes that have four colors. In the others it is Mood 3",
           "category": "shared",
-          "category_label": "Display Colors",
+          "category_label": "Mood Colors",
           "badge": [
            {
             "position": 0.0,
@@ -2327,7 +2327,7 @@
           "copy_source": null
          }
         ],
-        "help": "Color theme for this layer: it sets the bar, overflow, and peak colors. The Display Colors match other layers that use them; the Colors page sets them."
+        "help": "Color theme for this layer: it sets the bar, overflow, and peak colors. The Mood Colors match other layers that use them; the Colors page sets them."
        },
        {
         "name": "brightness",
@@ -3802,7 +3802,7 @@
        "theme": "A theme",
        "map": "The wheel"
       },
-      "help": "What Color 1 is: a theme, or colors picked on the wheel, which can be steered."
+      "help": "What Mood 1 is: a theme, or colors picked on the wheel, which can be steered."
      },
      {
       "name": "theme",
@@ -3815,7 +3815,7 @@
         "theme"
        ]
       },
-      "help": "What layers with Color 1 show, exactly. Colors 2 to 4 are the same, turned round the color wheel."
+      "help": "What layers with Mood 1 show, exactly. Moods 2 to 4 are the same, turned round the color wheel."
      },
      {
       "name": "scheme",
@@ -3844,12 +3844,12 @@
        "tetrad": "Tetrad",
        "free": "Free"
       },
-      "help": "How far round the color wheel Colors 2 to 4 are turned from Color 1. Nothing else about them changes.",
+      "help": "How far round the color wheel Moods 2 to 4 are turned from Mood 1. Nothing else about them changes.",
       "choice_help": {
-       "family": "All of them are Color 1.",
-       "neighbors": "Color 2 on one side of Color 1 and Color 3 on the other.",
+       "family": "All of them are Mood 1.",
+       "neighbors": "Mood 2 on one side of Mood 1 and Mood 3 on the other.",
        "opposite": "The others from across the wheel.",
-       "triad": "Colors 2 and 3 on either side of the opposite.",
+       "triad": "Moods 2 and 3 on either side of the opposite.",
        "tetrad": "Two pairs of opposites, so all four differ.",
        "free": "Each where the Color Driver page put it."
       }
@@ -3883,7 +3883,7 @@
         "triad"
        ]
       },
-      "help": "Color 4 is the one across the wheel from Color 1. Off, it is the same as Color 3."
+      "help": "Mood 4 is the one across the wheel from Mood 1. Off, it is the same as Mood 3."
      },
      {
       "name": "rotation_enabled",

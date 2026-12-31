@@ -398,11 +398,11 @@ export function reconcileNote(subject, changes, {saveTo = null, backend = null, 
   }
   for (const item of changes.unavailable || []) {
     if (item.to === null) {
-      parts.push(`${themeLabel(String(item.from))} isn't available, so ${item.colors ? 'the display colors\'' : 'its'} rotation leaves it out.`);
+      parts.push(`${themeLabel(String(item.from))} isn't available, so ${item.colors ? 'the Mood Colors\'' : 'its'} rotation leaves it out.`);
       continue;
     }
     const from = THEME_FIELDS.includes(item.field) ? themeLabel(String(item.from)) : String(item.from);
-    parts.push(`${item.colors ? 'The display colors\'' : 'Its'} ${item.label.toLowerCase()} ${from} isn't available, so it uses ${String(item.to)}.`);
+    parts.push(`${item.colors ? 'The Mood Colors\'' : 'Its'} ${item.label.toLowerCase()} ${from} isn't available, so it uses ${String(item.to)}.`);
   }
   if (changes.analyzer) parts.push(`It now uses the ${changes.analyzer} analyzer.`);
   if (changes.fixed.length) {

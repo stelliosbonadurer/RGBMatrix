@@ -1,8 +1,8 @@
 // The Color Driver page: set the shared colors of a running Evolvi Music, or make a theme with the
-// same wheel (theme_maker.js). Color 1 comes from the color map, which is steered on the wheel
+// same wheel (theme_maker.js). Mood 1 comes from the color map, which is steered on the wheel
 // (ADR-0016), or from a theme, such as one of the saved ones the page lists.
 // What is picked on the wheel is a draft of the whole look, which one small command sends;
-// with Live on it goes while the finger moves. What belongs to the structure (Color 1's
+// with Live on it goes while the finger moves. What belongs to the structure (Mood 1's
 // theme, a layer's theme) goes as a whole document, like everything else.
 
 import {api} from './api.js';
@@ -13,7 +13,7 @@ import {createMoods} from './color_moods.js';
 import {createMusic} from './color_music.js';
 import * as map from './programs/color_map.js';
 import {descriptorFor, isShown, lockedNames, settingParameter} from './programs/fft.js';
-import {colorsDescriptor, layerThemes, partThemes, plainChoices, plainMetadata, reconcileColors, takesPart} from './programs/fft_colors.js';
+import {colorsDescriptor, layerThemes, partName, partThemes, plainChoices, plainMetadata, reconcileColors, takesPart} from './programs/fft_colors.js';
 import {alike} from './programs/fft_moods.js';
 import {QUESTION, needsSong} from './programs/fft_song.js';
 import * as fftThemes from './programs/fft_themes.js';
@@ -23,7 +23,7 @@ import {createField, h, poll, showBanner, showMessage, stamp} from './ui.js';
 const $ = id => document.getElementById(id);
 const all = selector => document.querySelectorAll(selector);
 const numberOf = part => part.slice(-1); // color2: 2
-const STOPPED = "Evolvi Music isn't running. Start it, and the display's colors show here.";
+const STOPPED = "Evolvi Music isn't running. Start it, and the Mood Colors show here.";
 // Live: one command at most this often, each a short move, so the panel follows evenly.
 const LIVE_MS = 100;
 const LIVE_SECONDS = 0.12;
@@ -53,7 +53,7 @@ const [POINT_TRACK, PART_TRACK] = [136, 108]; // the bars' two colors outside, t
 const [POINT_REACH, PART_REACH] = [20, 16];
 
 const wheel = createWheel($('wheel'), $('marks'), $('legend'));
-const trail = createTrail(); // of Color 1, while the music moves it
+const trail = createTrail(); // of Mood 1, while the music moves it
 const steers = () => !$('display').hidden; // or the wheel makes a theme
 
 const elapsedOf = move => move.elapsed + (performance.now() - receivedAt) / 1000;
@@ -125,13 +125,13 @@ function explain() {
   const list = handles();
   const two = hasTop(list);
   wheel.explain([
-    [[{rgb: map.colorOf(bottom), label: '1'}], two ? 'Color 1, bottom of the bars' : 'Color 1'],
-    ...(two ? [[[{rgb: map.colorOf(map.topPoint(shown)), label: 'T'}], 'Color 1, top of the bars']] : []),
+    [[{rgb: map.colorOf(bottom), label: '1'}], two ? 'Mood 1, bottom of the bars' : 'Mood 1'],
+    ...(two ? [[[{rgb: map.colorOf(map.topPoint(shown)), label: 'T'}], 'Mood 1, top of the bars']] : []),
     ...list.filter(([, , track]) => track === PART_TRACK).map(([name, hue]) =>
-      [[{rgb: map.colorOf({...bottom, hue}), label: numberOf(name)}], `Color ${numberOf(name)}`]),
+      [[{rgb: map.colorOf({...bottom, hue}), label: numberOf(name)}], `Mood ${numberOf(name)}`]),
     ...(free() ? [] : [[[{rgb: map.colorOf(bottom)}], 'Shade of all of them']]),
     ...(draft || music.isOn() || moves().some(moving) ? [[[{rgb: map.colorOf(report.bottom.to), kind: 'small'}], 'On the panel now']] : []),
-    ...(music.isOn() ? [[[{rgb: [255, 255, 255], kind: 'line'}], 'Where Color 1 was in the last 30 seconds, the newest outside']] : []),
+    ...(music.isOn() ? [[[{rgb: [255, 255, 255], kind: 'line'}], 'Where Mood 1 was in the last 30 seconds, the newest outside']] : []),
   ]);
 }
 
@@ -326,7 +326,7 @@ function placesBlock(key, name) {
 
 function buildLines() {
   $('previews').replaceChildren(...COLORS.map((color, part) => {
-    const name = `Color ${part + 1}`;
+    const name = `Mood ${part + 1}`;
     return h('div', {id: `${color}-row`, className: 'color-row'},
       h('div', {className: 'line-head'}, h('span', {}, name),
         h('button', {type: 'button', className: 'chain', 'data-chain': part},
@@ -352,7 +352,7 @@ function drawLines() {
     const isLinked = linked.includes(part);
     const chain = row.querySelector('.chain');
     chain.setAttribute('aria-pressed', String(isLinked));
-    chain.setAttribute('aria-label', `Color ${part + 1}: linked to the others`);
+    chain.setAttribute('aria-label', `Mood ${part + 1}: linked to the others`);
     chain.title = isLinked ? 'Linked: changes with the other linked colors' : 'Not linked: has settings of its own';
     chain.querySelector('path').setAttribute('d', isLinked ? CHAIN : BROKEN);
     row.querySelector('.places').hidden = themed() || isLinked;
@@ -364,7 +364,7 @@ function drawLines() {
     });
   });
   $('linked-places').hidden = themed() || !linked.length;
-  $('linked-names').textContent = `${linked.length > 1 ? 'Colors' : 'Color'} ${listOf(linked.map(part => part + 1))}, linked`;
+  $('linked-names').textContent = `${linked.length > 1 ? 'Moods' : 'Mood'} ${listOf(linked.map(part => part + 1))}, linked`;
   for (const block of all('[data-places]')) {
     const part = partOf(block.dataset.places);
     if (part === undefined) continue;
@@ -466,7 +466,7 @@ $('previews').addEventListener('click', async event => {
   try {
     const theme = await maker.saveColors(stops);
     savedColor = theme.name;
-    $('saved-color-text').textContent = `Saved Color ${numberOf(color)} as ${theme.display_name}. Evolvi Music shows it from its next launch.`;
+    $('saved-color-text').textContent = `Saved Mood ${numberOf(color)} as ${theme.display_name}. Evolvi Music shows it from its next launch.`;
     $('saved-color').hidden = false;
     say('');
   } catch (error) {
@@ -514,7 +514,7 @@ async function loadMood({name, colors: saved}) {
   const {structure} = snapshot;
   say([`Started from ${name}.`,
     ...unavailable.map(({label, from, to}) => `${label}: ${nameOf({name: from})} isn't there now${to ? `, so it is ${nameOf({name: to})}` : ''}.`),
-    structure.layers.some(layer => layer.visible && takesPart(layer, structure)) ? '' : 'No layer shows the display colors yet: give one a theme from Display Colors, under Quick change.',
+    structure.layers.some(layer => layer.visible && takesPart(layer, structure)) ? '' : 'No layer shows the Mood Colors yet: give one a theme from Mood Colors, under Quick change.',
   ].filter(Boolean).join(' '));
   await askForSong(before);
 }
@@ -531,7 +531,7 @@ function refresh() {
     $('live-row').hidden = !on;
     wheel.setUsable(on);
     if (!on) {
-      $('now').textContent = snapshot ? `Color 1 is ${nameOf({name: shared().theme})} · ${map.schemeLabel(shared().scheme)}` : 'Nothing to steer now';
+      $('now').textContent = snapshot ? `Mood 1 is ${nameOf({name: shared().theme})} · ${map.schemeLabel(shared().scheme)}` : 'Nothing to steer now';
       $('go-bar').hidden = true;
       wheel.draw([]);
       wheel.explain([]);
@@ -570,7 +570,7 @@ function refresh() {
   if (on && steers()) explain();
 }
 
-// ---- Where Color 1 comes from ------------------------------------------------------------
+// ---- Where Mood 1 comes from ------------------------------------------------------------
 
 // The structure's colors, with what is on its way to it.
 let waiting = null;
@@ -579,7 +579,7 @@ const shared = () => ({...snapshot.structure.colors, ...waiting});
 // What the wheel's look has that also counts with a theme.
 const keptOf = ({scheme, distance, complement, angles, own_blends}) => ({scheme, distance, complement, angles, own_blends});
 // A theme as the pickers name it: Evolvi Music's page has the same names.
-const nameOf = ({name}) => (fftThemes.isCustomName(name) ? maker.nameOf(name) : name);
+const nameOf = ({name}) => (fftThemes.isCustomName(name) ? maker.nameOf(name) : partName(snapshot?.structure, name) ?? name);
 const sharedTheme = () => plainMetadata(snapshot.structure).find(theme => theme.name === shared().theme);
 
 // A change of the colors that belongs to the structure. It goes at once, or after `wait`.
@@ -656,7 +656,7 @@ function drawSource() {
   }
 }
 
-// Color 1 from a theme or the wheel. What was steered stays, for the scheme and for the way back.
+// Mood 1 from a theme or the wheel. What was steered stays, for the scheme and for the way back.
 function setSource(change) {
   const steered = themed() ? {} : report.look;
   forget();
@@ -664,7 +664,7 @@ function setSource(change) {
 }
 all('input[name="source"]').forEach(input => input.addEventListener('change', () => setSource({source: input.value})));
 
-// ---- A custom theme as Color 1 -------------------------------------------------------------
+// ---- A custom theme as Mood 1 -------------------------------------------------------------
 
 // Whether the running FFT has the theme as it is saved. It loads the themes when it starts.
 const isLoaded = theme => fftThemes.sameColors(theme,
@@ -677,10 +677,10 @@ maker.setHost({
     if (snapshot) refresh();
   },
   useState(theme) {
-    if (!snapshot) return {text: 'Set as Color 1', disabled: true, why: "Evolvi Music isn't running."};
+    if (!snapshot) return {text: 'Set as Mood 1', disabled: true, why: "Evolvi Music isn't running."};
     if (restarting) return {text: 'Restarting Evolvi Music…', disabled: true, why: ''};
     const isNow = themed() && shared().theme === theme.name && isLoaded(theme);
-    return {text: isNow ? 'This is Color 1' : 'Set as Color 1', disabled: isNow || busy,
+    return {text: isNow ? 'This is Mood 1' : 'Set as Mood 1', disabled: isNow || busy,
       why: isLoaded(theme) ? '' : 'It is new or changed, so Evolvi Music has to restart to show it.'};
   },
   async use(theme) {
@@ -696,7 +696,7 @@ maker.setHost({
 
 let restarting = false;
 const RESTART_MS = 20000;
-// The same launch again, with the layers and colors as they are now and this theme as Color 1.
+// The same launch again, with the layers and colors as they are now and this theme as Mood 1.
 async function restartWith(theme) {
   const document = map.changedDocument(snapshot.structure,
     {colors: {...(themed() ? {} : report.look), ...waiting, source: 'theme', theme}});
@@ -811,10 +811,10 @@ function drawGradients() {
     input.checked = on > 0 && on === indexes.length;
     input.indeterminate = on > 0 && on < indexes.length;
     if (!indexes.length) none.push(part + 1);
-    if (input.indeterminate) some = `Gradient is on in ${on} of the ${indexes.length} layers with ${map.isLinked(look(), part) ? 'a linked color' : `Color ${part + 1}`}. `;
+    if (input.indeterminate) some = `Gradient is on in ${on} of the ${indexes.length} layers with ${map.isLinked(look(), part) ? 'a linked color' : `Mood ${part + 1}`}. `;
   }
   if (busy) return;
-  $('gradient-some').textContent = some + (none.length ? `No layer has Color ${listOf(none, 'or')} yet, so Gradient does nothing there.` : '');
+  $('gradient-some').textContent = some + (none.length ? `No layer has Mood ${listOf(none, 'or')} yet, so Gradient does nothing there.` : '');
   $('gradient-some').hidden = !$('gradient-some').textContent;
 }
 

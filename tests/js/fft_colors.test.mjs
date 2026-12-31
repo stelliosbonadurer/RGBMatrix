@@ -23,6 +23,16 @@ test('the shared theme can be any but the parts, and gets saved custom ones', ()
   assert.equal(colors.colorsDescriptor(old), null);
 });
 
+test('the pages call the parts Mood 1 to 4, and layers keep their IDs', () => {
+  assert.deepEqual(colors.partThemes(info).map(name => colors.partName(info, name)), ['Mood 1', 'Mood 2', 'Mood 3', 'Mood 4']);
+  assert.deepEqual(colors.partThemes(info), ['display_color_1', 'display_color_2', 'display_color_3', 'display_color_4']);
+  assert.equal(colors.partName(info, 'ocean'), null);
+  assert.equal(colors.partName(old, 'display_color_1'), null);
+  const {items} = library.libraryView({presets: {presets: []}, themes: {document: {themes: []}}}, catalog).themes;
+  assert.equal(items.find(item => item.name === 'display_color_2').display_name, 'Mood 2');
+  assert.equal(items.find(item => item.name === 'ocean').display_name, 'ocean');
+});
+
 test('a scene without colors gets the defaults silently, and one with a lost theme says so', () => {
   const plain = presets.reconcile({backend: 'direct', layers: info.layers}, info);
   assert.deepEqual(plain.colors, info.colors);
@@ -32,8 +42,8 @@ test('a scene without colors gets the defaults silently, and one with a lost the
   assert.equal(lost.colors.theme, 'ocean');
   assert.deepEqual(lost.colors.rotation_themes, ['warm']);
   const note = presets.reconcileNote('X', lost.changes);
-  assert.match(note, /The display colors' theme my_gone isn't available, so it uses ocean\./);
-  assert.match(note, /my_lost isn't available, so the display colors' rotation leaves it out\./);
+  assert.match(note, /The Mood Colors' theme my_gone isn't available, so it uses ocean\./);
+  assert.match(note, /my_lost isn't available, so the Mood Colors' rotation leaves it out\./);
   assert.equal('colors' in presets.reconcile({backend: 'direct', layers: []}, old), false);
 });
 
@@ -110,15 +120,15 @@ test('a part needs the song and a relaunch when the shared colors do', () => {
   assert.equal(themes.themesNeedRelaunch(true, [part], info.colors), false);
 });
 
-test('errors, fallbacks, and theme references name the display colors', () => {
+test('errors, fallbacks, and theme references name the Mood Colors', () => {
   assert.deepEqual(fft.locateError('structure.colors.rotation_themes'), {target: 'colors', field: 'rotation_themes'});
   assert.deepEqual(fft.locateError('structure.colors'), {target: 'colors', field: null});
   assert.equal(themes.fallbackNote([
     {theme: 'my_a', path: 'structure.colors.theme'}, {theme: 'my_b', path: 'structure.colors.rotation_themes'}]),
-  "my_a isn't saved on the Pi, so the display colors use ocean. my_b isn't saved on the Pi, so the display colors leave it out of their rotation.");
+  "my_a isn't saved on the Pi, so the Mood Colors use ocean. my_b isn't saved on the Pi, so the Mood Colors leave it out of their rotation.");
   const scene = {preset_id: 's', name: 'S', structure: {output_backend: 'direct', layers: [], colors: {...info.colors, theme: 'my_a'}}};
-  assert.deepEqual(library.themeReferences([scene], 'my_a')[0].layers, ['the display colors']);
-  assert.deepEqual(library.presetFacts(scene).find(([label]) => label === 'Display colors'), ['Display colors', 'my_a']);
+  assert.deepEqual(library.themeReferences([scene], 'my_a')[0].layers, ['the Mood Colors']);
+  assert.deepEqual(library.presetFacts(scene).find(([label]) => label === 'Mood Colors'), ['Mood Colors', 'my_a']);
 });
 
 test('what the Color Driver placed travels with the colors, and its theme asks for nothing', () => {
@@ -140,8 +150,8 @@ test('what the Color Driver placed travels with the colors, and its theme asks f
   assert.equal(song.needsSong(bars({theme: 'display_color_1'}), info, {...mapped, source: 'theme'}), true);
   const {fields} = colors.colorsDescriptor(info);
   assert.deepEqual(fields.filter(field => fft.isShown(field, mapped, fields)).map(field => field.name), ['source']);
-  assert.deepEqual(library.presetFacts({structure: {colors: mapped, layers: []}}).find(([label]) => label === 'Display colors'),
-    ['Display colors', 'From the wheel']);
+  assert.deepEqual(library.presetFacts({structure: {colors: mapped, layers: []}}).find(([label]) => label === 'Mood Colors'),
+    ['Mood Colors', 'From the wheel']);
 });
 
 test('a relaunch keeps the steered colors, unless others were chosen on the page', () => {

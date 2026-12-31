@@ -57,7 +57,7 @@ test('the schemes put the parts and the top where the panel does', () => {
   assert.deepEqual(new Set(vectors.schemes.map(([scheme]) => scheme)), new Set(map.SCHEMES.map(([name]) => name)));
 });
 
-test('the swatches of Colors 1 to 4 have the panel\'s colors', () => {
+test('the swatches of Moods 1 to 4 have the panel\'s colors', () => {
   const alike = (stops, expected, said) => {
     assert.equal(stops.length, expected.length, said);
     stops.forEach(({position, color}, index) => {
@@ -118,7 +118,7 @@ test('a dragged handle ends under the finger, or turns everything with it', () =
       }
     }
   }
-  assert.equal(map.dragged(look(), 'color3', 253).distance, 10); // not onto Color 1
+  assert.equal(map.dragged(look(), 'color3', 253).distance, 10); // not onto Mood 1
   assert.equal(map.dragged(look(), 'color3', 200).distance, -50); // the other side mirrors it
 });
 

@@ -36,7 +36,7 @@ export default async function (ctx) {
   await step("with a theme it says what it needs", async () => {
     await page.goto(base + "/color-driver", { waitUntil: "networkidle" });
     await page.locator("#music").waitFor();
-    await page.getByText("The music can move the colors when Color 1 comes from the wheel.").waitFor();
+    await page.getByText("The music can move the colors when Mood 1 comes from the wheel.").waitFor();
     check(await slider.isDisabled() && !(await page.locator("#freeze").isVisible()), "it can be set with a theme");
     return page.locator("#music");
   });
@@ -67,14 +67,14 @@ export default async function (ctx) {
     return page.locator("#music");
   });
 
-  await step("a line on the ring shows where Color 1 has been", async () => {
+  await step("a line on the ring shows where Mood 1 has been", async () => {
     const line = page.locator("#marks .trail-line");
     check((await line.count()) === 1, "not one line");
     const now = () => line.first().getAttribute("d");
     const before = await now();
     await page.waitForTimeout(1200);
     check((await now()) !== before, "the line stands still");
-    await page.getByText("Where Color 1 was in the last 30 seconds").waitFor();
+    await page.getByText("Where Mood 1 was in the last 30 seconds").waitFor();
     return page.locator(".driver-page > .panel").first();
   });
 
@@ -91,7 +91,7 @@ export default async function (ctx) {
     const later = await colors();
     check(JSON.stringify(later.shift) === JSON.stringify(held.shift), "the colors went on");
     check((await lineOf("color1")) === line, "the line went on");
-    await page.getByRole("button", { name: "Save Color 1 as a theme" }).click();
+    await page.getByRole("button", { name: "Save Mood 1 as a theme" }).click();
     await page.locator("#saved-color").waitFor();
     const [theme] = (await api("/api/v1/programs/fft/files/themes")).json.document.themes;
     const [shown] = held.shown.color1;
@@ -125,7 +125,7 @@ export default async function (ctx) {
   const shared = async () => (await running()).structure.colors;
 
   await step("loudness and hue can stay where the music took them", async () => {
-    const time = page.locator("#music-return");
+    const time = page.getByLabel("Return Speed");
     check((await page.locator("#music-return-value").textContent()) === "15 s", "coming back doesn't take 15 s at first");
     await time.fill("5");
     await page.waitForFunction(async () => (await (await fetch("/api/v1/runtime")).json()).structure.colors.music_return_seconds === 5);
@@ -169,9 +169,9 @@ export default async function (ctx) {
 
   await step("it says why nothing moves, and that a strong color can't get bolder", async () => {
     await give({}, {}, false);
-    await page.getByText("No layer that shows has one of the display colors").waitFor();
+    await page.getByText("No layer that shows has one of the Mood Colors").waitFor();
     await give({ points: [{ hue: 177, strength: 1, light: 0.74 }] });
-    await page.getByText("Color 1 is about as strong as it can be").waitFor();
+    await page.getByText("Mood 1 is about as strong as it can be").waitFor();
     return page.locator("#music");
   });
 
