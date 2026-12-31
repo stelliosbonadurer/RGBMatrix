@@ -207,8 +207,11 @@ def build_structure_document(
 
     analyzer_id = preferred_analyzer or analyzer_ids[0]
     settings = _layer_settings(structure, capability, backend)
+    # The display's shared colors: left out, the runtime would reset them.
+    shared = {"colors": structure["colors"]} if "colors" in structure else {}
     return {
         "output_backend": backend,
+        **shared,
         "layers": [
             {
                 "layer_id": (

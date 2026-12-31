@@ -415,6 +415,11 @@ The complete live document has this shape:
 ```json
 {
   "output_backend": "direct",
+  "colors": {
+    "theme": "ocean", "scheme": "neighbors",
+    "rotation_enabled": false, "rotation_themes": [], "rotation_change": "time",
+    "rotation_seconds": 60, "rotation_fade_seconds": 2
+  },
   "layers": [
     {
       "layer_id": "main",
@@ -430,6 +435,7 @@ The complete live document has this shape:
 | Field | Contract |
 | --- | --- |
 | `output_backend` | `direct` (default and general-purpose) or `pillow-bulk` (restricted 64x64 comparison path). |
+| `colors` | Optional; the shared colors for layers whose theme is `display_main`, `display_support`, or `display_accent` ([ADR-0015](docs/decisions/0015-shared-colors.md)). Left out, it is the defaults shown above; given, every field is required. `theme` is any theme but those three. `scheme` is `family`, `neighbors`, or `opposite`. The rotation fields work as a layer's do. |
 | `layers` | Ordered bottom-to-top list, from zero through 16 items. An empty list intentionally blanks the panel. |
 | `layer_id` | Unique, trimmed, nonempty string of at most 64 characters. Keeping an ID across an update preserves that layer's envelope, smoothing, peak, and particle state. |
 | `layer_type` | `current-bars` (spectrum bars, the tables below), `music-automata` (three Brian's Brain colonies driven by the `music-signals` analyzer, `direct` only), `clock` (the time of day, `direct` only), or `album-art` (the cover of the song playing, found through Shazam, `direct` only; [ADR-0011](docs/decisions/0011-song-lookups-from-the-pi.md)). The snapshot's `capabilities` lists the types; `core/layer_types.py` registers them. |
@@ -506,9 +512,9 @@ when it is switched back on.
 <!-- BEGIN GENERATED fft-settings:look -->
 | Setting | Type and range | Default | What it changes |
 | --- | --- | --- | --- |
-| `theme` | one of the choices below | `ocean` | Color theme for this layer: it sets the bar, overflow, and peak colors. |
+| `theme` | one of the choices below | `ocean` | Color theme for this layer: it sets the bar, overflow, and peak colors. The Display Colors match other layers that use them; Display colors, above the layers, sets them. |
 | `brightness` | number, 0.1-1 (page: 10-100 %) | `1` | Scales this layer's colors, peaks included. It doesn't change bar height. 100 % is the theme's own colors; the panel's LED brightness still applies on top. |
-| `rotation_enabled` | boolean | `false` | Move through several themes: the Theme above first, then the list in order, then again. A theme of the particles' own doesn't rotate. |
+| `rotation_enabled` | boolean | `false` | Move through several themes: the Theme above first, then the list in order, then again. A theme of the particles' own doesn't rotate. Used only when `theme` is not `display_main`, `display_support`, or `display_accent`. |
 | `rotation_themes` | list of up to 8 different themes | `[]` | Up to 8 themes that follow, in this order. With none, the Theme stays. Used only when `rotation_enabled` is `true`. |
 | `rotation_change` | `time`, `song`, or `time_or_song` | `time` | What moves to the next theme. New songs need Song recognition, a switch under Analyzer, and are noticed several seconds after they start. Used only when `rotation_enabled` is `true`. |
 | `rotation_seconds` | number, 5-3600 | `60` | Seconds from one change to the next, the fade included. Used only when `rotation_change` is `time` or `time_or_song`. |
@@ -520,7 +526,7 @@ when it is switched back on.
 | `spread_radius` | integer, 0-16 | `0` | How many columns to each side a bar lifts its neighbors toward its height. Higher spreads wider; 0 is off. |
 | `spread_falloff` | number, 0-1 | `0.5` | Fraction of a bar's visible height kept per column of distance, 0 to 1. Higher gives broader, flatter shoulders; 0 lifts nothing. Used only when `spread_radius` is 1-16. |
 
-The `theme` choices are `album`, `album_contrast`, `album_skyline`, `album_vivid`, `amethyst`, `aurora`, `autumn`, `blossom`, `dynamic`, `dynamic_lateral_gradient`, `forest`, `moonlight`, `notes`, `notes_chord`, `notes_each`, `ocean`, `rainbow`, `vice_city`, `vice_orange`, `vice_pink`, `vice_purple`, `vice_skyline`, `vice_teal`, `vu_meter`, and `warm`.
+The `theme` choices are `album`, `album_contrast`, `album_skyline`, `album_vivid`, `amethyst`, `aurora`, `autumn`, `blossom`, `display_accent`, `display_main`, `display_support`, `dynamic`, `dynamic_lateral_gradient`, `forest`, `moonlight`, `notes`, `notes_chord`, `notes_each`, `ocean`, `rainbow`, `vice_city`, `vice_orange`, `vice_pink`, `vice_purple`, `vice_skyline`, `vice_teal`, `vu_meter`, and `warm`.
 <!-- END GENERATED fft-settings:look -->
 
 Besides the built-in choices above, a layer can name a custom theme by its `my_*` ID,
@@ -577,7 +583,7 @@ runtime snapshot.
 | `particle_fade_seconds` | number, 0-30 | `1` | Particles that have settled this long fade out, and come back when a rising bar throws them. 0 keeps them where they settle. Used only when `particles_enabled` is `true`. |
 | `particle_interact` | boolean | `false` | These particles bounce off and stack on each other and those of every other visible layer that has this on. They still stand on and are thrown by this layer's bars only. Used only when `particles_enabled` is `true`. |
 
-The `particle_theme` choices are `album`, `album_contrast`, `album_skyline`, `album_vivid`, `amethyst`, `aurora`, `autumn`, `blossom`, `dynamic`, `dynamic_lateral_gradient`, `forest`, `moonlight`, `notes`, `notes_chord`, `notes_each`, `ocean`, `rainbow`, `vice_city`, `vice_orange`, `vice_pink`, `vice_purple`, `vice_skyline`, `vice_teal`, `vu_meter`, and `warm`.
+The `particle_theme` choices are `album`, `album_contrast`, `album_skyline`, `album_vivid`, `amethyst`, `aurora`, `autumn`, `blossom`, `display_accent`, `display_main`, `display_support`, `dynamic`, `dynamic_lateral_gradient`, `forest`, `moonlight`, `notes`, `notes_chord`, `notes_each`, `ocean`, `rainbow`, `vice_city`, `vice_orange`, `vice_pink`, `vice_purple`, `vice_skyline`, `vice_teal`, `vu_meter`, and `warm`.
 <!-- END GENERATED fft-settings:particles -->
 
 Particles follow the bars as presented, so they move the same with `bars` off. They are

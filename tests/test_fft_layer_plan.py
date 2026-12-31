@@ -683,6 +683,7 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
                 "auto_level_max_boost_db": "auto_level",
                 "dynamic_cycle_speed": "theme",
                 "dynamic_frozen": "theme",
+                "rotation_enabled": "theme",
                 "rotation_themes": "rotation_enabled",
                 "rotation_change": "rotation_enabled",
                 "rotation_seconds": "rotation_change",
@@ -704,13 +705,16 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
                 "particle_interact": "particles_enabled",
             },
         )
+        # The one that names what hides it: the display's own colors.
+        self.assertEqual(conditional.pop("rotation_enabled")["except"],
+                         ["display_main", "display_support", "display_accent"])
         for name, condition in conditional.items():
             with self.subTest(field=name):
                 self.assertEqual(set(condition) - {"or"}, {"field", "values"})
                 target = fields[condition["field"]]
                 self.assertNotEqual(condition["field"], name)
                 # One chain, which the page follows: a hidden condition hides both.
-                if name not in ("particle_theme", "rotation_seconds"):
+                if name != "particle_theme" and not name.startswith("rotation_"):
                     self.assertNotIn("shown_when", target)
                 self.assertTrue(condition["values"])
                 if target["type"] == "boolean":
@@ -1060,16 +1064,18 @@ class LayerBrightnessFieldTests(unittest.TestCase):
 
     def test_the_layer_theme_is_built_at_the_layer_brightness(self) -> None:
         from core.layer_plan import _presentation_objects
+        from core.shared_colors import SharedColors, default_shared_colors
 
+        shared = SharedColors(default_shared_colors())
         base = Settings()
         normalized = normalize_current_bars_settings(
             {**self.defaults, "brightness": 0.4}, DIRECT_OUTPUT_PATH
         )
-        _settings, visualizer = _presentation_objects(normalized, base, 8, 8)
+        _settings, visualizer = _presentation_objects(normalized, base, 8, 8, shared)
         self.assertEqual(visualizer.theme.brightness_boost, 0.4)
         # The launch-wide value no longer reaches a layer's theme.
         base.color.brightness_boost = 0.7
-        _settings, visualizer = _presentation_objects(normalized, base, 8, 8)
+        _settings, visualizer = _presentation_objects(normalized, base, 8, 8, shared)
         self.assertEqual(visualizer.theme.brightness_boost, 0.4)
 
 

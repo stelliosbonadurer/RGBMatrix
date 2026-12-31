@@ -73,6 +73,8 @@ class RuntimeDefinition:
     layers: Sequence[LayerDefinition]
     output_backend: str
     schema_version: int = RUNTIME_GRAPH_SCHEMA_VERSION
+    # The display's shared colors (ADR-0015); None in a graph without them.
+    colors: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,11 +129,20 @@ class LayerCapability:
 
 
 @dataclass(frozen=True, slots=True)
+class ColorsCapability:
+    """The settings of the display's shared colors, and what checks a whole set."""
+
+    settings_descriptor: Mapping[str, object]
+    normalize: Callable[[Mapping[str, object]], dict[str, object]]
+
+
+@dataclass(frozen=True, slots=True)
 class RuntimeCapabilities:
     """Compile-time support catalog; it owns no runtime objects or execution."""
 
     analyzers: Sequence[AnalyzerCapability]
     layers: Sequence[LayerCapability]
+    colors: ColorsCapability | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,6 +195,7 @@ class CompiledRuntimePlan:
     analyzers: tuple[CompiledAnalyzerDefinition, ...]
     canonical_analyzer_keys: tuple[AnalyzerCanonicalKey, ...]
     layers: tuple[CompiledLayerDefinition, ...]
+    colors: FrozenSettings | None = None
 
 
 def _require_schema_version(name: str, value: object) -> int:
@@ -345,6 +357,7 @@ def runtime_definition_to_dict(definition: RuntimeDefinition) -> dict[str, objec
             }
             for layer in definition.layers
         ],
+        **({} if definition.colors is None else {"colors": dict(definition.colors)}),
     }
 
 
@@ -379,6 +392,7 @@ def runtime_capabilities_to_dict(
             for capability in layer_capabilities.values()
         ],
         "output_backends": sorted(SUPPORTED_OUTPUT_BACKENDS),
+        **({"colors": dict(capabilities.colors.settings_descriptor)} if capabilities.colors else {}),
         "limits": {"max_layers": MAX_RUNTIME_LAYERS},
     }
 
@@ -720,6 +734,7 @@ def compile_runtime_graph(
         analyzers=tuple(analyzers),
         canonical_analyzer_keys=tuple(canonical_keys),
         layers=tuple(layers),
+        colors=None if definition.colors is None else _freeze_settings("colors", definition.colors),
     )
 
 
@@ -727,6 +742,7 @@ __all__ = [
     "AnalyzerCanonicalKey",
     "AnalyzerCapability",
     "AnalyzerDefinition",
+    "ColorsCapability",
     "CompiledAnalyzerDefinition",
     "CompiledLayerDefinition",
     "CompiledRuntimePlan",

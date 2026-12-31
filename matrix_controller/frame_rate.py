@@ -181,7 +181,10 @@ def _structure_document(snapshot: Any, *, run_id: Any, revision: Any) -> dict[st
     layers = structure.get("layers")
     if not isinstance(backend, str) or not isinstance(layers, list):
         raise ValueError("runtime snapshot structure is malformed")
-    document = _json_copy({"output_backend": backend, "layers": layers})
+    document = {"output_backend": backend, "layers": layers}
+    if "colors" in structure:  # the display's shared colors
+        document["colors"] = structure["colors"]
+    document = _json_copy(document)
     if not isinstance(document, dict):  # pragma: no cover - json round trip guarantees it
         raise ValueError("runtime snapshot structure is malformed")
     return document

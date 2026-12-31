@@ -634,6 +634,11 @@ class WebServiceTests(unittest.TestCase):
                 }
                 for index in range(16)
             ],
+            "colors": {
+                **catalog["structure"]["colors"], "theme": "dynamic_lateral_gradient",
+                "rotation_change": "time_or_song", "rotation_themes": settings["rotation_themes"],
+                "rotation_seconds": 60.0123456789012345, "rotation_fade_seconds": 2.0123456789012345,
+            },
         }
 
     def test_largest_weighted_structure_fits_the_web_and_launch_bounds(self) -> None:

@@ -23,6 +23,7 @@ export default async function ({ page, step, check, api, freshPage, base, run })
 
   await step("edit draft: layer brightness 100 -> 40", async () => {
     await layers(page).getByRole("button", { name: "Open current-bars" }).click();
+    await layers(page).locator("summary").filter({ hasText: "Appearance" }).click();
     const brightness = layers(page).getByRole("textbox", { name: "Layer brightness (%)" });
     await brightness.fill("40");
     await brightness.press("Tab");
@@ -66,6 +67,7 @@ export default async function ({ page, step, check, api, freshPage, base, run })
     await scenes(other).getByRole("button", { name: "Load" }).click();
     await scenes(other).getByRole("status").filter({ hasText: `Loaded ${sceneName}.` }).waitFor();
     await layers(other).getByRole("button", { name: "Open current-bars" }).click();
+    await layers(other).locator("summary").filter({ hasText: "Appearance" }).click();
     const value = await layers(other).getByRole("textbox", { name: "Layer brightness (%)" }).inputValue();
     check(value === "40", `loaded scene shows layer brightness ${value}, expected 40`);
     return layers(other);

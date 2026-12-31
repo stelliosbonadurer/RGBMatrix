@@ -1,0 +1,83 @@
+// The display's shared colors on the Music FFT page (ADR-0015): one theme and scheme
+// beside the layers, and the parts of it that a layer can pick as its theme. No DOM here;
+// fft_editor.js draws it and tests/js/fft_colors.test.mjs covers it.
+
+import * as fft from './fft.js';
+import * as themes from './fft_themes.js';
+
+const copy = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+
+// The parts (main, support, accent) as theme names; none from a controller without them.
+export const partThemes = info => info?.capabilities?.colors?.part_themes || [];
+
+// The themes that can be listed or shared: every Theme choice but the parts.
+export function plainChoices(info) {
+  const type = fft.layerTypes(info).find(item => themes.themeChoices(info, item.layer_type));
+  const parts = partThemes(info);
+  return (type ? themes.themeChoices(info, type.layer_type) : []).filter(name => !parts.includes(name));
+}
+
+export function plainMetadata(info) {
+  const type = fft.layerTypes(info).find(item => themes.themeMetadata(info, item.layer_type));
+  return type ? themes.themeMetadata(info, type.layer_type) : [];
+}
+
+// The settings' fields in a layer descriptor's shape, with the Theme choices the
+// controller doesn't send twice. Null when the controller has no shared colors.
+export function colorsDescriptor(info) {
+  const described = info?.capabilities?.colors;
+  if (!described) return null;
+  return {fields: described.fields.map(field =>
+    (field.name === 'theme' ? {...field, choices: plainChoices(info)} : field))};
+}
+
+// Stored colors against `info`: {colors, unavailable}. Colors a scene doesn't have are
+// the defaults, without a word: such a scene has no layer that shows them.
+export function reconcileColors(stored, info) {
+  const descriptor = colorsDescriptor(info);
+  if (!descriptor) return {colors: null, unavailable: []};
+  const given = stored && typeof stored === 'object' ? stored : {};
+  const plain = plainChoices(info);
+  const colors = {};
+  const unavailable = [];
+  for (const field of descriptor.fields) {
+    const value = hasOwn(given, field.name) ? copy(given[field.name]) : copy(field.default);
+    if (field.type === 'themes' && Array.isArray(value)) {
+      colors[field.name] = value.filter(name => plain.includes(name));
+      for (const from of value.filter(name => !plain.includes(name))) {
+        unavailable.push({field: field.name, label: field.label, from, to: null});
+      }
+    } else if (field.type === 'choice' && !field.choices.includes(value)) {
+      colors[field.name] = copy(field.default);
+      unavailable.push({field: field.name, label: field.label, from: value, to: field.default});
+    } else {
+      colors[field.name] = value;
+    }
+  }
+  return {colors, unavailable};
+}
+
+// Whether a layer shows a part, in its Theme or, when they are on, its particles'.
+export function takesPart(layer, info) {
+  const parts = partThemes(info);
+  const fields = fft.descriptorFor(info, layer.layer_type)?.fields || [];
+  return fields.some(field => themes.THEME_FIELDS.includes(field.name) &&
+    parts.includes(layer.settings?.[field.name]) && fft.isShown(field, layer.settings, fields));
+}
+
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+// The closed section's line, and the hint while no layer has a part.
+export function colorsSummary(colors, info, count, labelOf = name => name) {
+  const scheme = colorsDescriptor(info)?.fields.find(field => field.name === 'scheme');
+  const listed = colors.rotation_enabled ? colors.rotation_themes.filter(name => name !== colors.theme).length : 0;
+  return [
+    listed ? `${labelOf(colors.theme)} + ${listed}` : labelOf(colors.theme),
+    scheme?.choice_labels?.[colors.scheme] || colors.scheme,
+    count ? plural(count, 'layer') : 'not used',
+  ].join(' · ');
+}
+
+export const UNUSED = 'No layer uses these yet. Pick a theme from Display Colors in a layer: ' +
+  'display_main for the main bars, display_support for what sits behind, display_accent for what should stand out.';

@@ -302,7 +302,7 @@ test('Default is the catalog layer and output, with no analyzer settings (D-070,
   assert.equal(preset.structure.output_backend, catalog.structure.output_backend);
   assert.deepEqual(preset.structure.layers, catalog.structure.layers);
   assert.notEqual(preset.structure.layers, catalog.structure.layers); // a copy
-  assert.deepEqual(presets.storedContent(preset), {backend: catalog.structure.output_backend, layers: preset.structure.layers});
+  assert.deepEqual(presets.storedContent(preset), {backend: catalog.structure.output_backend, layers: preset.structure.layers, colors: catalog.structure.colors});
 });
 
 test('preset bodies and content carry no analyzer settings (fft-analysis-window D-004, D-010)', () => {

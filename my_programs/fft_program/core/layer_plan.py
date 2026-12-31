@@ -10,7 +10,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 import copy
 from dataclasses import dataclass
-import math
 import time
 from typing import Any, TypeAlias
 
@@ -61,6 +60,7 @@ from core.output import (
     compile_pillow_bulk_bars_output,
 )
 from core.runtime_graph import (
+    ColorsCapability,
     CompiledLayerDefinition,
     CompiledRuntimePlan,
     LayerCapability,
@@ -86,12 +86,24 @@ from core.scaling import (
     SPREAD_RADIUS_MIN,
     ScalingProcessor,
 )
+from core.setting_checks import LayerSettingsError, number_setting
+from core.shared_colors import (
+    ROTATION_DEFAULTS,
+    SharedColors,
+    check_rotation,
+    default_shared_colors,
+    normalize_shared_colors,
+    rotation_fields,
+    rotation_names,
+    shared_colors_descriptor,
+)
 from core.note_colors import NoteColors, note_colors_for
 from core.song_finder import finder_for
 from themes import get_theme, get_theme_metadata, list_themes
 from themes.album import ALBUM_THEMES, AlbumTheme
 from themes.notes import LIVE_NOTE_THEMES, NotesTheme
-from themes.rotation import BY_TIME, ROTATION_CHANGES, RotatingTheme, Rotation
+from themes.parts import PART_NAMES, PartTheme
+from themes.rotation import BY_TIME, RotatingTheme, Rotation
 from visualizers.bars_unified import BarsUnifiedVisualizer
 from visualizers.peaks import draw_peaks
 
@@ -119,10 +131,6 @@ PEAK_FALL_RATE_MAX, PEAK_FALL_RATE_DEFAULT = 50.0, 7.0
 # Per-layer brightness scales the theme's colors, peaks included; dim only
 # (fft-frequency-projection D-009, D-017).
 BRIGHTNESS_MIN, BRIGHTNESS_MAX, BRIGHTNESS_DEFAULT = 0.1, 1.0, 1.0
-# Theme rotation: the Theme first, then up to this many others, and again.
-MAX_ROTATION_THEMES = 8
-ROTATION_SECONDS_MIN, ROTATION_SECONDS_MAX, ROTATION_SECONDS_DEFAULT = 5.0, 3600.0, 60.0
-ROTATION_FADE_SECONDS_MAX, ROTATION_FADE_SECONDS_DEFAULT = 10.0, 2.0
 CURRENT_BARS_SETTING_NAMES = frozenset({
     "theme",
     "rotation_enabled",
@@ -186,14 +194,6 @@ class LayerPlanCompilationError(ValueError):
     def __init__(self, message: str, *, layer_id: str | None = None) -> None:
         super().__init__(message)
         self.layer_id = layer_id
-
-
-class LayerSettingsError(ValueError):
-    """One invalid layer setting; ``field`` is None for whole-object errors."""
-
-    def __init__(self, message: str, *, field: str | None = None) -> None:
-        super().__init__(message)
-        self.field = field
 
 
 PrepareLayer: TypeAlias = Callable[[Any], None]
@@ -529,12 +529,15 @@ class _CurrentBarsPresentation:
         "note_colors",
         "note_themes",
         "particle_color",
+        "particle_rotation",
         "particle_theme",
         "particles",
+        "parts",
         "peaks",
         "rotation",
         "scaler",
         "settings",
+        "shared_colors",
         "smoothed",
         "song_finder",
         "visualizer",
@@ -551,6 +554,7 @@ class _CurrentBarsPresentation:
         particle_theme: Any | None = None,
         song_finder: Any | None = None,
         note_colors: NoteColors | None = None,
+        shared_colors: SharedColors | None = None,
     ) -> None:
         self.scaler = scaler
         self.visualizer = visualizer
@@ -562,12 +566,22 @@ class _CurrentBarsPresentation:
         self.particle_theme = particle_theme or visualizer.theme
         shown = visualizer.theme
         self.rotation = shown if isinstance(shown, RotatingTheme) else None
-        used = (*(shown.themes if self.rotation is not None else (shown,)), particle_theme)
+        # Only a part of the display's colors rotates there.
+        self.particle_rotation = particle_theme if isinstance(particle_theme, RotatingTheme) else None
+        used = tuple(
+            (one, rotation)
+            for theme, rotation in ((shown, self.rotation), (particle_theme, self.particle_rotation))
+            if theme is not None
+            for one in (theme.themes if rotation is not None else (theme,))
+        )
+        # The display's colors, when a theme here is one of its parts, and those parts.
+        self.shared_colors = shared_colors
+        self.parts = tuple(item for item in used if isinstance(item[0], PartTheme))
         # Themes that follow the playing song, and what finds it: both empty without one.
-        self.album_themes = tuple(theme for theme in used if isinstance(theme, AlbumTheme))
+        self.album_themes = tuple(theme for theme, _rotation in used if isinstance(theme, AlbumTheme))
         self.song_finder = song_finder
         # The same for the notes; a hidden layer has the themes but not their colors.
-        self.note_themes = tuple(theme for theme in used if isinstance(theme, NotesTheme))
+        self.note_themes = tuple(theme for theme, _rotation in used if isinstance(theme, NotesTheme))
         self.note_colors = note_colors
         # The scaler's own arrays: stable identities for every frame (D-028).
         self.smoothed = scaler.smoothed_bars
@@ -583,12 +597,23 @@ class _CurrentBarsPresentation:
             finder.want()
             for theme in self.album_themes:
                 theme.update(finder.colors, now)
+        colors = None
         if self.note_colors is not None:
             colors = self.note_colors.update(now)
             for theme in self.note_themes:
                 theme.update(colors, now)
+        cover = None if finder is None else finder.cover
         if self.rotation is not None:
-            self.rotation.update(now, None if finder is None else finder.cover)
+            self.rotation.update(now, cover)
+        if self.particle_rotation is not None:
+            self.particle_rotation.update(now, cover)
+        if self.shared_colors is not None:
+            covers = None if finder is None else finder.colors
+            self.shared_colors.update(covers, colors, now)
+            for part, rotation in self.parts:
+                if rotation is None or rotation.shows(part):
+                    part.source.look(now, covers)
+                    part.follow()
 
     def adopt_state(self, previous: object) -> None:
         """Keep a surviving layer's level, bars, peaks, particles, and rotation (D-007)."""
@@ -600,6 +625,8 @@ class _CurrentBarsPresentation:
                 self.note_colors.adopt(previous.note_colors)
             if self.rotation is not None and previous.rotation is not None:
                 self.rotation.adopt(previous.rotation)
+            if self.particle_rotation is not None and previous.particle_rotation is not None:
+                self.particle_rotation.adopt(previous.particle_rotation)
 
     def smoothed_bars(self) -> np.ndarray:
         return self.smoothed
@@ -697,11 +724,8 @@ def current_bars_settings_from_runtime(
         "brightness": settings.color.brightness_boost,
         # Layer settings only: a settings file has no rotation, particle, or
         # own-analysis fields.
-        "rotation_enabled": False,
+        **ROTATION_DEFAULTS,
         "rotation_themes": [],
-        "rotation_change": BY_TIME,
-        "rotation_seconds": ROTATION_SECONDS_DEFAULT,
-        "rotation_fade_seconds": ROTATION_FADE_SECONDS_DEFAULT,
         **{field["name"]: field["default"] for field in PARTICLE_FIELDS},
         **{field["name"]: field["default"] for field in LAYER_ANALYSIS_FIELDS},
     }
@@ -731,7 +755,8 @@ _DYNAMIC_THEMES = ["dynamic", "dynamic_lateral_gradient"]
 # ``or`` is a second condition that will do; a list field holds a value when it lists it.
 _WHEN_DYNAMIC_THEME = {"field": "theme", "values": _DYNAMIC_THEMES,
                        "or": {"field": "rotation_themes", "values": _DYNAMIC_THEMES}}
-_WHEN_ROTATION = {"field": "rotation_enabled", "values": [True]}
+# The display's colors rotate by their own settings.
+_UNLESS_SHARED = {"field": "theme", "except": list(PART_NAMES)}
 
 
 def current_bars_settings_descriptor() -> dict[str, object]:
@@ -739,7 +764,8 @@ def current_bars_settings_descriptor() -> dict[str, object]:
 
     Each field has a ``group`` (an id from ``groups``), a short ``label``, and
     optionally ``shown_when`` ({"field", "values"}, maybe with a second one as "or"):
-    the field is shown while that other field holds one of the values (D-053).
+    the field is shown while that other field holds one of the values (D-053), or with
+    "except" in place of "values", while it holds none of them.
     """
 
     return {
@@ -749,7 +775,7 @@ def current_bars_settings_descriptor() -> dict[str, object]:
             {"name": "theme", "label": "Theme", "group": "look",
              "type": "choice", "choices": list_themes(), "default": "ocean",
              "choice_metadata": get_theme_metadata(),
-             "help": "Color theme for this layer: it sets the bar, overflow, and peak colors."},
+             "help": "Color theme for this layer: it sets the bar, overflow, and peak colors. The Display Colors match other layers that use them; Display colors, above the layers, sets them."},
             {"name": "brightness", "label": "Layer brightness", "group": "look",
              "type": "number", "min": BRIGHTNESS_MIN, "max": BRIGHTNESS_MAX,
              "default": BRIGHTNESS_DEFAULT,
@@ -757,32 +783,11 @@ def current_bars_settings_descriptor() -> dict[str, object]:
              # (fft-frequency-projection D-036); the runtime checks the range only.
              "display": {"scale": 100, "unit": "%", "step": 5},
              "help": "Scales this layer's colors, peaks included. It doesn't change bar height. 100 % is the theme's own colors; the panel's LED brightness still applies on top."},
-            {"name": "rotation_enabled", "label": "Rotate themes", "group": "look",
-             "type": "boolean", "default": False,
-             "help": "Move through several themes: the Theme above first, then the list in order, then again. A theme of the particles' own doesn't rotate."},
-            # Its choices are the Theme field's, not sent twice, as for particle_theme.
-            {"name": "rotation_themes", "label": "Then these themes", "group": "look",
-             "shown_when": dict(_WHEN_ROTATION),
-             "type": "themes", "max_items": MAX_ROTATION_THEMES, "default": [],
-             "help": f"Up to {MAX_ROTATION_THEMES} themes that follow, in this order. With none, the Theme stays."},
-            {"name": "rotation_change", "label": "Change", "group": "look",
-             "shown_when": dict(_WHEN_ROTATION),
-             "type": "choice", "choices": list(ROTATION_CHANGES), "default": BY_TIME,
-             "choice_labels": {
-                 "time": "After a time", "song": "At a new song",
-                 "time_or_song": "After a time, or at a new song",
-             },
-             "help": "What moves to the next theme. New songs need Song recognition, a switch under Analyzer, and are noticed several seconds after they start."},
-            {"name": "rotation_seconds", "label": "Each theme for (s)", "group": "look",
-             "shown_when": {"field": "rotation_change", "values": ["time", "time_or_song"]},
-             "type": "number", "min": ROTATION_SECONDS_MIN, "max": ROTATION_SECONDS_MAX,
-             "default": ROTATION_SECONDS_DEFAULT,
-             "help": "Seconds from one change to the next, the fade included."},
-            {"name": "rotation_fade_seconds", "label": "Theme fade (s)", "group": "look",
-             "shown_when": dict(_WHEN_ROTATION),
-             "type": "number", "min": 0.0, "max": ROTATION_FADE_SECONDS_MAX,
-             "default": ROTATION_FADE_SECONDS_DEFAULT,
-             "help": "Seconds a change takes; 0 changes at once. Themes whose colors run the same way, up the bars or across them, blend. Others dim to dark and back."},
+            *(
+                {**field, "group": "look",
+                 **({"shown_when": dict(_UNLESS_SHARED)} if field["name"] == "rotation_enabled" else {})}
+                for field in rotation_fields("Move through several themes: the Theme above first, then the list in order, then again. A theme of the particles' own doesn't rotate.")
+            ),
             {"name": "gradient", "label": "Gradient", "group": "look",
              "type": "boolean", "default": False,
              "help": "On: each pixel gets its own color along the bar. Off: one color per bar."},
@@ -959,33 +964,6 @@ def current_bars_settings_descriptor() -> dict[str, object]:
     }
 
 
-def _number(
-    settings: Mapping[str, object],
-    name: str,
-    minimum: float,
-    maximum: float,
-    *,
-    integer: bool = False,
-) -> int | float:
-    value = settings[name]
-    valid_type = isinstance(value, int) if integer else isinstance(value, (int, float))
-    number = math.nan
-    if valid_type and not isinstance(value, bool):
-        try:
-            number = float(value)
-        except OverflowError:
-            # A JSON integer too large for a float is out of range, not a
-            # handler failure.
-            number = math.nan
-    if not math.isfinite(number) or not minimum <= number <= maximum:
-        kind = "an integer" if integer else "a number"
-        raise LayerSettingsError(
-            f"{name} must be {kind} between {minimum:g} and {maximum:g}",
-            field=name,
-        )
-    return int(value) if integer else number
-
-
 def normalize_current_bars_settings(
     value: Mapping[str, object],
     output_backend: str,
@@ -1010,38 +988,11 @@ def normalize_current_bars_settings(
     normalized = dict(value)
     if not isinstance(normalized["theme"], str) or normalized["theme"] not in list_themes():
         raise LayerSettingsError("theme is not registered", field="theme")
-    rotation_themes = normalized["rotation_themes"]
-    if (
-        not isinstance(rotation_themes, list)
-        or len(rotation_themes) > MAX_ROTATION_THEMES
-        or not all(isinstance(name, str) for name in rotation_themes)
-        or len(set(rotation_themes)) != len(rotation_themes)
-    ):
-        raise LayerSettingsError(
-            f"rotation_themes must be a list of at most {MAX_ROTATION_THEMES} different themes",
-            field="rotation_themes",
-        )
-    if not set(rotation_themes) <= set(list_themes()):
-        raise LayerSettingsError("rotation_themes has a theme that is not registered",
-                                 field="rotation_themes")
-    if (
-        not isinstance(normalized["rotation_change"], str)
-        or normalized["rotation_change"] not in ROTATION_CHANGES
-    ):
-        raise LayerSettingsError(
-            "rotation_change must be one of " + ", ".join(ROTATION_CHANGES),
-            field="rotation_change",
-        )
-    normalized["rotation_seconds"] = _number(
-        normalized, "rotation_seconds", ROTATION_SECONDS_MIN, ROTATION_SECONDS_MAX
-    )
-    normalized["rotation_fade_seconds"] = _number(
-        normalized, "rotation_fade_seconds", 0.0, ROTATION_FADE_SECONDS_MAX
-    )
+    check_rotation(normalized)
     for name in (
         "gradient", "overflow", "bars", "full", "shadow_enabled",
         "peak_enabled", "dynamic_frozen", "auto_level", "particles_enabled",
-        "particle_interact", "rotation_enabled",
+        "particle_interact",
     ):
         if not isinstance(normalized[name], bool):
             raise LayerSettingsError(f"{name} must be a boolean", field=name)
@@ -1052,37 +1003,37 @@ def normalize_current_bars_settings(
         raise LayerSettingsError(
             "peak_color_mode is unsupported", field="peak_color_mode"
         )
-    normalized["peak_hold_seconds"] = _number(
+    normalized["peak_hold_seconds"] = number_setting(
         normalized, "peak_hold_seconds", 0.0, PEAK_HOLD_SECONDS_MAX
     )
-    normalized["peak_fall_rate"] = _number(
+    normalized["peak_fall_rate"] = number_setting(
         normalized, "peak_fall_rate", 0.0, PEAK_FALL_RATE_MAX
     )
-    normalized["gain"] = _number(normalized, "gain", GAIN_MIN, GAIN_MAX)
-    normalized["response_curve"] = _number(
+    normalized["gain"] = number_setting(normalized, "gain", GAIN_MIN, GAIN_MAX)
+    normalized["response_curve"] = number_setting(
         normalized, "response_curve", RESPONSE_CURVE_MIN, RESPONSE_CURVE_MAX
     )
-    normalized["spread_radius"] = _number(
+    normalized["spread_radius"] = number_setting(
         normalized, "spread_radius", SPREAD_RADIUS_MIN, SPREAD_RADIUS_MAX,
         integer=True,
     )
-    normalized["spread_falloff"] = _number(
+    normalized["spread_falloff"] = number_setting(
         normalized, "spread_falloff", SPREAD_FALLOFF_MIN, SPREAD_FALLOFF_MAX
     )
-    normalized["auto_level_max_boost_db"] = _number(
+    normalized["auto_level_max_boost_db"] = number_setting(
         normalized, "auto_level_max_boost_db", MAX_BOOST_DB_MIN, MAX_BOOST_DB_MAX
     )
-    normalized["auto_level_headroom"] = _number(
+    normalized["auto_level_headroom"] = number_setting(
         normalized, "auto_level_headroom", HEADROOM_MIN, HEADROOM_MAX
     )
     for name in ("auto_level_attack_seconds", "auto_level_release_seconds"):
-        normalized[name] = _number(
+        normalized[name] = number_setting(
             normalized, name, AUTO_LEVEL_SECONDS_MIN, AUTO_LEVEL_SECONDS_MAX
         )
     for name in ("smoothing_rise_seconds", "smoothing_fall_seconds"):
-        normalized[name] = _number(normalized, name, 0.0, SMOOTHING_SECONDS_MAX)
-    normalized["dynamic_cycle_speed"] = _number(normalized, "dynamic_cycle_speed", 0.0, 5.0)
-    normalized["brightness"] = _number(
+        normalized[name] = number_setting(normalized, name, 0.0, SMOOTHING_SECONDS_MAX)
+    normalized["dynamic_cycle_speed"] = number_setting(normalized, "dynamic_cycle_speed", 0.0, 5.0)
+    normalized["brightness"] = number_setting(
         normalized, "brightness", BRIGHTNESS_MIN, BRIGHTNESS_MAX
     )
     for field in PARTICLE_FIELDS:
@@ -1096,7 +1047,7 @@ def normalize_current_bars_settings(
                     f"{name} must be one of " + ", ".join(field["choices"]), field=name
                 )
         elif field["type"] != "boolean":  # checked with the other booleans above
-            normalized[name] = _number(
+            normalized[name] = number_setting(
                 normalized, name, field["min"], field["max"],
                 integer=field["type"] == "integer",
             )
@@ -1106,13 +1057,13 @@ def normalize_current_bars_settings(
             raise LayerSettingsError(
                 f"{name} must be one of " + ", ".join(field["choices"]), field=name
             )
-    normalized["min_freq"] = _number(normalized, "min_freq", 1.0, 24000.0)
-    normalized["max_freq"] = _number(normalized, "max_freq", 1.0, 24000.0)
+    normalized["min_freq"] = number_setting(normalized, "min_freq", 1.0, 24000.0)
+    normalized["max_freq"] = number_setting(normalized, "max_freq", 1.0, 24000.0)
     if normalized["max_freq"] <= normalized["min_freq"]:
         raise LayerSettingsError(
             "max_freq must be greater than min_freq", field="max_freq"
         )
-    normalized["noise_floor_dbfs"] = _number(
+    normalized["noise_floor_dbfs"] = number_setting(
         normalized, "noise_floor_dbfs", NOISE_FLOOR_DBFS_MIN, NOISE_FLOOR_DBFS_MAX
     )
     if (
@@ -1220,6 +1171,7 @@ def runtime_capabilities(layer_types: tuple[LayerType, ...]) -> RuntimeCapabilit
             music_signals_analyzer_capability(),
         ),
         layers=tuple(layer_type.capability() for layer_type in layer_types),
+        colors=ColorsCapability(shared_colors_descriptor(), normalize_shared_colors),
     )
 
 
@@ -1266,6 +1218,7 @@ def current_bars_runtime_definition(
             ),
         ),
         output_backend=output_backend,
+        colors=default_shared_colors(),
     )
 
 
@@ -1331,19 +1284,12 @@ def _settings_for_layer(
     return settings
 
 
-def _rotation_names(normalized: Mapping[str, object]) -> tuple[str, ...]:
-    """The layer's themes in the order they show; one when it doesn't rotate."""
-
-    names = [str(normalized["theme"])]
-    if normalized["rotation_enabled"]:
-        names += normalized["rotation_themes"]  # type: ignore[operator]
-    return tuple(dict.fromkeys(names))  # its own Theme may be in the list too
-
-
-def _layer_theme(normalized: Mapping[str, object]) -> Any:
+def _layer_theme(normalized: Mapping[str, object], shared: SharedColors) -> Any:
+    if normalized["theme"] in PART_NAMES:
+        return shared.theme(str(normalized["theme"]), float(normalized["brightness"]))  # type: ignore[arg-type]
     # The layer's brightness replaces the launch-wide boost
     # (fft-frequency-projection D-017).
-    names = _rotation_names(normalized)
+    names = rotation_names(normalized)
     themes = [get_theme(name, brightness_boost=normalized["brightness"]) for name in names]
     for theme in themes:
         if hasattr(theme, "cycle_speed"):
@@ -1364,6 +1310,7 @@ def _presentation_objects(
     base_settings: Any,
     width: int,
     height: int,
+    shared: SharedColors,
 ) -> tuple[Any, Any]:
     settings = _settings_for_layer(base_settings, normalized)
     visualizer = BarsUnifiedVisualizer(width, height, settings)
@@ -1371,7 +1318,7 @@ def _presentation_objects(
     visualizer.overflow_mode = normalized["overflow"]
     visualizer.bars_enabled = normalized["bars"]
     visualizer.full_mode = normalized["full"]
-    visualizer.set_theme(_layer_theme(normalized))
+    visualizer.set_theme(_layer_theme(normalized, shared))
     return settings, visualizer
 
 
@@ -1387,6 +1334,11 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
 
     particle_pool = ParticlePool()  # this plan's interacting particles
     note_colors: NoteColors | None = None  # one for all of this plan's layers
+
+    # The display's colors, for the layers that take a part in them.
+    shared_colors = SharedColors(
+        default_shared_colors() if graph.colors is None else thaw_settings(graph.colors)
+    )
 
     shared_output = None
     if graph.output_backend == PILLOW_BULK_OUTPUT_PATH:
@@ -1411,6 +1363,7 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
             settings,
             width,
             height,
+            shared_colors,
         )
         shared_output = compile_pillow_bulk_bars_output(prototype, width, height)
 
@@ -1429,15 +1382,26 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
             settings,
             width,
             height,
+            shared_colors,
         )
         particles = particle_field(normalized, width, height)
         # A hidden layer isn't prepared, so the pool would wait for it forever.
         if particles is not None and definition.visible and normalized["particle_interact"]:
             particle_pool.add(particles)
-        shown_themes = set(_rotation_names(normalized))
+        shown_themes = set(rotation_names(normalized))
         needs_song = len(shown_themes) > 1 and normalized["rotation_change"] != BY_TIME
+        particle_theme = None
         if particles is not None and normalized["particle_color"] == "theme":
-            shown_themes.add(normalized["particle_theme"])
+            name, brightness = str(normalized["particle_theme"]), normalized["brightness"]
+            shown_themes.add(name)
+            particle_theme = (
+                shared_colors.theme(name, brightness) if name in PART_NAMES  # type: ignore[arg-type]
+                else get_theme(name, brightness_boost=brightness)
+            )
+        takes_part = bool(shown_themes & set(PART_NAMES))
+        if takes_part:
+            shown_themes.update(shared_colors.names)
+            needs_song = needs_song or shared_colors.by_song
         # A hidden layer isn't prepared, so it doesn't make the notes be read.
         follows_notes = definition.visible and bool(shown_themes & _NOTE_THEME_NAMES)
         if follows_notes and note_colors is None:
@@ -1457,17 +1421,13 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
             clock,
             particles,
             str(normalized["particle_color"]),
-            get_theme(
-                str(normalized["particle_theme"]),
-                brightness_boost=normalized["brightness"],
-            )
-            if normalized["particle_color"] == "theme"
-            else None,
+            particle_theme,
             # The capture's owner, whatever projection this layer reads.
             finder_for(analyzer_registry.resolve(definition.analyzer))
             if needs_song or shown_themes & _ALBUM_THEME_NAMES
             else None,
             note_colors if follows_notes else None,
+            shared_colors if takes_part else None,
         )
         if output_backend == DIRECT_OUTPUT_PATH:
             executor = _DirectBarsExecutor(presentation, height)

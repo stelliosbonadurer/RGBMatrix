@@ -106,7 +106,10 @@ def _what_cell(field: dict) -> str:
     condition = field.get("shown_when")
     if condition:
         # D-004: every field the page hides is also unused while hidden.
-        used = f"Used only when `{condition['field']}` is {_values(condition['values'])}"
+        used = f"Used only when `{condition['field']}` is " + (
+            f"not {_values(condition['except'])}" if "except" in condition
+            else _values(condition["values"])
+        )
         if other := condition.get("or"):
             used += f", or `{other['field']}` lists one"
         parts.append(f"{used}.")
@@ -244,6 +247,7 @@ class SettingsReferenceTests(unittest.TestCase):
             "particle_theme": ("particle_color", ["theme"]),
             **{name: ("rotation_enabled", [True]) for name in (
                 "rotation_themes", "rotation_change", "rotation_fade_seconds")},
+            "rotation_enabled": ("theme", ["display_main", "display_support", "display_accent"]),
             "rotation_seconds": ("rotation_change", ["time", "time_or_song"]),
             **{name: ("particles_enabled", [True]) for name in (
                 "particle_count", "particle_radius", "particle_color", "particle_gravity", "particle_kick",
@@ -252,7 +256,7 @@ class SettingsReferenceTests(unittest.TestCase):
             )},
         }
         self.assertEqual(
-            {field["name"]: (field["shown_when"]["field"], field["shown_when"]["values"])
+            {field["name"]: (field["shown_when"]["field"], field["shown_when"].get("values") or field["shown_when"]["except"])
              for field in self.descriptor["fields"] if "shown_when" in field},
             reviewed,
         )

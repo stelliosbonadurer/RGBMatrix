@@ -62,6 +62,13 @@ class ArrivalAlertTests(unittest.TestCase):
         self.assertEqual(self.launches[2][2], STRUCTURE)
         self.assertEqual([call.args[0] for call in self.watch.show_arrivals_since.call_args_list], [50.0, None])
 
+    def test_the_displays_shared_colors_come_back_too(self):
+        colored = {**STRUCTURE, "colors": {"theme": "warm"}}
+        with patch.dict(STRUCTURE, colored):
+            self.supervisor.start("fft", {})
+            self.alert.show(50.0)
+        self.assertEqual(self.launches[2][2], colored)
+
     def test_an_idle_panel_goes_back_to_idle(self):
         self.alert.show(50.0)
         self.assertEqual(self.programs(), ["network_watcher"])

@@ -266,7 +266,8 @@ export function windowHelp(programName) {
 const copy = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
 // The structure.set document (D-015): draw order, names trimmed, no page handles.
-export function structureDocument(backend, layers) {
+// `colors` are the display's shared ones, left out where the controller has none.
+export function structureDocument(backend, layers, colors = null) {
   return {
     output_backend: backend,
     layers: layers.map(layer => ({
@@ -276,6 +277,7 @@ export function structureDocument(backend, layers) {
       visible: layer.visible,
       settings: copy(layer.settings),
     })),
+    ...(colors ? {colors: copy(colors)} : {}),
   };
 }
 
@@ -541,7 +543,9 @@ function conditionHolds(condition, settings, fields) {
   const above = fields.find(other => other.name === condition.field);
   const held = settings?.[condition.field];
   const holds = value => (Array.isArray(held) ? held.includes(value) : sameValue(held, value));
-  return ((condition.values || []).some(holds) && (!above || isShown(above, settings, fields))) ||
+  // `except` holds for every value but those it lists.
+  const met = condition.except ? !condition.except.some(holds) : (condition.values || []).some(holds);
+  return (met && (!above || isShown(above, settings, fields))) ||
     Boolean(condition.or && conditionHolds(condition.or, settings, fields));
 }
 
@@ -731,9 +735,9 @@ export function layerChanges(base, layer) {
 }
 
 // `baseline` and `draft` are {source, window, backend, layers}. Each changed
-// source, window, backend, order, added layer, removed layer, and layer field is
-// one change. `content` counts only what loading a preset replaces: the output
-// and the layers, not the analyzer settings (fft-analysis-window D-004, D-014).
+// source, window, backend, shared color, order, added layer, removed layer, and layer
+// field is one change. `content` counts only what loading a preset replaces: the output,
+// the colors, and the layers, not the analyzer settings (fft-analysis-window D-004, D-014).
 export function draftChanges(baseline, draft) {
   const baseByUid = new Map(baseline.layers.map(layer => [layer.uid, layer]));
   const draftUids = new Set(draft.layers.map(layer => layer.uid));
@@ -756,10 +760,12 @@ export function draftChanges(baseline, draft) {
   const order = kept.some((uid, index) => uid !== keptBefore[index]);
   const analyzer = analyzerChanges(baseline, draft);
   const backend = draft.backend !== baseline.backend;
-  total += added + removed + (order ? 1 : 0) + (backend ? 1 : 0);
+  const colors = !baseline.colors || !draft.colors ? 0
+    : Object.keys(draft.colors).filter(name => !sameJson(baseline.colors[name], draft.colors[name])).length;
+  total += added + removed + (order ? 1 : 0) + (backend ? 1 : 0) + colors;
   const content = total;
   total += analyzer.length;
-  return {total, content, rows, added, removed, order, analyzer, backend};
+  return {total, content, rows, added, removed, order, analyzer, backend, colors};
 }
 
 // ---- Bar mappings (D-066) ---------------------------------------------------
@@ -831,6 +837,8 @@ export function locateError(path) {
   const text = String(path || '');
   if (text === 'structure.output_backend') return {target: 'backend'};
   if (text === 'structure.layers') return {target: 'list'};
+  const color = /^structure\.colors(?:\.([a-z_]+))?/.exec(text);
+  if (color) return {target: 'colors', field: color[1] || null};
   const layer = /^structure\.layers\[(\d+)\](?:\.(.+))?$/.exec(text);
   if (!layer) return {target: 'page'};
   const index = Number(layer[1]);

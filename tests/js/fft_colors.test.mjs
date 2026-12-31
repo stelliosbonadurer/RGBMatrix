@@ -1,0 +1,94 @@
+// The display's shared colors (programs/fft_colors.js), on the generated catalog.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import * as colors from '../../matrix_controller/static/js/programs/fft_colors.js';
+import * as fft from '../../matrix_controller/static/js/programs/fft.js';
+import * as library from '../../matrix_controller/static/js/programs/fft_library.js';
+import * as presets from '../../matrix_controller/static/js/programs/fft_presets.js';
+import * as song from '../../matrix_controller/static/js/programs/fft_song.js';
+import * as themes from '../../matrix_controller/static/js/programs/fft_themes.js';
+
+const catalog = JSON.parse(readFileSync(new URL('../../matrix_controller/static/fft_catalog.json', import.meta.url)));
+const info = catalog.structure;
+const old = {...info, colors: undefined, capabilities: {...info.capabilities, colors: undefined}};
+const bars = settings => ({...info.layers[0], settings: {...info.layers[0].settings, ...settings}});
+const descriptorOf = type => fft.descriptorFor(info, type);
+
+test('the shared theme can be any but the parts, and gets saved custom ones', () => {
+  const fields = colors.colorsDescriptor(themes.themeInfo(info, [{name: 'my_a', category: 'custom'}], false)).fields;
+  const {choices} = fields.find(field => field.name === 'theme');
+  assert.ok(choices.includes('ocean') && choices.includes('my_a'));
+  assert.deepEqual(choices.filter(name => colors.partThemes(info).includes(name)), []);
+  assert.equal(colors.colorsDescriptor(old), null);
+});
+
+test('a scene without colors gets the defaults silently, and one with a lost theme says so', () => {
+  const plain = presets.reconcile({backend: 'direct', layers: info.layers}, info);
+  assert.deepEqual(plain.colors, info.colors);
+  assert.equal(presets.hasChanges(plain.changes), false);
+  const lost = presets.reconcile({backend: 'direct', layers: [], colors: {...info.colors, theme: 'my_gone',
+    rotation_themes: ['warm', 'my_lost', 'display_main']}}, info);
+  assert.equal(lost.colors.theme, 'ocean');
+  assert.deepEqual(lost.colors.rotation_themes, ['warm']);
+  const note = presets.reconcileNote('X', lost.changes);
+  assert.match(note, /The display colors' theme my_gone isn't available, so it uses ocean\./);
+  assert.match(note, /my_lost isn't available, so the display colors' rotation leaves it out\./);
+  assert.equal('colors' in presets.reconcile({backend: 'direct', layers: []}, old), false);
+});
+
+test('colors go in scenes and structures, not in a saved layer, and count as changes', () => {
+  assert.deepEqual(fft.structureDocument('direct', [], info.colors).colors, info.colors);
+  assert.equal('colors' in fft.structureDocument('direct', []), false);
+  const draft = {backend: 'direct', layers: [], colors: info.colors};
+  const key = (content, fallback) => presets.contentKey(content, descriptorOf, fallback);
+  assert.equal(key(draft), key({backend: 'direct', layers: []}, info.colors)); // an older scene isn't edited
+  assert.notEqual(key(draft), key({...draft, colors: {...info.colors, scheme: 'opposite'}}, info.colors));
+  const base = {source: null, ...draft};
+  const changed = {...base, colors: {...info.colors, scheme: 'opposite', rotation_themes: ['warm']}};
+  const {total, content} = fft.draftChanges(base, changed);
+  assert.deepEqual([total, content, fft.draftChanges(base, {...base, colors: structuredClone(info.colors)}).total], [2, 2, 0]);
+});
+
+test('a layer has a part through its theme, or its particles while they show', () => {
+  const has = settings => colors.takesPart(bars(settings), info);
+  assert.equal(has({}), false);
+  assert.equal(has({theme: 'display_support'}), true);
+  assert.equal(has({particle_theme: 'display_accent', particle_color: 'theme', particles_enabled: true}), true);
+  assert.equal(has({particle_theme: 'display_accent', particle_color: 'theme', particles_enabled: false}), false);
+  assert.equal(colors.colorsSummary({...info.colors, theme: 'warm', rotation_enabled: true, rotation_themes: ['ocean', 'warm']}, info, 2),
+    'warm + 1 · Neighbors · 2 layers');
+  assert.equal(colors.colorsSummary(info.colors, info, 0), 'ocean · Neighbors · not used');
+});
+
+test('a part hides the layer\'s own rotation', () => {
+  const fields = descriptorOf('current-bars').fields;
+  const shown = (name, settings) => fft.isShown(fields.find(field => field.name === name), bars(settings).settings, fields);
+  assert.equal(shown('rotation_enabled', {}), true);
+  assert.equal(shown('rotation_enabled', {theme: 'display_main'}), false);
+  assert.equal(shown('rotation_seconds', {theme: 'display_main', rotation_enabled: true}), false);
+  assert.equal(shown('rotation_seconds', {rotation_enabled: true}), true);
+});
+
+test('a part needs the song and a relaunch when the shared colors do', () => {
+  const part = bars({theme: 'display_accent'});
+  const needs = (extra, layer = part) => song.needsSong(layer, info, {...info.colors, ...extra});
+  assert.equal(needs({}), false);
+  assert.equal(needs({theme: 'album'}), true);
+  assert.equal(needs({theme: 'album'}, bars({})), false);
+  assert.equal(needs({rotation_enabled: true, rotation_themes: ['warm'], rotation_change: 'song'}), true);
+  assert.equal(needs({rotation_enabled: false, rotation_themes: ['album']}), false);
+  assert.equal(themes.themesNeedRelaunch(true, [part], {...info.colors, theme: 'my_a'}), true);
+  assert.equal(themes.themesNeedRelaunch(true, [part], info.colors), false);
+});
+
+test('errors, fallbacks, and theme references name the display colors', () => {
+  assert.deepEqual(fft.locateError('structure.colors.rotation_themes'), {target: 'colors', field: 'rotation_themes'});
+  assert.deepEqual(fft.locateError('structure.colors'), {target: 'colors', field: null});
+  assert.equal(themes.fallbackNote([
+    {theme: 'my_a', path: 'structure.colors.theme'}, {theme: 'my_b', path: 'structure.colors.rotation_themes'}]),
+  "my_a isn't saved on the Pi, so the display colors use ocean. my_b isn't saved on the Pi, so the display colors leave it out of their rotation.");
+  const scene = {preset_id: 's', name: 'S', structure: {output_backend: 'direct', layers: [], colors: {...info.colors, theme: 'my_a'}}};
+  assert.deepEqual(library.themeReferences([scene], 'my_a')[0].layers, ['the display colors']);
+  assert.deepEqual(library.presetFacts(scene).find(([label]) => label === 'Display colors'), ['Display colors', 'my_a']);
+});

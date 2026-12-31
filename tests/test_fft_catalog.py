@@ -98,6 +98,7 @@ def build_catalog() -> dict:
             "analyzers": analyzers,
             "layers": layers,
             "available_analyzer_ids": [analyzer["analyzer_id"] for analyzer in analyzers],
+            "colors": public["colors"],
             "bin_layout": bin_layout_snapshot(definition),
             "capabilities": capabilities,
         },
@@ -169,7 +170,7 @@ class CatalogTests(unittest.TestCase):
         records = theme["choice_metadata"]
         self.assertEqual([record["name"] for record in records], theme["choices"])
         self.assertEqual(
-            {record["category"] for record in records}, {"album", "default", "default_vice", "notes"}
+            {record["category"] for record in records}, {"album", "default", "default_vice", "notes", "shared"}
         )
         self.assertTrue(all(record["badge"] for record in records))
         copyable_defaults = {

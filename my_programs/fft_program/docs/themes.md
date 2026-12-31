@@ -71,6 +71,28 @@ layer shows its Theme first, then the list in order, then starts again.
 - An edit keeps the rotation's place, but picking another Theme shows that one at once.
 - Each layer rotates by itself, and a theme of the particles' own doesn't rotate.
 
+## Display Colors
+
+Layers can share one set of colors, so they match. Give each layer a theme from the **Display
+Colors** group, then set the shared theme in the **Display colors** section above the layers.
+
+| Theme | Colors | Meant for |
+| --- | --- | --- |
+| `display_main` | The shared theme, exactly | The main bars |
+| `display_support` | The same colors, darker and softer | What sits behind |
+| `display_accent` | One bright color that stands out | Small or quick things: solos, particles |
+
+- **Scheme** sets the hues of support and accent. Same family keeps the theme's hue. Neighbors
+  takes hues close by. Opposite takes the accent from across the color wheel. Themes with
+  every hue, such as `rainbow`, get an accent near white.
+- **Rotate themes** works as in a layer, but every layer with a part changes together. Those
+  layers don't use their own rotation.
+- Any theme can be shared, album, notes, and custom ones too. With an album theme the accent
+  is the cover's own color where one fits.
+- Particles can take another part than their bars.
+
+Why it works this way: [ADR-0015](../../../docs/decisions/0015-shared-colors.md).
+
 ## Selecting a Theme
 
 ### Per Layer
@@ -79,7 +101,7 @@ Each layer's `theme` setting picks its theme: the Theme field on the FFT page, o
 `settings.theme` in a `structure.set` document. There is no `--theme` option.
 
 On the page, the Theme field shows the current theme's color badge and category.
-Pressing it opens the themes grouped by category (Default, Default Vice, Album Cover, Notes, Custom,
+Pressing it opens the themes grouped by category (Display Colors, Default, Default Vice, Album Cover, Notes, Custom,
 then custom categories), each with its badge. Each category opens and closes on its
 own, and this browser remembers which are open for every layer's picker. Categories
 whose names differ only in capitalization show as one group.

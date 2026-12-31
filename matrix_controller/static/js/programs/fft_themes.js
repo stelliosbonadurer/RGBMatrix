@@ -18,7 +18,7 @@ export const MAX_DISPLAY_NAME = 40;
 export const MAX_DOCUMENT_BYTES = 48 * 1024;
 export const AXES = ['height', 'column'];
 export const AXIS_LABELS = {height: 'By height (bottom to top)', column: 'By column (left to right)'};
-export const CATEGORY_LABELS = {default: 'Default', default_vice: 'Default Vice', album: 'Album Cover', notes: 'Notes', custom: 'Custom'};
+export const CATEGORY_LABELS = {shared: 'Display Colors', default: 'Default', default_vice: 'Default Vice', album: 'Album Cover', notes: 'Notes', custom: 'Custom'};
 
 const NAME_PATTERN = /^my_[a-z0-9_]{1,29}$/;
 const NEW_STOPS = [{position: 0, color: [0, 64, 255]}, {position: 1, color: [255, 0, 128]}];
@@ -211,7 +211,7 @@ const LEADING_KEYS = Object.values(CATEGORY_LABELS).map(label => label.toLowerCa
 export const categoryKey = category => categoryLabel(categoryValue(category) || 'custom').toLowerCase();
 
 // `items` are {name, category, ...} in display order. Returns [{key, label, themes}]
-// with Default, Default Vice, Album Cover, Notes, and Custom first, then the rest by key; items keep
+// with Display Colors, Default, Default Vice, Album Cover, Notes, and Custom first, then the rest by key; items keep
 // their order inside a group. A heading is the built-in label when one applies,
 // otherwise the first item's spelling.
 export function groupThemes(items) {
@@ -404,8 +404,10 @@ export function excludedNote(names) {
 
 // D-018: a run started with a different saved themes file and a layer uses a
 // custom theme, so only a relaunch shows it (FFT loads themes at launch, D-005).
-export function themesNeedRelaunch(themesChanged, layers) {
-  return Boolean(themesChanged) && layers.some(layer => namedThemes(layer.settings).some(isCustomName));
+// `colors` are the display's shared ones, when a layer shows them.
+export function themesNeedRelaunch(themesChanged, layers, colors = null) {
+  return Boolean(themesChanged) && [...layers.map(layer => layer.settings), colors]
+    .some(settings => namedThemes(settings).some(isCustomName));
 }
 
 const listText = items => (items.length === 1 ? items[0]
@@ -414,18 +416,24 @@ const listText = items => (items.length === 1 ? items[0]
 // The page message for layers that use the default theme instead of theirs:
 // after a launch (the child's theme_fallbacks, D-013) or after a save removed a
 // theme an unsent layer used (D-017). Each item is {layer_id, theme}; `labelOf`
-// names a theme ID. One whose `path` ends in the theme list was left out of a rotation.
+// names a theme ID. One whose `path` ends in the theme list was left out of a rotation, and
+// one under structure.colors is of the display's shared colors.
 export function fallbackNote(items, fallback = 'ocean', labelOf = id => id) {
   if (!Array.isArray(items) || !items.length) return '';
   const groups = new Map();
   for (const item of items) {
     const theme = String(item.theme);
     const listed = String(item.path || '').endsWith(THEME_LIST_FIELD);
-    const key = `${listed} ${theme}`;
-    if (!groups.has(key)) groups.set(key, {theme, listed, layers: []});
+    const shared = String(item.path || '').startsWith('structure.colors');
+    const key = `${listed} ${shared} ${theme}`;
+    if (!groups.has(key)) groups.set(key, {theme, listed, shared, layers: []});
     groups.get(key).layers.push(String(item.layer_id || '').trim() || '(no name)');
   }
-  return [...groups.values()].map(({theme, listed, layers}) => {
+  return [...groups.values()].map(({theme, listed, shared, layers}) => {
+    if (shared) {
+      return `${labelOf(theme)} isn't saved on the Pi, so the display colors ` +
+        `${listed ? 'leave it out of their rotation' : `use ${fallback}`}.`;
+    }
     const one = layers.length === 1;
     const what = listed ? `${one ? 'leaves' : 'leave'} it out of the rotation` : `${one ? 'uses' : 'use'} ${fallback}`;
     return `${labelOf(theme)} isn't saved on the Pi, so ${one ? 'layer' : 'layers'} ${listText(layers)} ${what}.`;

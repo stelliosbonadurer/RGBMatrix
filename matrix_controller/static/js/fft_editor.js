@@ -19,6 +19,7 @@ import {createThemesEditor} from './fft_themes_editor.js';
 import {filesChangedSinceLaunch, parseValue} from './model.js';
 import * as fft from './programs/fft.js';
 import * as bluetoothRules from './programs/fft_bluetooth.js';
+import * as colorRules from './programs/fft_colors.js';
 import * as fftLayout from './programs/fft_layout.js';
 import * as presetRules from './programs/fft_presets.js';
 import * as songRules from './programs/fft_song.js';
@@ -62,6 +63,7 @@ const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 let editorCounter = 0;
+const COLORS_UID = 'colors'; // in a draft's errors, beside the layers' uids
 
 // `parameters` are the program's launch options: its analyzer settings,
 // audio_source (D-050) and those in fft.ANALYZER_OPTIONS (fft-analysis-window D-001).
@@ -98,7 +100,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   let expectedRun = null; // the run whose snapshot this page may load (D-062)
   let fetching = false;
   let lateLaunch = null; // {runId, document, sent} when a launch outlived its wait
-  let baseline = {...defaults, backend: null, layers: []};
+  let baseline = {...defaults, backend: null, layers: [], colors: null};
   let analyzer = {...defaults}; // the draft's fft.analyzerPart
   let backend = null;
   let order = []; // layer uids in document (draw) order
@@ -244,6 +246,62 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       outputError),
     outputNote);
 
+  // ---- Display colors (ADR-0015) --------------------------------------------------
+
+  // One theme and scheme for the display. It's collapsed, and hidden when the controller has none.
+  const colorsSummary = h('span', {className: 'summary-hint'});
+  const colorsMarker = h('span', {className: 'changed-marker', title: 'Unsent change', hidden: true}, '●');
+  const colorsNote = h('p', {className: 'note', hidden: true}, colorRules.UNUSED);
+  const colorsBox = h('div', {className: 'fields'});
+  const colorsRow = h('details', {className: 'panel analyzer-row colors-row', hidden: true},
+    h('summary', {}, h('span', {className: 'summary-title'}, 'Display colors'), colorsMarker, colorsSummary),
+    h('p', {className: 'field-help'}, 'One set of colors for the layers that pick a theme from Display Colors, so they match.'),
+    colorsNote, colorsBox);
+  const colorFields = new Map(); // setting name -> its field
+
+  function buildColors(colors) {
+    colorFields.clear();
+    const fields = colors ? colorRules.colorsDescriptor(info).fields : [];
+    for (const field of fields) {
+      colorFields.set(field.name, createSetting(field, colors[field.name],
+        {onInput: edited, choices: field.choices || colorRules.plainChoices(info),
+          metadata: () => labelled(colorRules.plainMetadata(info))}));
+    }
+    colorsBox.replaceChildren(...[...colorFields.values()].map(control => control.element));
+    colorsRow.hidden = !fields.length;
+  }
+
+  // The colors as typed and their errors, by setting; null without any.
+  function readColors() {
+    if (!colorFields.size) return {colors: null, errors: {}};
+    const colors = {};
+    const errors = {};
+    for (const [name, control] of colorFields) {
+      const {value, error} = control.read();
+      colors[name] = value;
+      if (error) errors[name] = error;
+    }
+    return {colors, errors};
+  }
+
+  function refreshColors(draft) {
+    if (!draft.colors) return;
+    const {fields} = colorRules.colorsDescriptor(info);
+    const errors = {...draft.errors.get(COLORS_UID)};
+    if (serverError?.target === 'colors') errors[serverError.key || 'theme'] = serverError.message;
+    for (const field of fields) {
+      const control = colorFields.get(field.name);
+      control.setChanged(!sameJson(baseline.colors?.[field.name], draft.colors[field.name]));
+      control.setError(errors[field.name] || null);
+      control.setHidden(!fft.isShown(field, draft.colors, fields) && !errors[field.name]);
+      control.setDisabled(busy);
+    }
+    const count = draft.layers.filter(layer => colorRules.takesPart(layer, info)).length;
+    colorsNote.hidden = count > 0;
+    colorsMarker.hidden = sameJson(baseline.colors, draft.colors);
+    colorsSummary.textContent = colorRules.colorsSummary(draft.colors, info, count, themeLabel);
+  }
+
   // ---- Scenes and saved layers (D-063, D-070) ---------------------------------------------
 
   const presetControls = createPresetControls({
@@ -278,7 +336,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     list,
     emptyNote);
 
-  const element = h('div', {className: 'fft-editor'}, presetControls.line, analyzerRow, outputPanel, layersPanel);
+  const element = h('div', {className: 'fft-editor'}, presetControls.line, analyzerRow, outputPanel, colorsRow, layersPanel);
 
   // ---- Reading the draft --------------------------------------------------------
 
@@ -339,7 +397,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       const error = fft.nameError(layer.layer_id, others);
       if (error) errors.get(layer.uid).layer_id = error;
     });
-    return {...analyzer, backend, layers, errors, warnings, context};
+    const {colors, errors: colorErrors} = readColors();
+    errors.set(COLORS_UID, colorErrors);
+    return {...analyzer, backend, layers, colors, errors, warnings, context};
   }
 
   // What the graph and the Nyquist check use (D-049, D-069): the current run's
@@ -369,6 +429,21 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       read: () => fft.readDisplay(field, control.input.value),
       write: next => control.write(fft.toDisplay(field, next)),
     };
+  }
+
+  const labelled = metadata => (metadata || []).map(theme => ({...theme, display_name: themeLabel(theme.name)}));
+
+  // One setting's field, but for points. A theme gets the categorized picker (D-020) and
+  // a list of themes its own field; both keep the shared field's interface. `choices` are
+  // what a list offers, and `metadata()` describes the themes.
+  function createSetting(field, value, {onInput, choices, metadata}) {
+    if (field.display) return createDisplayField(field, value, {onInput});
+    const parameter = fft.settingParameter(field);
+    if (field.type === 'themes') {
+      return createThemeList({...parameter, maxItems: field.max_items, choices}, value, {onInput, metadata});
+    }
+    return fftThemes.THEME_FIELDS.includes(field.name) && field.type === 'choice'
+      ? createThemePicker(parameter, value, {onInput, metadata}) : createField(parameter, value, {onInput});
   }
 
   // A points list (D-021, D-060): the weighting points, or the floor points with
@@ -679,18 +754,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           pointLists.set(field.name, points);
         } else {
           const onInput = field.name === fftLayout.GRAPH_FIELDS.scale ? () => scaleEdited(uid) : edited;
-          // The Theme field is the categorized picker (D-020); it keeps the field's interface.
-          const metadata = () => (fftThemes.themeMetadata(info, layer.layer_type) || [])
-            .map(theme => ({...theme, display_name: themeLabel(theme.name)}));
-          const control = field.display
-            ? createDisplayField(field, layer.settings?.[field.name], {onInput})
-            : field.type === 'themes'
-              ? createThemeList({...fft.settingParameter(field), maxItems: field.max_items,
-                choices: fftThemes.themeChoices(info, layer.layer_type) || []},
-              layer.settings?.[field.name], {onInput, metadata})
-            : fftThemes.THEME_FIELDS.includes(field.name) && field.type === 'choice'
-              ? createThemePicker(fft.settingParameter(field), layer.settings?.[field.name], {onInput, metadata})
-              : createField(fft.settingParameter(field), layer.settings?.[field.name], {onInput});
+          const control = createSetting(field, layer.settings?.[field.name], {
+            onInput, choices: colorRules.plainChoices(info),
+            metadata: () => labelled(fftThemes.themeMetadata(info, layer.layer_type)),
+          });
           fields.set(field.name, control);
           boxFor(field).append(control.element);
         }
@@ -1285,6 +1352,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     lockNote = '';
     serverError = null;
     writeChoices();
+    buildColors(baseline.colors);
     buildRows(baseline.layers.map(layer => ({...layer, settings: JSON.parse(JSON.stringify(layer.settings))})));
     setOpen(openIndex >= 0 && openIndex < order.length ? order[openIndex] : null);
     refresh();
@@ -1303,6 +1371,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       if (Object.keys(result.replaced?.[index] || {}).length) stash[uid] = result.replaced[index];
       return {...layer, uid};
     });
+    buildColors(result.colors);
     buildRows(layers);
     setOpen(null);
     songMayAsk = true;
@@ -1325,11 +1394,13 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   // `live`: the structure is a running FFT's (a snapshot), not the catalog.
   function setBaselineFrom(structure, live) {
     setInfo(structure, live);
-    const reconciled = presetRules.reconcile({backend: structure.output_backend, layers: structure.layers}, structure);
+    const reconciled = presetRules.reconcile(
+      {backend: structure.output_backend, layers: structure.layers, colors: structure.colors}, structure);
     baseline = {
       ...fft.analyzerPart(baseline),
       backend: reconciled.backend,
       layers: reconciled.layers.map(layer => ({...layer, uid: nextUid()})),
+      colors: reconciled.colors ?? null,
     };
   }
 
@@ -1373,7 +1444,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       if (!reply || String(reply.run_id) !== expectedRun || snapshot) return;
       const draft = readDraft();
       if (lateLaunch?.runId === expectedRun &&
-          JSON.stringify(fft.structureDocument(draft.backend, draft.layers)) === lateLaunch.document &&
+          JSON.stringify(fft.structureDocument(draft.backend, draft.layers, draft.colors)) === lateLaunch.document &&
           JSON.stringify(fft.analyzerValues(draft, specs)) === lateLaunch.analyzer) {
         // Nothing was edited since the launch, the analyzer settings included
         // (fft-analysis-window review finding 1): finish it as submit would have.
@@ -1454,6 +1525,11 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       serverError = {target: where.target, message};
       return true;
     }
+    if (where.target === 'colors') {
+      serverError = {target: 'colors', key: where.field, message};
+      colorsRow.open = true;
+      return true;
+    }
     if (where.target !== 'layer') return false;
     const uid = sent[where.index]?.uid;
     if (!rows.has(uid)) return false;
@@ -1479,6 +1555,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   }
 
   function revealServerError() {
+    if (serverError?.target === 'colors') {
+      (colorFields.get(serverError.key)?.element || colorsRow).scrollIntoView({block: 'center'});
+      return;
+    }
     if (serverError?.target !== 'layer') return;
     const row = rows.get(serverError.uid);
     const fieldName = String(serverError.key || '').replace(/\[.*$/, '');
@@ -1598,12 +1678,27 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       const list = row.fields.get(fftThemes.THEME_LIST_FIELD);
       if (list) {
         const before = list.read().value;
-        list.setChoices(choices);
-        const kept = before.filter(name => choices.includes(name));
+        const plain = colorRules.plainChoices(info); // a part can't be listed
+        list.setChoices(plain);
+        const kept = before.filter(name => plain.includes(name));
         if (kept.length < before.length) list.write(kept);
-        switched.push(...before.filter(name => !choices.includes(name))
+        switched.push(...before.filter(name => !plain.includes(name))
           .map(theme => ({layer_id: layerId, theme, path: fftThemes.THEME_LIST_FIELD})));
       }
+    }
+    if (colorFields.size) {
+      const plain = colorRules.plainChoices(info);
+      const [theme, list] = [colorFields.get('theme'), colorFields.get(fftThemes.THEME_LIST_FIELD)];
+      const [before, listed] = [theme.input.value, list.read().value];
+      theme.setChoices(plain);
+      list.setChoices(plain);
+      if (!plain.includes(before)) {
+        theme.write(themeFallback());
+        switched.push({theme: before, path: 'structure.colors.theme'});
+      }
+      const gone = listed.filter(name => !plain.includes(name));
+      if (gone.length) list.write(listed.filter(name => plain.includes(name)));
+      switched.push(...gone.map(name => ({theme: name, path: `structure.colors.${fftThemes.THEME_LIST_FIELD}`})));
     }
     if (loaded) refresh();
     return fftThemes.fallbackNote(switched.filter(item => item.theme), themeFallback(), themeLabel);
@@ -1686,10 +1781,11 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const count = draft.layers.length;
     const limit = fft.maxLayers(info);
 
-    song.noticeLayers(draft.layers.filter(layer => songRules.needsSong(layer, info)).map(layer => layer.uid),
+    song.noticeLayers(draft.layers.filter(layer => songRules.needsSong(layer, info, draft.colors)).map(layer => layer.uid),
       {edited: songMayAsk});
     songMayAsk = false;
     refreshAnalyzer();
+    refreshColors(draft);
 
     outputSelect.value = backend ?? '';
     outputSelect.disabled = busy;
@@ -1902,8 +1998,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
     relaunchReasons(status, matrixChanged) {
       if (status?.visualization_id !== fft.id || status.state !== 'running') return [];
+      const {layers, colors} = readDraft();
       const themesChanged = filesChangedSinceLaunch(status, fft.id, {[fftThemes.FILE_NAME]: themesRevision});
-      const themes = fftThemes.themesNeedRelaunch(themesChanged, readDraft().layers);
+      const themes = fftThemes.themesNeedRelaunch(themesChanged, layers,
+        layers.some(layer => colorRules.takesPart(layer, info)) ? colors : null);
       return fft.relaunchReasons({status, draft: analyzer, specs, matrixChanged, themes});
     },
 
@@ -1947,7 +2045,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       submitCount += 1;
       const draft = readDraft();
       const sent = draft.layers;
-      const document = fft.structureDocument(draft.backend, draft.layers);
+      const document = fft.structureDocument(draft.backend, draft.layers, draft.colors);
       serverError = null;
       if (kind === 'update' && !relaunch) {
         if (!snapshot || String(snapshot.run_id) !== String(status?.run_id)) {

@@ -22,7 +22,7 @@ START_SECONDS = 20.0  # for the display to start and show the card
 MAX_SECONDS = 120.0  # however many devices arrive
 SETTLE_SECONDS = 3.0  # for the display to read an arrival published meanwhile
 POLL_SECONDS = 0.5
-STRUCTURE_KEYS = ("output_backend", "layers")  # exactly what an FFT launch accepts
+STRUCTURE_KEYS = ("output_backend", "layers", "colors")  # exactly what an FFT launch accepts
 
 
 class ArrivalAlert:
@@ -113,7 +113,10 @@ class ArrivalAlert:
         for _attempt in range(3):
             try:
                 snapshot = self._snapshot(run_id)
-                structure = {key: snapshot["structure"][key] for key in STRUCTURE_KEYS}
+                structure = {
+                    key: snapshot["structure"][key] for key in STRUCTURE_KEYS
+                    if key != "colors" or key in snapshot["structure"]
+                }
                 size = len(json.dumps(structure, separators=(",", ":"), allow_nan=False).encode())
                 return structure if size <= MAX_LAUNCH_STRUCTURE_BYTES else None
             except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError):

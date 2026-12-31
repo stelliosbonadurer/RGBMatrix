@@ -250,15 +250,15 @@ class _Runtime:
         )
         self.registry.setup()
 
-    def document(self, layers, backend: str = DIRECT_OUTPUT_PATH):
+    def document(self, layers, backend: str = DIRECT_OUTPUT_PATH, **extra):
         return structure_document_to_definition(
             self.definition,
-            {"output_backend": backend, "layers": layers},
+            {"output_backend": backend, "layers": layers, **extra},
             self.capabilities,
         )
 
-    def commit(self, layers):
-        graph = compile_runtime_graph(self.document(layers), self.capabilities)
+    def commit(self, layers, **extra):
+        graph = compile_runtime_graph(self.document(layers, **extra), self.capabilities)
         prepared = self.registry.begin_projection_prepare()
         try:
             plan = compile_layer_plan(

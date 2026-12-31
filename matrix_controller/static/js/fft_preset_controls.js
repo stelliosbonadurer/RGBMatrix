@@ -15,6 +15,7 @@ import {api} from './api.js';
 import {announceSaved, onSaved, onShownAgain} from './fft_saved_assets.js';
 import {categoryDisclosures, categoryMemory} from './fft_theme_picker.js';
 import * as fft from './programs/fft.js';
+import {reconcileColors} from './programs/fft_colors.js';
 import * as rules from './programs/fft_presets.js';
 import {h, plural} from './ui.js';
 
@@ -27,7 +28,7 @@ let controlsCounter = 0;
 //   busy()                 a submit in flight
 //   submits()              counts the editor's submits, so a reply that
 //                          outlived a launch or an update is dropped
-//   replaceDraft(result)   Load: rules.reconcile's {backend, layers, replaced}
+//   replaceDraft(result)   Load: rules.reconcile's {backend, layers, replaced, colors}
 //   addLayer(layer, replaced)  Add: puts the layer on top, opens it, and returns its uid
 //   refresh()              redraws the editor, which calls refresh(draft) here
 export function createPresetControls(host) {
@@ -78,7 +79,7 @@ export function createPresetControls(host) {
   const busyNow = () => working || host.busy();
   const draftErrors = draft => [...(draft?.errors?.values() || [])];
   const draftValid = () => draftErrors(lastDraft).every(errors => Object.keys(errors).length === 0);
-  const contentOf = draft => ({backend: draft.backend, layers: draft.layers});
+  const contentOf = draft => ({backend: draft.backend, layers: draft.layers, ...(draft.colors ? {colors: draft.colors} : {})});
   const loadedFrom = preset => ({
     preset_id: preset.preset_id,
     name: preset.name,
@@ -1115,7 +1116,8 @@ export function createPresetControls(host) {
       lastBusy = busy;
       const valid = draftValid();
       edited = Boolean(loaded && !loaded.builtin &&
-        rules.contentKey(contentOf(draft), descriptorOf) !== rules.contentKey(loaded.content, descriptorOf));
+        rules.contentKey(contentOf(draft), descriptorOf) !==
+          rules.contentKey(loaded.content, descriptorOf, reconcileColors(null, host.info()).colors));
       syncPicker();
       const entry = fullOf(selectedId);
       loadButton.disabled = busy || !entry;

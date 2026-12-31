@@ -6,7 +6,8 @@ The FFT's only configuration path is one declarative structure document
     {"output_backend": "direct",
      "layers": [{"layer_id": "bass", "layer_type": "current-bars",
                  "analyzer_id": "main-audio", "visible": true,
-                 "settings": {...every setting of the layer's type...}}]}
+                 "settings": {...every setting of the layer's type...}}],
+     "colors": {...the display's shared colors; left out, their defaults...}}
 
 It arrives either as the ``structure.set`` action's ``args`` or, at launch, through
 ``RGB_MATRIX_LAUNCH_STRUCTURE`` (D-016). Both use the same validator and compiler.
@@ -27,6 +28,7 @@ from core.layer_plan import (
     LayerSettingsError,
     OrderedLayerPlan,
 )
+from core.shared_colors import default_shared_colors
 from core.runtime_graph import (
     MAX_RUNTIME_LAYERS,
     LayerCapability,
@@ -49,6 +51,8 @@ from themes.custom import NAME_PATTERN as CUSTOM_THEME_NAME
 
 STRUCTURE_SET_ACTION = "structure.set"
 STRUCTURE_DOCUMENT_FIELDS = frozenset({"output_backend", "layers"})
+# May be left out, as a scene saved before it existed does (ADR-0015).
+COLORS_FIELD = "colors"
 LAYER_DOCUMENT_FIELDS = frozenset({
     "layer_id", "layer_type", "analyzer_id", "visible", "settings"
 })
@@ -66,7 +70,7 @@ def launch_theme_fallbacks(
 ) -> tuple[object, list[dict[str, str]]]:
     """Replace unregistered custom themes in a launch document with the default.
 
-    A layer's rotation leaves them out instead. Custom themes load only at launch
+    A rotation leaves them out instead. Custom themes load only at launch
     (fft-themes D-005), so a preset can name one this run doesn't have. Only names shaped like a custom theme (``my_*``) fall
     back; anything else is left for the validator to refuse. Returns the document
     (copied only where it changed) and one ``{path, layer_id, theme}`` per change.
@@ -75,48 +79,48 @@ def launch_theme_fallbacks(
 
     if not isinstance(document, dict) or not isinstance(document.get("layers"), list):
         return document, []
-    registered = set(list_themes())
     layers = list(document["layers"])
     fallbacks: list[dict[str, str]] = []
     for index, layer in enumerate(layers):
         if not isinstance(layer, dict) or not isinstance(layer.get("settings"), dict):
             continue
-        settings = layer["settings"]
-        for name in THEME_SETTING_NAMES:
-            theme = settings.get(name)
-            if (
-                not isinstance(theme, str)
-                or theme in registered
-                or not CUSTOM_THEME_NAME.fullmatch(theme)
-            ):
-                continue
-            settings = {**settings, name: FALLBACK_THEME}
+        layer_id = layer.get("layer_id")
+        settings, gone = _without_missing_themes(layer["settings"])
+        if gone:
             layers[index] = {**layer, "settings": settings}
-            layer_id = layer.get("layer_id")
-            fallbacks.append({
-                "path": f"structure.layers[{index}].settings.{name}",
-                "layer_id": layer_id if isinstance(layer_id, str) else "",
-                "theme": theme,
-            })
-        rotation = settings.get("rotation_themes")
-        if isinstance(rotation, list):
-            gone = [
-                name for name in rotation
-                if isinstance(name, str) and name not in registered
-                and CUSTOM_THEME_NAME.fullmatch(name)
-            ]
-            if gone:  # left out of the rotation, which goes on with the others
-                settings = {**settings, "rotation_themes": [n for n in rotation if n not in gone]}
-                layers[index] = {**layer, "settings": settings}
-                layer_id = layer.get("layer_id")
-                fallbacks += [{
-                    "path": f"structure.layers[{index}].settings.rotation_themes",
-                    "layer_id": layer_id if isinstance(layer_id, str) else "",
-                    "theme": name,
-                } for name in gone]
-    if not fallbacks:
-        return document, []
-    return {**document, "layers": layers}, fallbacks
+        fallbacks += [{
+            "path": f"structure.layers[{index}].settings.{name}",
+            "layer_id": layer_id if isinstance(layer_id, str) else "",
+            "theme": theme,
+        } for name, theme in gone]
+    fixed = {**document, "layers": layers}
+    if isinstance(document.get(COLORS_FIELD), dict):
+        fixed[COLORS_FIELD], gone = _without_missing_themes(document[COLORS_FIELD])
+        fallbacks += [
+            {"path": f"structure.{COLORS_FIELD}.{name}", "layer_id": "", "theme": theme}
+            for name, theme in gone
+        ]
+    return (fixed, fallbacks) if fallbacks else (document, [])
+
+
+def _without_missing_themes(settings: dict) -> tuple[dict, list[tuple[str, str]]]:
+    """The settings without unregistered custom themes, and (setting, theme) for each."""
+
+    registered = set(list_themes())
+
+    def missing(name: object) -> bool:
+        return (
+            isinstance(name, str) and name not in registered
+            and CUSTOM_THEME_NAME.fullmatch(name) is not None
+        )
+
+    gone = [(name, settings[name]) for name in THEME_SETTING_NAMES if missing(settings.get(name))]
+    fixed = {**settings, **{name: FALLBACK_THEME for name, _theme in gone}}
+    listed = settings.get("rotation_themes")
+    if isinstance(listed, list):  # left out of the rotation, which goes on with the others
+        gone += [("rotation_themes", name) for name in listed if missing(name)]
+        fixed["rotation_themes"] = [name for name in listed if not missing(name)]
+    return fixed, gone
 
 
 class StructuralValidationError(ValueError):
@@ -283,9 +287,10 @@ def structure_document_to_definition(
     are launch-owned and never change here.
     """
 
-    document = _exact_object(
-        document, fields=STRUCTURE_DOCUMENT_FIELDS, path="structure"
-    )
+    fields = STRUCTURE_DOCUMENT_FIELDS
+    if capabilities.colors is not None and isinstance(document, Mapping) and COLORS_FIELD in document:
+        fields = fields | {COLORS_FIELD}
+    document = _exact_object(document, fields=fields, path="structure")
     output_backend = _name(
         document["output_backend"], path="structure.output_backend"
     )
@@ -376,7 +381,26 @@ def structure_document_to_definition(
             )
         )
 
-    return replace(base, layers=tuple(layers), output_backend=output_backend)
+    return replace(
+        base,
+        layers=tuple(layers),
+        output_backend=output_backend,
+        colors=_colors(document, capabilities),
+    )
+
+
+def _colors(document: Mapping[str, object], capabilities: RuntimeCapabilities) -> dict[str, object] | None:
+    if capabilities.colors is None:
+        return None
+    if COLORS_FIELD not in document:
+        return default_shared_colors()
+    path = f"structure.{COLORS_FIELD}"
+    try:
+        return capabilities.colors.normalize(document[COLORS_FIELD])  # type: ignore[arg-type]
+    except LayerSettingsError as exc:
+        raise StructuralValidationError(
+            "invalid_value", str(exc), path=f"{path}.{exc.field}" if exc.field else path
+        ) from exc
 
 
 class StructuralRuntimeCoordinator:

@@ -114,6 +114,12 @@ class LayerPlanTests(unittest.TestCase):
                         self.assertEqual(added[0]["settings"]["theme"], "warm")
                         self.assertTrue(added[0]["settings"]["gradient"])
 
+    def test_the_shared_colors_are_sent_back(self) -> None:
+        live = snapshot()
+        live["structure"]["colors"] = {"theme": "warm", "scheme": "opposite"}
+        document = fft_layers.build_structure_action(live, 2, "direct")["args"]
+        self.assertEqual(document["colors"], live["structure"]["colors"])
+
     def test_empty_structure_uses_advertised_defaults(self) -> None:
         action = fft_layers.build_structure_action(
             snapshot(layers=[]), 2, "direct"

@@ -59,6 +59,8 @@ my_programs/fft_program/
 │   ├── audio_source.py     public usb-mic/bluetooth IDs to private device selectors
 │   ├── analyzer_registry.py one capture/transform owner and deduplicated projections
 │   ├── layer_plan.py       LayerType, current-bars, OrderedLayerPlan, ActiveLayerPlan
+│   ├── shared_colors.py    the document's `colors`: settings, checks, and the plan's one rotation
+│   ├── setting_checks.py   checks that layers and shared colors use alike
 │   ├── layer_types.py      PRODUCTION_LAYER_TYPES (current-bars, music-automata, clock, album-art), production capabilities
 │   ├── frequency_windows.py  the per_frequency method: five FFTs blended by frequency
 │   ├── notes.py            the 12 notes in a spectrum, for bars or any other reader
@@ -83,7 +85,9 @@ my_programs/fft_program/
 │   ├── gradients.py        the seven original hand-coded themes
 │   ├── color_stops.py      data-driven color-stop theme type (lookup table per instance)
 │   ├── palettes.py         color-stop built-ins: six vice_* and five Default themes
-│   ├── rotation.py         a layer's theme rotation: when it changes, and the fade
+│   ├── rotation.py         theme rotation, a layer's or the shared one: when it changes, and the fade
+│   ├── parts.py            the shared colors' support and accent, worked out from one theme
+│   ├── oklab.py            OKLab colors without NumPy
 │   ├── custom.py           custom my_* themes from the program config file (parser + loader)
 │   └── registry.py         name-to-theme registry (new instance per lookup)
 ├── visualizers/

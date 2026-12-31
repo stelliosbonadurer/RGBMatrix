@@ -2,6 +2,7 @@
 // and what the Analyzer row says about it. No DOM here; fft_song_controls.js draws it
 // and tests/js/fft_song.test.mjs covers it.
 
+import * as colorRules from './fft_colors.js';
 import * as fft from './fft.js';
 import * as themes from './fft_themes.js';
 
@@ -17,11 +18,15 @@ export function albumThemes(info, layerType) {
 
 // Whether a draft layer uses the playing song, hidden or not: album art, an album
 // theme in a theme field that is in use (a particle theme only counts when shown), or a
-// rotation that has one or changes at a new song.
-export function needsSong(layer, info) {
+// rotation that has one or changes at a new song. A part of the display's shared `colors`
+// needs what they need.
+export function needsSong(layer, info, colors = null) {
   if (layer.layer_type === ALBUM_ART) return true;
   const fields = fft.descriptorFor(info, layer.layer_type)?.fields || [];
   const album = albumThemes(info, layer.layer_type);
+  if (colors && colorRules.takesPart(layer, info) && (album.has(colors.theme) ||
+    (colors.rotation_enabled && colors.rotation_themes.length &&
+      (colors.rotation_change !== 'time' || colors.rotation_themes.some(name => album.has(name)))))) return true;
   const list = fields.find(field => field.name === themes.THEME_LIST_FIELD);
   const listed = layer.settings?.[themes.THEME_LIST_FIELD];
   if (list && Array.isArray(listed) && listed.length && fft.isShown(list, layer.settings, fields) &&

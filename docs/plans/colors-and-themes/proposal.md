@@ -1,8 +1,8 @@
 # Colors and themes: rough plan
 
-Status: rough plan, 2026-12-30. Color from notes (step 1) and rotation inside one
-layer (step 2) are built; steps 3 to 6 are designed below but not built, and each needs its
-own approval. The ideas are the user's unless marked *(added)*.
+Status: rough plan, 2026-12-30. Color from notes (step 1), rotation inside one layer
+(step 2), and shared colors (step 3) are built; steps 4 to 6 are designed below but not
+built, and each needs its own approval. The ideas are the user's unless marked *(added)*.
 
 ## Goal
 
@@ -43,7 +43,7 @@ common: the current colors, the rotation, and the steering. Layers take a part f
 | --- | --- | --- |
 | 1 | Color from notes, on a fading theme base shared with the album themes. Built 2026-12-30 ([ADR-0014](../../decisions/0014-color-from-notes.md)) | Asked for; its fade is reused by every later step |
 | 2 | Rotation: a list, a time, and an optional change at a new song. Built 2026-12-30 inside one layer (`themes/rotation.py`) | Needs no new analysis |
-| 3 | Shared colors, with layers taking a part (main, support, accent), from themes or a rotation | Rotation gives it something to coordinate |
+| 3 | Shared colors, with layers taking a part (main, support, accent), from themes or a rotation. Built 2026-12-30 ([ADR-0015](../../decisions/0015-shared-colors.md)) | Rotation gives it something to coordinate |
 | 4 | The dynamic source: points on a color map, transitions, and buttons, steered from the phone | Its controls act on the shared colors |
 | 5 | The music moves the points: loudness, loudness shifts, tone color, notes | Needs two small analyzers |
 | 6 | Beat and BPM | Waits for that analyzer; adds more ways to choose the next point |
@@ -59,6 +59,8 @@ Agreed in outline with the user, 2026-12-30. The pictures are mock-ups drawn for
 not output of the program.
 
 ### Shared colors and parts (step 3)
+
+Built; [ADR-0015](../../decisions/0015-shared-colors.md) has what was decided on the way.
 
 The display has one set of shared colors. A layer joins by choosing a part, by hand:
 

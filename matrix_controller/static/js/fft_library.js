@@ -237,7 +237,7 @@ function presetCard(entry, keys) {
   const note = noteOf(key);
   return remembered(key, cardSummary(entry.name, library.presetLine(entry), null, entry.description || ''), body => {
     if (entry.description) body.append(h('p', {className: 'library-description'}, entry.description));
-    body.append(facts(library.presetFacts(entry)));
+    body.append(facts(library.presetFacts(entry, themeLabel)));
     const rows = library.layerRows(entry);
     body.append(h('p', {className: 'library-subtitle'}, rows.length > 1 ? 'Layers, top first' : 'Layer'),
       h('div', {className: 'library-layers'}, ...rows.map((layer, row) => layerItem(layer, `${key}:layer:${row}`))));

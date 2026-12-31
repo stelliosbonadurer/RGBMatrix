@@ -123,11 +123,13 @@ export function presetLine(entry) {
 }
 
 // An open card's facts as [label, value].
-export function presetFacts(entry) {
+export function presetFacts(entry, labelOf = id => id) {
   const facts = [['Kind', kindLabel(entry)]];
   if (!entry?.builtin) facts.push(['Category', presets.categoryLabel(presets.categoryOf(entry))]);
   const backend = entry?.structure?.output_backend;
   if (typeof backend === 'string' && backend) facts.push(['Output', backend]);
+  const colors = entry?.structure?.colors;
+  if (typeof colors?.theme === 'string') facts.push(['Display colors', themes.namedThemes({...colors, rotation_themes: colors.rotation_enabled ? colors.rotation_themes : []}).map(labelOf).join(', ')]);
   facts.push(['Layers', String(layersOf(entry).length)]);
   return facts;
 }
@@ -252,12 +254,14 @@ export function keepThemeLabels(labels, view) {
 export const stopText = stop => `${typeof stop?.position === 'number' ? numberText(stop.position) : '?'} · ${
   Array.isArray(stop?.color) ? themes.colorText(stop.color) : '?'}`;
 
-// Every layer of a saved scene or layer whose Theme, particle theme, or rotation names `name`: [{preset_id, name, kind, layers}],
+// Every layer of a saved scene or layer whose Theme, particle theme, or rotation names `name`,
+// and the scene's display colors when they do: [{preset_id, name, kind, layers}],
 // in list order, `layers` named in the editor's order.
 export function themeReferences(entries, name) {
   const result = [];
   for (const entry of entries || []) {
     const layers = layerRows(entry).filter(layer => themes.namedThemes(layer?.settings).includes(name)).map(layerName);
+    if (themes.namedThemes(entry?.structure?.colors).includes(name)) layers.push('the display colors');
     if (layers.length) result.push({preset_id: entry.preset_id, name: entry.name, kind: presets.isLayerPreset(entry) ? presets.LAYER_KIND : 'preset', layers});
   }
   return result;

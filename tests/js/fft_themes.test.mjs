@@ -23,7 +23,7 @@ const doc = (...list) => ({themes: list});
 
 test('registry metadata categorizes built-ins and exposes only exact copy sources', () => {
   assert.deepEqual(builtinMetadata.map(item => item.name), builtins);
-  assert.deepEqual(new Set(builtinMetadata.map(item => item.category)), new Set(['album', 'default', 'default_vice', 'notes']));
+  assert.deepEqual(new Set(builtinMetadata.map(item => item.category)), new Set(['album', 'default', 'default_vice', 'notes', 'shared']));
   assert.equal(builtinMetadata.find(item => item.name === 'ocean').category_label, 'Default');
   assert.equal(builtinMetadata.find(item => item.name === 'ocean').copy_source, null);
   const vice = builtinMetadata.find(item => item.name === 'vice_city');
@@ -342,8 +342,8 @@ test('picker groups follow the displayed label, ignoring case, built-ins first (
   )});
   const extended = themes.withThemeChoices(structure, saved);
   const groups = themes.themeGroups(themes.themeChoices(extended, layerType), themes.themeMetadata(extended, layerType));
-  assert.deepEqual(groups.map(group => group.label), ['Default', 'Default Vice', 'Album Cover', 'Notes', 'Custom', 'Chill', 'zebra']);
-  assert.deepEqual(groups.map(group => group.key), ['default', 'default vice', 'album cover', 'notes', 'custom', 'chill', 'zebra']);
+  assert.deepEqual(groups.map(group => group.label), ['Display Colors', 'Default', 'Default Vice', 'Album Cover', 'Notes', 'Custom', 'Chill', 'zebra']);
+  assert.deepEqual(groups.map(group => group.key), ['display colors', 'default', 'default vice', 'album cover', 'notes', 'custom', 'chill', 'zebra']);
   const byLabel = Object.fromEntries(groups.map(group => [group.label, group.themes.map(item => item.name)]));
   assert.deepEqual(byLabel['Default'], [...builtinMetadata.filter(item => item.category === 'default').map(item => item.name), 'my_f']);
   assert.deepEqual(byLabel['Default Vice'], [...builtinMetadata.filter(item => item.category === 'default_vice').map(item => item.name), 'my_a']);
@@ -424,7 +424,7 @@ test('open categories are shared, bounded, and safe when storage misbehaves (D-0
 test('category suggestions are the picker headings, Custom always included (D-024)', () => {
   assert.deepEqual(themes.categorySuggestions([]), ['Custom']);
   assert.deepEqual(themes.categorySuggestions([...builtinMetadata, theme({category: 'chill'}), theme({category: 'Chill'})]),
-    ['Default', 'Default Vice', 'Album Cover', 'Notes', 'Custom', 'chill']);
+    ['Display Colors', 'Default', 'Default Vice', 'Album Cover', 'Notes', 'Custom', 'chill']);
 });
 
 test('starting display names are free, trimmed, and fit the limit (D-018)', () => {

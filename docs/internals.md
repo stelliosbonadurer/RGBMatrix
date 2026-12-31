@@ -348,12 +348,13 @@ D-028); a new ID starts fresh.
 
 `structure.set` takes the whole desired structure (web-control-refactor D-015). The
 HTTP body of `POST /api/v1/runtime/actions` is `{"run_id": R, "expected_revision": N,
-"action": "structure.set", "args": {"output_backend": ..., "layers":
+"action": "structure.set", "args": {"output_backend": ..., "colors": {...}, "layers":
 [{"layer_id", "layer_type", "analyzer_id", "visible", "settings"}, ...]}}`. The
 service forwards it to the child as `{"expected_revision": N, "command":
 {"operation": "action", "action": "structure.set", "args": {...}}}`. Snapshot layers
 have exactly the document's layer fields, so a client can send them back unchanged.
-Every field is required, layer IDs are unique trimmed strings of at most 64
+Every field is required but `colors`, the shared colors, which is the defaults when left out
+([ADR-0015](decisions/0015-shared-colors.md)). Layer IDs are unique trimmed strings of at most 64
 characters, and there are at most 16 layers (an empty list blanks the panel). Each
 layer's `settings` is the complete `current-bars` object. The transaction:
 
@@ -399,8 +400,8 @@ Snapshots (`GET /api/v1/runtime`) contain `protocol_version`, `run_id`,
 `visualization_id`, `revision`, `connected`, and `structure`. There are no legacy
 `controls` or `state`. `structure` is the active definition (the analyzers with
 their launch settings, such as source, sample rate, block size, and FFT size, then
-the layers), `available_analyzer_ids`, `capabilities` (layer types, the settings
-descriptor, backend constraints, `actions: ["structure.set"]`, and `limits`),
+the layers and the shared `colors`), `available_analyzer_ids`, `capabilities` (layer types, the
+settings descriptor, `colors` with the shared colors' own descriptor, backend constraints, `actions: ["structure.set"]`, and `limits`),
 `bin_layout` (`sample_rate`, `fft_size`, `num_bars`, and the named spacing, bar
 center, bar membership, and curve rules of `projection_layout()`), and
 `launch_error` and `theme_fallbacks` when there are any. `tools/fft_layers.py` and the web UI must build
@@ -467,6 +468,12 @@ between changes the object hands every call straight to the theme that shows. Du
 two themes with the same `gradient_axis` blend, and any others dip through dark, so there is
 always one axis to draw lines along. A change that comes during a fade waits for its end. `adopt_state` keeps
 the place and the fade over an edit, unless the layer's Theme itself changed.
+The three `display_*` themes stand for parts of the document's `colors`
+([ADR-0015](decisions/0015-shared-colors.md)). Each compiled plan has one `SharedColors`
+(`core/shared_colors.py`), with one `Rotation` that its layers share and one `PartSource`
+(`themes/parts.py`) per theme. A layer's Main is its own instance of the theme; Support and
+Accent take their tables from the source, which works them out once, or again at most every
+0.05 s for a theme that moves.
 Adding a theme means defining it (a class, or a `color_stop_theme(...)` in
 `palettes.py`) and registering it in `themes/registry.py`; `test_fft_catalog` then
 prints the command that regenerates the page catalog. Only the FFT process validates theme names (`core/layer_plan.py`); the

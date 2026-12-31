@@ -1,7 +1,7 @@
 """A layer's rotation: a list of themes shown one after another, with a fade between them.
 
-``Rotation`` is the driver: it only counts, by a clock or by the playing song, so it can
-later move to something that several layers share. ``RotatingTheme`` stands in for the
+``Rotation`` is the driver: it only counts, by a clock or by the playing song. The layers
+that share the display's colors have one between them (``core/shared_colors.py``). ``RotatingTheme`` stands in for the
 layer's theme and draws what the rotation says. Between changes it hands every call to the
 theme that shows, so a frame costs one comparison of times more than that theme alone.
 
@@ -20,11 +20,14 @@ ROTATION_CHANGES = (BY_TIME, BY_SONG, BY_TIME_OR_SONG)
 class Rotation:
     """Which of ``names`` shows now. The render thread calls it."""
 
-    __slots__ = ("_by_song", "_by_time", "_cover", "_seconds", "_since", "index", "names")
+    __slots__ = ("_by_song", "_by_time", "_cover", "_seconds", "_since", "index", "names", "shared")
 
-    def __init__(self, names: Sequence[str], change: str, seconds: float) -> None:
+    def __init__(
+        self, names: Sequence[str], change: str, seconds: float, *, shared: bool = False
+    ) -> None:
         self.names = tuple(names)
         self.index = 0
+        self.shared = shared  # by every layer that has a part of the display's colors
         self._by_time = change != BY_SONG
         self._by_song = change != BY_TIME
         self._seconds = seconds
@@ -34,6 +37,8 @@ class Rotation:
     def adopt(self, previous: "Rotation") -> None:
         """Go on from the previous plan's place, unless its first theme was changed:
         someone who picks a theme wants to see it."""
+        if previous.shared != self.shared:
+            return
         self._cover = previous._cover
         shown = previous.names[previous.index]
         if previous.names[0] == self.names[0] and shown in self.names:
@@ -73,6 +78,7 @@ class RotatingTheme(BaseTheme):
         self._started = 0.0
         self._blends = False
         self._falling = False  # in the first half of a dip, which shows the old theme
+        self._new = True  # not shown yet: a shared rotation may be anywhere by now
         self._part = 0.0  # of the blend; or the brightness of the dip
         self._show(self._to)
 
@@ -96,15 +102,30 @@ class RotatingTheme(BaseTheme):
 
     def adopt(self, previous: "RotatingTheme") -> None:
         """Keep the place, and a fade under way, over an edit."""
+        if previous.rotation.shared != self.rotation.shared:
+            return
         self.rotation.adopt(previous.rotation)
         self._to = self.themes[self.rotation.index]
+        self._new = previous._new
         self._show(self._to)
-        old = previous._from
-        if old is not None and previous._to.name == self._to.name and old.name in self.rotation.names:
-            self._fade(self.themes[self.rotation.names.index(old.name)], previous._started)
+        names = self.rotation.names
+        old = None if previous._from is None else previous._name_of(previous._from)
+        if previous._name_of(previous._to) == names[self.rotation.index] and old in names:
+            self._fade(self.themes[names.index(old)], previous._started)
+
+    def _name_of(self, theme: BaseTheme) -> str:
+        return self.rotation.names[self.themes.index(theme)]
+
+    def shows(self, theme: BaseTheme) -> bool:
+        return theme is self._to or theme is self._from
 
     def update(self, now: float, cover: Any = None) -> None:
         """Once a frame. A change that comes during a fade waits for its end."""
+        if self._new:
+            self._new = False
+            self._to = self.themes[self.rotation.update(now, cover)]
+            self._show(self._to)
+            return
         if self._from is None:
             theme = self.themes[self.rotation.update(now, cover)]
             if theme is self._to:

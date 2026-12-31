@@ -11,7 +11,8 @@ A layered runtime makes partial edits harder still.
 
 ## Decision
 
-- The layer structure (`output_backend` plus up to 16 ordered layers; 8 until 2026-12-30) is the FFT's
+- The layer structure (`output_backend` plus up to 16 ordered layers; 8 until 2026-12-30;
+  and since 2026-12-30 the optional shared `colors`, [ADR-0015](0015-shared-colors.md)) is the FFT's
   only runtime configuration. `structure.set` takes the whole document; there is no
   `PATCH` and no per-control live edit.
 - A change is validated and compiled on the listener thread, then swapped by the

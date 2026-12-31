@@ -131,6 +131,7 @@ class OriginalThemesUnchangedTests(unittest.TestCase):
 
 ALBUM_THEMES = ("album", "album_contrast", "album_skyline", "album_vivid")
 NOTE_THEMES = ("notes", "notes_chord", "notes_each")
+PART_THEMES = ("display_accent", "display_main", "display_support")
 
 
 class BuiltinPaletteThemeTests(unittest.TestCase):
@@ -147,6 +148,7 @@ class BuiltinPaletteThemeTests(unittest.TestCase):
         self.assertEqual(records["album"]["category_label"], "Album Cover")
         self.assertEqual({records[name]["category"] for name in NOTE_THEMES}, {"notes"})
         self.assertEqual(records["notes"]["category_label"], "Notes")
+        self.assertEqual({records[name]["category_label"] for name in PART_THEMES}, {"Display Colors"})
         self.assertEqual(records["ocean"]["category_label"], "Default")
         self.assertEqual(records["vice_city"]["category_label"], "Default Vice")
         for name, record in records.items():
@@ -154,7 +156,7 @@ class BuiltinPaletteThemeTests(unittest.TestCase):
                 self.assertEqual(record["badge"][0]["position"], 0.0)
                 self.assertEqual(record["badge"][-1]["position"], 1.0)
                 self.assertTrue(all(len(stop["color"]) == 3 for stop in record["badge"]))
-                if name in (*ORIGINAL_THEMES, *ALBUM_THEMES, *NOTE_THEMES):
+                if name in (*ORIGINAL_THEMES, *ALBUM_THEMES, *NOTE_THEMES, *PART_THEMES):
                     self.assertIsNone(record["copy_source"])
                 else:
                     source = record["copy_source"]

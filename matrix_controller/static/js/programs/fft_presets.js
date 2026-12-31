@@ -5,10 +5,12 @@
 //
 // A stored preset is {preset_id, name, description, kind, category, revision,
 // structure} (matrix_controller/presets.py). The page reads one shape from it, "content":
-// {backend, layers}. Presets hold no analyzer settings (fft-analysis-window
+// {backend, layers, colors}, the last undefined in one saved before the display had
+// shared colors, and in a saved layer. Presets hold no analyzer settings (fft-analysis-window
 // D-004): a stored `parameters`, such as an old audio_source, is ignored
 // (D-010), and bodies never send one.
 
+import {reconcileColors} from './fft_colors.js';
 import * as fft from './fft.js';
 import {THEME_FIELDS, themeChoices} from './fft_themes.js';
 
@@ -205,7 +207,8 @@ export function defaultPreset(catalog) {
     description: DEFAULT_DESCRIPTION,
     revision: 0,
     builtin: true,
-    structure: {output_backend: structure.output_backend, layers: copy(structure.layers || [])},
+    structure: {output_backend: structure.output_backend, layers: copy(structure.layers || []),
+      ...(structure.colors ? {colors: copy(structure.colors)} : {})},
   };
 }
 
@@ -216,18 +219,19 @@ export function storedContent(preset) {
   return {
     backend: preset?.structure?.output_backend ?? null,
     layers: Array.isArray(preset?.structure?.layers) ? preset.structure.layers : [],
+    ...(preset?.structure?.colors ? {colors: preset.structure.colors} : {}),
   };
 }
 
 // The create/replace body for a draft's content (D-071: name and description).
 // Every body sends its category, since a replace resets an omitted one (D-029);
 // only a saved-layer create sends `kind` (a replace with `kind` is refused).
-export function presetBody({name, description, category, kind, backend, layers}) {
+export function presetBody({name, description, category, kind, backend, layers, colors}) {
   const body = {
     name: String(name ?? '').trim(),
     description: String(description ?? '').trim(),
     category: bodyCategory(category),
-    structure: fft.structureDocument(backend, layers),
+    structure: fft.structureDocument(backend, layers, colors),
   };
   if (kind === LAYER_KIND) body.kind = LAYER_KIND;
   return body;
@@ -243,8 +247,9 @@ function stable(value) {
 
 // A comparison key for content: names trimmed, object keys sorted, and each
 // points setting sorted by position (the FFT child returns them sorted), so a
-// send whose reply matches the preset compares equal (criterion 6).
-export function contentKey(content, descriptorOf) {
+// send whose reply matches the preset compares equal (criterion 6). Content without
+// shared colors counts as having `defaultColors`.
+export function contentKey(content, descriptorOf, defaultColors = null) {
   const layers = (content?.layers || []).map(layer => {
     const settings = {...(layer.settings || {})};
     for (const field of descriptorOf(layer.layer_type)?.fields || []) {
@@ -260,7 +265,7 @@ export function contentKey(content, descriptorOf) {
       settings,
     };
   });
-  return JSON.stringify(stable({backend: content?.backend ?? null, layers}));
+  return JSON.stringify(stable({backend: content?.backend ?? null, layers, colors: content?.colors ?? defaultColors}));
 }
 
 // ---- Reconciling with the descriptor (D-064) -----------------------------------
@@ -357,8 +362,10 @@ export function reconcile(content, info) {
     }
     changes.analyzer ||= result.analyzer;
   }
+  const {colors, unavailable} = reconcileColors(content?.colors, info);
+  changes.unavailable.push(...unavailable.map(item => ({...item, colors: true})));
   for (const key of ['filled', 'dropped', 'fixed', 'droppedTypes']) changes[key] = unique(changes[key]);
-  return {backend, layers, replaced, changes};
+  return {backend, layers, replaced, changes, ...(colors ? {colors} : {})};
 }
 
 export function hasChanges(changes) {
@@ -391,11 +398,11 @@ export function reconcileNote(subject, changes, {saveTo = null, backend = null, 
   }
   for (const item of changes.unavailable || []) {
     if (item.to === null) {
-      parts.push(`${themeLabel(String(item.from))} isn't available, so its rotation leaves it out.`);
+      parts.push(`${themeLabel(String(item.from))} isn't available, so ${item.colors ? 'the display colors\'' : 'its'} rotation leaves it out.`);
       continue;
     }
     const from = THEME_FIELDS.includes(item.field) ? themeLabel(String(item.from)) : String(item.from);
-    parts.push(`Its ${item.label.toLowerCase()} ${from} isn't available, so it uses ${String(item.to)}.`);
+    parts.push(`${item.colors ? 'The display colors\'' : 'Its'} ${item.label.toLowerCase()} ${from} isn't available, so it uses ${String(item.to)}.`);
   }
   if (changes.analyzer) parts.push(`It now uses the ${changes.analyzer} analyzer.`);
   if (changes.fixed.length) {

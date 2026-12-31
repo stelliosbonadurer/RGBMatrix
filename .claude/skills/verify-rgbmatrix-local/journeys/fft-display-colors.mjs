@@ -1,0 +1,101 @@
+// fft-display-colors: share one theme between two layers, change it and its scheme, and
+// read the saved scene back. See features/fft-layer-editor.md.
+//
+//   bin/rgbm-browser journey journeys/fft-display-colors.mjs --name fft-display-colors
+
+export default async function (ctx) {
+  const { page, step, check, api, base, run } = ctx;
+  const sceneName = `Colors scene ${run.run_id}`;
+  const layers = page.getByRole("region", { name: "Layers" });
+  const scenes = page.getByRole("region", { name: "Scenes" });
+  const colors = page.locator(".colors-row");
+  const summary = () => colors.locator(".summary-hint").first().textContent();
+  const field = (name) => colors.locator(`[data-name="${name}"]`);
+
+  async function pick(area, name) {
+    const theme = area.locator('[data-name="theme"]').first();
+    await theme.locator(".theme-picker-button").click();
+    const radio = theme.locator(`input[value="${name}"]`);
+    for (const group of await theme.locator("details").all()) {
+      if (await radio.isVisible()) break;
+      if (!(await group.evaluate((node) => node.open))) await group.locator("summary").click();
+      if (!(await radio.isVisible())) await group.locator("summary").click();
+    }
+    await radio.check();
+    await theme.locator(".theme-picker-button").click();
+  }
+
+  await step("the section says that no layer uses it", async () => {
+    await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
+    check((await summary()) === "ocean · Neighbors · not used", `summary ${await summary()}`);
+    await colors.locator("summary").first().click();
+    check(await colors.locator(".note").isVisible(), "the hint isn't shown");
+    check(!(await field("rotation_themes").isVisible()), "the list shows while rotation is off");
+    return colors;
+  });
+
+  await step("two layers take a part, which hides the layer's own rotation", async () => {
+    await layers.getByRole("button", { name: "current-bars", exact: true }).click();
+    const first = layers.locator("li.layer-row").last();
+    await first.locator("summary").filter({ hasText: "Appearance" }).click();
+    check(await first.locator('[data-name="rotation_enabled"]').isVisible(), "rotation isn't offered");
+    await pick(first, "display_main");
+    check(!(await first.locator('[data-name="rotation_enabled"]').isVisible()), "rotation still shows");
+    await layers.getByRole("button", { name: "+ Add layer" }).click();
+    const second = layers.locator("li.layer-row").first();
+    const appearance = second.locator("summary").filter({ hasText: "Appearance" });
+    if (!(await appearance.evaluate((node) => node.parentElement.open))) await appearance.click();
+    await pick(second, "display_accent");
+    check((await summary()) === "ocean · Neighbors · 2 layers", `summary ${await summary()}`);
+    check(!(await colors.locator(".note").isVisible()), "the hint still shows");
+    return layers;
+  });
+
+  await step("choose the shared theme, scheme, and rotation", async () => {
+    const names = await field("theme").locator("input[type=radio]").evaluateAll((all) => all.map((one) => one.value));
+    check(names.includes("warm") && !names.some((name) => name.startsWith("display_")), `offers ${names}`);
+    await pick(colors, "warm");
+    await field("scheme").locator("select").selectOption("opposite");
+    await field("rotation_enabled").locator("input").check();
+    await field("rotation_themes").getByRole("button", { name: "+ Add themes" }).click();
+    const box = field("rotation_themes").locator('input[value="forest"]');
+    if (!(await box.isVisible())) {
+      await field("rotation_themes").locator("summary").filter({ hasText: /^Default ?·/ }).first().click();
+    }
+    await box.check();
+    await field("rotation_themes").getByRole("button", { name: "Done" }).click();
+    check((await summary()) === "warm + 1 · Opposite · 2 layers", `summary ${await summary()}`);
+    return colors;
+  });
+
+  await step("a bad number is refused", async () => {
+    await field("rotation_seconds").locator("input").fill("1");
+    check(await field("rotation_seconds").locator(".field-error").isVisible(), "no error shows");
+    await field("rotation_seconds").locator("input").fill("30");
+    check(!(await field("rotation_seconds").locator(".field-error").isVisible()), "the error stays");
+    return colors;
+  });
+
+  await step("a cover theme asks for Song recognition", async () => {
+    ctx.answerDialogs = "dismiss";
+    await pick(colors, "album");
+    check(ctx.dialogs.length === 1 && ctx.dialogs[0].message.startsWith("This needs song recognition"),
+      `asked ${JSON.stringify(ctx.dialogs)}`);
+    await pick(colors, "warm");
+    return colors;
+  });
+
+  await step("save the scene and read it back", async () => {
+    await scenes.getByRole("button", { name: "Save as new…" }).click();
+    await scenes.getByRole("textbox", { name: "Name" }).fill(sceneName);
+    await scenes.getByRole("button", { name: "Save", exact: true }).click();
+    await scenes.getByRole("status").filter({ hasText: `Saved ${sceneName}` }).waitFor();
+    const entry = (await api("/api/v1/presets")).json.presets.find((p) => p.name === sceneName);
+    const { structure } = (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json;
+    const saved = structure.colors;
+    check(saved.theme === "warm" && saved.scheme === "opposite" && saved.rotation_enabled === true &&
+      saved.rotation_seconds === 30 && saved.rotation_themes.join() === "forest", `stored ${JSON.stringify(saved)}`);
+    check(structure.layers.map((layer) => layer.settings.theme).join() === "display_main,display_accent", "wrong parts");
+    return scenes;
+  });
+}

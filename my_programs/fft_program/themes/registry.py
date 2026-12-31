@@ -15,11 +15,13 @@ from .gradients import (
 )
 from .notes import NOTE_THEMES
 from .palettes import PALETTE_THEMES
+from .parts import PART_THEMES
 
 # Global theme registry
 _THEME_REGISTRY: Dict[str, Type[BaseTheme]] = {}
 
 CATEGORY_LABELS = {
+    "shared": "Display Colors",
     "default": "Default",
     "default_vice": "Default Vice",
     "album": "Album Cover",
@@ -82,6 +84,7 @@ def _register_builtin_themes():
         *PALETTE_THEMES,
         *ALBUM_THEMES,
         *NOTE_THEMES,
+        *PART_THEMES,
     ]
     for theme_class in builtin_themes:
         _THEME_REGISTRY[theme_class.name] = theme_class
