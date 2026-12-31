@@ -1,13 +1,14 @@
-"""The display's shared colors, as three themes a layer can pick: main, support, accent.
+"""The display's shared colors, as themes a layer can pick: main, support, and two accents.
 
 The display has one source theme (or a rotation through several) and a scheme. **Main** is
 the source exactly. **Support** is the source at about half its brightness, for what sits
-behind. **Accent** is one bright color that stands out from the source.
+behind. **Accent** is one bright color that stands out from the source; the **second accent**
+is another, in the schemes that have four colors, and the same in the others.
 
 A ``PartSource`` works both out for one source theme and serves every layer of a plan; a
 ``PartTheme`` is one layer's tables of it, at that layer's brightness. Sources that stand
 still are worked out once, when the plan is compiled. Those that move (a cover's colors,
-the notes', the cycling themes) are looked at again at most every ``STEP_SECONDS``.
+the notes', the cycling themes, the color map's) are looked at again at most every ``STEP_SECONDS``.
 
 No NumPy here: the web service imports this package.
 """
@@ -17,20 +18,19 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from .base import BaseTheme
 from .color_stops import ColorStop, build_lut
 from .gradients import DynamicLateralGradientTheme, OceanTheme
+from .harmony import NEIGHBORS, OPPOSITE, SAME_FAMILY, SCHEMES, Harmony, Steered, turns_of
 from .live import LUT_SIZE, OVERFLOW_LAYERS, LiveTheme
 from .oklab import RGB, Lab, at_hue, hue, to_lab, to_rgb, turned
 
-MAIN, SUPPORT, ACCENT = "display_main", "display_support", "display_accent"
-PART_NAMES = (MAIN, SUPPORT, ACCENT)
-SAME_FAMILY, NEIGHBORS, OPPOSITE = "family", "neighbors", "opposite"
-SCHEMES = (SAME_FAMILY, NEIGHBORS, OPPOSITE)
+MAIN, SUPPORT = "display_main", "display_support"
+ACCENT, ACCENT2 = "display_accent", "display_accent2"
+PART_NAMES = (MAIN, SUPPORT, ACCENT, ACCENT2)
 
 STEP_SECONDS = 0.05  # between two looks at a source that moves
 STILL_SAMPLES, MOVING_SAMPLES = 16, 8  # colors read along a source
 SUPPORT_LIGHTNESS = 0.5  # of the source's at the same place: about an eighth of the light
 SUPPORT_DARKEST = 0.2  # below this the panel shows about nothing
 SUPPORT_CHROMA = 0.85  # of what the darker color would keep
-SUPPORT_TURN, ACCENT_TURN = 45.0, 50.0  # degrees of hue away, for neighbors
 ACCENT_LIGHTNESS = (0.76, 0.9)  # at the foot and the top of the bars
 FAMILY_CHROMA, ACCENT_CHROMA = 0.07, 0.17
 OVERFLOW_WHITE = (0.0, 0.35, 0.65)  # how far each overflow layer of the accent goes toward white
@@ -50,9 +50,9 @@ def _apart(a: float, b: float) -> float:
 class PartSource:
     """The support and accent colors that go with one theme."""
 
-    def __init__(self, theme: BaseTheme, scheme: str) -> None:
+    def __init__(self, theme: BaseTheme, harmony: Harmony) -> None:
         self.theme = theme  # its own instance, at full brightness
-        self.scheme = scheme
+        self.harmony = harmony  # but the color map has its own, which can move
         self.axis = "height" if theme.gradient_axis == "height" else "column"
         self.cycles = isinstance(theme, DynamicLateralGradientTheme)
         self.moves = self.cycles or isinstance(theme, LiveTheme)
@@ -61,6 +61,7 @@ class PartSource:
         self._side = 1.0  # which way round the neighbors lie
         self.support: Tables = ()
         self.accent: Tables = ()
+        self.accent2: Tables = ()
         self._built: Dict[Tuple[str, float], Tuple[Tuple[RGB, ...], ...]] = {}
         self._work_out(None)
 
@@ -77,10 +78,12 @@ class PartSource:
         """The part's lookup tables, built once for all layers of one brightness."""
         built = self._built.get((part, brightness))
         if built is None:
-            stops = self.support if part == SUPPORT else self.accent
-            built = tuple(build_lut(layer, brightness, LUT_SIZE) for layer in stops)
+            built = tuple(build_lut(layer, brightness, LUT_SIZE) for layer in self.stops(part))
             self._built[part, brightness] = built
         return built
+
+    def stops(self, part: str) -> Tables:
+        return {SUPPORT: self.support, ACCENT: self.accent, ACCENT2: self.accent2}[part]
 
     def _work_out(self, covers: Optional[Mapping[str, Any]]) -> None:
         self._read = getattr(self.theme, "_shown", None)
@@ -96,48 +99,62 @@ class PartSource:
         b = sum(color[2] for color in layers[0])
         chroma = sum(math.hypot(color[1], color[2]) for color in layers[0])
         main = math.degrees(math.atan2(b, a)) % 360.0
-        agree = math.hypot(a, b) / chroma if chroma > GRAY * count else 0.0
-        if self.scheme == NEIGHBORS and not self.moves:
-            self._side = self._clearer_side(layers[0], main)
+        # Fades in above the limit, so a source that softens doesn't lose its accent at once.
+        colored = min(1.0, max(0.0, chroma / count / GRAY - 1.0))
+        agree = math.hypot(a, b) / chroma if colored else 0.0
+        steered: Optional[Steered] = getattr(self.theme, "steered", None)
+        light = parts_light = 1.0
+        if steered is not None:  # the accents' hues are chosen, however wide the bars' range is
+            main, turns, light, parts_light = steered
+            agree = 1.0
+        else:
+            if self.harmony.scheme == NEIGHBORS and not self.moves:
+                self._side = self._clearer_side(layers[0], main)
+            turns = turns_of(self.harmony, self._side)
         self.support = tuple(
-            tuple((place, to_rgb(self._support(color))) for place, color in zip(places, layer))
+            tuple((place, to_rgb(_support(color, turns.support, light, parts_light)))
+                  for place, color in zip(places, layer))
             for layer in layers
         )
-        self.accent = self._accent(main, agree, covers)
+        full = colored * min(1.0, max(0.0, (agree - NO_HUE) / (ONE_HUE - NO_HUE)))
+        light = min(light, parts_light)
+        self.accent, self.accent2 = (
+            _accent(self._wanted(main, turn, turns.pale, covers), full, turns.pale, light)
+            for turn in (turns.accent, turns.accent2)
+        )
         self._built.clear()
 
     @staticmethod
-    def _clearer_side(colors: List[Lab], main: float) -> float:
+    def _wanted(main: float, turn: float, pale: float, covers: Optional[Mapping[str, Any]]) -> float:
+        return main + turn if covers is None or pale else _cover_hue(covers, main + turn, main)
+
+    def _clearer_side(self, colors: List[Lab], main: float) -> float:
         """The way round on which the accent is farther from every color of the source.
 
         Only for a source that stands still: on one that moves it could jump."""
         def nearest(side: float) -> float:
-            _l, a, b = at_hue(1.0, ACCENT_CHROMA, main + side * ACCENT_TURN)
+            _l, a, b = at_hue(1.0, ACCENT_CHROMA, main + side * self.harmony.distance)
             return min(math.hypot(a - color[1], b - color[2]) for color in colors)
         return 1.0 if nearest(1.0) >= nearest(-1.0) else -1.0
 
-    def _support(self, color: Lab) -> Lab:
-        lightness = max(SUPPORT_DARKEST, color[0] * SUPPORT_LIGHTNESS)
-        part = SUPPORT_CHROMA * min(1.0, lightness / color[0]) if color[0] > 0.0 else 0.0
-        softer = (lightness, color[1] * part, color[2] * part)
-        return turned(softer, -self._side * SUPPORT_TURN) if self.scheme == NEIGHBORS else softer
 
-    def _accent(self, main: float, agree: float, covers: Optional[Mapping[str, Any]]) -> Tables:
-        full = min(1.0, max(0.0, (agree - NO_HUE) / (ONE_HUE - NO_HUE)))
-        chroma = FAMILY_CHROMA if self.scheme == SAME_FAMILY else ACCENT_CHROMA
-        wanted = main
-        if self.scheme != SAME_FAMILY:
-            wanted += 180.0 if self.scheme == OPPOSITE else self._side * ACCENT_TURN
-            if covers is not None:
-                wanted = _cover_hue(covers, wanted, main)
-        low, high = ACCENT_LIGHTNESS
-        lift = 0.14 * (1.0 - full * chroma / ACCENT_CHROMA)  # the less color, the whiter
-        ends = [at_hue(min(0.98, level + lift), chroma * full, wanted) for level in (low, high)]
-        return tuple(
-            tuple((float(place), to_rgb((l + (1.0 - l) * white, a * (1.0 - white), b * (1.0 - white))))
-                  for place, (l, a, b) in enumerate(ends))
-            for white in OVERFLOW_WHITE
-        )
+def _support(color: Lab, turn: float, light: float, parts_light: float) -> Lab:
+    lightness = max(SUPPORT_DARKEST * light, color[0] * SUPPORT_LIGHTNESS)
+    part = SUPPORT_CHROMA * min(1.0, lightness / color[0]) * parts_light if color[0] > 0.0 else 0.0
+    return turned((lightness * parts_light, color[1] * part, color[2] * part), turn)
+
+
+def _accent(wanted: float, full: float, pale: float, light: float) -> Tables:
+    """``full``: how much of its color it may have; the less, the whiter."""
+    chroma = (ACCENT_CHROMA + (FAMILY_CHROMA - ACCENT_CHROMA) * pale) * full
+    lift = 0.14 * (1.0 - chroma / ACCENT_CHROMA)
+    ends = [at_hue(min(0.98, level + lift), chroma, wanted) for level in ACCENT_LIGHTNESS]
+    return tuple(
+        tuple((float(place), to_rgb((
+            (l + (1.0 - l) * white) * light, a * (1.0 - white) * light, b * (1.0 - white) * light)))
+              for place, (l, a, b) in enumerate(ends))
+        for white in OVERFLOW_WHITE
+    )
 
 
 def _cover_hue(covers: Mapping[str, Any], wanted: float, main: float) -> float:
@@ -160,7 +177,7 @@ class PartTheme(LiveTheme):
     def __init__(self, brightness_boost: float = 1.0, source: Optional[PartSource] = None):
         # Without a source it is the part of ``ocean``: a theme can be asked for by name.
         BaseTheme.__init__(self, brightness_boost=brightness_boost)
-        self.source = source or PartSource(OceanTheme(), NEIGHBORS)
+        self.source = source or PartSource(OceanTheme(), Harmony())
         self.by_column = self.part == SUPPORT and self.source.axis == "column"
         self.gradient_axis = "column" if self.by_column else "height"
         self._stops: Optional[Tables] = None
@@ -168,7 +185,7 @@ class PartTheme(LiveTheme):
 
     def follow(self) -> None:
         """Take the source's newest colors. Once a frame; it compares one reference."""
-        stops = self.source.support if self.part == SUPPORT else self.source.accent
+        stops = self.source.stops(self.part)
         if stops is not self._stops:
             self._stops = stops
             self._shown = self.source.tables(self.part, self.brightness_boost)
@@ -178,7 +195,7 @@ class PartTheme(LiveTheme):
 
 
 class MainPart(OceanTheme):
-    """Stands for the source itself, which layers use directly (``part_theme``)."""
+    """Stands for the source itself, which layers use directly (``SharedColors``)."""
 
     name = MAIN
     description = "The display's shared theme, exactly. For the main bars"
@@ -200,9 +217,21 @@ class AccentPart(PartTheme):
     badge_stops = ((0.0, (255, 160, 60)), (1.0, (255, 205, 130)))
 
 
-PART_THEMES = (MainPart, SupportPart, AccentPart)
+class SecondAccentPart(PartTheme):
+    name = ACCENT2
+    description = "Another bright color, in the schemes that have four. In the others it is the accent"
+    part = ACCENT2
+    badge_stops = ((0.0, (90, 210, 150)), (1.0, (180, 240, 205)))
+
+
+PART_THEMES = (MainPart, SupportPart, AccentPart, SecondAccentPart)
+_THEME_OF = {theme.part: theme for theme in PART_THEMES[1:]}  # type: ignore[attr-defined]
+
+
+def part_theme(part: str, brightness: float, source: PartSource) -> PartTheme:
+    return _THEME_OF[part](brightness, source)
 
 __all__ = [
-    "ACCENT", "MAIN", "NEIGHBORS", "OPPOSITE", "PART_NAMES", "PART_THEMES", "PartSource",
-    "PartTheme", "SAME_FAMILY", "SCHEMES", "STEP_SECONDS", "SUPPORT",
+    "ACCENT", "ACCENT2", "MAIN", "NEIGHBORS", "OPPOSITE", "PART_NAMES", "PART_THEMES", "PartSource",
+    "PartTheme", "SAME_FAMILY", "SCHEMES", "STEP_SECONDS", "SUPPORT", "part_theme",
 ]

@@ -301,6 +301,8 @@ Paired live-control endpoints are also authenticated:
 ```text
 GET  /api/v1/runtime
 GET  /api/v1/runtime/levels?run_id=…&layer_id=…
+GET  /api/v1/runtime/colors
+POST /api/v1/runtime/colors
 POST /api/v1/runtime/actions
 ```
 
@@ -332,6 +334,25 @@ otherwise). `supervisor.runtime_levels()` refuses at once with `not_ready` (503)
 while the child hasn't connected, like `runtime_stats()`; an unknown layer is
 `invalid_value` (400, `path: layer_id`). The FFT page polls it every 250 ms only
 while a layer's floor graph is open, the run is live, and the page is visible.
+
+`/api/v1/runtime/colors` ([ADR-0016](../decisions/0016-color-map-steering.md)) reads where
+the color map's colors are (GET), or steers them with one command (POST `{run_id, command}`)
+and answers the same. It changes no revision. Commands, with exactly these fields:
+
+| `do` | Other fields | Effect |
+| --- | --- | --- |
+| `go` | `look`, `seconds`, `way` | Move whatever differs to this look |
+| `nudge` | `point`, `kind`, `seconds`, `way` | `warmer`, `cooler`, `softer`, `bolder`, or `surprise` |
+| `home` | `seconds`, `way` | Back to the document's look |
+| `preview` | `look` | Move nothing; answer with this look's part colors |
+
+A `look` has the fields `points`, `top`, `top_distance`, `scheme`, `distance`, `complement`,
+and `angles` of the structure's `colors`, all of them. `point` is `bottom`, `top`, or `both`,
+and matters only when `top` is `free`; `way` is `around`, `dip`, or `cut`; `seconds` is 0-600.
+The reply has `source`, `look` (where it is going), `home`, the moves `bottom`, `top`, and
+`turns` (each `from`, `to`, `way`, `seconds`, `elapsed`), `preview` (the parts' colors at the
+look), `run_id`, and `revision`. While the colors come from a theme, moving them is an
+`invalid_value` (400). The Color Driver page polls it once a second while it is visible.
 
 Example run body:
 

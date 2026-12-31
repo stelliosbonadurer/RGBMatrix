@@ -1,8 +1,8 @@
 # Colors and themes: rough plan
 
 Status: rough plan, 2026-12-30. Color from notes (step 1), rotation inside one layer
-(step 2), and shared colors (step 3) are built; steps 4 to 6 are designed below but not
-built, and each needs its own approval. The ideas are the user's unless marked *(added)*.
+(step 2), shared colors (step 3), and the color map (step 4) are built; steps 5 and 6 are
+designed below but not built, and each needs its own approval. The ideas are the user's unless marked *(added)*.
 
 ## Goal
 
@@ -44,7 +44,7 @@ common: the current colors, the rotation, and the steering. Layers take a part f
 | 1 | Color from notes, on a fading theme base shared with the album themes. Built 2026-12-30 ([ADR-0014](../../decisions/0014-color-from-notes.md)) | Asked for; its fade is reused by every later step |
 | 2 | Rotation: a list, a time, and an optional change at a new song. Built 2026-12-30 inside one layer (`themes/rotation.py`) | Needs no new analysis |
 | 3 | Shared colors, with layers taking a part (main, support, accent), from themes or a rotation. Built 2026-12-30 ([ADR-0015](../../decisions/0015-shared-colors.md)) | Rotation gives it something to coordinate |
-| 4 | The dynamic source: points on a color map, transitions, and buttons, steered from the phone | Its controls act on the shared colors |
+| 4 | The dynamic source: points on a color map, transitions, and buttons, steered from the phone. Built 2026-12-30 on a page of its own ([ADR-0016](../../decisions/0016-color-map-steering.md)) | Its controls act on the shared colors |
 | 5 | The music moves the points: loudness, loudness shifts, tone color, notes | Needs two small analyzers |
 | 6 | Beat and BPM | Waits for that analyzer; adds more ways to choose the next point |
 
@@ -93,6 +93,9 @@ What the picture shows:
 
 ### The dynamic source (step 4)
 
+Built, but for the small drift and the allowed colors; [ADR-0016](../../decisions/0016-color-map-steering.md)
+has what was decided on the way.
+
 Instead of a theme, Main can be built from points on a color map: hue around the wheel, and
 strong to soft from the edge to the center. One point is the default. A second is optional:
 the points then set the bottom and top colors and move independently.
@@ -106,6 +109,8 @@ the points then set the bottom and top colors and move independently.
   out because opposite colors meet in gray.
 - **Where it goes next:** a chosen point, a small drift, or a jump. A jump is random for now,
   but far enough away to be noticed. Later analyzers add reasons to jump and better targets.
+- **Schemes as on Paletton** *(user, 2026-12-30, built)*: the parts, and the bars' top color, each
+  follow from the main color as adjacent, triad, opposite, tetrad, or free, with a distance.
 - **Two points** may pass close to each other or end up opposite, where the bars' middle
   would turn gray. The gradient between them follows the wheel too.
 - **Allowed colors** *(idea, not settled)*: hues to stay within, or keep out of. It would
@@ -115,6 +120,25 @@ the points then set the bottom and top colors and move independently.
 Steering sends small commands (go to a point, nudge, set the influence, choose a scheme)
 instead of the whole structure. That needs an ADR, because of ADR-0005. A simpler page for
 everyday use can come later and send the same commands.
+
+### A page for making themes (later)
+
+The user's idea, 2026-12-30: theme creation gets a page of its own, linked from Music FFT,
+that works like [Coolors](https://coolors.co): choose or lock some colors and generate the
+rest. Paletton's schemes should also be able to generate a theme's top color, and others.
+
+The two pages keep their own jobs, but should look and work alike:
+
+| | Color Driver | Theme page |
+| --- | --- | --- |
+| For | Moving colors while the music plays | Making a theme to keep |
+| Result | The run's colors, or a scene | A saved custom theme |
+| Starts from | One main color and a scheme | A list of colors, some locked |
+
+Shared: the wheel with its ring, disc, and dots (`programs/color_map.js`), the scheme dials, the
+color strips, and color names. Useful crossings: open the driver's colors as a new theme, and
+start the driver from a theme's color. The driver's wheel code is inside its page now and
+would move to a module that both use. Not designed further.
 
 ### The music moves the points (steps 5 and 6)
 
@@ -160,17 +184,18 @@ notes for the top *(added)*.
 
 ## Decided by the user, 2026-12-30
 
-- Three parts, chosen by hand for each layer.
+- Three parts, chosen by hand for each layer. Schemes with four colors, asked for later the
+  same day, added a second accent.
 - Main is exactly the chosen theme. The dynamic source is a separate mode.
 - One point by default, with an optional second so bottom and top move independently.
 - Smooth moves aren't always wanted: colors may also jump to a random or chosen point.
 - The colors return home after a jump; free roam is an option.
+- Steering survives an edit, not a restart; a scene keeps it. It has a page of its own.
 
 ## Open questions
 
-1. Is steering remembered after a restart, or only when saved as a look?
-2. What form should allowed colors take, and are they wanted?
-3. How dark should Support go when Main is dark, before it vanishes on the panel? Needs a
+1. What form should allowed colors take, and are they wanted?
+2. How dark should Support go when Main is dark, before it vanishes on the panel? Needs a
    look at the panel.
 
 ## Related

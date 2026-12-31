@@ -129,7 +129,8 @@ export function presetFacts(entry, labelOf = id => id) {
   const backend = entry?.structure?.output_backend;
   if (typeof backend === 'string' && backend) facts.push(['Output', backend]);
   const colors = entry?.structure?.colors;
-  if (typeof colors?.theme === 'string') facts.push(['Display colors', themes.namedThemes({...colors, rotation_themes: colors.rotation_enabled ? colors.rotation_themes : []}).map(labelOf).join(', ')]);
+  if (colors?.source === 'map') facts.push(['Display colors', 'Color map']);
+  else if (typeof colors?.theme === 'string') facts.push(['Display colors', themes.namedThemes({...colors, rotation_themes: colors.rotation_enabled ? colors.rotation_themes : []}).map(labelOf).join(', ')]);
   facts.push(['Layers', String(layersOf(entry).length)]);
   return facts;
 }

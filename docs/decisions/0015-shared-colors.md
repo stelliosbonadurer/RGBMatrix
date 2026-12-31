@@ -21,7 +21,8 @@ match, with three parts, chosen by hand, and Main exactly the chosen theme.
 - **Main** is the theme itself. **Support** is each of its colors at half the lightness and
   slightly less chroma, so it stays darker than Main at every place; a fixed darkness was
   drawn first and hid Ocean's bars. **Accent** is one bright color.
-- The scheme sets hues only: same family (none turned), neighbors (Support 45° one way,
+- (More schemes, a distance, and a second accent came with
+  [ADR-0016](0016-color-map-steering.md); both parts now turn 50° in neighbors.) The scheme sets hues only: same family (none turned), neighbors (Support 45° one way,
   Accent 50° the other), or opposite (Accent 180°). Hues and lightness are OKLab's, so equal
   steps look about equal. A theme without a main hue, such as `rainbow`, gets a near white
   Accent. With an album theme the Accent takes the cover's own nearest hue, if it has one.

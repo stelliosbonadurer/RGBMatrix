@@ -111,7 +111,7 @@ repository root to `sys.path`.
 
 | Layer | Module | Owns |
 | --- | --- | --- |
-| Declarative graph | `core/runtime_graph.py` | `RuntimeDefinition` (analyzers, ordered layers, output backend), `RuntimeCapabilities`, and `compile_runtime_graph()`: validation, frozen settings, canonical analyzer keys, at most `MAX_RUNTIME_LAYERS = 8`. Creates no runtime objects. |
+| Declarative graph | `core/runtime_graph.py` | `RuntimeDefinition` (analyzers, ordered layers, output backend), `RuntimeCapabilities`, and `compile_runtime_graph()`: validation, frozen settings, canonical analyzer keys, at most `MAX_RUNTIME_LAYERS = 16`. Creates no runtime objects. |
 | Analysis math | `core/analysis_plan.py` | `StandardAnalysisCandidate` → immutable `StandardAnalysisPlan` (Hann window, bin indices spaced by the layer's `frequency_scale`, weights) once the sample rate is known. |
 | Capture + FFT | `core/audio.py` | `AudioProcessor`: the one `InputStream`, the analysis worker, and its projections (`AudioProjection` views, each with a two-slot latest-value transport and a `LevelMeter`). |
 | Level meter | `core/level_meter.py` | `LevelMeter`: one projection's pre-floor peak and running sum since the last `levels` read, armed for 2 s by each read; `level_bars()` converts to dBFS (fft-frequency-projection D-016). |
@@ -124,6 +124,7 @@ repository root to `sys.path`.
 | Run protocol | `runtime_control.py` | `FftRuntimeController`: run identity, revision, the snapshot, and `stats()`. Rejects every patch and every action other than `structure.set`. No live per-control state. |
 | Live frame counters | `core/frame_rate.py` | `FrameRateCounter`: always-on swap, unique-content, and slowest-interval counters for the `stats` operation. `StructuralRuntimeCoordinator` answers `stats` on the listener thread, never through the bridge (fft-live-fps D-007–D-009), and `levels` the same way. |
 | Structure changes | `structural_control.py` | `structure_document_to_definition()` (whole-document validation) and `StructuralRuntimeCoordinator` for `structure.set` and the launch structure. |
+| Shared colors | `core/shared_colors.py`, `color_steering.py` | The document's `colors` and one `SharedColors` per plan; the commands that move the color map, checked on the listener thread and applied between frames, and the report of where they are. |
 | Audio source | `core/audio_source.py` | Maps the public `audio_source` (`usb-mic`, `bluetooth`) to a private device selector and validates it before matrix init. |
 | Telemetry | `core/telemetry.py` | Opt-in bounded per-frame recorder (`--telemetry-*`). See [development.md](development.md#fft-telemetry). |
 | Hardware | `core/matrix_app.py` | Matrix CLI flags and the `rgbmatrix` import. |
@@ -468,12 +469,17 @@ between changes the object hands every call straight to the theme that shows. Du
 two themes with the same `gradient_axis` blend, and any others dip through dark, so there is
 always one axis to draw lines along. A change that comes during a fade waits for its end. `adopt_state` keeps
 the place and the fade over an edit, unless the layer's Theme itself changed.
-The three `display_*` themes stand for parts of the document's `colors`
+The four `display_*` themes stand for parts of the document's `colors`
 ([ADR-0015](decisions/0015-shared-colors.md)). Each compiled plan has one `SharedColors`
 (`core/shared_colors.py`), with one `Rotation` that its layers share and one `PartSource`
 (`themes/parts.py`) per theme. A layer's Main is its own instance of the theme; Support and
-Accent take their tables from the source, which works them out once, or again at most every
+the accents take their tables from the source, which works them out once, or again at most every
 0.05 s for a theme that moves.
+With `source` set to `map` the one source is a `MapTheme` (`themes/color_map.py`,
+[ADR-0016](decisions/0016-color-map-steering.md)). Its `ColorMap` holds a `State`, the moves
+of the bars' two colors and of the parts' angles (`themes/harmony.py`),
+which `color_steering.py` replaces between frames for a `colors` operation; `OrderedLayerPlan`
+hands it to the next plan in `adopt_state_from`, whether or not a layer shows it.
 Adding a theme means defining it (a class, or a `color_stop_theme(...)` in
 `palettes.py`) and registering it in `themes/registry.py`; `test_fft_catalog` then
 prints the command that regenerates the page catalog. Only the FFT process validates theme names (`core/layer_plan.py`); the

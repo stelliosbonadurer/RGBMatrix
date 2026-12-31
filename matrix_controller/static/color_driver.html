@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090b12">
+  <title>Color Driver · Evolvi RGB</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/app.css">
+  <script type="module" src="/static/js/color_driver.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="back-link" href="/programs/fft">‹ Music FFT</a>
+    <a class="brand compact" href="/" aria-label="Evolvi RGB home">
+      <span class="pixel-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    </a>
+  </header>
+
+  <main class="page">
+    <div id="message" class="message" role="status" aria-live="polite" hidden></div>
+    <div id="stopped" class="banner" role="status" hidden></div>
+
+    <section class="panel" aria-labelledby="driver-title">
+      <p class="eyebrow">Music FFT</p>
+      <h1 id="driver-title">Color Driver</h1>
+      <p class="lede">Move the display's colors while the music plays. Changes act at once.</p>
+    </section>
+
+    <section id="off" class="panel" aria-labelledby="off-title" hidden>
+      <h2 class="section-title" id="off-title">The colors come from a theme</h2>
+      <p class="field-help">Switch to the color map to steer them here. The theme stays set, so you can switch back.</p>
+      <button id="turn-on" class="button primary driver-wide" type="button">Use the color map</button>
+    </section>
+
+    <section id="driver" class="panel" aria-labelledby="map-title" hidden>
+      <div class="section-head">
+        <h2 class="section-title" id="map-title">Color map</h2>
+        <button id="turn-off" class="link-button" type="button">Back to the theme</button>
+      </div>
+      <p id="now" class="driver-now"></p>
+
+      <div class="wheel-box">
+        <canvas id="wheel" width="320" height="320" role="img" aria-label="Color wheel: hues on the ring, shades on the disc. The sliders under Fine tune choose the same."></canvas>
+        <svg id="marks" viewBox="0 0 320 320" aria-hidden="true"></svg>
+      </div>
+      <p class="field-help driver-hint">Drag a dot, or tap a color. Ring: hue. Disc: softer to stronger, brighter to deeper.</p>
+
+      <div id="previews" class="driver-previews">
+        <span>Main</span><i id="preview-main"></i>
+        <span>Support</span><i id="preview-support"></i>
+        <span>Accent</span><i id="preview-accent"></i>
+        <span id="accent2-label">Accent 2</span><i id="preview-accent2"></i>
+      </div>
+
+      <fieldset class="driver-choice">
+        <legend class="field-label">Scheme of the parts</legend>
+        <div id="schemes" class="dials"></div>
+        <label id="complement-row" class="driver-switch">Add the opposite as Accent 2<input id="complement" class="switch" type="checkbox"></label>
+      </fieldset>
+
+      <fieldset class="driver-choice">
+        <legend class="field-label">Top of the bars</legend>
+        <div id="tops" class="dials"></div>
+        <div id="which" class="driver-which" role="radiogroup" aria-label="Point to change">
+          <label><input type="radio" name="which" value="bottom"> Bottom</label>
+          <label><input type="radio" name="which" value="top"> Top</label>
+        </div>
+      </fieldset>
+
+      <details class="driver-fine">
+        <summary>Fine tune</summary>
+        <div id="sliders"></div>
+      </details>
+
+      <label class="driver-switch">Live: colors follow my finger<input id="live" class="switch" type="checkbox"></label>
+      <div class="field-pair">
+        <div class="field"><label class="field-label" for="time">Time</label><select id="time"></select></div>
+        <div class="field"><label class="field-label" for="way">Way</label>
+          <select id="way">
+            <option value="around">Around</option>
+            <option value="dip">Through dark</option>
+            <option value="cut">Cut</option>
+          </select></div>
+      </div>
+
+      <div class="driver-buttons" role="group" aria-label="Quick moves">
+        <button class="button" type="button" data-nudge="warmer">Warmer</button>
+        <button class="button" type="button" data-nudge="cooler">Cooler</button>
+        <button class="button" type="button" data-nudge="softer">Softer</button>
+        <button class="button" type="button" data-nudge="bolder">Bolder</button>
+        <button class="button" type="button" data-nudge="surprise">Surprise me</button>
+        <button id="home" class="button" type="button">Start color</button>
+      </div>
+      <p class="field-help driver-help">These act at once, with the time and way above. Start color goes back to the launch's or the scene's.</p>
+
+      <div id="go-bar" class="driver-go" hidden>
+        <button id="undo" class="button" type="button">Undo</button>
+        <button id="go" class="button primary" type="button"></button>
+      </div>
+    </section>
+
+    <section id="match" class="panel" aria-labelledby="match-title" hidden>
+      <h2 class="section-title" id="match-title">Matching layers</h2>
+      <p id="unused" class="note" hidden>No layer shows these colors yet. Give one a part here.</p>
+      <div id="layers"></div>
+
+      <form id="save-form" class="field">
+        <label class="field-label" for="scene-name">Save as a scene</label>
+        <div class="driver-save">
+          <input id="scene-name" type="text" maxlength="64" autocomplete="off" placeholder="Name">
+          <button id="save" class="button secondary" type="submit">Save</button>
+        </div>
+        <p class="field-help">Keeps the layers and the colors as they are on the panel. Without it, a restart goes back to the start color.</p>
+      </form>
+    </section>
+  </main>
+
+  <footer class="footer"><span id="last-updated">Waiting for Music FFT</span></footer>
+</body>
+</html>

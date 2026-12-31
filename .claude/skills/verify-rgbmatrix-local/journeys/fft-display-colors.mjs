@@ -27,7 +27,7 @@ export default async function (ctx) {
 
   await step("the section says that no layer uses it", async () => {
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
-    check((await summary()) === "ocean · Neighbors · not used", `summary ${await summary()}`);
+    check((await summary()) === "ocean · Adjacent · not used", `summary ${await summary()}`);
     await colors.locator("summary").first().click();
     check(await colors.locator(".note").isVisible(), "the hint isn't shown");
     check(!(await field("rotation_themes").isVisible()), "the list shows while rotation is off");
@@ -46,7 +46,7 @@ export default async function (ctx) {
     const appearance = second.locator("summary").filter({ hasText: "Appearance" });
     if (!(await appearance.evaluate((node) => node.parentElement.open))) await appearance.click();
     await pick(second, "display_accent");
-    check((await summary()) === "ocean · Neighbors · 2 layers", `summary ${await summary()}`);
+    check((await summary()) === "ocean · Adjacent · 2 layers", `summary ${await summary()}`);
     check(!(await colors.locator(".note").isVisible()), "the hint still shows");
     return layers;
   });

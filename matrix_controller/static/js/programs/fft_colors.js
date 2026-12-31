@@ -32,6 +32,15 @@ export function colorsDescriptor(info) {
     (field.name === 'theme' ? {...field, choices: plainChoices(info)} : field))};
 }
 
+// What the Color Driver page places has no field here: this page only carries it. The
+// shape is checked, so that an odd scene loads; the FFT checks the values.
+export const placedNames = info => Object.keys(info?.capabilities?.colors?.placed || {});
+const like = (value, model) => (Array.isArray(model)
+  ? Array.isArray(value) && value.length > 0 && value.every(item => like(item, model[0]))
+  : model && typeof model === 'object'
+    ? value && typeof value === 'object' && Object.keys(model).every(name => like(value[name], model[name]))
+    : typeof value === typeof model);
+
 // Stored colors against `info`: {colors, unavailable}. Colors a scene doesn't have are
 // the defaults, without a word: such a scene has no layer that shows them.
 export function reconcileColors(stored, info) {
@@ -55,6 +64,9 @@ export function reconcileColors(stored, info) {
       colors[field.name] = value;
     }
   }
+  const {placed = {}} = info.capabilities.colors;
+  const fits = Object.entries(placed).every(([name, model]) => like(given[name], model));
+  for (const name of Object.keys(placed)) colors[name] = copy(fits ? given[name] : placed[name]);
   return {colors, unavailable};
 }
 
@@ -71,13 +83,14 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 // The closed section's line, and the hint while no layer has a part.
 export function colorsSummary(colors, info, count, labelOf = name => name) {
   const scheme = colorsDescriptor(info)?.fields.find(field => field.name === 'scheme');
-  const listed = colors.rotation_enabled ? colors.rotation_themes.filter(name => name !== colors.theme).length : 0;
+  const fromMap = colors.source === 'map';
+  const listed = !fromMap && colors.rotation_enabled ? colors.rotation_themes.filter(name => name !== colors.theme).length : 0;
   return [
-    listed ? `${labelOf(colors.theme)} + ${listed}` : labelOf(colors.theme),
+    fromMap ? 'Color map' : listed ? `${labelOf(colors.theme)} + ${listed}` : labelOf(colors.theme),
     scheme?.choice_labels?.[colors.scheme] || colors.scheme,
     count ? plural(count, 'layer') : 'not used',
   ].join(' · ');
 }
 
 export const UNUSED = 'No layer uses these yet. Pick a theme from Display Colors in a layer: ' +
-  'display_main for the main bars, display_support for what sits behind, display_accent for what should stand out.';
+  'display_main for the main bars, display_support for what sits behind, display_accent and display_accent2 for what should stand out.';

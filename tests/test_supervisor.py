@@ -436,6 +436,15 @@ class SupervisorTests(unittest.TestCase):
 
     # fft-frequency-projection D-016: ``levels`` fails fast like ``stats``.
 
+    def test_runtime_colors_fails_fast_and_checks_the_run_too(self) -> None:
+        running = self.supervisor.start("fft")
+        started = time.monotonic()
+        with self.assertRaises(RuntimeNotReady):
+            self.supervisor.runtime_colors(run_id=running.run_id)
+        self.assertLess(time.monotonic() - started, 0.1)
+        with self.assertRaises(RuntimeRunMismatch):
+            self.supervisor.runtime_colors({"do": "home"}, run_id=running.run_id + 1)
+
     def test_runtime_levels_refuses_at_once_before_the_child_connects(self) -> None:
         running = self.supervisor.start("fft")
         started = time.monotonic()

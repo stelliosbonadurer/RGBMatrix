@@ -25,7 +25,7 @@ from core.shared_colors import SharedColors, default_shared_colors  # noqa: E402
 from core.song_finder import Cover  # noqa: E402
 from structural_control import StructuralValidationError, launch_theme_fallbacks  # noqa: E402
 from themes import get_theme, list_themes, oklab  # noqa: E402
-from themes.parts import ACCENT, MAIN, PART_NAMES, SCHEMES, SUPPORT  # noqa: E402
+from themes.parts import ACCENT, ACCENT2, MAIN, PART_NAMES, SCHEMES, SUPPORT  # noqa: E402
 
 STILL = [name for name in list_themes()
          if name not in PART_NAMES and not name.startswith(("album", "dynamic"))
@@ -85,7 +85,7 @@ class ColorTests(unittest.TestCase):
     def test_the_accent_stands_out_from_main_and_from_support(self) -> None:
         for name in STILL:
             main = grid(get_theme(name))
-            for scheme in SCHEMES:
+            for scheme in SCHEMES[:-1]:  # free is up to the user
                 with self.subTest(theme=name, scheme=scheme):
                     colors = shared(name, scheme)
                     accent = grid(colors.theme(ACCENT, 1.0))
@@ -104,7 +104,8 @@ class ColorTests(unittest.TestCase):
             agree = np.hypot(main[..., 1].sum(), main[..., 2].sum()) / chroma.sum()
             if agree < 0.7 or chroma.mean() < 0.05:
                 continue
-            for scheme, low, high in (("family", 0, 25), ("neighbors", 30, 75), ("opposite", 150, 180)):
+            for scheme, low, high in (("family", 0, 25), ("neighbors", 30, 75), ("opposite", 150, 180),
+                                      ("triad", 105, 165), ("tetrad", 150, 180), ("free", 15, 75)):
                 with self.subTest(theme=name, scheme=scheme):
                     accent = grid(shared(name, scheme).theme(ACCENT, 1.0))
                     self.assertGreaterEqual(apart(hue_of(accent), hue_of(main)), low)
@@ -155,8 +156,8 @@ class LayerTests(unittest.TestCase):
         # In the middle of the fade, an edit keeps it, and a layer that joins shows the new theme.
         plan = self.commit(*trio, self.layer("late", MAIN), previous=plan, **rotation)
         states = self.frame(plan, 111.0)
-        self.assertEqual([state.rotation._from is not None for state in states], [True, True, True, False])
-        self.assertEqual(states[3].visualizer.theme.get_color(0.7), get_theme("warm").get_color(0.7))
+        self.assertEqual([state.rotation._from is not None for state in states], [True, True, True, True, False])
+        self.assertEqual(states[4].visualizer.theme.get_color(0.7), get_theme("warm").get_color(0.7))
         states = self.frame(plan, 113.0)
         warm = shared("warm")
         for state, part in zip(states, (*PART_NAMES, MAIN)):
@@ -253,7 +254,7 @@ class DocumentTests(unittest.TestCase):
             ({**good, "more": 1}, "structure.colors"),
             ({**good, "theme": "nope"}, "structure.colors.theme"),
             ({**good, "theme": MAIN}, "structure.colors.theme"),
-            ({**good, "scheme": "triad"}, "structure.colors.scheme"),
+            ({**good, "scheme": "square"}, "structure.colors.scheme"),
             ({**good, "scheme": []}, "structure.colors.scheme"),
             ({**good, "rotation_themes": [ACCENT]}, "structure.colors.rotation_themes"),
             ({**good, "rotation_seconds": 1}, "structure.colors.rotation_seconds"),

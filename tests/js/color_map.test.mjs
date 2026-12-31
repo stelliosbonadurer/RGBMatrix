@@ -1,0 +1,115 @@
+// The Color Driver's own copy of the color map (programs/color_map.js), held to what
+// themes/color_map.py gives, and the documents the page sends.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import * as map from '../../matrix_controller/static/js/programs/color_map.js';
+
+const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url)));
+const vectors = read('../fixtures/color_map_vectors.json');
+const {structure} = read('../../matrix_controller/static/fft_catalog.json');
+
+const point = (hue, strength = 1, light = 1) => ({hue, strength, light});
+const look = changes => ({points: [point(250)], top: 'same', top_distance: 50, scheme: 'neighbors', distance: 50,
+  complement: false, angles: [-50, 50, 180], ...changes});
+const near = (value, expected, by, message) => assert.ok(Math.abs(value - expected) <= by, `${message}: ${value} for ${expected}`);
+
+test('the wheel has the panel\'s colors', () => {
+  for (const [hue, strength, light, expected] of vectors.colors) {
+    map.colorAt(hue, strength, light).forEach((channel, index) => near(channel, expected[index], 1, `${hue} ${strength} ${light}`));
+  }
+});
+
+test('a point and the turns move on the page as they do on the panel', () => {
+  const move = {from: point(10, 0.2, 0.5), to: point(190), seconds: 4};
+  for (const [way, now, expected] of vectors.moves) {
+    const {at, shown} = map.moveAt({...move, way}, now);
+    [at.hue, at.strength, at.light, shown].forEach((value, index) => near(value, expected[index], 1e-5, `${way} ${now}`));
+  }
+  assert.deepEqual(map.moveAt({from: [0, 10], to: [10, 30], seconds: 2, way: 'around'}, 1), {at: [5, 20], shown: 1});
+  assert.deepEqual(map.moveAt({from: [0], to: [9], seconds: 0, way: 'cut'}, 0), {at: [9], shown: 1});
+});
+
+test('the schemes put the parts and the top where the panel does', () => {
+  for (const [scheme, distance, complement, angles, expected] of vectors.schemes) {
+    assert.deepEqual(map.turnsOf({scheme, distance, complement, angles}), expected);
+  }
+  for (const [top, distance, expected] of vectors.tops) {
+    assert.equal(map.topAngle(look({top, top_distance: distance})), expected);
+  }
+  assert.deepEqual(new Set(vectors.schemes.map(([scheme]) => scheme)), new Set(map.SCHEMES.map(([name]) => name)));
+});
+
+test('places on the ring and the disc are the inverse of their colors', () => {
+  for (const hue of [0, 29, 90, 250, 359]) {
+    const {x, y} = map.placeOnRing(hue);
+    assert.equal(map.hueAt(x * 7, y * 7), hue);
+  }
+  assert.ok(map.placeOnRing(29).y < -0.99); // red at the top
+  assert.ok(map.placeOnRing(110).x > 0.9); // yellow at the right
+  for (const strength of [0, 0.3, 1]) {
+    for (const light of [0.4, 0.7, 1]) {
+      const {x, y} = map.placeOnDisc({strength, light});
+      assert.ok(Math.hypot(x, y) <= 1 + 1e-9);
+      assert.deepEqual(map.shadeAt(x, y), {strength, light});
+    }
+  }
+  assert.deepEqual(map.shadeAt(5, -5), {strength: 1, light: 1}); // a drag past the rim
+});
+
+test('a dragged handle ends under the finger, or turns everything with it', () => {
+  const hueOf = (result, handle) => (handle === 'bottom' ? result.points[0].hue : handle === 'top' ? map.topPoint(result).hue
+    : map.wrap(map.middleHue(result) + map.turnsOf(result)[map.PARTS.indexOf(handle)]));
+  const apart = (one, other) => Math.abs(map.turn(one - other));
+  for (const [scheme] of map.SCHEMES) {
+    for (const [top] of map.TOPS) {
+      for (const complement of [false, true]) {
+        const start = map.withTop(look({scheme, complement}), top);
+        for (const handle of ['bottom', ...(top === 'same' ? [] : ['top']), ...map.partHues(start).map(([name]) => name)]) {
+          for (const by of [-12, 7, 25]) {
+            const result = map.dragged(start, handle, hueOf(start, handle) + by);
+            assert.ok(apart(hueOf(result, handle), hueOf(start, handle) + by) <= 1, `${scheme} ${top} ${handle} ${by}`);
+            assert.equal(result.scheme, scheme);
+          }
+        }
+      }
+    }
+  }
+  assert.equal(map.dragged(look(), 'accent', 253).distance, 10); // not onto Main
+  assert.equal(map.dragged(look(), 'accent', 200).distance, -50); // the other side mirrors it
+});
+
+test('free starts from the last scheme with no dot on another, and going back drops the top\'s point', () => {
+  assert.deepEqual(map.withScheme(look({scheme: 'tetrad', distance: 30}), 'free').angles, [30, -180, -150]);
+  assert.deepEqual(map.withScheme(look(), 'free').angles, [-50, 50, -180]);
+  assert.deepEqual(map.withScheme(look({scheme: 'family'}), 'free').angles, [-50, 50, 180]);
+  const free = map.withTop(look({top: 'opposite'}), 'free');
+  assert.deepEqual(free.points, [point(250), point(70)]);
+  assert.deepEqual(map.withTop(look(), 'free').points[1].hue, 300);
+  assert.equal(map.withTop(free, 'free'), free);
+  assert.deepEqual(map.withTop(free, 'triad').points, [point(250)]);
+  assert.deepEqual(map.withShade(free, 1, {strength: 0.5}).points, [point(250), point(70, 0.5)]);
+  assert.deepEqual(map.withShade(look(), 1, {light: 0.5}).points, [point(250, 1, 0.5)]);
+});
+
+test('names say the hue, the strength, and the light', () => {
+  assert.equal(map.nameOf(point(630)), 'blue');
+  assert.equal(map.nameOf(point(55, 0.3)), 'soft orange');
+  assert.equal(map.nameOf(point(55, 0.3, 0.5)), 'deep soft orange');
+  assert.equal(map.nameOf(point(55, 0)), 'near white');
+  assert.equal(map.describe(look({top: 'opposite', scheme: 'triad'})), 'blue to orange · Triad');
+});
+
+test('only a visible bars layer can take a part, and the document changes just that', () => {
+  const bars = structure.layers[0];
+  const running = {...structure, layers: [bars, {...bars, layer_id: 'b', visible: false},
+    {...bars, layer_id: 'c', layer_type: 'clock', settings: {}}]};
+  assert.deepEqual(map.partLayers(running), [{index: 0, name: bars.layer_id, theme: bars.settings.theme}]);
+  const document = map.changedDocument(running, {layer: 0, theme: 'display_main'});
+  assert.deepEqual(Object.keys(document).sort(), ['colors', 'layers', 'output_backend']);
+  assert.equal(document.layers[0].settings.theme, 'display_main');
+  assert.equal(document.layers[1].settings.theme, bars.settings.theme);
+  assert.deepEqual(document.colors, structure.colors);
+  assert.equal(bars.settings.theme === 'display_main', false);
+  assert.deepEqual(map.changedDocument(running, {colors: {source: 'map'}}).colors, {...structure.colors, source: 'map'});
+});

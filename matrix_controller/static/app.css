@@ -1399,3 +1399,45 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .ca-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .ca-color-row { display: flex; align-items: center; gap: 8px; }
 .ca-color { width: 44px; height: 36px; padding: 2px; border-radius: 6px; flex: none; }
+
+/* ---- Color Driver (ADR-0016) ------------------------------------------------------------- */
+
+.wheel-box { position: relative; width: min(100%, 340px); margin: 8px auto; }
+.wheel-box canvas { display: block; width: 100%; touch-action: none; cursor: crosshair; }
+.wheel-box svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.wheel-box circle { stroke: #fff; stroke-width: 3; paint-order: stroke; }
+.wheel-box text { fill: #000; font-size: 12px; font-weight: 800; text-anchor: middle; }
+.wheel-box .on-dark { fill: #fff; }
+.mark-now, .mark-part { filter: drop-shadow(0 0 2px #000); }
+.wheel-box .mark-part circle { stroke-width: 2; }
+.wheel-box .mark-part text { font-size: 10px; }
+.wheel-box .mark-running circle { stroke-width: 1.5; opacity: 0.75; }
+.wheel-box line { stroke: rgb(255 255 255 / 35%); stroke-width: 1.5; }
+.driver-wide { width: 100%; margin-top: 12px; }
+.driver-now { min-height: 1.45em; font-weight: 650; }
+.driver-hint { text-align: center; }
+.driver-slider input { width: 100%; min-height: 32px; accent-color: var(--cyan); }
+.driver-choice { margin: 16px 0 0; padding: 0; border: 0; min-width: 0; }
+.dials { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 8px; }
+.dial { position: relative; display: grid; justify-items: center; gap: 4px; padding: 6px 0; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 11px; cursor: pointer; }
+.dial input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.dial svg { width: 34px; height: 34px; }
+.dial svg circle { fill: currentColor; }
+.dial svg .rim { fill: none; stroke: currentColor; opacity: 0.35; }
+.dial svg line { stroke: currentColor; stroke-width: 2; }
+.dial:has(input:checked) { border-color: var(--cyan); color: var(--cyan); }
+.dial:has(input:focus-visible) { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.driver-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-top: 6px; font-weight: 650; }
+.driver-which { display: flex; gap: 20px; margin-top: 8px; font-weight: 650; }
+.driver-which label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.driver-which input { width: 20px; height: 20px; accent-color: var(--cyan); }
+.driver-fine { margin: 14px 0; }
+.driver-fine summary { min-height: 44px; display: flex; align-items: center; color: var(--cyan); font-weight: 650; cursor: pointer; }
+.driver-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 6px; }
+.driver-previews { display: grid; grid-template-columns: max-content 1fr; align-items: center; gap: 6px 12px; margin: 10px 0; color: var(--muted); font-size: 13px; }
+.driver-previews i { height: 18px; border-radius: 5px; }
+.driver-go { position: sticky; bottom: 10px; z-index: 5; display: grid; grid-template-columns: max-content 1fr; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: #10141f; }
+.driver-save { display: flex; gap: 8px; }
+.driver-save input { flex: 1; min-width: 0; }
+.driver-help { margin-bottom: 12px; }
+.driver-link { display: inline-block; margin: 6px 0; }

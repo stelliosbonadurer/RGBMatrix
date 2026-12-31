@@ -30,7 +30,8 @@ ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "matrix_controller" / "static"
 FIXTURE = ROOT / "tests" / "fixtures" / "cli_flag_vectors.json"
 JS_TESTS = ROOT / "tests" / "js"
-PAGES = ("home.html", "program.html", "telemetry.html", "fft_library.html", "network_watch.html")
+PAGES = ("home.html", "program.html", "telemetry.html", "fft_library.html", "color_driver.html",
+         "network_watch.html")
 
 # Values beyond each parameter's default that exercise every cli_arguments rule:
 # both boolean forms, a fixed true value, Python float formatting, and strings
@@ -115,7 +116,7 @@ class PageAssetTests(unittest.TestCase):
         self.assertEqual(
             on_disk - routed,
             {"home.html", "program.html", "setup.html", "telemetry.html", "fft_library.html",
-             "network_watch.html"},
+             "color_driver.html", "network_watch.html"},
         )
         self.assertEqual(routed - on_disk, set())
         for route, (filename, _content_type) in STATIC_ASSETS.items():

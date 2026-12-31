@@ -707,7 +707,7 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
         )
         # The one that names what hides it: the display's own colors.
         self.assertEqual(conditional.pop("rotation_enabled")["except"],
-                         ["display_main", "display_support", "display_accent"])
+                         ["display_main", "display_support", "display_accent", "display_accent2"])
         for name, condition in conditional.items():
             with self.subTest(field=name):
                 self.assertEqual(set(condition) - {"or"}, {"field", "values"})

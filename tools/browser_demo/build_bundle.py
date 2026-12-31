@@ -45,6 +45,7 @@ JS_RULES = (
     ("'/programs/'", f"'{TOKEN}programs/'"),
     ("`/programs/", f"`{TOKEN}programs/"),
     ("'/fft-library'", f"'{TOKEN}fft-library'"),
+    ("'/color-driver'", f"'{TOKEN}color-driver'"),
     ("'/static/", f"'{TOKEN}static/"),
 )
 # Left absolute on purpose: the service worker answers /api/v1 from the controller.

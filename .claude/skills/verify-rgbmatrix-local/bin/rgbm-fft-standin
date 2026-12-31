@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Run one journey against a running Music FFT, which the Mac can't start by itself.
+
+    bin/rgbm-fft-standin journeys/fft-color-driver.mjs --name fft-color-driver
+
+The page, its HTTP routes, and the FFT's structure, steering, and drawing plan are the real
+code; a loop here prepares frames on made-up sound. The supervisor, the microphone, and the
+panel are stood in for. It starts, drives, and stops its own server, on its own port, with
+an empty store; the evidence goes under artifacts/ like any other run's.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from datetime import datetime
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+SKILL = Path(__file__).resolve().parent.parent
+ROOT = SKILL.parents[2]
+PYTHON = ROOT / ".venv" / "bin" / "python"
+if Path(sys.prefix).resolve() != (ROOT / ".venv").resolve():
+    os.execv(PYTHON, [str(PYTHON), *([__file__] + sys.argv[1:])])
+sys.path[:0] = [str(ROOT), str(ROOT / "my_programs" / "fft_program")]
+
+import numpy as np  # noqa: E402
+
+from tests.test_fft_music_automata import _Runtime  # noqa: E402  (stands in for sounddevice)
+from core.layer_plan import ActiveLayerPlan  # noqa: E402
+from core.layer_types import PRODUCTION_LAYER_TYPES  # noqa: E402
+from core.layer_plan import compile_layer_plan  # noqa: E402
+from core.runtime_graph import compile_runtime_graph  # noqa: E402
+from matrix_controller.pairing import PairingManager  # noqa: E402
+from matrix_controller.presets import PresetStore  # noqa: E402
+from matrix_controller.runtime_transport import FrameBoundaryRuntimeBridge, RuntimeUnavailable  # noqa: E402
+from matrix_controller.web_service import build_handler, validate_launch_structure  # noqa: E402
+from runtime_control import FftRuntimeController  # noqa: E402
+from structural_control import PreparedStructuralPlan, StructuralRuntimeCoordinator  # noqa: E402
+
+RUN_ID = 1
+
+
+class Standin:
+    """The FFT and, for the web service, the supervisor that runs it."""
+
+    def __init__(self) -> None:
+        self.runtime = runtime = _Runtime()
+        runtime.clock = time.monotonic
+        self.active = ActiveLayerPlan(runtime.commit([runtime.bars]))
+        self.running = True
+        self.done = threading.Event()
+        self.coordinator = StructuralRuntimeCoordinator(
+            controller=FftRuntimeController(run_id=str(RUN_ID)), active_plan=self.active,
+            initial_definition=runtime.definition, capabilities=runtime.capabilities,
+            compile_definition=self.compile, bridge=FrameBoundaryRuntimeBridge())
+
+    def compile(self, definition) -> PreparedStructuralPlan:
+        runtime = self.runtime
+        prepared = runtime.registry.begin_projection_prepare()
+        try:
+            plan = compile_layer_plan(
+                compile_runtime_graph(definition, runtime.capabilities), runtime.registry,
+                PRODUCTION_LAYER_TYPES, settings=runtime.settings, width=64, height=64)
+        except BaseException:
+            prepared.rollback()
+            raise
+        return PreparedStructuralPlan(plan=plan, commit=prepared.commit, rollback=prepared.rollback)
+
+    def render(self) -> None:
+        random = np.random.default_rng(1)
+        while not self.done.wait(1 / 60):
+            self.coordinator.process_pending()
+            self.runtime.feed(random.standard_normal(512) * 0.1)
+            self.active.begin_frame().prepare_frame()
+
+    def ask(self, operation, payload, run_id):
+        if not self.running or run_id is not None and str(run_id) != str(RUN_ID):
+            raise RuntimeUnavailable("no visualization is currently running")
+        return self.coordinator.handle_runtime_operation(operation, payload)
+
+    def status(self) -> dict:
+        return {"state": "running", "visualization_id": "fft", "run_id": RUN_ID, "parameters": {}}
+
+    def runtime_snapshot(self, *, run_id=None):
+        return self.ask("snapshot", {}, run_id)
+
+    def runtime_command(self, command, *, run_id=None, expected_revision=None):
+        return self.ask("command", {"command": command, "expected_revision": expected_revision}, run_id)
+
+    def runtime_colors(self, command=None, *, run_id=None):
+        return self.ask("colors", {"command": command}, run_id)
+
+
+def main() -> int:
+    if len(sys.argv) != 4 or sys.argv[2] != "--name":
+        print(__doc__, file=sys.stderr)
+        return 2
+    standin = Standin()
+    run_id = datetime.now().strftime("%Y%m%d-%H%M%S") + "-standin"
+    evidence = SKILL / "artifacts" / run_id
+    with tempfile.TemporaryDirectory() as home:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), build_handler(
+            standin, api_token=None, pairing_manager=PairingManager("000000"), require_pairing=False,
+            preset_store=PresetStore(Path(home) / "presets.json", validate_structure=validate_launch_structure)))
+        run_root = Path(home) / "runs" / run_id
+        run_root.mkdir(parents=True)
+        evidence.mkdir(parents=True)
+        (run_root / "run.json").write_text(json.dumps({
+            "run_id": run_id, "base_url": f"http://127.0.0.1:{server.server_address[1]}",
+            "evidence_dir": str(evidence), "source": "stand-in FFT, see bin/rgbm-fft-standin"}))
+        threads = [threading.Thread(target=target, daemon=True) for target in (server.serve_forever, standin.render)]
+        for thread in threads:
+            thread.start()
+        server.RequestHandlerClass.log_message = lambda *_args: None
+        try:
+            return subprocess.run(
+                [str(SKILL / "bin" / "rgbm-browser"), "journey", sys.argv[1], "--name", sys.argv[3], "--run", run_id],
+                env={**os.environ, "RGBM_VERIFY_HOME": home}, check=False).returncode
+        finally:
+            standin.done.set()
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

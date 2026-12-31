@@ -48,6 +48,8 @@ LEVELS_OPERATION = "levels"
 LEVELS_TIMEOUT_SECONDS = 0.5
 # The saved Song recognition switch, given to a running FFT (ADR-0011).
 SONG_RECOGNITION_OPERATION = "song_recognition"
+# Steers a running FFT's color map, or only reads where its points are (ADR-0016).
+COLORS_OPERATION = "colors"
 # A whole FFT structure can compile up to 16 distinct projection plans before
 # the child replies. Calibrate all commonly makes those projections distinct by
 # giving every layer its own floor curve, so it needs more than the generic 1 s
@@ -438,6 +440,26 @@ class VisualizationSupervisor:
                 raise RuntimeNotReady("visualization runtime control is not ready")
             return self._runtime_request(
                 SONG_RECOGNITION_OPERATION, {"enabled": enabled}, run_id=run_id,
+                timeout=LEVELS_TIMEOUT_SECONDS,
+            )
+
+    def runtime_colors(
+        self, command: Any = None, *, run_id: int | str | None = None
+    ) -> Any:
+        """Send one steering command for the color map, or None, and read its points.
+
+        Raises :class:`RuntimeNotReady` at once while the child hasn't connected, like
+        :meth:`runtime_levels`: the Color Driver page polls this.
+        """
+
+        with self._lock:
+            self._reconcile_locked()
+            self._require_runtime_run_locked(run_id)
+            runtime_control = self._runtime_control
+            if runtime_control is None or not runtime_control.ready():
+                raise RuntimeNotReady("visualization runtime control is not ready")
+            return self._runtime_request(
+                COLORS_OPERATION, {"command": command}, run_id=run_id,
                 timeout=LEVELS_TIMEOUT_SECONDS,
             )
 

@@ -22,6 +22,7 @@ import threading
 import time
 from typing import Any
 
+from color_steering import Steering, SteeringReport, apply_steering, parse_steering
 from core.analyzer_registry import STANDARD_ANALYZER_TYPE
 from core.layer_plan import (
     LayerPlanCompilationError,
@@ -446,6 +447,7 @@ class StructuralRuntimeCoordinator:
         capability_data["actions"] = [STRUCTURE_SET_ACTION]
         self._capability_data = capability_data
         controller.bind_structure_snapshot(self.structure_snapshot)
+        self._steering_report = SteeringReport()
 
     # ------------------------------------------------------------------
     # Snapshot and launch
@@ -587,6 +589,21 @@ class StructuralRuntimeCoordinator:
         finder.allow(enabled)
         return {"state": finder.status()}
 
+    def _colors(self, payload: Any) -> dict[str, object]:
+        """Steer the color map, when a command comes with it, and say where its colors are.
+
+        Only the checked command goes to the render thread, which owns the points: a plan
+        being swapped in takes them over there, so none is lost between two plans.
+        """
+
+        command = payload.get("command") if isinstance(payload, Mapping) else None
+        steering = Steering(None) if command is None else parse_steering(command)
+        if steering.steer is not None:
+            self._bridge.handle("colors.steer", steering.steer)
+        # With the revision, a page knows when to read the whole snapshot again.
+        return {"run_id": self._controller.run_id, "revision": self._controller.revision,
+                **self._steering_report.of(self._active_plan.active.colors, steering.preview)}
+
     def handle_runtime_operation(self, operation: str, payload: Any) -> Any:
         """Run structural compilation here; bridge ordinary work to rendering."""
 
@@ -600,6 +617,8 @@ class StructuralRuntimeCoordinator:
             return self._levels(payload)
         if operation == "song_recognition":
             return self._song_recognition(payload)
+        if operation == "colors":
+            return self._colors(payload)
         if operation != "command" or not isinstance(payload, Mapping):
             return self._bridge.handle(operation, payload)
         command = payload.get("command")
@@ -722,6 +741,8 @@ class StructuralRuntimeCoordinator:
             )
         if operation == "structure.activate":
             return self._activate(payload)
+        if operation == "colors.steer":
+            return apply_steering(self._active_plan.active.colors, payload)
         return self._controller.handle_runtime_operation(operation, payload)
 
     def _activate(self, envelope: _ActivationEnvelope) -> int:

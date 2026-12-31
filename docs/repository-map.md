@@ -86,7 +86,9 @@ my_programs/fft_program/
 │   ├── color_stops.py      data-driven color-stop theme type (lookup table per instance)
 │   ├── palettes.py         color-stop built-ins: six vice_* and five Default themes
 │   ├── rotation.py         theme rotation, a layer's or the shared one: when it changes, and the fade
-│   ├── parts.py            the shared colors' support and accent, worked out from one theme
+│   ├── parts.py            the shared colors' support and accents, worked out from one theme
+│   ├── harmony.py          the schemes: where the parts' hues and the bars' top color lie
+│   ├── color_map.py        the color map: its look, how it moves, and the theme it gives
 │   ├── oklab.py            OKLab colors without NumPy
 │   ├── custom.py           custom my_* themes from the program config file (parser + loader)
 │   └── registry.py         name-to-theme registry (new instance per lookup)
@@ -129,6 +131,7 @@ matrix_controller/
     ├── home.html               now playing, program list, shared matrix settings
     ├── program.html            one page for every program (/programs/<id>)
     ├── telemetry.html          read-only FPS-period history (/telemetry)
+    ├── color_driver.html      Color Driver: steer the shared colors (/color-driver)
     ├── fft_library.html        FFT Library: scenes, saved layers, themes (/fft-library)
     ├── network_watch.html      devices on the network, panel display controls (/network-watcher)
     ├── app.css                 the one stylesheet

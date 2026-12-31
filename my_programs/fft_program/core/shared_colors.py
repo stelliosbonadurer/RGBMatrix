@@ -7,18 +7,21 @@ same settings here as inside one layer, so their fields and checks are here for 
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+import time
 from typing import Any
 
 from core.setting_checks import LayerSettingsError, exact_fields, number_setting
 from themes import get_theme, list_themes
 from themes.album import AlbumTheme
 from themes.base import BaseTheme
+from themes.color_map import LIGHT_MIN, ColorMap, Look, MapTheme, carried_over
 from themes.gradients import DynamicLateralGradientTheme
-from themes.notes import NotesTheme
-from themes.parts import (
-    ACCENT, MAIN, NEIGHBORS, PART_NAMES, SCHEMES, SUPPORT, AccentPart, PartSource, SupportPart,
+from themes.harmony import (
+    ANGLES, DISTANCE, DISTANCE_MAX, FREE, NEIGHBORS, SAME, SCHEMES, TETRAD, TOPS, TRIAD, Harmony,
 )
+from themes.notes import NotesTheme
+from themes.parts import ACCENT, ACCENT2, MAIN, PART_NAMES, SUPPORT, PartSource, part_theme
 from themes.rotation import BY_TIME, ROTATION_CHANGES, RotatingTheme, Rotation
 
 # Theme rotation: the Theme first, then up to this many others, and again.
@@ -114,31 +117,72 @@ def rotation_names(settings: Mapping[str, object]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(names))  # its own Theme may be in the list too
 
 
+FROM_THEME, FROM_MAP = "theme", "map"
+SOURCES = (FROM_THEME, FROM_MAP)
+_WHEN_THEME = {"field": "source", "values": [FROM_THEME]}
+_WITH_DISTANCE = {"field": "scheme", "values": [NEIGHBORS, TRIAD, TETRAD]}
+MAX_POINTS = 2
+
+
 def default_shared_colors() -> dict[str, object]:
     """What the display has when a document names no colors."""
 
     return {
-        "theme": "ocean", "scheme": NEIGHBORS, **ROTATION_DEFAULTS, "rotation_themes": [],
+        "source": FROM_THEME, "theme": "ocean",
+        "points": [{"hue": 250.0, "strength": 1.0, "light": 1.0}],
+        "top": SAME, "top_distance": DISTANCE,
+        "scheme": NEIGHBORS, "distance": DISTANCE, "complement": False, "angles": list(ANGLES),
+        **ROTATION_DEFAULTS, "rotation_themes": [],
     }
 
 
 SHARED_COLOR_NAMES = frozenset(default_shared_colors())
+# What can be steered while the colors come from the map, together a ``Look``.
+LOOK_NAMES = ("points", "top", "top_distance", "scheme", "distance", "complement", "angles")
+_PLACED = ("points", "top", "top_distance", "angles")  # of those, what has no field
 
 
 def shared_colors_descriptor() -> dict[str, object]:
     """What the page draws the settings from, like a layer type's."""
 
+    rotation = rotation_fields("Move through several themes together: the Theme above first, then the list in order, then again. Every layer with a part changes with it.")
+    rotation[0]["shown_when"] = dict(_WHEN_THEME)
     return {
         "part_themes": list(PART_NAMES),
+        # Not fields: the Color Driver page places them on the map.
+        "placed": {name: default_shared_colors()[name] for name in _PLACED},
         "fields": [
+            {"name": "source", "label": "Colors from", "type": "choice", "choices": list(SOURCES),
+             "default": FROM_THEME,
+             "choice_labels": {"theme": "A theme", "map": "The color map"},
+             "help": "A theme, or a color map that the Color Driver page moves."},
             # The page gives it the choices of a layer's Theme, without the parts.
             {"name": "theme", "label": "Theme", "type": "choice", "default": "ocean",
-             "help": "What layers with the Main part show, exactly. Support and Accent are worked out from it."},
+             "shown_when": dict(_WHEN_THEME),
+             "help": "What layers with the Main part show, exactly. The other parts are worked out from it."},
             {"name": "scheme", "label": "Scheme", "type": "choice", "choices": list(SCHEMES),
              "default": NEIGHBORS,
-             "choice_labels": {"family": "Same family", "neighbors": "Neighbors", "opposite": "Opposite"},
-             "help": "Same family: one hue at other brightnesses. Neighbors: hues close by. Opposite: the accent comes from across the color wheel. Themes with every hue, such as rainbow, have no opposite, so their accent is near white."},
-            *rotation_fields("Move through several themes together: the Theme above first, then the list in order, then again. Every layer with a part changes with it."),
+             "choice_labels": {
+                 "family": "One hue", "neighbors": "Adjacent", "opposite": "Opposite",
+                 "triad": "Triad", "tetrad": "Tetrad", "free": "Free",
+             },
+             "help": "Where the hues of Support and the accents lie on the color wheel, from Main's. Themes with every hue, such as rainbow, have no main hue, so their accents are near white.",
+             "choice_help": {
+                 "family": "Main's own hue, and pale accents.",
+                 "neighbors": "Support on one side of Main and Accent on the other.",
+                 "opposite": "The accents from across the wheel.",
+                 "triad": "Support and Accent on either side of the opposite.",
+                 "tetrad": "Two pairs of opposites, so all four parts differ.",
+                 "free": "Each part where the Color Driver page put it.",
+             }},
+            {"name": "distance", "label": "Distance (°)", "type": "number",
+             "min": -DISTANCE_MAX, "max": DISTANCE_MAX, "default": DISTANCE,
+             "shown_when": dict(_WITH_DISTANCE),
+             "help": "How far apart the scheme's hues lie. Below 0 the scheme is mirrored."},
+            {"name": "complement", "label": "Add the opposite", "type": "boolean", "default": False,
+             "shown_when": {"field": "scheme", "values": [NEIGHBORS, TRIAD]},
+             "help": "Accent 2 takes the hue across the wheel from Main. Off, it is the same as Accent."},
+            *rotation,
         ],
     }
 
@@ -150,30 +194,102 @@ def normalize_shared_colors(value: Mapping[str, object]) -> dict[str, object]:
         raise LayerSettingsError("colors must be an object")
     exact_fields(value, SHARED_COLOR_NAMES, "colors")
     settings = dict(value)
+    if not isinstance(settings["source"], str) or settings["source"] not in SOURCES:
+        raise LayerSettingsError("source must be one of " + ", ".join(SOURCES), field="source")
     theme = settings["theme"]
     if not isinstance(theme, str) or theme not in list_themes():
         raise LayerSettingsError("theme is not registered", field="theme")
     if theme in PART_NAMES:
         raise LayerSettingsError("the shared colors can't come from themselves", field="theme")
-    if not isinstance(settings["scheme"], str) or settings["scheme"] not in SCHEMES:
-        raise LayerSettingsError("scheme must be one of " + ", ".join(SCHEMES), field="scheme")
+    check_look(settings)
     check_rotation(settings)
     return settings
+
+
+def check_look(settings: dict[str, object]) -> None:
+    """Check what a ``Look`` is made of and make its numbers floats, in place."""
+
+    for name, choices in (("top", TOPS), ("scheme", SCHEMES)):
+        if not isinstance(settings[name], str) or settings[name] not in choices:
+            raise LayerSettingsError(f"{name} must be one of " + ", ".join(choices), field=name)
+    settings["points"] = _points(settings["points"])
+    if (len(settings["points"]) == MAX_POINTS) != (settings["top"] == FREE):  # type: ignore[arg-type]
+        raise LayerSettingsError("points must be two when top is free, or else one", field="points")
+    for name in ("distance", "top_distance"):
+        settings[name] = number_setting(settings, name, -DISTANCE_MAX, DISTANCE_MAX)
+    if not isinstance(settings["complement"], bool):
+        raise LayerSettingsError("complement must be a boolean", field="complement")
+    angles = settings["angles"]
+    if not isinstance(angles, list) or len(angles) != len(ANGLES):
+        raise LayerSettingsError(f"angles must be a list of {len(ANGLES)} numbers", field="angles")
+    settings["angles"] = [number_setting({"angles": angle}, "angles", -180.0, 180.0) for angle in angles]
+
+
+def harmony_of(settings: Mapping[str, Any]) -> Harmony:
+    return Harmony(settings["scheme"], settings["distance"], settings["complement"],
+                   tuple(settings["angles"]))  # type: ignore[arg-type]
+
+
+def look_of(settings: Mapping[str, Any]) -> Look:
+    points = tuple((point["hue"], point["strength"], point["light"]) for point in settings["points"])
+    return Look(points, settings["top"], settings["top_distance"], harmony_of(settings))
+
+
+def look_settings(look: Look) -> dict[str, object]:
+    """The other way round, for a report."""
+
+    harmony = look.harmony
+    return {"points": [point_report(point) for point in look.points], "top": look.top,
+            "top_distance": look.top_distance, "scheme": harmony.scheme, "distance": harmony.distance,
+            "complement": harmony.complement, "angles": list(harmony.angles)}
+
+
+def point_report(point: Sequence[float]) -> dict[str, float]:
+    return {"hue": round(point[0], 2), "strength": round(point[1], 4), "light": round(point[2], 4)}
+
+
+def _points(value: object) -> list[dict[str, float]]:
+    """The bottom's point, and the top's when it has its own."""
+
+    if not isinstance(value, list) or not 1 <= len(value) <= MAX_POINTS:
+        raise LayerSettingsError(f"points must be a list of 1 to {MAX_POINTS} points", field="points")
+    points = []
+    for point in value:
+        if not isinstance(point, Mapping):
+            raise LayerSettingsError("each of the points must be an object", field="points")
+        try:
+            points.append(point_settings(point))
+        except LayerSettingsError as exc:
+            raise LayerSettingsError(f"points: {exc}", field="points") from exc
+    return points
+
+
+def point_settings(value: Mapping[str, object]) -> dict[str, float]:
+    exact_fields(value, frozenset({"hue", "strength", "light"}), "point")
+    return {"hue": number_setting(value, "hue", 0.0, 360.0),
+            "strength": number_setting(value, "strength", 0.0, 1.0),
+            "light": number_setting(value, "light", LIGHT_MIN, 1.0)}
 
 
 class SharedColors:
     """One plan's shared colors. Its layers draw from it, so they all change together."""
 
-    def __init__(self, settings: Mapping[str, object]) -> None:
-        self.names = rotation_names(settings)
+    def __init__(
+        self, settings: Mapping[str, object], clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.from_map = settings["source"] == FROM_MAP
+        # There with a theme too, so going to one and back keeps where it was steered.
+        self.map = ColorMap(look_of(settings), clock)
+        self.names = () if self.from_map else rotation_names(settings)
         self.by_song = len(self.names) > 1 and settings["rotation_change"] != BY_TIME
         self._fade_seconds = float(settings["rotation_fade_seconds"])  # type: ignore[arg-type]
         self._rotation = Rotation(
-            self.names, str(settings["rotation_change"]),
+            self.names or ("",), str(settings["rotation_change"]),
             float(settings["rotation_seconds"]), shared=True,  # type: ignore[arg-type]
         )
         self._sources = tuple(
-            PartSource(get_theme(name), str(settings["scheme"])) for name in self.names
+            PartSource(theme, harmony_of(settings)) for theme in (
+                [MapTheme(self.map)] if self.from_map else [get_theme(name) for name in self.names])
         )
         self._album = tuple(s.theme for s in self._sources if isinstance(s.theme, AlbumTheme))
         self._notes = tuple(s.theme for s in self._sources if isinstance(s.theme, NotesTheme))
@@ -183,15 +299,22 @@ class SharedColors:
 
         themes: Sequence[BaseTheme] = [
             self._main(source, brightness) if part == MAIN
-            else (SupportPart if part == SUPPORT else AccentPart)(brightness, source)
+            else part_theme(part, brightness, source)
             for source in self._sources
         ]
         if len(themes) == 1:
             return themes[0]
         return RotatingTheme(themes, self._rotation, self._fade_seconds)
 
+    def adopt(self, previous: "SharedColors") -> None:
+        """Keep what was steered over an edit (its layers keep a rotation)."""
+
+        self.map.state = carried_over(self.map.state.home, previous.map.state, self.map.clock())
+
     @staticmethod
     def _main(source: PartSource, brightness: float) -> BaseTheme:
+        if isinstance(source.theme, MapTheme):
+            return MapTheme(source.theme.source, brightness)
         theme = get_theme(source.theme.name, brightness_boost=brightness)
         if isinstance(theme, DynamicLateralGradientTheme):
             # These start at a random hue, and the layers must show one.
@@ -202,14 +325,29 @@ class SharedColors:
     def update(self, covers: Any, notes: Any, now: float) -> None:
         """Pass a song's and the notes' colors on. Every layer calls it; the first does it."""
 
+        if self.from_map:
+            self.map.look(now)
+            self._sources[0].theme.follow()  # type: ignore[attr-defined]
         for theme in self._album:
             theme.update(covers, now)
         for theme in self._notes:
             theme.update(notes, now)
 
 
+def preview(look: Look) -> dict[str, list[list[int]]]:
+    """Each part's colors, foot to top, once ``look`` has arrived. Any thread may ask."""
+
+    theme = MapTheme(ColorMap(look, lambda: 0.0))
+    source = PartSource(theme, look.harmony)
+    places = [index / 4 for index in range(5)]
+    parts = {"main": theme, "support": part_theme(SUPPORT, 1.0, source),
+             "accent": part_theme(ACCENT, 1.0, source), "accent2": part_theme(ACCENT2, 1.0, source)}
+    return {name: [list(part.get_color(place)) for place in places] for name, part in parts.items()}
+
+
 __all__ = [
-    "ACCENT", "MAX_ROTATION_THEMES", "ROTATION_DEFAULTS", "SHARED_COLOR_NAMES", "SharedColors",
-    "check_rotation", "default_shared_colors", "normalize_shared_colors", "rotation_fields",
-    "rotation_names", "shared_colors_descriptor",
+    "ACCENT", "FROM_MAP", "FROM_THEME", "LOOK_NAMES", "MAX_ROTATION_THEMES", "ROTATION_DEFAULTS",
+    "SHARED_COLOR_NAMES", "SharedColors", "check_look", "check_rotation", "default_shared_colors",
+    "look_of", "look_settings", "normalize_shared_colors", "point_report", "preview",
+    "rotation_fields", "rotation_names", "shared_colors_descriptor",
 ]

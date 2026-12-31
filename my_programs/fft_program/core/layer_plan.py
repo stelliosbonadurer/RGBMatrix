@@ -103,6 +103,7 @@ from themes import get_theme, get_theme_metadata, list_themes
 from themes.album import ALBUM_THEMES, AlbumTheme
 from themes.notes import LIVE_NOTE_THEMES, NotesTheme
 from themes.parts import PART_NAMES, PartTheme
+from themes.color_map import MapTheme
 from themes.rotation import BY_TIME, RotatingTheme, Rotation
 from visualizers.bars_unified import BarsUnifiedVisualizer
 from visualizers.peaks import draw_peaks
@@ -259,6 +260,7 @@ class OrderedLayerPlan:
         "_analyzer_groups",
         "_begin_draw",
         "_blank_smoothed",
+        "_colors",
         "_end_draw",
         "_layers",
         "_output_backend",
@@ -276,6 +278,7 @@ class OrderedLayerPlan:
         analyzer_groups: tuple[_AnalyzerLayerGroup, ...],
         begin_draw: Callable[[Any], None],
         end_draw: Callable[[Any], None],
+        colors: SharedColors | None = None,
         _construction_token: object,
     ) -> None:
         if _construction_token is not _ORDERED_PLAN_CONSTRUCTION_TOKEN:
@@ -286,6 +289,7 @@ class OrderedLayerPlan:
         self._analyzer_groups = analyzer_groups
         self._begin_draw = begin_draw
         self._end_draw = end_draw
+        self._colors = colors
         self._blank_smoothed = np.zeros(0, dtype=np.float32)
         # The first visible layer with bars, chosen once (D-010).
         self._telemetry_bars: SmoothedBars | None = next(
@@ -314,6 +318,12 @@ class OrderedLayerPlan:
     @property
     def layers(self) -> tuple[CompiledLayerRuntime, ...]:
         return self._layers
+
+    @property
+    def colors(self) -> SharedColors | None:
+        """The display's shared colors, which steering moves, whether a layer shows them or not."""
+
+        return self._colors
 
     @property
     def visible_layers(self) -> tuple[CompiledLayerRuntime, ...]:
@@ -377,6 +387,8 @@ class OrderedLayerPlan:
 
         if previous is self:
             return
+        if self._colors is not None and previous._colors is not None:
+            self._colors.adopt(previous._colors)
         old_by_id = {layer.layer_id: layer for layer in previous._layers}
         for layer in self._layers:
             old = old_by_id.get(layer.layer_id)
@@ -453,6 +465,7 @@ def compile_ordered_layer_plan(
     begin_draw: Callable[[Any], None],
     end_draw: Callable[[Any], None] = lambda _canvas: None,
     analyzer_resolver: Callable[[CompiledLayerDefinition], Any] | None = None,
+    colors: SharedColors | None = None,
 ) -> OrderedLayerPlan:
     """Compile direct references, visible order, and analyzer sharing once."""
 
@@ -516,6 +529,7 @@ def compile_ordered_layer_plan(
         analyzer_groups=analyzer_groups,
         begin_draw=begin_draw,
         end_draw=end_draw,
+        colors=colors,
         _construction_token=_ORDERED_PLAN_CONSTRUCTION_TOKEN,
     )
 
@@ -576,7 +590,7 @@ class _CurrentBarsPresentation:
         )
         # The display's colors, when a theme here is one of its parts, and those parts.
         self.shared_colors = shared_colors
-        self.parts = tuple(item for item in used if isinstance(item[0], PartTheme))
+        self.parts = tuple(item for item in used if isinstance(item[0], (PartTheme, MapTheme)))
         # Themes that follow the playing song, and what finds it: both empty without one.
         self.album_themes = tuple(theme for theme, _rotation in used if isinstance(theme, AlbumTheme))
         self.song_finder = song_finder
@@ -1114,6 +1128,7 @@ class LayerBuildContext:
     width: int
     height: int
     clock: Callable[[], float]
+    shared_colors: SharedColors  # for the layers that take a part in them
 
 
 @dataclass(frozen=True, slots=True)
@@ -1335,10 +1350,7 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
     particle_pool = ParticlePool()  # this plan's interacting particles
     note_colors: NoteColors | None = None  # one for all of this plan's layers
 
-    # The display's colors, for the layers that take a part in them.
-    shared_colors = SharedColors(
-        default_shared_colors() if graph.colors is None else thaw_settings(graph.colors)
-    )
+    shared_colors = context.shared_colors
 
     shared_output = None
     if graph.output_backend == PILLOW_BULK_OUTPUT_PATH:
@@ -1530,6 +1542,9 @@ def compile_layer_plan(
                 layer_id=layer.layer_id,
             )
 
+    shared_colors = SharedColors(
+        default_shared_colors() if graph.colors is None else thaw_settings(graph.colors), clock
+    )
     context = LayerBuildContext(
         graph=graph,
         analyzer_registry=analyzer_registry,
@@ -1537,6 +1552,7 @@ def compile_layer_plan(
         width=width,
         height=height,
         clock=clock,
+        shared_colors=shared_colors,
     )
     runtimes = {
         name: entry.build(context)
@@ -1567,6 +1583,7 @@ def compile_layer_plan(
         analyzer_resolver=lambda definition: runtimes[
             definition.layer_type
         ].resolve_analyzer(definition),
+        colors=shared_colors,
     )
 
 

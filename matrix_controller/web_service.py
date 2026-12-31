@@ -86,6 +86,9 @@ FRAME_RATE_HISTORY_PATH = "/api/v1/telemetry/frame-rate-periods"
 # D-016); polled about 4 Hz while a floor graph is open.
 RUNTIME_LEVELS_PATH = "/api/v1/runtime/levels"
 SONG_RECOGNITION_PATH = "/api/v1/song-recognition"
+# The color map's points: GET reads them, POST steers them (ADR-0016).
+RUNTIME_COLORS_PATH = "/api/v1/runtime/colors"
+COLOR_DRIVER_PAGE = "/color-driver"
 # fft-authoring-workflow D-031: the FFT Library's one paired read of saved state.
 FFT_LIBRARY_PATH = "/api/v1/fft-library"
 FFT_LIBRARY_THEMES = ("fft", "themes")
@@ -139,6 +142,7 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/program.js": ("js/program.js", _JAVASCRIPT),
     "/static/js/file_editor.js": ("js/file_editor.js", _JAVASCRIPT),
     "/static/js/fft_editor.js": ("js/fft_editor.js", _JAVASCRIPT),
+    "/static/js/color_driver.js": ("js/color_driver.js", _JAVASCRIPT),
     "/static/js/fft_graph.js": ("js/fft_graph.js", _JAVASCRIPT),
     "/static/js/fft_preset_controls.js": ("js/fft_preset_controls.js", _JAVASCRIPT),
     "/static/js/fft_bluetooth_controls.js": ("js/fft_bluetooth_controls.js", _JAVASCRIPT),
@@ -152,6 +156,7 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/programs/fft_presets.js": ("js/programs/fft_presets.js", _JAVASCRIPT),
     "/static/js/programs/fft_bluetooth.js": ("js/programs/fft_bluetooth.js", _JAVASCRIPT),
     "/static/js/programs/fft_colors.js": ("js/programs/fft_colors.js", _JAVASCRIPT),
+    "/static/js/programs/color_map.js": ("js/programs/color_map.js", _JAVASCRIPT),
     "/static/js/programs/fft_song.js": ("js/programs/fft_song.js", _JAVASCRIPT),
     "/static/js/programs/fft_themes.js": ("js/programs/fft_themes.js", _JAVASCRIPT),
     "/static/js/programs/fft_library.js": ("js/programs/fft_library.js", _JAVASCRIPT),
@@ -509,6 +514,8 @@ def build_handler(
                 self._send_page("telemetry.html")
             elif path == FFT_LIBRARY_PAGE:
                 self._send_page("fft_library.html")
+            elif path == COLOR_DRIVER_PAGE:
+                self._send_page("color_driver.html")
             elif path in {"/network-watcher", "/programs/network_watcher"}:
                 self._send_page("network_watch.html")
             elif path == "/programs/network_watcher/display":
@@ -596,6 +603,11 @@ def build_handler(
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
                 else:
                     self._handle_runtime_levels(request_target.query)
+            elif path == RUNTIME_COLORS_PATH:
+                if not self._is_control_authorized():
+                    self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
+                else:
+                    self._handle_runtime_colors(None)
             elif path == SONG_RECOGNITION_PATH:
                 if not self._is_control_authorized():
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
@@ -651,6 +663,7 @@ def build_handler(
                             "GET /",
                             "GET /programs/{visualization_id}",
                             f"GET {FFT_LIBRARY_PAGE}",
+                            f"GET {COLOR_DRIVER_PAGE}",
                             "GET /api/v1/visualizations",
                             "GET /api/v1/status",
                             "GET /api/v1/network-watcher",
@@ -661,8 +674,10 @@ def build_handler(
                             "GET /api/v1/programs/{visualization_id}/files/{name}",
                             "GET /api/v1/runtime",
                             "GET /api/v1/runtime/levels",
+                            f"GET {RUNTIME_COLORS_PATH}",
                             "GET /api/v1/song-recognition",
                             "POST /api/v1/runtime/actions",
+                            f"POST {RUNTIME_COLORS_PATH}",
                             "GET /api/v1/presets",
                             "GET /api/v1/presets/{preset_id}",
                             "GET /api/v1/fft-library",
@@ -787,6 +802,14 @@ def build_handler(
                 if path == "/api/v1/runtime/actions":
                     command = _parse_runtime_action(self._read_json_object())
                     self._handle_runtime_command(command)
+                    return
+
+                if path == RUNTIME_COLORS_PATH:
+                    payload = self._read_json_object()
+                    self._validate_exact_fields(payload, {"run_id", "command"})
+                    if type(payload["run_id"]) not in (int, str) or not isinstance(payload["command"], dict):
+                        raise ValidationError("expected a run_id and a command object")
+                    self._handle_runtime_colors(payload)
                     return
 
                 if path == "/api/v1/network-watcher/actions":
@@ -1235,6 +1258,28 @@ def build_handler(
                 result = method(layer_id, run_id=run_id)
                 if not isinstance(result, dict):
                     raise RuntimeError("runtime levels must be a JSON object")
+                self._send_json(HTTPStatus.OK, result)
+            except Exception as exc:
+                status, code, message = _runtime_error_response(exc)
+                body = {"error": message, "code": code}
+                if isinstance(getattr(exc, "path", None), str):
+                    body["path"] = exc.path
+                self._send_json(status, body)
+
+        def _handle_runtime_colors(self, payload: dict[str, Any] | None) -> None:
+            """Steer the running color map, or without a payload only read it."""
+
+            method = getattr(supervisor, "runtime_colors", None)
+            if method is None:
+                self._send_json(
+                    HTTPStatus.NOT_IMPLEMENTED,
+                    {"error": "active visualization has no color map", "code": "unsupported"},
+                )
+                return
+            try:
+                result = method() if payload is None else method(payload["command"], run_id=payload["run_id"])
+                if not isinstance(result, dict):
+                    raise RuntimeError("runtime colors must be a JSON object")
                 self._send_json(HTTPStatus.OK, result)
             except Exception as exc:
                 status, code, message = _runtime_error_response(exc)

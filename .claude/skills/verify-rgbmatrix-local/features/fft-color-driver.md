@@ -1,0 +1,30 @@
+# Color Driver
+
+`/color-driver` steers the shared colors of a running Music FFT: a color wheel with schemes, moved
+at once with small commands (ADR-0016). It needs a running FFT, which the Mac can't start, so
+its journey has its own runner with a stand-in.
+
+## Sub-features
+
+- `driver-source` switches between the theme and the color map. The theme keeps the scheme.
+- `driver-pick` picks on the ring (hue) and the disc (shade), by tap, dragged dot, or the
+  Fine tune sliders. A pick shows in the strips and waits for Transition, or Undo.
+- `driver-scheme` places the parts: One hue, Adjacent, Opposite, Triad, Tetrad, Free, a distance,
+  and the opposite as Accent 2.
+- `driver-top` makes the top of the bars follow the bottom in a scheme, or be free.
+- `driver-live` sends picks while the finger moves.
+- `driver-nudge` moves at once: Warmer, Cooler, Softer, Bolder, Surprise me, Start color.
+- `driver-match` sets each visible bars layer's part.
+- `driver-save` saves the running layers and the steered colors as a scene.
+
+## How to get to it (user POV)
+
+- Music FFT, Display colors section, `Color Driver ›`.
+
+## Driving it
+
+- `bin/rgbm-fft-standin journeys/fft-color-driver.mjs --name fft-color-driver`. It starts and
+  stops its own server. The page, routes, structure, steering, and plan are the real code; the
+  supervisor, microphone, and panel aren't, so it proves nothing about the panel.
+- With nothing running: `bin/rgbm-browser shot /color-driver --name driver-stopped` on a
+  normal run shows a banner and no controls.

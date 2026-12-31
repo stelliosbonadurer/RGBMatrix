@@ -256,11 +256,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   const colorsRow = h('details', {className: 'panel analyzer-row colors-row', hidden: true},
     h('summary', {}, h('span', {className: 'summary-title'}, 'Display colors'), colorsMarker, colorsSummary),
     h('p', {className: 'field-help'}, 'One set of colors for the layers that pick a theme from Display Colors, so they match.'),
-    colorsNote, colorsBox);
+    colorsNote, colorsBox,
+    h('a', {className: 'library-link driver-link', href: '/color-driver'}, 'Color Driver ›'));
+  let placed = {}; // what only the Color Driver page sets, carried along
   const colorFields = new Map(); // setting name -> its field
 
   function buildColors(colors) {
     colorFields.clear();
+    placed = Object.fromEntries(colorRules.placedNames(info).map(name => [name, colors?.[name]]));
     const fields = colors ? colorRules.colorsDescriptor(info).fields : [];
     for (const field of fields) {
       colorFields.set(field.name, createSetting(field, colors[field.name],
@@ -274,7 +277,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   // The colors as typed and their errors, by setting; null without any.
   function readColors() {
     if (!colorFields.size) return {colors: null, errors: {}};
-    const colors = {};
+    const colors = {...placed};
     const errors = {};
     for (const [name, control] of colorFields) {
       const {value, error} = control.read();

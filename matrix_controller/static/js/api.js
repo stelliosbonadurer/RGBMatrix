@@ -79,6 +79,9 @@ export const api = {
     request('GET', `/api/v1/runtime/levels?run_id=${encodeURIComponent(runId)}&layer_id=${encodeURIComponent(layerId)}`),
   runtimeAction: (runId, expectedRevision, action, args) =>
     request('POST', '/api/v1/runtime/actions', {run_id: runId, expected_revision: expectedRevision, action, args}),
+  // The color map's points (ADR-0016): read them, or move them with one command.
+  runtimeColors: () => request('GET', '/api/v1/runtime/colors'),
+  steerColors: (runId, command) => request('POST', '/api/v1/runtime/colors', {run_id: runId, command}),
   // Music FFT presets saved on the Pi (D-063, D-071). Each change carries the
   // revision the page last saw; a newer one answers 409.
   presets: () => request('GET', '/api/v1/presets'),

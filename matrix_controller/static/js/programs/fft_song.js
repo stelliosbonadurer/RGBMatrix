@@ -24,7 +24,7 @@ export function needsSong(layer, info, colors = null) {
   if (layer.layer_type === ALBUM_ART) return true;
   const fields = fft.descriptorFor(info, layer.layer_type)?.fields || [];
   const album = albumThemes(info, layer.layer_type);
-  if (colors && colorRules.takesPart(layer, info) && (album.has(colors.theme) ||
+  if (colors && colors.source !== 'map' && colorRules.takesPart(layer, info) && (album.has(colors.theme) ||
     (colors.rotation_enabled && colors.rotation_themes.length &&
       (colors.rotation_change !== 'time' || colors.rotation_themes.some(name => album.has(name)))))) return true;
   const list = fields.find(field => field.name === themes.THEME_LIST_FIELD);

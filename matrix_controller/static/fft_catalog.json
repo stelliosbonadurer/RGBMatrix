@@ -117,8 +117,25 @@
    "music-signals"
   ],
   "colors": {
+   "source": "theme",
    "theme": "ocean",
+   "points": [
+    {
+     "hue": 250.0,
+     "strength": 1.0,
+     "light": 1.0
+    }
+   ],
+   "top": "same",
+   "top_distance": 50.0,
    "scheme": "neighbors",
+   "distance": 50.0,
+   "complement": false,
+   "angles": [
+    -50.0,
+    50.0,
+    180.0
+   ],
    "rotation_enabled": false,
    "rotation_themes": [],
    "rotation_change": "time",
@@ -329,6 +346,7 @@
          "autumn",
          "blossom",
          "display_accent",
+         "display_accent2",
          "display_main",
          "display_support",
          "dynamic",
@@ -857,6 +875,31 @@
              255,
              205,
              130
+            ]
+           }
+          ],
+          "copy_source": null
+         },
+         {
+          "name": "display_accent2",
+          "description": "Another bright color, in the schemes that have four. In the others it is the accent",
+          "category": "shared",
+          "category_label": "Display Colors",
+          "badge": [
+           {
+            "position": 0.0,
+            "color": [
+             90,
+             210,
+             150
+            ]
+           },
+           {
+            "position": 1.0,
+            "color": [
+             180,
+             240,
+             205
             ]
            }
           ],
@@ -2287,7 +2330,8 @@
          "except": [
           "display_main",
           "display_support",
-          "display_accent"
+          "display_accent",
+          "display_accent2"
          ]
         }
        },
@@ -2915,6 +2959,7 @@
          "autumn",
          "blossom",
          "display_accent",
+         "display_accent2",
          "display_main",
          "display_support",
          "dynamic",
@@ -3671,15 +3716,53 @@
     "part_themes": [
      "display_main",
      "display_support",
-     "display_accent"
+     "display_accent",
+     "display_accent2"
     ],
+    "placed": {
+     "points": [
+      {
+       "hue": 250.0,
+       "strength": 1.0,
+       "light": 1.0
+      }
+     ],
+     "top": "same",
+     "top_distance": 50.0,
+     "angles": [
+      -50.0,
+      50.0,
+      180.0
+     ]
+    },
     "fields": [
+     {
+      "name": "source",
+      "label": "Colors from",
+      "type": "choice",
+      "choices": [
+       "theme",
+       "map"
+      ],
+      "default": "theme",
+      "choice_labels": {
+       "theme": "A theme",
+       "map": "The color map"
+      },
+      "help": "A theme, or a color map that the Color Driver page moves."
+     },
      {
       "name": "theme",
       "label": "Theme",
       "type": "choice",
       "default": "ocean",
-      "help": "What layers with the Main part show, exactly. Support and Accent are worked out from it."
+      "shown_when": {
+       "field": "source",
+       "values": [
+        "theme"
+       ]
+      },
+      "help": "What layers with the Main part show, exactly. The other parts are worked out from it."
      },
      {
       "name": "scheme",
@@ -3688,22 +3771,73 @@
       "choices": [
        "family",
        "neighbors",
-       "opposite"
+       "opposite",
+       "triad",
+       "tetrad",
+       "free"
       ],
       "default": "neighbors",
       "choice_labels": {
-       "family": "Same family",
-       "neighbors": "Neighbors",
-       "opposite": "Opposite"
+       "family": "One hue",
+       "neighbors": "Adjacent",
+       "opposite": "Opposite",
+       "triad": "Triad",
+       "tetrad": "Tetrad",
+       "free": "Free"
       },
-      "help": "Same family: one hue at other brightnesses. Neighbors: hues close by. Opposite: the accent comes from across the color wheel. Themes with every hue, such as rainbow, have no opposite, so their accent is near white."
+      "help": "Where the hues of Support and the accents lie on the color wheel, from Main's. Themes with every hue, such as rainbow, have no main hue, so their accents are near white.",
+      "choice_help": {
+       "family": "Main's own hue, and pale accents.",
+       "neighbors": "Support on one side of Main and Accent on the other.",
+       "opposite": "The accents from across the wheel.",
+       "triad": "Support and Accent on either side of the opposite.",
+       "tetrad": "Two pairs of opposites, so all four parts differ.",
+       "free": "Each part where the Color Driver page put it."
+      }
+     },
+     {
+      "name": "distance",
+      "label": "Distance (\u00b0)",
+      "type": "number",
+      "min": -90.0,
+      "max": 90.0,
+      "default": 50.0,
+      "shown_when": {
+       "field": "scheme",
+       "values": [
+        "neighbors",
+        "triad",
+        "tetrad"
+       ]
+      },
+      "help": "How far apart the scheme's hues lie. Below 0 the scheme is mirrored."
+     },
+     {
+      "name": "complement",
+      "label": "Add the opposite",
+      "type": "boolean",
+      "default": false,
+      "shown_when": {
+       "field": "scheme",
+       "values": [
+        "neighbors",
+        "triad"
+       ]
+      },
+      "help": "Accent 2 takes the hue across the wheel from Main. Off, it is the same as Accent."
      },
      {
       "name": "rotation_enabled",
       "label": "Rotate themes",
       "type": "boolean",
       "default": false,
-      "help": "Move through several themes together: the Theme above first, then the list in order, then again. Every layer with a part changes with it."
+      "help": "Move through several themes together: the Theme above first, then the list in order, then again. Every layer with a part changes with it.",
+      "shown_when": {
+       "field": "source",
+       "values": [
+        "theme"
+       ]
+      }
      },
      {
       "name": "rotation_themes",

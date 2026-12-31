@@ -1,0 +1,132 @@
+"""Steering the color map: the small commands and the report (ADR-0016).
+
+A command moves the colors of the running plan without a new structure, so nothing is
+compiled and no revision changes. The listener thread checks it and turns it into a
+function of the map's state; the render thread only applies that between frames. The
+report is read from the state, which is a value, so no frame waits for it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from typing import Any, NamedTuple
+
+from core.setting_checks import LayerSettingsError, exact_fields, number_setting
+from core.shared_colors import (
+    LOOK_NAMES, SharedColors, check_look, look_of, look_settings, point_report, preview,
+)
+from matrix_controller.runtime_transport import RuntimeControlError
+from themes import color_map
+from themes.color_map import MOVE_SECONDS_MAX, NUDGES, Look, Move, State, WAYS, WHICH
+
+Steer = Callable[[State, float], State]
+
+# Each command's fields beside ``do``.
+COMMANDS: dict[str, frozenset[str]] = {
+    "go": frozenset({"look", "seconds", "way"}),
+    "nudge": frozenset({"point", "kind", "seconds", "way"}),
+    "home": frozenset({"seconds", "way"}),
+    "preview": frozenset({"look"}),
+}
+
+
+class Steering(NamedTuple):
+    steer: Steer | None  # what the render thread does
+    preview: Look | None = None  # what to show the parts' colors of, instead of moving
+
+
+def _refuse(message: str, field: str | None = None) -> RuntimeControlError:
+    return RuntimeControlError("invalid_value", message, path=f"command.{field}" if field else "command")
+
+
+def _look(value: object) -> Look:
+    if not isinstance(value, Mapping):
+        raise _refuse("look must be an object", "look")
+    settings = dict(value)
+    try:
+        exact_fields(settings, frozenset(LOOK_NAMES), "look")
+        check_look(settings)
+    except LayerSettingsError as exc:
+        raise _refuse(str(exc), f"look.{exc.field}" if exc.field else "look") from exc
+    return look_of(settings)
+
+
+def parse_steering(command: object) -> Steering:
+    """Check one command completely; what it returns can't fail."""
+
+    if not isinstance(command, Mapping):
+        raise _refuse("command must be an object")
+    do = command.get("do")
+    if not isinstance(do, str) or do not in COMMANDS:
+        raise _refuse("do must be one of " + ", ".join(COMMANDS), "do")
+    if set(command) != COMMANDS[do] | {"do"}:
+        raise _refuse(f"{do} takes exactly these fields: " + ", ".join(["do", *sorted(COMMANDS[do])]))
+
+    def choice(name: str, choices: tuple[str, ...]) -> Any:
+        value = command.get(name)
+        if name in COMMANDS[do] and (not isinstance(value, str) or value not in choices):
+            raise _refuse(f"{name} must be one of " + ", ".join(choices), name)
+        return value
+
+    def number(name: str, maximum: float) -> float:
+        try:
+            return number_setting(command, name, 0.0, maximum) if name in COMMANDS[do] else 0.0
+        except LayerSettingsError as exc:
+            raise _refuse(str(exc), name) from exc
+
+    which, kind, way = choice("point", WHICH), choice("kind", NUDGES), choice("way", WAYS)
+    seconds = number("seconds", MOVE_SECONDS_MAX)
+    look = _look(command["look"]) if "look" in COMMANDS[do] else None
+    if do == "preview":
+        return Steering(None, look)
+    if do == "go":
+        return Steering(lambda state, now: color_map.go(state, now, look, seconds, way))  # type: ignore[arg-type]
+    if do == "nudge":
+        return Steering(lambda state, now: color_map.nudged(state, now, which, kind, seconds, way))
+    return Steering(lambda state, now: color_map.sent_home(state, now, seconds, way))
+
+
+def apply_steering(colors: SharedColors | None, steer: Steer) -> None:
+    """Move the points. On the render thread, between frames."""
+
+    if colors is None or not colors.from_map:
+        raise _refuse("the shared colors come from a theme, not from the color map")
+    shown = colors.map
+    shown.state = steer(shown.state, shown.clock())
+
+
+def _move(move: Move, now: float, places: Callable[[Any], object]) -> dict[str, Any]:
+    # Hues here may lie outside 0-360: from ``from`` to ``to`` is the way it goes.
+    return {"from": places(move.start), "to": places(move.end), "way": move.way,
+            "seconds": move.seconds, "elapsed": round(move.part(now) * move.seconds, 3)}
+
+
+class SteeringReport:
+    """What a page needs to draw the map. The listener thread's own."""
+
+    def __init__(self) -> None:
+        self._previewed: Look | None = None
+        self._preview: dict[str, Any] = {}
+
+    def of(self, colors: SharedColors | None, look: Look | None = None) -> dict[str, Any]:
+        """``look``: show the parts' colors of this one, not of where the map is going."""
+
+        if colors is None:
+            return {"source": None}
+        state = colors.map.state
+        now = colors.map.clock()
+        look = look or state.look
+        if self._previewed != look:
+            self._previewed, self._preview = look, preview(look)
+        return {
+            "source": "map" if colors.from_map else "theme",
+            "look": look_settings(state.look),
+            "home": look_settings(state.home),
+            "bottom": _move(state.bottom, now, point_report),
+            "top": _move(state.top, now, point_report),
+            "turns": _move(state.turns, now, lambda turns: [round(turn, 2) for turn in turns[:3]]),
+            "preview": self._preview,
+        }
+
+
+__all__ = ["COMMANDS", "Steer", "Steering", "SteeringReport", "apply_steering", "parse_steering"]

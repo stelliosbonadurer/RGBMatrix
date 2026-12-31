@@ -177,6 +177,8 @@ after every attempt, failed ones included, so no server or port is left behind.
   this skill's `.browsers` itself. Journey output goes to
   `artifacts/<run-id>/<name>/` with a `journey.log` (steps, API calls, dialogs,
   console).
+- `bin/rgbm-fft-standin <file.mjs> --name <name>`: one journey against a running FFT, with
+  the supervisor, microphone, and panel stood in for. It starts and stops its own server.
 - `journeys/<feature-id>.mjs`: maintained journeys for mapped features.
 - `features/`: the verification map. Keep it in step with the app.
 

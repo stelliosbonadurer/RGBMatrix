@@ -1,0 +1,310 @@
+"""Colors from points on a color map, and how the points move (ADR-0016).
+
+The map is a wheel of hue (OKLab's, in degrees), with a disc of shades: the strength, from
+near white, 0, to the strongest color the panel has, 1, and the light, down to a deep tone.
+The bars run from the bottom point's color to the top point's. A ``Look`` is all that can be
+chosen: the bottom point, how the top one follows from it (or a point of its own), and the
+scheme that places the parts (``harmony.py``).
+
+A ``State`` is a value: each point's move, and the parts' turns', from where to where, since
+when, and how. Everything shown follows from it and the time, so a steering command only
+replaces it, and any thread may read it. Hues in it aren't wrapped at 360: that says which
+way round the colors between the two points go.
+
+No NumPy here: the web service imports this package.
+"""
+import math
+import random
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
+
+from .base import BaseTheme
+from .color_stops import ColorStop, build_lut
+from .harmony import DISTANCE, FREE, OPPOSITE, SAME, Harmony, Steered, Turns, top_angle, turns_of
+from .live import LUT_SIZE, LiveTheme, RGB, Table
+from .notes import OVERFLOW_WHITE
+from .oklab import Lab, to_lab, to_rgb
+
+Point = Tuple[float, float, float]  # (hue, strength, light)
+
+AROUND, DIP, CUT = "around", "dip", "cut"
+WAYS = (AROUND, DIP, CUT)
+BOTTOM, TOP, BOTH = "bottom", "top", "both"
+WHICH = (BOTTOM, TOP, BOTH)
+WARMER, COOLER, SOFTER, BOLDER, SURPRISE = "warmer", "cooler", "softer", "bolder", "surprise"
+NUDGES = (WARMER, COOLER, SOFTER, BOLDER, SURPRISE)
+MOVE_SECONDS_MAX = 600.0
+
+STEP_SECONDS = 0.05  # between two looks at points that move
+FOOT = 0.6  # lightness at the foot of the bars, of the point's own: about a fifth of the light
+LIGHT_MIN = 0.4  # deeper than this the foot of the bars is about black
+SOFT_LIGHTNESS = 0.9  # without any strength
+DARKEST_RIM = 0.52  # pure blue is darker than this; the panel shows it better a little lighter
+WIDEST = 270.0  # degrees of hue between the two points, at rest
+WARM_HUE, COOL_HUE = 55.0, 245.0  # orange and blue
+HUE_NUDGE, STRENGTH_NUDGE = 25.0, 0.2
+COLORED = 0.3  # a gray point gets this much strength when it is made warmer or cooler
+SURPRISE_APART, SURPRISE_STRENGTH = 90.0, 0.6  # at least
+
+
+def _rim() -> Tuple[Tuple[float, float], ...]:
+    """(lightness, chroma) of the strongest color at each whole degree of hue."""
+    walk: List[Tuple[float, float, float]] = []
+    edges = ((255, None, 0), (None, 255, 0), (0, 255, None), (0, None, 255), (None, 0, 255), (255, 0, None))
+    for edge in edges:
+        for value in range(0, 256, 3):
+            lightness, a, b = to_lab([value if channel is None else channel for channel in edge])
+            walk.append((math.degrees(math.atan2(b, a)) % 360.0, lightness, math.hypot(a, b)))
+    walk.sort()
+    walk = [(walk[-1][0] - 360.0, *walk[-1][1:]), *walk, (walk[0][0] + 360.0, *walk[0][1:])]
+    rim, at = [], 0
+    for degree in range(360):
+        while walk[at + 1][0] < degree:
+            at += 1
+        (h0, l0, c0), (h1, l1, c1) = walk[at], walk[at + 1]
+        part = (degree - h0) / (h1 - h0) if h1 > h0 else 0.0
+        lightness, chroma = l0 + (l1 - l0) * part, c0 + (c1 - c0) * part
+        if lightness < DARKEST_RIM:  # toward white, along the edge of what can be shown
+            chroma *= (1.0 - DARKEST_RIM) / (1.0 - lightness)
+            lightness = DARKEST_RIM
+        rim.append((lightness, chroma))
+    return tuple(rim)
+
+
+RIM = _rim()
+
+
+def color_at(hue: float, strength: float) -> Lab:
+    """The map's color at full light."""
+    turn = hue % 360.0
+    first = int(turn) % 360
+    (l0, c0), (l1, c1) = RIM[first], RIM[(first + 1) % 360]
+    part = turn - int(turn)
+    lightness, chroma = l0 + (l1 - l0) * part, (c0 + (c1 - c0) * part) * strength
+    angle = math.radians(turn)
+    return (SOFT_LIGHTNESS + (lightness - SOFT_LIGHTNESS) * strength,
+            chroma * math.cos(angle), chroma * math.sin(angle))
+
+
+class Move(NamedTuple):
+    """One point's way from ``start`` to ``end``, or the turns'. At rest it has long arrived."""
+
+    start: Any  # a Point or Turns
+    end: Any
+    began: float = 0.0
+    seconds: float = 0.0
+    way: str = CUT
+
+    def part(self, now: float) -> float:
+        return 1.0 if self.seconds <= 0.0 else min(1.0, max(0.0, (now - self.began) / self.seconds))
+
+    def at(self, now: float) -> Tuple[Point, float]:
+        """Where it is, and how much of it shows: in a dip that falls to 0 and rises again."""
+        part = self.part(now)
+        if part >= 1.0:
+            return self.end, 1.0
+        if self.way == DIP:
+            return self.start if part < 0.5 else self.end, abs(1.0 - 2.0 * part)
+        part *= part * (3.0 - 2.0 * part)  # starts and stops softly
+        return tuple(a + (b - a) * part for a, b in zip(self.start, self.end)), 1.0  # type: ignore[return-value]
+
+
+class Look(NamedTuple):
+    """Everything that is chosen, as a document has it."""
+
+    points: Tuple[Point, ...]  # the bottom's, and the top's only when it is free
+    top: str = SAME
+    top_distance: float = DISTANCE
+    harmony: Harmony = Harmony()
+
+
+class State(NamedTuple):
+    bottom: Move
+    top: Move
+    turns: Move
+    look: Look  # where all of it is going, or is
+    home: Look  # the document's
+
+
+def _turn(degrees: float) -> float:
+    """The shortest way round, -180 to 180."""
+    return (degrees + 180.0) % 360.0 - 180.0
+
+
+def _near(one: Sequence[float], other: Sequence[float]) -> bool:
+    return abs(_turn(one[0] - other[0])) < 0.05 and all(
+        abs(a - b) < 0.001 for a, b in zip(one[1:], other[1:]))
+
+
+def _clear(hue: float, other: float, way: str) -> float:
+    """``hue``, or the same a whole turn away: the colors between the two points must not go
+    nearly all the way round the wheel, even if the shortest way there would have them do it."""
+    apart = hue - other
+    return other + _turn(apart) if abs(apart) > (WIDEST if way == AROUND else 180.0) else hue
+
+
+def at_rest(home: Look) -> State:
+    bottom = home.points[0]
+    turn = _turn(home.points[1][0] - bottom[0]) if home.top == FREE else top_angle(home.top, home.top_distance)
+    top = (bottom[0] + turn, *home.points[-1][1:])
+    turns = turns_of(home.harmony)
+    return State(Move(bottom, bottom), Move(top, top), Move(turns, turns), home, home)
+
+
+def go(state: State, now: float, look: Look, seconds: float, way: str) -> State:
+    """Send everything that differs to its new place, from where it is now. The rest goes on
+    as it was, so one point can be on a long way while the other is moved."""
+    seconds = 0.0 if way == CUT else seconds
+    bottom, top, turns = state.bottom, state.top, state.turns
+    base, free = look.points[0], look.top == FREE
+    stays = free and _near(top.end, look.points[1])
+    if not _near(bottom.end, base):
+        start = bottom.at(now)[0]
+        hue = start[0] + _turn(base[0] - start[0])
+        bottom = Move(start, (_clear(hue, top.end[0], way) if stays else hue, *base[1:]), now, seconds, way)
+    if free:
+        if not stays:
+            start = top.at(now)[0]
+            hue = start[0] + _turn(look.points[1][0] - start[0])
+            top = Move(start, (_clear(hue, bottom.end[0], way), *look.points[1][1:]), now, seconds, way)
+    else:
+        angle = top_angle(look.top, look.top_distance)
+        if look.top == OPPOSITE and state.top.end[0] < state.bottom.end[0]:
+            angle = -angle  # the same place, on the side where the top is already
+        end = (bottom.end[0] + angle, *base[1:])
+        if any(abs(a - b) > 0.001 for a, b in zip(end, top.end)):
+            top = Move(top.at(now)[0], end, now, seconds, way)
+    target = turns_of(look.harmony)
+    if any(abs(_turn(a - b)) > 0.05 for a, b in zip(target[:3], turns.end)) or target.pale != turns.end.pale:
+        start = Turns(*turns.at(now)[0])
+        turns = Move(start, Turns(*(a + _turn(b - a) for a, b in zip(start[:3], target)), target.pale),
+                     now, seconds, way)
+    return State(bottom, top, turns, look, state.home)
+
+
+def nudged(
+    state: State, now: float, which: str, kind: str, seconds: float, way: str,
+    pick: Callable[[float, float], float] = random.uniform,
+) -> State:
+    """A small step from where the points are going, or a jump to a random place. ``which``
+    only matters for a free top: any other follows the bottom."""
+
+    def step(point: Point) -> Point:
+        hue, strength, light = point
+        if kind == SURPRISE:
+            hue, strength = hue + pick(SURPRISE_APART, 360.0 - SURPRISE_APART), pick(SURPRISE_STRENGTH, 1.0)
+        elif kind in (SOFTER, BOLDER):
+            strength += STRENGTH_NUDGE if kind == BOLDER else -STRENGTH_NUDGE
+        else:
+            left = _turn((WARM_HUE if kind == WARMER else COOL_HUE) - hue)
+            hue, strength = hue + max(-HUE_NUDGE, min(HUE_NUDGE, left)), max(COLORED, strength)
+        return round(hue % 360.0, 2) % 360.0, round(min(1.0, max(0.0, strength)), 4), light
+
+    points = state.look.points
+    if len(points) == 1 or which == BOTH:
+        points = tuple(step(point) for point in points)
+    else:
+        points = (step(points[0]), points[1]) if which == BOTTOM else (points[0], step(points[1]))
+    return go(state, now, state.look._replace(points=points), seconds, way)
+
+
+def sent_home(state: State, now: float, seconds: float, way: str) -> State:
+    return go(state, now, state.home, seconds, way)
+
+
+def _same_points(one: Look, other: Look) -> bool:
+    return (one.top, one.top_distance, len(one.points)) == (other.top, other.top_distance, len(other.points)) \
+        and all(_near(a, b) for a, b in zip(one.points, other.points))
+
+
+def carried_over(home: Look, previous: State, now: float) -> State:
+    """An edit keeps what was steered, unless it changes the document's own: then someone
+    chose that. The points and the scheme count apart. Choosing just what is there or
+    where it is going changes nothing."""
+    look = previous.look
+    if not (_same_points(home, previous.home) or _same_points(home, look)):
+        look = look._replace(points=home.points, top=home.top, top_distance=home.top_distance)
+    if home.harmony not in (previous.home.harmony, look.harmony):
+        look = look._replace(harmony=home.harmony)
+    return go(previous, now, look, 0.0, CUT)._replace(home=home)
+
+
+class ColorMap:
+    """What one plan's layers draw from the points. The render thread calls it."""
+
+    def __init__(self, home: Look, clock: Callable[[], float]) -> None:
+        self.state = at_rest(home)
+        self.clock = clock
+        self.steered = Steered(0.0, Turns(0.0, 0.0, 0.0), 1.0, 1.0)  # for the parts worked out from these
+        self.stops: Tuple[Sequence[ColorStop], ...] = ()
+        self._drawn: Optional[State] = None  # the state the stops are of
+        self._next = 0.0  # when to look again; never once the points have arrived
+        self._built: Dict[float, Tuple[Table, ...]] = {}
+        self.look(clock())
+
+    def look(self, now: float, _covers: Any = None) -> None:
+        """Work the colors out again if a point moved, at most every ``STEP_SECONDS``."""
+        state = self.state
+        if state is self._drawn and now < self._next:
+            return
+        resting = all(move.part(now) >= 1.0 for move in state[:3])
+        self._drawn, self._next = state, math.inf if resting else now + STEP_SECONDS
+        ((h0, s0, light0), shown0), ((h1, s1, light1), shown1) = state.bottom.at(now), state.top.at(now)
+        turns, parts_light = state.turns.at(now)
+        self.steered = Steered((h0 + h1) / 2, Turns(*turns), max(shown0, shown1), parts_light)
+        light0, light1 = light0 * shown0, light1 * shown1
+        count = 3 if h0 == h1 else 9  # RGB between two far hues would be grayish
+        colors = []
+        for index in range(count):
+            place = index / (count - 1)
+            lightness, a, b = color_at(h0 + (h1 - h0) * place, s0 + (s1 - s0) * place)
+            level = (FOOT + (1.0 - FOOT) * place) * (light0 + (light1 - light0) * place)
+            colors.append((place, (lightness * level, a * level, b * level),
+                           light0 + (light1 - light0) * place))
+        self.stops = tuple(
+            tuple((place, to_rgb((l + (light - l) * white, a * (1.0 - white), b * (1.0 - white))))
+                  for place, (l, a, b), light in colors)
+            for white in OVERFLOW_WHITE
+        )
+        self._built.clear()
+
+    def tables(self, brightness: float) -> Tuple[Table, ...]:
+        """The lookup tables, built once for all layers of one brightness."""
+        built = self._built.get(brightness)
+        if built is None:
+            built = tuple(build_lut(layer, brightness, LUT_SIZE) for layer in self.stops)
+            self._built[brightness] = built
+        return built
+
+
+class MapTheme(LiveTheme):
+    """One layer's tables of the map's own colors: the Main part when they come from it."""
+
+    name = "color_map"  # not registered: the shared colors choose it by their source
+    category = "shared"
+    gradient_axis = "height"
+
+    def __init__(self, source: ColorMap, brightness_boost: float = 1.0):
+        BaseTheme.__init__(self, brightness_boost=brightness_boost)
+        self.source = source
+        self._stops: Any = None
+        self.follow()
+
+    @property
+    def steered(self) -> Steered:
+        return self.source.steered
+
+    def follow(self) -> None:
+        """Take the map's newest colors. Once a frame; it compares one reference."""
+        if self.source.stops is not self._stops:
+            self._stops = self.source.stops
+            self._shown: Tuple[Table, ...] = self.source.tables(self.brightness_boost)
+
+    def update(self, colors: Any, now: float) -> None:
+        raise TypeError("the map's colors follow its points")
+
+
+__all__ = [
+    "AROUND", "BOTH", "BOTTOM", "COOLER", "CUT", "ColorMap", "DIP", "LIGHT_MIN", "Look",
+    "MOVE_SECONDS_MAX", "MapTheme", "Move", "NUDGES", "Point", "RGB", "State", "TOP", "WARMER",
+    "WAYS", "WHICH", "at_rest", "carried_over", "color_at", "go", "nudged", "sent_home",
+]

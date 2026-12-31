@@ -98,6 +98,7 @@ class FakeSupervisor:
         self.stop_count = 0
         self.runtime_commands: list[dict] = []
         self.levels_requests: list[tuple] = []
+        self.colors_requests: list[tuple] = []
         self.runtime = {
             "protocol_version": 1,
             "supported": True,
@@ -164,6 +165,12 @@ class FakeSupervisor:
         return {"layer_id": layer_id, "frames": 3, "bars": [None, {"peak": -50.0, "mean": -61.5}]}
 
     levels_error: Exception | None = None
+
+    def runtime_colors(self, command=None, *, run_id=None):
+        self.colors_requests.append((command, run_id))
+        if self.levels_error is not None:
+            raise self.levels_error
+        return {"source": "map", "look": {}}
 
 
 class FakeNetworkClient:
@@ -310,6 +317,13 @@ class WebServiceTests(unittest.TestCase):
         self.assertIn('id="library-presets"', body)
         self.assertEqual(headers["Content-Security-Policy"], PAGE_CONTENT_SECURITY_POLICY)
 
+        # ADR-0016: steering has its own page.
+        status, headers, body = self.request_raw("/color-driver")
+        self.assertEqual(status, 200)
+        self.assertIn('src="/static/js/color_driver.js"', body)
+        self.assertIn('href="/programs/fft"', body)
+        self.assertEqual(headers["Content-Security-Policy"], PAGE_CONTENT_SECURITY_POLICY)
+
     def test_unknown_programs_and_retired_pages_are_not_found(self) -> None:
         for path in (
             "/programs/sorts",  # real, but not in this fake registry
@@ -327,6 +341,7 @@ class WebServiceTests(unittest.TestCase):
             "/static/js/",
             "/telemetry/",
             "/fft-library/",
+            "/color-driver/",
             "/static/fft_library.html",
             "/index.html",
         ):
@@ -518,6 +533,46 @@ class WebServiceTests(unittest.TestCase):
                 caught.exception.close()
                 self.assertEqual(body["code"], name)
         self.assertEqual(body["path"], "layer_id")
+
+    # ADR-0016: the color map's points are read and steered on their own route.
+
+    def test_runtime_colors_requires_control_authentication(self) -> None:
+        for method, payload in (("GET", None), ("POST", {"run_id": 1, "command": {"do": "home"}})):
+            with self.subTest(method=method), self.assertRaises(urllib.error.HTTPError) as caught:
+                self.request("/api/v1/runtime/colors", payload=payload, method=method)
+            self.assertEqual(caught.exception.code, 401)
+            caught.exception.close()
+        self.assertEqual(self.supervisor.colors_requests, [])
+
+    def test_runtime_colors_reads_and_relays_one_command(self) -> None:
+        status, body = self.request("/api/v1/runtime/colors", token="secret-token")
+        self.assertEqual((status, body), (200, {"source": "map", "look": {}}))
+        command = {"do": "nudge", "point": "both", "kind": "warmer", "seconds": 3, "way": "dip"}
+        status, _ = self.request("/api/v1/runtime/colors", payload={"run_id": 1, "command": command},
+                                 token="secret-token", method="POST")
+        self.assertEqual(status, 200)
+        self.assertEqual(self.supervisor.colors_requests, [(None, None), (command, 1)])
+
+    def test_runtime_colors_refuses_other_bodies_and_maps_errors(self) -> None:
+        def refused(payload):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.request("/api/v1/runtime/colors", payload=payload, token="secret-token", method="POST")
+            body = json.load(caught.exception)
+            caught.exception.close()
+            return caught.exception.code, body
+        good = {"run_id": 1, "command": {"do": "home"}}
+        for payload in ({}, {"run_id": 1}, {**good, "more": 1}, {**good, "run_id": None}, {**good, "command": "split"}):
+            with self.subTest(payload=payload):
+                self.assertEqual(refused(payload)[0], 400)
+        self.assertEqual(self.supervisor.colors_requests, [])
+        for error, code in (
+            (RuntimeNotReady("not ready"), 503), (RuntimeRunMismatch("another run"), 409),
+            (RuntimeRemoteError("invalid_value", "do must be one of", path="command.do"), 400),
+        ):
+            self.supervisor.levels_error = error
+            status, body = refused(good)
+            self.assertEqual(status, code)
+        self.assertEqual(body["path"], "command.do")
 
     def test_runtime_patch_route_is_gone(self) -> None:
         # D-051: the standard library's unsupported-method reply, and no listing.
@@ -1007,7 +1062,9 @@ class WebServiceTests(unittest.TestCase):
             [
                 "GET /api/v1/runtime",
                 "GET /api/v1/runtime/levels",
+                "GET /api/v1/runtime/colors",
                 "POST /api/v1/runtime/actions",
+                "POST /api/v1/runtime/colors",
             ],
         )
 
