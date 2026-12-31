@@ -7,7 +7,7 @@ export default async function (ctx) {
   const { page, step, check, api, base, freshPage } = ctx;
   const FILE = "/api/v1/programs/fft/files/themes";
   const part = page.locator("#theme");
-  const button = (name) => part.getByRole("button", { name, exact: true });
+  const button = (name) => page.getByRole("button", { name, exact: true });
   // The bar at the bottom can cover a choice, so these click without a place on the screen.
   const radio = (name, value) => page.locator(`input[name="theme-${name}"][value="${value}"]`).evaluate((input) => input.click());
   const codes = (on = page) => on.locator("#theme-bands small").allTextContents();
@@ -31,7 +31,8 @@ export default async function (ctx) {
     await page.goto(base + "/color-driver", { waitUntil: "networkidle" });
     await part.waitFor();
     check(!(await page.locator("#display").isVisible()), "the display's part shows too");
-    check(await page.locator("#theme-wheel-host #wheel").isVisible(), "the wheel is not here");
+    check(await page.locator("#wheel-box:not(.idle)").isVisible(), "the wheel is dimmed");
+    check((await page.locator("#legend li").count()) === 2, "no legend");
     check((await codes()).length === 4 && (await tiles()).length === 1, (await tiles()).join());
     await page.waitForTimeout(200);
     return page.getByRole("main");
@@ -101,10 +102,37 @@ export default async function (ctx) {
     return page.locator("#theme-stage");
   });
 
+  await step("places as numbers, and dragged beside the bars", async () => {
+    const places = () => page.locator("#theme-bands input").evaluateAll((all) => all.map((input) => input.value));
+    const start = await places();
+    check(same(start, ["0", "33.3", "66.7", "100"]), start.join());
+    const second = page.getByLabel("Place of color 2, 0 to 100");
+    await second.fill("20");
+    await second.press("Enter");
+    check(same(await places(), ["0", "20", "66.7", "100"]), (await places()).join());
+    await second.fill("90"); // past its neighbor
+    await second.press("Enter");
+    check((await places())[1] === "66.7", (await places()).join());
+    // Two dots at one place: the way of the drag picks one.
+    const strip = await page.locator("#theme-strip").boundingBox();
+    const y = (at) => strip.y + strip.height * (1 - at);
+    await page.mouse.move(strip.x + 11, y(0.667));
+    await page.mouse.down();
+    await page.mouse.move(strip.x + 11, y(0.4), { steps: 5 });
+    await page.mouse.up();
+    const [, dragged, third] = (await places()).map(Number);
+    check(Math.abs(dragged - 40) < 1.5 && third === 66.7, (await places()).join());
+    for (let more = 0; more < 3; more += 1) await button("Undo").click();
+    check(same(await places(), start), `Undo: ${await places()}`);
+    return page.locator("#theme-stage");
+  });
+
   await step("a gray blend is pointed out and mended", async () => {
-    await pick(2);
-    await code.fill("#ff8c00");
-    await code.press("Enter");
+    for (const [index, value] of [[0, "#0030a0"], [2, "#ff8c00"]]) {
+      await pick(index);
+      await code.fill(value);
+      await code.press("Enter");
+    }
     await page.locator("#theme-gray").filter({ hasText: "Colors 2 and 3 turn gray" }).waitFor();
     await button("Add a color between").click();
     check((await codes()).length === 5 && !(await page.locator("#theme-gray").isVisible()), "still gray");
@@ -136,7 +164,7 @@ export default async function (ctx) {
   await step("hard steps across the panel, overflow, and a new name keep its ID", async () => {
     await radio("steps", "steps");
     await radio("axis", "column");
-    await part.locator("summary", { hasText: "More" }).click();
+    await part.locator("summary", { hasText: "Category and description" }).click();
     await page.locator("#theme-overflow").selectOption("own");
     check((await page.locator("#theme-lists label").allTextContents()).join() === "Main,Overflow 1,Overflow 2", "the lists");
     await page.locator("#theme-overflow-remove").click();
@@ -214,7 +242,7 @@ export default async function (ctx) {
   await step("a small phone: nothing is cut off or wider than the page", async () => {
     await page.setViewportSize({ width: 340, height: 700 });
     await part.locator("summary", { hasText: "Fine tune" }).click();
-    const wide = await page.evaluate(() => [...document.querySelectorAll("#theme *")].filter((item) => item.offsetParent
+    const wide = await page.evaluate(() => [...document.querySelectorAll("main *")].filter((item) => item.offsetParent
       && !item.closest(".maker-tiles") && item.getBoundingClientRect().right > innerWidth + 1).map((item) => item.id || item.className));
     check(!wide.length && (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), wide.join());
     await page.screenshot({ path: `${process.env.TMPDIR || "/tmp"}/maker_small.png`, fullPage: true });
@@ -223,10 +251,14 @@ export default async function (ctx) {
   });
 
   await step("the wheel goes back to the display's part", async () => {
+    const wheelAt = () => page.locator("#wheel").evaluate((wheel) => wheel.getBoundingClientRect().top + scrollY);
+    const place = await wheelAt();
     await page.getByLabel("On the display").check();
+    check((await wheelAt()) === place, `the wheel moved from ${place} to ${await wheelAt()}`);
+    check(await page.locator("#wheel-box.idle").isVisible() && !(await page.locator("#theme-bar").isVisible()), "the wheel works with nothing to steer");
     check(!(await part.isVisible()) && (await page.locator("#display").isVisible()), "the parts didn't change");
     await page.getByLabel("A theme", { exact: true }).check();
-    check(await page.locator("#theme-wheel-host #wheel").isVisible(), "the wheel stayed behind");
+    check((await wheelAt()) === place, "the wheel moved back elsewhere");
     return page.getByRole("main");
   });
 

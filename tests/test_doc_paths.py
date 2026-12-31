@@ -22,6 +22,7 @@ CODE_PATH = re.compile(r"^[A-Za-z0-9_.][\w.\-/]*\.(?:py|js|mjs|html|css|sh|cc)$"
 TOKEN = re.compile(r"`([^`\s]+)`")
 EXEMPT = {
     "samplebase.py": "upstream rpi-rgb-led-matrix library, not in this repository",
+    "fft_themes_editor.js": "removed 2026-12-30; older plans still name it",
 }
 
 

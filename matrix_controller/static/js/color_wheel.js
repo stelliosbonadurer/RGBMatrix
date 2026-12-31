@@ -3,6 +3,7 @@
 // are in programs/color_map.js; what a drag does is each page's own.
 
 import * as map from './programs/color_map.js';
+import {h} from './ui.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const SIZE = 320;
@@ -70,9 +71,10 @@ function discPlaces(darkest) {
   return places;
 }
 
-// The page's one wheel: a canvas of SIZE by SIZE with the dots over it. Who `take`s it gets
+// The page's one wheel: a canvas of SIZE by SIZE with the dots over it and a list that
+// explains them. Who `take`s it gets
 // the pointer: `down`, `move` (each with the place from the center), and `up`.
-export function createWheel(canvas, marks) {
+export function createWheel(canvas, marks, legend) {
   let image = null;
   let user = null;
   let shown = ''; // the disc's hue and darkest shade
@@ -115,12 +117,29 @@ export function createWheel(canvas, marks) {
   });
   for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, () => user?.up());
 
-  // Moves the wheel to `host`, too, where its new user has it.
-  function take(host, next) {
+  // Whoever uses the wheel next starts without dots. Not `usable`: dimmed, and still.
+  function take(next) {
     user?.up();
     user = next;
-    host.append(canvas.parentElement);
+    draw([]);
+    explain([]);
+    setUsable(true);
+  }
+  const setUsable = usable => canvas.parentElement.classList.toggle('idle', !usable);
+  const draw = dots => marks.replaceChildren(...dots);
+
+  // The legend: [[{rgb, label, small}, ...], text] for each kind of dot.
+  let explained = '';
+  function explain(entries) {
+    const key = JSON.stringify(entries);
+    if (key === explained) return;
+    explained = key;
+    legend.replaceChildren(...entries.map(([dots, text]) => h('li', {}, ...dots.map(({rgb, label = '', small}) => {
+      const dot = h('i', {className: `${isDark(rgb) ? 'on-dark' : ''}${small ? ' small' : ''}`, 'aria-hidden': label ? null : 'true'}, label);
+      dot.style.background = map.css(rgb);
+      return dot;
+    }), h('span', {}, text))));
   }
 
-  return {paint, take, draw: dots => marks.replaceChildren(...dots)};
+  return {paint, take, draw, explain, setUsable};
 }

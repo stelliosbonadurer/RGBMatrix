@@ -103,7 +103,7 @@ function openCopy(source) {
   open(themes.copyTheme(source, saved()), false);
   drawTiles();
   $('start').open = false;
-  part.scrollIntoView({block: 'start'});
+  window.scrollTo(0, 0);
 }
 
 const maySwitch = () => !isDirty() || window.confirm(`Discard the changes to ${meta.display_name || 'the new theme'}?`);
@@ -116,11 +116,29 @@ const ICONS = {
 const icon = name => svg('svg', {viewBox: '0 0 24 24', 'aria-hidden': 'true'},
   ...(name === 'grip' ? [] : [svg('rect', {x: 5, y: 11, width: 14, height: 9, rx: 2})]), svg('path', {d: ICONS[name]}));
 
+const placeText = item => String(Number((item.at * 100).toFixed(1)));
+
+// The strip beside the bars, with a dot to drag where each color has its place.
+function drawStrip(stops) {
+  const [strip] = $('strip').children;
+  strip.style.background = themes.gradientCss(stops, 'height');
+  const {colors} = list();
+  const movable = colors.map((_item, index) => index).filter(index => maker.hasPlace(list(), index));
+  if ($('strip').children.length !== movable.length + 1) $('strip').replaceChildren(strip, ...movable.map(() => h('b')));
+  movable.forEach((index, order) => {
+    const dot = $('strip').children[order + 1];
+    dot.dataset.index = index;
+    dot.style.bottom = `${colors[index].at * 100}%`;
+    dot.style.setProperty('--dot', map.css(maker.rgbOf(colors[index])));
+  });
+}
+
 function drawBands() {
   const {colors} = list();
   // Kept while their number is the same, so a finger on one keeps it.
   if ($('bands').children.length !== colors.length) {
     $('bands').replaceChildren(...colors.map((_color, index) => h('li', {className: 'maker-band', 'data-index': index},
+      h('input', {type: 'number', min: '0', max: '100', step: '1', inputMode: 'decimal', 'aria-label': `Place of color ${index + 1}, 0 to 100`}),
       h('button', {type: 'button', className: 'pick'}, h('b'), h('small')),
       h('button', {type: 'button', className: 'lock'}),
       h('button', {type: 'button', className: 'grip'}, icon('grip')))));
@@ -128,7 +146,10 @@ function drawBands() {
   [...$('bands').children].forEach((band, index) => {
     const item = colors[index];
     const rgb = maker.rgbOf(item);
-    const [pick, lock, grip] = band.children;
+    const [place, pick, lock, grip] = band.children;
+    place.value = placeText(item);
+    place.readOnly = !maker.hasPlace(list(), index);
+    place.tabIndex = place.readOnly ? -1 : 0;
     band.style.background = map.css(rgb);
     band.classList.toggle('on-dark', isDark(rgb));
     band.classList.toggle('chosen', index === chosen);
@@ -154,12 +175,16 @@ function drawWheel() {
       maker.rgbOf(colors[index]), String(index + 1))),
   mark(onDisc(color(), maker.DARKEST), 'mark-now', 11, maker.rgbOf(color()))]);
   wheel.paint(Math.round(color().hue) % 360, maker.DARKEST);
+  const dot = index => ({rgb: maker.rgbOf(colors[index]), label: String(index + 1)});
+  wheel.explain([
+    [[dot(0), dot(colors.length - 1)], `The colors of the list, from the ${upBars() ? 'bottom' : 'left'}`],
+    [[{rgb: maker.rgbOf(color())}], `Shade of color ${chosen + 1}`],
+    ...(colors.some(item => item.strength < 0.08) ? [[[], 'White and gray are only on the disc']] : []),
+  ]);
 }
 
 const percent = value => `${Math.round(value * 100)} %`;
 const SLIDERS = {
-  place: {label: 'Place', max: 100, shown: () => maker.hasPlace(list(), chosen), read: () => color().at * 100,
-    text: () => `${percent(color().at)} ${upBars() ? 'up' : 'across'}`, write: value => maker.placed(list(), chosen, value / 100)},
   hue: {label: 'Hue', max: 359, read: () => color().hue, text: () => `${Math.round(color().hue) % 360}°`,
     write: hue => maker.recolored(list(), chosen, {hue})},
   strength: {label: 'Strength', max: 100, read: () => color().strength * 100, text: () => percent(color().strength),
@@ -176,7 +201,7 @@ function buildSliders() {
         during(write(Number(input.value)));
       },
       onChange: finish});
-    $(name === 'place' ? 'place-row' : 'sliders').append(h('div', {className: 'field driver-slider', id: `theme-${name}-field`},
+    $('sliders').append(h('div', {className: 'field driver-slider', id: `theme-${name}-field`},
       h('div', {className: 'field-head'}, h('label', {className: 'field-label', for: `theme-${name}`}, label),
         h('span', {id: `theme-${name}-value`, className: 'meta'})), input));
   }
@@ -218,28 +243,28 @@ function refresh() {
   const stops = maker.stopsOf(shown);
   barColors = maker.tableOf(stops, upBars() ? ROWS : COLUMNS).map(map.css);
   if (still) drawBars(1);
-  $('strip').style.background = themes.gradientCss(stops, 'height');
+  drawStrip(stops);
   drawBands();
   drawWheel();
   drawLists();
   $('count').textContent = `${colors.length} colors${kept ? ` · ${kept} locked` : ''}`;
   const top = upBars() ? 'top' : 'right';
   $('stage-help').textContent = [
-    upBars() ? 'The list runs up the bars.' : 'The list runs from the left (bottom) to the right (top).',
+    `The numbers say where a color ${shown.steps ? 'starts' : 'is'}, from 0 (${upBars() ? 'bottom' : 'left'}) to 100 (${top}): type one, or drag its dot.`,
     kept === colors.length ? 'All colors are locked, so Generate has nothing to do.' : 'Generate keeps the locked colors.',
-    shown.top === 'any' || colors[last].locked ? '' : shown.top === 'white' ? `The ${top} color stays white.` : `The ${top} color follows the first.`,
+    shown.top === 'any' || colors[last].locked ? ''
+      : shown.top === 'white' ? `The ${top} color stays white.` : `The ${top} color follows the first.`,
     'The bars are simulated.'].filter(Boolean).join(' ');
   const gray = colors.length < maker.maxColors(shown) ? maker.grayAt(shown) : 0;
   $('gray').hidden = !gray;
   if (gray) $('gray-text').textContent = `Colors ${gray} and ${gray + 1} turn gray where they blend.`;
   $('one-title').textContent = `Color ${chosen + 1}: ${map.nameOf(color())}`;
   $('one-place').textContent = chosen === 0 ? (upBars() ? 'bottom of the bars' : 'left side')
-    : chosen === last ? (upBars() ? 'top of the bars' : 'right side') : '';
+    : chosen === last ? (upBars() ? 'top of the bars' : 'right side') : `at ${placeText(color())}`;
   if (document.activeElement !== $('code')) $('code').value = themes.colorToHex(maker.rgbOf(color()));
-  for (const [name, {read, text, shown: isShown}] of Object.entries(SLIDERS)) {
+  for (const [name, {read, text}] of Object.entries(SLIDERS)) {
     $(name).value = String(Math.round(read()));
     $(`${name}-value`).textContent = text();
-    $(`${name}-field`).hidden = isShown ? !isShown() : false;
   }
   const choices = {scheme: shown.scheme, top: shown.top, shades: shown.shades, axis: draft.axis, steps: shown.steps ? 'steps' : 'blend'};
   for (const [name, value] of Object.entries(choices)) {
@@ -259,6 +284,7 @@ function refresh() {
 }
 
 function drawSaving() {
+  if (!part.hidden) document.getElementById('now').textContent = `${meta.display_name || 'New theme'}${origin && isDirty() ? ', with changes to save' : ''}`;
   const usable = Boolean(file) && !file.error;
   $('name').placeholder = maker.suggestedName(draft, saved());
   $('save').disabled = busy || !usable || (origin !== null && !isDirty());
@@ -342,6 +368,35 @@ $('bands').addEventListener('click', event => {
     refresh();
   }
 });
+// A place typed as a number. It stays between its neighbors.
+$('bands').addEventListener('change', event => {
+  const {value} = event.target;
+  const index = Number(event.target.closest('.maker-band').dataset.index);
+  if (value.trim() && Number.isFinite(Number(value))) changeList(maker.placed(list(), index, Number(value) / 100));
+  event.target.value = placeText(list().colors[index]);
+});
+// Or dragged on the strip. Of dots at one place, the way the finger goes says which.
+$('strip').addEventListener('pointerdown', event => {
+  if (!event.target.dataset.index) return;
+  const {at: place} = list().colors[event.target.dataset.index];
+  held = {from: event.clientY, place, dots: list().colors.map((_item, index) => index)
+    .filter(index => maker.hasPlace(list(), index) && list().colors[index].at === place)};
+  if (held.dots.length === 1) [chosen] = held.dots;
+  $('strip').setPointerCapture(event.pointerId);
+  begin();
+  refresh();
+});
+$('strip').addEventListener('pointermove', event => {
+  if (!held?.dots) return;
+  const up = held.from - event.clientY;
+  if (held.dots.length > 1) {
+    if (Math.abs(up) < 3) return;
+    held.dots = [up > 0 ? held.dots.at(-1) : held.dots[0]];
+  }
+  [chosen] = held.dots;
+  during(maker.placed(list(), chosen, held.place + up / $('strip').clientHeight));
+});
+for (const end of ['pointerup', 'pointercancel']) $('strip').addEventListener(end, letGo);
 $('bands').addEventListener('pointerdown', event => {
   const grip = event.target.closest('.grip');
   if (!grip) return;
@@ -450,7 +505,9 @@ $('tiles').addEventListener('click', event => {
   if (theme) openSaved(theme);
   else openNew();
   drawTiles();
+  window.scrollTo(0, 0); // to the wheel
 });
+document.getElementById('theme-others').addEventListener('click', () => $('yours').scrollIntoView({block: 'start'}));
 
 // ---- Copies of a theme made of stops ----------------------------------------------------------------------
 
@@ -611,7 +668,8 @@ let started = null; // the first load; steering the display needs none of it
 export function show(pageWheel, linked = '') {
   started ||= start(linked);
   wheel = pageWheel;
-  wheel.take($('wheel-host'), picking);
+  wheel.take(picking);
+  document.getElementById('now').textContent = '';
   refresh();
 }
 

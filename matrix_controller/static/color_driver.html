@@ -17,42 +17,41 @@
     </a>
   </header>
 
-  <main class="page">
-    <div id="message" class="message" role="status" aria-live="polite" hidden></div>
+  <main class="page driver-page">
     <section class="panel" aria-labelledby="driver-title">
       <p class="eyebrow">Music FFT</p>
       <h1 id="driver-title">Color Driver</h1>
-      <p class="lede">Move the display's colors while the music plays, or make a theme to keep.</p>
       <div class="picks" role="radiogroup" aria-label="What the wheel colors">
         <label><input type="radio" name="mode" value="display" checked> <span>On the display</span></label>
         <label><input type="radio" name="mode" value="theme"> <span>A theme</span></label>
       </div>
+      <!-- One height for both uses, so the wheel stays where it is. -->
+      <div class="wheel-head">
+        <p id="now"></p>
+        <button id="turn-off" class="link-button" type="button" hidden>Back to the theme</button>
+        <button id="theme-others" class="link-button" type="button" hidden>Open another</button>
+      </div>
+      <div id="wheel-box" class="wheel-box">
+        <canvas id="wheel" width="320" height="320" role="img" aria-label="Color wheel: hues on the ring, shades on the disc. The sliders under Fine tune choose the same."></canvas>
+        <svg id="marks" viewBox="0 0 320 320" aria-hidden="true"></svg>
+      </div>
+      <ul id="legend" class="legend" aria-label="Dots on the wheel"></ul>
+      <p class="field-help">Drag a dot, or tap a color. Ring: hue. Disc: softer to stronger, brighter to deeper.</p>
     </section>
+
+    <div id="message" class="message" role="status" aria-live="polite" hidden></div>
 
     <div id="display" class="driver-mode">
     <div id="stopped" class="banner" role="status" hidden></div>
 
     <section id="off" class="panel" aria-labelledby="off-title" hidden>
-      <h2 class="section-title" id="off-title">The colors come from a theme</h2>
+      <h2 class="section-title" id="off-title">Steer the colors</h2>
       <p class="field-help">Switch to the color map to steer them here. The theme stays set, so you can switch back.</p>
       <button id="turn-on" class="button primary driver-wide" type="button">Use the color map</button>
     </section>
 
     <section id="driver" class="panel" aria-labelledby="map-title" hidden>
-      <div class="section-head">
-        <h2 class="section-title" id="map-title">Color map</h2>
-        <button id="turn-off" class="link-button" type="button">Back to the theme</button>
-      </div>
-      <p id="now" class="driver-now"></p>
-
-      <div id="wheel-host">
-        <div class="wheel-box">
-          <canvas id="wheel" width="320" height="320" role="img" aria-label="Color wheel: hues on the ring, shades on the disc. The sliders under Fine tune choose the same."></canvas>
-          <svg id="marks" viewBox="0 0 320 320" aria-hidden="true"></svg>
-        </div>
-      </div>
-      <p class="field-help driver-hint">Drag a dot, or tap a color. Ring: hue. Disc: softer to stronger, brighter to deeper.</p>
-
+      <h2 class="section-title" id="map-title">Color map</h2>
       <div id="previews" class="driver-previews">
         <span>Main</span><i id="preview-main"></i>
         <span>Support</span><i id="preview-support"></i>
@@ -100,11 +99,6 @@
         <button id="home" class="button" type="button">Start color</button>
       </div>
       <p class="field-help driver-help">These act at once, with the time and way above. Start color goes back to the launch's or the scene's.</p>
-
-      <div id="go-bar" class="driver-go" hidden>
-        <button id="undo" class="button" type="button">Undo</button>
-        <button id="go" class="button primary" type="button"></button>
-      </div>
     </section>
 
     <section id="match" class="panel" aria-labelledby="match-title" hidden>
@@ -125,26 +119,7 @@
     </div>
 
     <div id="theme" class="driver-mode" hidden>
-    <section class="panel" aria-labelledby="theme-one-title">
-      <div class="section-head">
-        <h2 class="section-title" id="theme-one-title"></h2>
-        <span id="theme-one-place" class="section-hint"></span>
-      </div>
-      <div id="theme-wheel-host"></div>
-      <p class="field-help driver-hint">Drag a dot, or tap a color. Ring: hue. Disc: softer to stronger, brighter to deeper.</p>
-      <div class="maker-tools">
-        <input id="theme-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Color code" aria-describedby="theme-code-error">
-        <button id="theme-add" class="button" type="button">Add</button>
-        <button id="theme-remove" class="button" type="button">Remove</button>
-      </div>
-      <p id="theme-code-error" class="field-error" aria-live="polite" hidden></p>
-      <div id="theme-place-row"></div>
-      <details class="driver-fine">
-        <summary>Fine tune</summary>
-        <div id="theme-sliders"></div>
-      </details>
-    </section>
-
+    <div id="theme-trouble" class="banner" role="status" hidden></div>
     <section class="panel" aria-labelledby="theme-colors-title">
       <div class="section-head">
         <h2 class="section-title" id="theme-colors-title">Colors</h2>
@@ -153,7 +128,7 @@
       <div id="theme-lists" class="picks" role="radiogroup" aria-label="Colors to change" hidden></div>
       <div id="theme-stage" class="maker-stage">
         <canvas id="theme-bars" width="256" height="416" role="img" aria-label="Simulated bars in the theme's colors"></canvas>
-        <i id="theme-strip" aria-hidden="true"></i>
+        <div id="theme-strip" class="maker-strip" aria-hidden="true"><i></i></div>
         <ol id="theme-bands" aria-label="Colors, the first at the bottom"></ol>
       </div>
       <p id="theme-stage-help" class="field-help"></p>
@@ -161,16 +136,38 @@
         <span id="theme-gray-text"></span>
         <button id="theme-between" class="button secondary small" type="button">Add a color between</button>
       </div>
+      <p class="field-label maker-one"><span id="theme-one-title"></span> <span id="theme-one-place" class="meta"></span></p>
+      <div class="maker-tools">
+        <input id="theme-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Color code" aria-describedby="theme-code-error">
+        <button id="theme-add" class="button" type="button">Add</button>
+        <button id="theme-remove" class="button" type="button">Remove</button>
+      </div>
+      <p id="theme-code-error" class="field-error" aria-live="polite" hidden></p>
+      <details class="driver-fine">
+        <summary>Fine tune</summary>
+        <div id="theme-sliders"></div>
+      </details>
     </section>
 
-    <section class="panel" aria-labelledby="theme-tiles-title">
-      <h2 class="section-title" id="theme-tiles-title">Your themes</h2>
-      <div id="theme-trouble" class="banner" role="status" hidden></div>
-      <div id="theme-tiles" class="maker-tiles" role="group" aria-labelledby="theme-tiles-title"></div>
-      <details id="theme-start" class="driver-fine">
-        <summary>Start from a copy</summary>
-        <div id="theme-sources"></div>
-      </details>
+    <section class="panel" aria-labelledby="theme-runs-title">
+      <h2 class="section-title" id="theme-runs-title">On the bars</h2>
+      <fieldset class="driver-choice">
+        <legend class="field-label">Colors run</legend>
+        <div id="theme-axes" class="picks"></div>
+      </fieldset>
+      <fieldset class="driver-choice">
+        <legend class="field-label">Between colors</legend>
+        <div id="theme-steps" class="picks"></div>
+      </fieldset>
+      <div class="field">
+        <label class="field-label" for="theme-overflow">Bars taller than the panel</label>
+        <select id="theme-overflow"></select>
+        <p class="field-help">Such bars start again from the bottom, in these colors. With colors of their own, choose the list to change above the bars.</p>
+        <div id="theme-overflow-tools" class="maker-row" hidden>
+          <button id="theme-overflow-add" class="button secondary small" type="button">Add a list</button>
+          <button id="theme-overflow-remove" class="button secondary small" type="button"></button>
+        </div>
+      </div>
     </section>
 
     <section class="panel" aria-labelledby="theme-how-title">
@@ -190,7 +187,7 @@
     </section>
 
     <section class="panel" aria-labelledby="theme-title">
-      <h2 class="section-title" id="theme-title">Name and save</h2>
+      <h2 class="section-title" id="theme-title">Save</h2>
       <form id="theme-save-form" class="field">
         <label class="field-label" for="theme-name">Name</label>
         <div class="driver-save">
@@ -199,25 +196,8 @@
         </div>
       </form>
       <div id="theme-message" class="message" role="status" aria-live="polite" hidden></div>
-      <fieldset class="driver-choice">
-        <legend class="field-label">Colors run</legend>
-        <div id="theme-axes" class="picks"></div>
-      </fieldset>
-      <fieldset class="driver-choice">
-        <legend class="field-label">Between colors</legend>
-        <div id="theme-steps" class="picks"></div>
-      </fieldset>
       <details class="driver-fine">
-        <summary>More</summary>
-        <div class="field">
-          <label class="field-label" for="theme-overflow">Bars taller than the panel</label>
-          <select id="theme-overflow"></select>
-          <p class="field-help">Such bars start again from the bottom, in these colors. With colors of their own, choose the list to change above the bars.</p>
-          <div id="theme-overflow-tools" class="maker-row" hidden>
-            <button id="theme-overflow-add" class="button secondary small" type="button">Add a list</button>
-            <button id="theme-overflow-remove" class="button secondary small" type="button"></button>
-          </div>
-        </div>
+        <summary>Category and description</summary>
         <div class="field">
           <label class="field-label" for="theme-category">Category</label>
           <input id="theme-category" type="text" autocomplete="off" list="theme-categories">
@@ -236,11 +216,24 @@
       </div>
     </section>
 
-    <div class="driver-go maker-go">
+    <section id="theme-yours" class="panel" aria-labelledby="theme-tiles-title">
+      <h2 class="section-title" id="theme-tiles-title">Your themes</h2>
+      <div id="theme-tiles" class="maker-tiles" role="group" aria-labelledby="theme-tiles-title"></div>
+      <details id="theme-start" class="driver-fine">
+        <summary>Start from a copy</summary>
+        <div id="theme-sources"></div>
+      </details>
+    </section>
+    </div>
+
+    <div id="go-bar" class="driver-go" hidden>
+      <button id="undo" class="button" type="button">Undo</button>
+      <button id="go" class="button primary" type="button"></button>
+    </div>
+    <div id="theme-bar" class="driver-go maker-go" hidden>
       <button id="theme-undo" class="button" type="button" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
       <button id="theme-redo" class="button" type="button" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
       <button id="theme-generate" class="button primary" type="button">Generate</button>
-    </div>
     </div>
   </main>
 

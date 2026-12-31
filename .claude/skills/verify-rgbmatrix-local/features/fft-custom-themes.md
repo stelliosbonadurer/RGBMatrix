@@ -8,7 +8,7 @@ the Music FFT program's `themes` file. Music FFT need not run.
 
 - `theme-generate` fills the colors that aren't locked, by scheme, top color, and shades; Undo, Redo.
 - `theme-color` changes one color on the wheel, by code, or by slider; adds, removes, orders, and
-  places colors; points out a gray blend and mends it.
+  places colors (a number, or a dot dragged beside the bars); points out a gray blend and mends it.
 - `theme-save` saves the open theme under its name; it keeps its ID when renamed.
 - `theme-more` sets hard steps, the direction, overflow lists, category, and description.
 - `theme-copy` copies a saved theme or a stop-based built-in.

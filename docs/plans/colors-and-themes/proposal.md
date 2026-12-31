@@ -148,11 +148,12 @@ The picture is from a working mock-up that uses the driver's real wheel code. It
 - **Generate:** fills every color that isn't locked. It stays at the bottom of the screen with Undo
   and Redo; on a computer the space bar does it too.
 - **One color:** the wheel shows every color as a numbered dot; the chosen one also has its shade
-  on the disc. A color code can be typed. Place moves a color up or down the bar.
+  on the disc. A color code can be typed. Each color's place is a number in the list, as in the
+  old editor, and a dot to drag beside the bars.
 - **What Generate makes:** the driver's schemes, or any; the top color from the bottom one (white, one
   hue, adjacent, triad, opposite, or any); and the shades (deep to bright, all bright, mixed).
-- **Theme:** name, up the bars or across the panel, and blended or hard steps. Description,
-  category, and overflow colors are under More.
+- **Order** *(user, after trying it)*: the wheel never moves, and has a legend; then the colors, how they
+  lie on the bars, what Generate makes, Save, and last the other themes.
 - **Start from:** blank, a copy of a theme made of color stops, or the display's colors.
 
 **How Generate chooses**

@@ -46,7 +46,8 @@ const [POINT_TRACK, PART_TRACK] = [136, 108]; // the bars' two colors outside, t
 // A finger this near a dot takes it. Less for the parts, so the ring outside them stays free.
 const [POINT_REACH, PART_REACH] = [20, 16];
 
-const wheel = createWheel($('wheel'), $('marks'));
+const wheel = createWheel($('wheel'), $('marks'), $('legend'));
+const steers = () => !$('display').hidden; // or the wheel makes a theme
 
 const elapsedOf = move => move.elapsed + (performance.now() - receivedAt) / 1000;
 const moving = move => move.seconds > 0 && elapsedOf(move) < move.seconds;
@@ -60,6 +61,9 @@ function handles() {
     ['bottom', shown.points[0].hue, POINT_TRACK]];
 }
 
+// Whether the bars' top has a dot of its own. White's is only on the disc.
+const hasTop = list => look().top === 'white' || list.some(([name]) => name === 'top');
+
 // Where the panel's colors are now, while they aren't where the dots are.
 function runningMarks() {
   const [bottom, top, turns] = moves().map(move => map.moveAt(move, elapsedOf(move)).at);
@@ -72,13 +76,11 @@ function runningMarks() {
 
 function drawMarks() {
   cancelAnimationFrame(drawing);
-  if (report?.source !== 'map' || $('display').hidden) {
-    return;
-  }
+  if (report?.source !== 'map' || !steers()) return;
   const shown = look();
   const some = moves().some(moving);
   const list = handles();
-  const two = list.some(([name]) => name === 'top');
+  const two = hasTop(list);
   const marks = list.map(([, hue]) => {
     const [from, to] = [onRing(hue, DISC + 3), onRing(hue, RING_IN)];
     return svg('line', {x1: from.x, y1: from.y, x2: to.x, y2: to.y});
@@ -99,6 +101,23 @@ function drawMarks() {
   wheel.paint(Math.round(shown.points[free() ? chosen : 0].hue) % 360);
   drawNow();
   if (some && !document.hidden) drawing = requestAnimationFrame(drawMarks);
+}
+
+// What the dots are. The letters are the ones drawMarks gives them.
+function explain() {
+  const shown = look();
+  const [bottom] = shown.points;
+  const list = handles();
+  const two = hasTop(list);
+  const parts = {support: 'Support', accent: 'Accent', accent2: 'Accent 2'};
+  wheel.explain([
+    [[{rgb: map.colorOf(bottom), label: two ? 'B' : 'M'}], two ? 'Main, bottom of the bars' : 'Main'],
+    ...(two ? [[[{rgb: map.colorOf(map.topPoint(shown)), label: 'T'}], 'Main, top of the bars']] : []),
+    ...list.filter(([name]) => parts[name]).map(([name, hue]) =>
+      [[{rgb: map.colorAt(hue, 0.75), label: PART_MARKS[name]}], parts[name]]),
+    ...(free() ? [] : [[[{rgb: map.colorOf(bottom)}], `Shade of ${two ? 'the bottom' : 'Main'}`]]),
+    ...(draft || moves().some(moving) ? [[[{rgb: map.colorOf(report.bottom.to), small: true}], 'On the panel now']] : []),
+  ]);
 }
 
 function drawNow() {
@@ -237,6 +256,17 @@ function refresh() {
   $('driver').hidden = !on;
   $('off').hidden = on || !snapshot;
   $('match').hidden = !snapshot;
+  if (steers()) {
+    $('turn-off').hidden = !on;
+    wheel.setUsable(on);
+    if (!on) {
+      $('now').textContent = snapshot ? 'The colors come from a theme' : 'Nothing to steer now';
+      $('go-bar').hidden = true;
+      wheel.draw([]);
+      wheel.explain([]);
+      wheel.paint(250);
+    }
+  }
   if (!snapshot) return;
   const shown = look();
   if (!free()) chosen = 0;
@@ -253,7 +283,7 @@ function refresh() {
   $('which').hidden = !free();
   all('input[name="which"]').forEach((input, index) => { input.checked = index === chosen; });
   $('time').disabled = way() === 'cut';
-  $('go-bar').hidden = !draft || live();
+  $('go-bar').hidden = !on || !draft || live() || !steers();
   $('go').disabled = $('undo').disabled = busy;
   $('make-theme').hidden = !on;
   $('go').textContent = draft ? `Transition: ${map.describe(draft)}` : '';
@@ -264,6 +294,7 @@ function refresh() {
   }
   $('preview-accent2').hidden = $('accent2-label').hidden = same(colors.accent, colors.accent2);
   drawMarks();
+  if (on && steers()) explain();
 }
 
 function drawLayers() {
@@ -410,10 +441,12 @@ function setMode(mode, linked) {
   all('input[name="mode"]').forEach(input => { input.checked = input.value === mode; });
   $('theme').hidden = !making;
   $('display').hidden = making;
+  $('theme-bar').hidden = $('theme-others').hidden = !making;
+  $('turn-off').hidden = $('go-bar').hidden = true;
   if (making) maker.show(wheel, linked);
   else {
-    wheel.take($('wheel-host'), steering);
-    if (report) refresh();
+    wheel.take(steering);
+    refresh();
   }
 }
 all('input[name="mode"]').forEach(input => input.addEventListener('change', () => setMode(input.value)));

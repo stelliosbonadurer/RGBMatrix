@@ -107,7 +107,7 @@ Instead of a theme, the shared colors can come from a **color map**. Open **Colo
 from the Display colors section while Music FFT runs, and turn the map on.
 
 - **Wheel:** the ring has the hues, with a dot for the bars (M, or B and T for bottom and top)
-  and one for each part (S, A, 2). The disc has the shades: softer to stronger from left to
+  and one for each part (S, A, 2); a legend under the wheel names them. The disc has the shades: softer to stronger from left to
   right, bright to deep from top to bottom. Tap a color or drag a dot. Dragging a part's dot
   changes the distance; one that the scheme fixes turns the whole wheel.
 - **Scheme of the parts** and **Top of the bars** are chosen the same way. The top can be the
@@ -181,11 +181,14 @@ not run. Its page's **Custom themes** section and the FFT Library link there. Th
   `rgb(255, 46, 136)`, or `#FF2E88` (the `#` is optional). A typed or saved color stays exact until
   it is moved.
 - **The list** runs up the bars, beside simulated ones. Add or remove colors (2 to 16, or 8 with
-  hard steps), drag a handle or use the arrow keys for another order, and set a color's **Place**.
+  hard steps), and drag a handle or use the arrow keys for another order. The number on each
+  color says where it is, or where it starts with hard steps, from 0 to 100: type it, or drag the
+  color's dot beside the bars. It stays between its neighbors.
   Where two blend through gray the page says so and offers a color between them.
-- **Name and save** has the name (1 to 40 characters; two themes may share one), up the bars or
-  across the panel, and blended or hard steps. **More** has the colors for bars taller than the
-  panel, the category, and the description.
+- **On the bars** has up the bars or across the panel, blended or hard steps, and the colors for
+  bars taller than the panel.
+- **Save** has the name (1 to 40 characters; two themes may share one), the category, and the
+  description. **Your themes**, last on the page, opens another one.
 
 Each theme saves on its own; Launch and Send update never save one. If another device changed
 the same theme meanwhile, the page says so before it replaces that.
@@ -194,7 +197,7 @@ the same theme meanwhile, the page says so before it replaces that.
 store. A new theme gets a random one (`my_` and 16 hex digits); a theme saved before
 display names keeps its old name as its ID and shows it until it is renamed. Changing a
 theme's name and saving changes only what the pages call it, so nothing that uses it
-changes. The page (under More) and the FFT Library show the ID. Messages about a theme that isn't
+changes. The page (under Category and description) and the FFT Library show the ID. Messages about a theme that isn't
 saved use the last name the open page saw, otherwise the ID. Like any themes save, a rename makes the next Send update a
 relaunch while a layer uses a custom theme.
 
@@ -205,7 +208,7 @@ a custom theme after the themes were saved makes Send update a relaunch. A run w
 that variable reads the tracked default `config/custom_themes.json` (no custom themes).
 
 If the saved file can't be used (it was edited by hand, or a later version no longer
-accepts it), the Color Driver page says why under Your themes and offers **Remove the saved file**; until then
+accepts it), the Color Driver page says why under **A theme** and offers **Remove the saved file**; until then
 launches use no custom themes.
 
 **A missing theme.** A scene or saved layer can name a custom theme that is no longer

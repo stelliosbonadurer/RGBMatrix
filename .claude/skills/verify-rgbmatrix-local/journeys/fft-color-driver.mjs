@@ -10,6 +10,7 @@ export default async function (ctx) {
   const colors = async () => (await api("/api/v1/runtime/colors")).json;
   const running = async () => (await api("/api/v1/runtime")).json.structure;
   const now = page.locator("#now");
+  const legend = (text) => page.locator("#legend li").filter({ hasText: text }).waitFor();
   const near = (a, b, by) => Math.abs(((a - b + 540) % 360) - 180) <= by;
   // The panel's side says when it's done, not the page.
   async function until(what, holds) {
@@ -50,9 +51,9 @@ export default async function (ctx) {
   await step("the colors come from a theme until the map is switched on", async () => {
     await page.goto(base + "/color-driver", { waitUntil: "networkidle" });
     await button("Use the color map").waitFor();
-    check(!(await page.locator("#wheel").isVisible()), "the map shows");
+    check(await page.locator("#wheel-box.idle").isVisible() && !(await page.locator("#legend li").count()), "the wheel works without the map");
     await button("Use the color map").click();
-    await page.locator("#wheel").waitFor();
+    await page.locator("#wheel-box:not(.idle)").waitFor();
     check((await running()).colors.source === "map", "the map is off");
     check(await page.locator("#unused").isVisible(), "no hint that no layer shows the colors");
     return main;
@@ -144,6 +145,7 @@ export default async function (ctx) {
     await radio("top", "white").check();
     await go.filter({ hasText: / to white · Triad/ }).click();
     await until("the white top", (r) => r.look.top === "white" && r.top.to.strength === 0);
+    await legend("Main, top of the bars");
     await page.setViewportSize({ width: 340, height: 700 });
     await radio("top", "opposite").check();
     await radio("scheme", "neighbors").check();
@@ -224,9 +226,22 @@ export default async function (ctx) {
     await page.locator("#theme-save").click();
     await page.locator("#theme-message").filter({ hasText: "Saved " }).waitFor();
     check((await api("/api/v1/programs/fft/files/themes")).json.document.themes.length === 1, "no theme is saved");
+    const wheelAt = () => page.locator("#wheel").evaluate((wheel) => wheel.getBoundingClientRect().top + scrollY);
+    const place = await wheelAt();
     await page.getByLabel("On the display").evaluate((input) => input.click());
-    check(await page.locator("#wheel-host #wheel").isVisible(), "the wheel stayed with the theme");
+    check((await wheelAt()) === place, `the wheel moved from ${place} to ${await wheelAt()}`);
+    await legend("Main, bottom of the bars");
     return main;
+  });
+
+  await step("every letter on the wheel is in the legend, whatever the top", async () => {
+    const letters = (where) => page.locator(where).evaluateAll((all) => [...new Set(all.map((one) => one.textContent).filter(Boolean))].sort().join(""));
+    for (const top of ["same", "white", "neighbors", "free"]) {
+      await radio("top", top).check();
+      const [marks, legends] = [await letters("#marks text"), await letters("#legend i")];
+      check(marks === legends && marks.length >= 3, `${top}: ${marks} on the wheel, ${legends} in the legend`);
+    }
+    return page.getByRole("main");
   });
 
   await step("back to one color, and to the theme, which keeps the scheme", async () => {
