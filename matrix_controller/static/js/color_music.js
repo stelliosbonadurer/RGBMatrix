@@ -23,8 +23,18 @@ const radios = name => document.querySelectorAll(`#music input[name="${name}"]`)
 const pick = (name, value) => radios(name).forEach(input => { input.checked = input.value === value; });
 const ago = seconds => (seconds < 60 ? `${Math.round(seconds)} s` : `${Math.round(seconds / 60)} min`);
 
-// `change(colors, wait)` sends the settings, `freeze(on)` the command.
-export function createMusic({change, freeze}) {
+// What a big moment does, for the scheme that is set.
+const MOMENTS = {
+  turn: scheme => (scheme === 'free' ? 'As the scheme is Free, each color jumps to a place of its own on the wheel.'
+    : 'All the colors jump round the wheel together, either way.'),
+  scheme: scheme => (scheme === 'free' ? 'New colors, each from anywhere on the wheel, as the scheme is Free.' : 'New colors that fit the scheme.'),
+  random: () => 'Any colors at all, each by itself. With Stay the scheme becomes Free.',
+  moods: () => 'One of the moods marked here, by chance, but never the same twice in a row. It takes only their colors: Follow the music stays as you set it.',
+};
+
+// `change(colors, wait)` sends the settings, `freeze(on)` the command. `allMoods()` are the ones that
+// big moments can go to.
+export function createMusic({change, freeze, allMoods}) {
   const slider = $('music-influence');
   const time = $('music-return');
   const wait = 200; // a slider may still be moving
@@ -49,6 +59,10 @@ export function createMusic({change, freeze}) {
     }
   }
   for (const input of radios('hue-by')) input.addEventListener('change', () => change({music_hue: input.value}, 0));
+  for (const input of radios('moments-to')) {
+    input.addEventListener('change', () => change({music_moments_to: input.value,
+      ...(input.value === 'moods' && !colors.music_moods.length ? {music_moods: allMoods()} : {})}, 0));
+  }
   $('freeze').addEventListener('click', () => freeze(!report.frozen));
 
   const isOn = () => report?.source === 'map' && (colors.music_influence > 0 || report.frozen);
@@ -59,7 +73,7 @@ export function createMusic({change, freeze}) {
   // What the slider means, with the numbers for where it is.
   let reachShown = '';
   function drawReach(usable) {
-    const lines = usable ? musicReach(colors) : [];
+    const lines = usable ? musicReach({...colors, scheme: report.look.scheme}) : [];
     const share = `${Math.round(colors.music_influence * 100)} %`;
     const lead = lines.length ? `How far the music may move the colors from the ones you picked. At ${share}:`
       : usable && !colors.music_influence ? 'Off: the colors stay as you picked them. Further right, the music moves them further.'
@@ -131,7 +145,13 @@ export function createMusic({change, freeze}) {
       for (const input of radios('hue-by')) input.disabled = !colors.music_tone;
       $('music-by-tone').hidden = colors.music_hue !== 'tone';
       $('music-by-notes').hidden = colors.music_hue !== 'notes';
-      $('music-moment').textContent = !colors.music_moments ? '' : report.moment === null ? 'None yet.' : `The last one: ${ago(report.moment)} ago.`;
+      const to = colors.music_moments_to;
+      pick('moments-to', to);
+      for (const input of radios('moments-to')) input.disabled = !colors.music_moments;
+      $('music-moments-help').textContent = MOMENTS[to](report.look.scheme);
+      $('music-moods').hidden = to !== 'moods';
+      $('music-moment').textContent = !colors.music_moments ? '' : report.moment === null ? 'None yet.'
+        : `The last one: ${ago(report.moment)} ago${report.mood ? `, to ${report.mood}` : ''}.`;
       $('music-full').hidden = strength < FULL_STRENGTH;
       $('music-note').textContent = note();
       $('music-note').hidden = !note();

@@ -52,6 +52,12 @@ WARM_HUE, COOL_HUE = 55.0, 245.0  # orange and blue
 HUE_NUDGE, STRENGTH_NUDGE = 25.0, 0.2
 COLORED = 0.3  # a gray point gets this much strength when it is made warmer or cooler
 SURPRISE_APART, SURPRISE_STRENGTH = 90.0, 0.6  # at least
+# New colors by chance: ones that fit the scheme, or any at all.
+FITTING, RANDOM = "scheme", "random"
+SHUFFLES = (FITTING, RANDOM)
+# Fitting ones get a clearly other hue, and a shade never so gray or dark that the colors, which share it,
+# look the same.
+SHUFFLE_APART, SHUFFLE_STRENGTH, SHUFFLE_LIGHT = 60.0, 0.5, 0.6  # at least
 
 
 def _rim() -> Tuple[Tuple[float, float], ...]:
@@ -282,8 +288,67 @@ def nudged(
 
 
 def sent_home(state: State, now: float, seconds: float, way: str) -> State:
-    """Also when only the music has moved the colors: that starts from there again."""
-    return go(state, now, state.home, seconds, way)._replace(placed=state.placed + 1)
+    """Also when only the music has moved the colors: that starts from there again. What is on a
+    longer way there already gets there in this time too."""
+    seconds = 0.0 if way == CUT else seconds
+    sent = go(state, now, state.home, seconds, way)
+    moves = (move._replace(start=move.at(now)[0], began=now, seconds=seconds, way=way)
+             if move.part(now) < 1.0 and move.began + move.seconds > now + seconds else move for move in sent.moves)
+    return State(*moves, *sent[5:])._replace(placed=state.placed + 1)
+
+
+def shuffled(look: Look, kind: str, pick: Callable[[float, float], float] = random.uniform) -> Look:
+    """The look with other colors. The scheme and its distance hold when they are to fit; with the
+    free one, and at random, each goes anywhere, which makes the scheme free. The top keeps
+    following the bottom as it did, and a free one goes anywhere too."""
+
+    anywhere = kind == RANDOM or look.harmony.scheme == FREE
+
+    def point(hue: float) -> Point:
+        strength, light = (0.0, LIGHT_MIN) if kind == RANDOM else (SHUFFLE_STRENGTH, SHUFFLE_LIGHT)
+        return round(hue % 360.0, 2) % 360.0, round(pick(strength, 1.0), 2), round(pick(light, 1.0), 2)
+
+    first = pick(0.0, 360.0) if anywhere else look.points[0][0] + pick(SHUFFLE_APART, 360.0 - SHUFFLE_APART)
+    points = (point(first), *(point(pick(0.0, 360.0)) for _ in look.points[1:]))
+    harmony = look.harmony
+    if anywhere:
+        angles = tuple(round(pick(-180.0, 180.0), 2) for _ in harmony.angles)
+        harmony = harmony._replace(scheme=FREE, angles=angles)
+    return look._replace(points=points, harmony=harmony)
+
+
+def scattered(look: Look, turn: Callable[[], float]) -> Look:
+    """The look further round the wheel, and Moods 2 to 4 each by a turn of its own."""
+    first = turn()
+    points = tuple((round((hue + first) % 360.0, 2) % 360.0, strength, light) for hue, strength, light in look.points)
+    angles = tuple(round(_turn(angle + turn()), 2) for angle in turns_of(look.harmony))
+    return look._replace(points=points, harmony=look.harmony._replace(scheme=FREE, angles=angles))
+
+
+def same_look(one: Look, other: Look) -> bool:
+    return one.harmony == other.harmony and _same_points(one, other)
+
+
+def switched(state: State, now: float, look: Look, back_seconds: Optional[float]) -> State:
+    """All of it is at another look at once, as the music sends it. With ``back_seconds`` it goes
+    back from there, to where it was going; without, it stays."""
+    there = at_rest(look)._replace(home=state.home, frozen=state.frozen, placed=state.placed + 1)
+    if back_seconds is None:
+        return there
+    return go(there, now, state.look, back_seconds, AROUND)._replace(placed=state.placed)
+
+
+def held(state: State, seconds: float) -> State:
+    """The same moves, that much later: nothing gets further."""
+    return State(*(move._replace(began=move.began + seconds) for move in state.moves), *state[5:])
+
+
+def here(state: State, now: float) -> Look:
+    """Where the colors are at this moment, on whatever way they are, as a look of its own."""
+    (bottom, _), (top, _), (turns, _), ((dim,), _), (blends, _) = (move.at(now) for move in state.moves)
+    return Look(tuple((point[0] % 360.0, *point[1:]) for point in (bottom, top)), FREE, DISTANCE,
+                Harmony(FREE, angles=tuple(map(_turn, turns))), dim, tuple(blends[:3]),
+                own_blends=tuple(tuple(blends[at:at + 3]) for at in range(0, len(blends), 3)))
 
 
 def _same_points(one: Look, other: Look) -> bool:
@@ -294,14 +359,12 @@ def _same_points(one: Look, other: Look) -> bool:
 
 def carried_over(home: Look, previous: State, now: float) -> State:
     """An edit keeps what was steered, unless it changes the document's own: then someone
-    chose that. The points and the scheme count apart. Choosing just what is there or
-    where it is going changes nothing."""
+    chose that. New points bring their scheme along; a new scheme leaves the points.
+    Choosing just what is there or where it is going changes nothing."""
     look = previous.look
-    if not (_same_points(home, previous.home) or _same_points(home, look)):
-        look = look._replace(points=home.points, top=home.top, top_distance=home.top_distance,
-                             top_white=home.top_white, bottom_dim=home.bottom_dim,
-                             blend=home.blend, own_blends=home.own_blends)
-    if home.harmony not in (previous.home.harmony, look.harmony):
+    if not _same_points(home, previous.home):
+        look = home
+    elif home.harmony != previous.home.harmony:
         look = look._replace(harmony=home.harmony)
     return go(previous, now, look, 0.0, CUT)._replace(home=home)
 
@@ -345,6 +408,8 @@ class ColorMap:
     def __init__(self, home: Look, clock: Callable[[], float]) -> None:
         self.state = at_rest(home)
         self.shift = STILL  # the music's: degrees, and a part of the strength (core/color_motion.py)
+        self.paused: Optional[float] = None  # since when the points stand still on their way
+        self.follows = False  # the points are on the way back from where the music sent them
         self.clock = clock
         self._drawn: Optional[State] = None  # the state the colors are of
         self._shifted = self.shift  # and the shift
@@ -356,23 +421,36 @@ class ColorMap:
         self._next_part = 0.0  # when the next of them may
         self.look(clock())
 
+    def time(self) -> float:
+        """The time that the points' moves go by."""
+        return self.clock() if self.paused is None else self.paused
+
+    def pause(self, on: bool, now: float) -> None:
+        """Stop the moves where they are, or let them go on from there."""
+        if on:
+            self.paused = now if self.paused is None else self.paused
+        elif self.paused is not None:
+            self.state, self.paused = held(self.state, now - self.paused), None
+
     def look(self, now: float) -> None:
         """Take the points' new places, if they moved, at most every ``STEP_SECONDS``.
 
         The colors follow the music one a frame: it moves them many times a second, and all
         at once can cost a frame its refresh. For anything else they change together.
         """
-        state, shift = self.state, self.shift
-        if state is not self._drawn or now >= self._next:
+        state, shift, clock = self.state, self.shift, now
+        now = now if self.paused is None else self.paused
+        glides = self.follows and now >= self._next
+        if state is not self._drawn or now >= self._next and not glides:
             self._place(state, shift, now)
             self._old.clear()
             self._stops.clear()
             self._built.clear()
-        elif shift is not self._shifted:
+        elif glides or shift is not self._shifted:
             self._place(state, shift, now)
             self._old += [part for part in self._stops if part not in self._old]
-        if self._old and now >= self._next_part:
-            self._next_part = now + PART_SECONDS
+        if self._old and clock >= self._next_part:
+            self._next_part = clock + PART_SECONDS
             part = self._old.pop(0)
             del self._stops[part]  # made anew when a layer asks, so an unused one never is
             for key in [key for key in self._built if key[0] == part]:

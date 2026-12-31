@@ -311,22 +311,6 @@ export function withScheme(look, scheme) {
   return {...look, scheme, angles};
 }
 
-// New colors that fit the look's schemes. The hue is clearly another, and with the free scheme
-// each goes anywhere, as a free top does. Distances stay as they are set. The shade is never so gray
-// or dark that the colors, which share it, look the same. `random` is Math.random but in tests.
-const [SHUFFLE_APART, SHUFFLE_STRENGTH, SHUFFLE_LIGHT] = [60, 0.5, 0.6]; // at least
-export function shuffled(look, random = Math.random) {
-  const from = (low, high) => low + (high - low) * random();
-  const percent = low => Math.round(from(low, 1) * 100) / 100;
-  const anywhere = () => Math.floor(from(0, 360));
-  const point = hue => ({hue: round(hue), strength: percent(SHUFFLE_STRENGTH), light: percent(SHUFFLE_LIGHT)});
-  const {points: [bottom, ...rest], angles, scheme} = look;
-  const free = scheme === 'free';
-  const hue = free ? anywhere() : bottom.hue + from(SHUFFLE_APART, 360 - SHUFFLE_APART);
-  return {...look, points: [point(hue), ...rest.map(() => point(anywhere()))],
-    angles: free ? angles.map(() => anywhere() - 180) : angles};
-}
-
 export function withTop(look, top) {
   const [bottom] = look.points;
   if (top !== 'free') return {...look, top, points: [bottom]};

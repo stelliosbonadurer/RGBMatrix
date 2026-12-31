@@ -16,7 +16,7 @@ from color_steering import SteeringReport, apply_steering, parse_steering  # noq
 from core.color_motion import (  # noqa: E402
     COLUMNS, HUE_SHIFT, JUMP_MAX, JUMP_MIN, MOMENT_SPACING, RETURN_SECONDS_DEFAULT, STRENGTH_SHIFT, Hearing, Moments,
 )
-from core.shared_colors import MUSIC_DEFAULTS, default_shared_colors, look_settings, preview  # noqa: E402
+from core.shared_colors import LOOK_NAMES, MUSIC_DEFAULTS, default_shared_colors, look_settings, preview  # noqa: E402
 from structural_control import StructuralValidationError  # noqa: E402
 from themes import color_map  # noqa: E402
 from themes.parts import COLOR1, COLOR2, COLOR3  # noqa: E402
@@ -449,6 +449,129 @@ class JumpTests(_Playing):
                 self.assertEqual(plan.colors.map.shift, color_map.STILL)
 
 
+class SwitchTests(_Playing):
+    """A big moment that goes to other colors, not only round the wheel (ADR-0020)."""
+
+    def mood(self, name: str, hue: float, scheme: str = "triad") -> dict:
+        look = {field: default_shared_colors()[field] for field in LOOK_NAMES}
+        return {**look, "name": name, "scheme": scheme, "points": [{"hue": hue, "strength": 0.9, "light": 0.8}]}
+
+    def start(self, to: str, **colors):
+        plan = self.commit(self.layer("a", COLOR1), self.layer("b", COLOR2), **{
+            "music_loudness": False, "music_tone": False, "music_moments": True, "music_moments_to": to, **colors})
+        self.now = 0.0
+        self.play(plan, music(7, 0.3))
+        return plan
+
+    def moment(self, plan, wait: float = 10.0):
+        """A quiet time and a loud one: one more big moment."""
+        count = plan.colors.motion.moments
+        self.play(plan, music(wait, 0.1))
+        self.play(plan, music(0.7, 1.0))
+        self.assertEqual(plan.colors.motion.moments, count + 1)
+        return plan.colors.map.state
+
+    def test_it_goes_to_another_mood_each_time_and_stays(self) -> None:
+        moods = [self.mood("Cold", 250.0), self.mood("Warm", 40.0, "tetrad"), self.mood("Green", 140.0)]
+        plan = self.start("moods", music_moods=moods, music_moments_return=False)
+        seen = []
+        for _ in range(8):
+            state = self.moment(plan)
+            name = plan.colors.motion.last_mood
+            wanted = next(mood for mood in moods if mood["name"] == name)
+            self.assertEqual((state.look.points[0][0], state.look.harmony.scheme), (wanted["points"][0]["hue"], wanted["scheme"]))
+            self.assertLess(apart(self.shown(plan)[0], state.look.points[0][0]), 3.0)
+            self.assertEqual(SteeringReport().of(plan.colors)["mood"], name)
+            self.assertEqual(state.home.points[0][0], 177.0)
+            seen.append(name)
+        self.assertTrue(all(one != other for one, other in zip(seen, seen[1:])), seen)
+        self.assertEqual(set(seen), {"Cold", "Warm", "Green"})
+
+    def test_with_come_back_it_glides_home_in_the_time_that_is_set(self) -> None:
+        plan = self.start("moods", music_moods=[self.mood("Warm", 40.0)], music_return_seconds=6.0)
+        for _ in range(2):  # the only mood can come each time
+            state = self.moment(plan)
+            self.assertEqual((state.look, plan.colors.motion.last_mood), (state.home, "Warm"))
+            self.assertLess(apart(self.shown(plan)[0], 40.0), 8.0)
+            report = SteeringReport().of(plan.colors)
+            np.testing.assert_allclose(report["shown"]["color1"][0]["color"],
+                                       plan.layers[0].presentation_state.visualizer.theme.get_color(0.0), atol=3)
+            self.play(plan, music(3, 1.0))
+            self.assertGreater(apart(self.shown(plan)[0], 40.0), 20.0)
+            self.assertGreater(apart(self.shown(plan)[0], 177.0), 20.0)
+            self.play(plan, music(3.5, 1.0))
+            self.assertLess(apart(self.shown(plan)[0], 177.0), 2.0)
+            self.assertIsNone(SteeringReport().of(plan.colors)["shown"])
+
+    def test_one_mood_with_stay_goes_to_and_fro(self) -> None:
+        plan = self.start("moods", music_moods=[self.mood("Warm", 40.0)], music_moments_return=False)
+        self.assertEqual([self.moment(plan).look.points[0][0] for _ in range(4)], [40.0, 177.0, 40.0, 177.0])
+
+    def test_without_moods_it_turns_the_colors(self) -> None:
+        plan = self.start("moods", music_moments_return=False)
+        self.assertGreaterEqual(apart(self.moment(plan).look.points[0][0], 177.0), JUMP_MIN - 0.01)
+
+    def test_a_shuffle_fits_the_scheme_and_a_random_one_is_free(self) -> None:
+        plan = self.start("scheme", music_moments_return=False, scheme="tetrad", top="white")
+        before = plan.colors.map.state.look
+        look = self.moment(plan).look
+        self.assertGreaterEqual(apart(look.points[0][0], 177.0), 59.0)
+        self.assertEqual((look.harmony, look.top), (before.harmony, "white"))
+        plan = self.start("random", music_moments_return=False, scheme="tetrad")
+        looks = {self.moment(plan).look for _ in range(3)}
+        self.assertEqual((len(looks), {look.harmony.scheme for look in looks}), (3, {"free"}))
+        plan = self.start("random", scheme="tetrad")
+        self.assertEqual(self.moment(plan).look, plan.colors.map.state.home)  # it comes back, the scheme too
+
+    def test_with_the_free_scheme_each_color_jumps_by_itself(self) -> None:
+        for returns in (False, True):
+            with self.subTest(returns=returns):
+                plan = self.start("turn", music_moments_return=returns, scheme="free", angles=[70.0, 130.0, -180.0])
+                before = color_map.here(plan.colors.map.state, 0.0)
+                after = color_map.here(self.moment(plan), self.runtime.clock.now - 0.5)
+                turns = [(b - a) % 360.0 for a, b in zip(before.harmony.angles, after.harmony.angles)]
+                self.assertTrue(all(80.0 < turn < 280.0 for turn in turns), turns)
+                self.assertEqual(len({round(turn) for turn in turns}), 3)
+                self.assertGreater(apart(after.points[0][0], 177.0), 80.0)
+
+    def test_freeze_holds_the_way_back_and_an_edit_does_not_step(self) -> None:
+        plan = self.start("moods", music_moods=[self.mood("Warm", 40.0)], music_return_seconds=10.0)
+        self.moment(plan)
+        self.play(plan, music(3))
+        self.steer(plan, do="freeze", on=True)
+        held = self.shown(plan)[0]
+        self.play(plan, music(4))
+        self.assertLess(apart(self.shown(plan)[0], held), 1.5)
+        tables = plan.colors.map.tables(0, 1.0)
+        self.play(plan, music(1))
+        self.assertIs(plan.colors.map.tables(0, 1.0), tables)  # it costs nothing
+        self.assertIsNotNone(SteeringReport().of(plan.colors)["shown"])  # so Save as theme has them
+        edited = self.commit(self.layer("a", COLOR1, gain=2.0), previous=plan, music_loudness=False, music_tone=False,
+                             music_moments=True, music_moments_to="moods", music_moods=[self.mood("Warm", 40.0)], music_return_seconds=10.0)
+        self.play(edited, music(1))
+        self.assertLess(apart(self.shown(edited)[0], held), 1.5)
+        self.steer(edited, do="freeze", on=False)
+        self.play(edited, music(8))
+        self.assertLess(apart(self.shown(edited)[0], 177.0), 2.0)
+
+    def test_a_pick_on_the_way_back_wins(self) -> None:
+        plan = self.start("moods", music_moods=[self.mood("Warm", 40.0)], music_return_seconds=30.0)
+        self.moment(plan)
+        look = look_settings(plan.colors.map.state.look)
+        self.steer(plan, do="go", look={**look, "points": [{"hue": 300.0, "strength": 1.0, "light": 1.0}]}, seconds=0, way="cut")
+        self.play(plan, music(1))
+        self.assertLess(apart(self.shown(plan)[0], 300.0), 2.0)
+
+    def test_bad_moods_are_refused(self) -> None:
+        good = self.mood("Warm", 40.0)
+        for value in ("Warm", [good, good], [{**good, "name": ""}], [{**good, "name": "a" * 65}], [{**good, "more": 1}],
+                      [{**good, "top": "up"}], [{key: good[key] for key in good if key != "points"}],
+                      [self.mood(str(number), 1.0) for number in range(9)]):
+            with self.subTest(value=str(value)[:60]), self.assertRaises(StructuralValidationError) as caught:
+                self.commit(self.layer("a", COLOR1), music_moods=value)
+            self.assertIn("music_moods", str(caught.exception.path))
+
+
 class NoteHueTests(_Playing):
     def tone(self, seconds: float, hz: float) -> np.ndarray:
         t = np.arange(round(seconds * RATE)) / RATE
@@ -566,7 +689,7 @@ class DocumentTests(_Playing):
     def test_bad_settings_name_their_path(self) -> None:
         for name, value in (("music_influence", 1.1), ("music_influence", True), ("music_influence", -0.1),
                             ("music_loudness", 1), ("music_tone", None), ("music_moments", 1),
-                            ("music_hue", "beat"), ("music_hue", True), ("music_return_seconds", 2.9), ("music_return_seconds", 61), ("music_return_seconds", True),
+                            ("music_hue", "beat"), ("music_moments_to", "up"), ("music_moments_to", None), ("music_hue", True), ("music_return_seconds", 2.9), ("music_return_seconds", 61), ("music_return_seconds", True),
                             ("music_tone_returns", "yes")):
             with self.subTest(name=name, value=value), self.assertRaises(StructuralValidationError) as caught:
                 self.commit(self.layer("a", COLOR1), **{name: value})

@@ -41,7 +41,9 @@ structure documents, which compile a new plan and change the revision for every 
 - A preview gives each color as a theme's stops, so the page can save one as a theme as it is.
 - The document holds the look at the **start**. Where the colors are now belongs to the run,
   like a layer's bars. An edit keeps what was steered unless it changes that in the document;
-  the points and the scheme count apart. A relaunch from Evolvi Music's page with
+  new points bring their scheme along, while a new scheme leaves the points (until 2026-12-31 they counted
+  apart, so a scene or mood could get the scheme that was steered before it). With Mood 1 from a theme
+  the document's scheme is the one that shows, so it is also the one on the way back to the wheel. A relaunch from Evolvi Music's page with
   changes is an edit too: the page takes the steered look into the new start, unless other colors were
   chosen there. Any other restart goes back to the start, and saving a scene
   on the Color Driver page stores the look the map is going to (the user's choice).
@@ -50,8 +52,8 @@ structure documents, which compile a new plan and change the revision for every 
   nothing, and leaves the revision alone. A look is sent whole, as in ADR-0005, but only what
   differs moves. The nudges are worked out in the FFT, so another page or the music can use
   the same ones.
-  Since 2026-12-31 the page has no buttons for the nudges (the user's wish): it has Shuffle, which sends a random look
-  that fits the scheme as a `go`, and Reset, which is `home`. The command stays.
+  Since 2026-12-31 the page has no buttons for the nudges (the user's wish): it has Shuffle, and Random (`shuffle`,
+  [ADR-0020](0020-big-moments-to-new-colors.md)) and Reset, which is `home`. The command stays.
 - A command is checked on the listener thread and applied on the render thread between
   frames, so one can't be lost while a plan is swapped.
 - The map's state is one value: five moves (bottom, top, the turns, the bottom's dimming, the four blends), each from where,

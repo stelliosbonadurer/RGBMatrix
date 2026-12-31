@@ -135,7 +135,7 @@ test('what the Color Driver placed travels with the colors, and its theme asks f
   const placed = {points: [{hue: 10, strength: 1, light: 1}, {hue: 200, strength: 0.5, light: 0.6}], top: 'free',
     top_distance: 30, angles: [-10, 20, 30], bottom_dim: 0.3, blend: [0.1, 0.2, 0.9], own_blends: [null, [0, 0.2, 1], null, null], top_white: 0.6,
     music_influence: 0.4, music_loudness: false, music_loudness_returns: false, music_tone: true, music_hue: 'notes', music_tone_returns: false,
-    music_moments: true, music_moments_return: false, music_return_seconds: 5};
+    music_moments: true, music_moments_to: 'moods', music_moods: [{name: 'A'}], music_moments_return: false, music_return_seconds: 5};
   assert.deepEqual(colors.placedNames(info).sort(), Object.keys(placed).sort());
   const kept = value => colors.reconcileColors({...info.colors, ...value}, info).colors;
   assert.deepEqual(kept(placed), {...info.colors, ...placed});
@@ -159,11 +159,16 @@ test('the influence says how far each effect that is on goes, by the panel\'s nu
   const pair = name => source.match(new RegExp(`^${name} = ([\\d.]+), ([\\d.]+)`, 'm')).slice(1).map(Number);
   assert.deepEqual([[colors.REACH.strength, colors.REACH.hue], colors.REACH.jump],
     [pair('STRENGTH_SHIFT, HUE_SHIFT'), pair('JUMP_MIN, JUMP_MAX')]);
-  const now = {music_influence: 0.5, music_loudness: true, music_tone: true, music_hue: 'tone', music_tone_returns: true, music_moments: true};
+  const now = {music_influence: 0.5, music_loudness: true, music_tone: true, music_hue: 'tone', music_tone_returns: true, music_moments: true, music_moments_to: 'turn', music_moods: [], scheme: 'triad'};
   assert.deepEqual(colors.musicReach(now), [
     ['Loudness', 'loud parts are up to 20 % bolder, quiet parts as much softer.'],
     ['Hue', 'bright sound turns them up to 20° round the wheel toward orange, dark sound toward blue.'],
     ['Big moments', 'each one turns them 45 to 90° round the wheel.']]);
+  const moment = change => colors.musicReach({...now, music_loudness: false, music_tone: false, ...change})[0][1];
+  assert.match(moment({scheme: 'free'}), /each color by its own 45 to 90°/);
+  assert.match(moment({music_moments_to: 'random'}), /new colors, at any influence/);
+  assert.match(moment({music_moments_to: 'moods', music_moods: [{name: 'A'}]}), /to a mood/);
+  assert.match(moment({music_moments_to: 'moods'}), /turns them/); // none is marked
   const notes = {...now, music_loudness: false, music_moments: false, music_hue: 'notes'};
   assert.match(colors.musicReach(notes)[0][1], /^they turn up to 20°/);
   assert.match(colors.musicReach({...notes, music_tone_returns: false})[0][1], /all the way .* 20° a second/);

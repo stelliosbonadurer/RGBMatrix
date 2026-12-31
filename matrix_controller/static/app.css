@@ -1383,6 +1383,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .legend i.small { width: 10px; height: 10px; border-width: 1.5px; }
 .legend i.line { width: 22px; height: 3px; border: 0; border-radius: 0; }
 .driver-slider input { width: 100%; min-height: 32px; accent-color: var(--cyan); }
+#angle-host .field { margin-top: 10px; border-top: 0; }
 .driver-choice { margin: 16px 0 0; padding: 0; border: 0; min-width: 0; }
 .dials { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 8px; }
 .dial { position: relative; display: grid; justify-items: center; gap: 4px; padding: 6px 0; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 11px; cursor: pointer; }
@@ -1407,6 +1408,8 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .legend-fold:has(.legend:empty) { display: none; }
 .legend-fold > .legend { margin-top: 8px; }
 .music-after { margin: 8px 0 4px; }
+.picks.picks-four { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+.wheel-buttons .button { min-width: 0; padding: 0 4px; }
 .wheel-buttons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-top: 10px; }
 .driver-lines { display: grid; gap: 4px; margin: 6px 0 12px; }
 .line-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 40px; color: var(--muted); font-size: 13px; }

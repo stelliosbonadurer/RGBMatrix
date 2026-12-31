@@ -36,7 +36,23 @@ test('colors are alike but for the rounding of a report', () => {
 test('one from an older version gets the settings it lacks', () => {
   const {music_moments: _moments, music_hue: _hue, ...older} = colors;
   assert.deepEqual(reconcileColors(older, info).colors, colors);
+  const going = {...colors, music_moods: [{name: 'A'}]};
+  assert.deepEqual(reconcileColors(going, info).colors, going); // the list and all beside it stay
   assert.deepEqual(reconcileColors({...colors, theme: 'my_gone'}, info).unavailable.map(({from}) => from), ['my_gone']);
+});
+
+test('big moments go to copies of the moods, which follow the saved ones', () => {
+  const names = ['points', 'scheme'];
+  const all = [...list, {name: 'Sea', colors: {...colors, source: 'theme'}}];
+  assert.ok(!('music_moods' in moods.bare(colors)));
+  const entries = moods.forMusic(all, names);
+  assert.deepEqual(entries, ['Slow', 'Party'].map(name => ({name, points: colors.points, scheme: colors.scheme})));
+  const scene = {name: 'Old', scheme: 'triad'};
+  const known = ['Slow', 'Party', 'Sea'];
+  const triad = moods.forMusic([{name: 'Slow', colors: {...colors, scheme: 'triad'}}, list[1]], names);
+  assert.deepEqual(moods.followed([entries[0], scene], triad, known), [triad[0], scene]); // updated
+  assert.deepEqual(moods.followed(entries, [{...entries[0], name: 'Calm'}, entries[1]], known, ['Slow', 'Calm']).map(({name}) => name), ['Calm', 'Party']);
+  assert.deepEqual(moods.followed(entries, [entries[1]], known), [entries[1]]); // deleted
 });
 
 test('a tile has a stripe for each different color', () => {

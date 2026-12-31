@@ -96,8 +96,8 @@ The names in brackets are what scenes and the API store.
   - Triad: Moods 2 and 3 on either side of the opposite.
   - Tetrad: two pairs of opposites, so all four differ.
   - Free: where they were put on the wheel.
-- **Distance** is how far apart the scheme's hues lie; below 0 mirrors it. **Add the opposite**
-  gives Adjacent and Triad a Mood 4.
+- **Angle**, right below the scheme, is how far apart its hues lie; below 0 mirrors it. **Enable Mood 4**
+  gives Adjacent and Triad the opposite as Mood 4; without it, it is the same as Mood 3.
 - A theme's dark places stay dark, and dark yellow looks olive.
 - With Mood 1 from a theme, a change there shows on the panel at once. The lines below it show the
   four colors; for a theme drawn by code, such as an album's, they show a sample.
@@ -120,7 +120,7 @@ a theme and back keeps the color where it was steered.
 - **Wheel:** the ring has the hues, with a dot for each color (1 to 4), and T for the top of
   Mood 1's bars; a legend under the wheel names them, and can be closed. The disc has the shade of all of them: softer to
   stronger from left to right, bright to deep from top to bottom. Tap a color or drag a dot. Dragging
-  Mood 2, 3, or 4 changes the distance; one that the scheme fixes turns the whole wheel.
+  Mood 2, 3, or 4 changes the angle; one that the scheme fixes turns the whole wheel.
   On a phone only the dots can be dragged; a swipe that starts anywhere else on the wheel scrolls the page, as does
   one up or down over a line's handle or a slider.
 - **The lines** show each color from the bottom of the bars to the top, with three handles to drag, or places
@@ -140,12 +140,13 @@ a theme and back keeps the color where it was steered.
   it a paler and brighter color of the bottom's hue.
 - **Darker at the bottom** dims the foot of the bars, up to 60 %. Off, a bar has its dot's color all the
   way down.
-- **Transition:** what you pick waits for the button. The time and way, under **Fine tune**, count for Shuffle, Reset, and moods too: Around goes
+- **Transition:** what you pick waits for the button. The time and way, under **Fine tune**, count for Shuffle, Random, Reset, and moods too: Around goes
   through the hues between, Through dark dims and comes back, Cut changes at once. Until you press it the pick
   waits, also when you leave the page and come back, as long as Evolvi Music keeps running.
-- **Shuffle**, below the wheel, goes to random colors at once. They fit the scheme: Mood 1 gets a clearly different
-  hue and a shade that is neither gray nor very dark, and the others follow at the distance that is set. With the
+- **Shuffle**, below the wheel, goes to random colors at once that fit the scheme: Mood 1 gets a clearly different
+  hue and a shade that is neither gray nor very dark, and the others follow at the angle that is set. With the
   Free scheme every color gets a hue of its own from all round the wheel, and so does a free top.
+- **Random** takes any colors at all, soft and dark ones too, each by itself. The scheme becomes Free.
 - **Reset** goes back to the colors of the launch, or of the scene or mood that was loaded last.
 - **Follow the music** lets the music move the colors round where you put them, as far as
   **Music influence** says, in percent and degrees for each effect that is on; it is off at first. **Loudness**: louder passages are bolder, quieter ones softer.
@@ -153,6 +154,10 @@ a theme and back keeps the color where it was steered.
   sound now with its last seconds. When the music goes on the same, the colors come back, in
   the time **Return Speed** says (3 to 60 seconds), or stay, whichever is set for each. The lines and the small dots on
   the wheel show the colors as they are now. A color at full strength can't get bolder. It needs Mood 1 from the wheel.
+- **Big moments**, under Follow the music: when the music gets much louder at once, or the bass comes back, each one
+  turns the colors round the wheel (with the Free scheme each by itself), shuffles them within the scheme, takes random ones,
+  or goes to one of the moods marked there, never the same twice in a row. Of a mood it takes only the colors. With
+  **Come back** they glide back over the Return Speed; with **Stay** they are the new colors until the next one.
 - **Freeze**, below the wheel while the music moves them, holds them, so **Save as theme**
   can keep one. Tap it again to let them go on. A scene keeps the influence, but not Freeze.
 - **Fine tune**, below the wheel, has the same choices as sliders. **Quick change** is the same list
@@ -164,7 +169,8 @@ a theme and back keeps the color where it was steered.
   FFT page. Stopping and launching again doesn't; to keep them, save a scene on this page. A scene saved on the Evolvi Music page keeps the start color.
 
 Why it works this way: [ADR-0016](../../../docs/decisions/0016-color-map-steering.md) and
-[ADR-0017](../../../docs/decisions/0017-music-moves-the-colors.md).
+[ADR-0017](../../../docs/decisions/0017-music-moves-the-colors.md), and
+[ADR-0020](../../../docs/decisions/0020-big-moments-to-new-colors.md).
 
 ## Selecting a Theme
 

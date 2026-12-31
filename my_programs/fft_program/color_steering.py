@@ -17,7 +17,7 @@ from core.shared_colors import (
 )
 from matrix_controller.runtime_transport import RuntimeControlError
 from themes import color_map
-from themes.color_map import MOVE_SECONDS_MAX, NUDGES, STILL, Look, Move, Shift, State, WAYS, WHICH
+from themes.color_map import MOVE_SECONDS_MAX, NUDGES, SHUFFLES, STILL, Look, Move, Shift, State, WAYS, WHICH
 
 Steer = Callable[[State, float], State]
 
@@ -25,6 +25,7 @@ Steer = Callable[[State, float], State]
 COMMANDS: dict[str, frozenset[str]] = {
     "go": frozenset({"look", "seconds", "way"}),
     "nudge": frozenset({"point", "kind", "seconds", "way"}),
+    "shuffle": frozenset({"look", "kind", "seconds", "way"}),
     "home": frozenset({"seconds", "way"}),
     "freeze": frozenset({"on"}),
     "preview": frozenset({"look"}),
@@ -75,7 +76,7 @@ def parse_steering(command: object) -> Steering:
         except LayerSettingsError as exc:
             raise _refuse(str(exc), name) from exc
 
-    which, kind, way = choice("point", WHICH), choice("kind", NUDGES), choice("way", WAYS)
+    which, kind, way = choice("point", WHICH), choice("kind", SHUFFLES if do == "shuffle" else NUDGES), choice("way", WAYS)
     seconds = number("seconds", MOVE_SECONDS_MAX)
     look = _look(command["look"]) if "look" in COMMANDS[do] else None
     if do == "preview":
@@ -87,6 +88,8 @@ def parse_steering(command: object) -> Steering:
         return Steering(lambda state, _now: state._replace(frozen=frozen))
     if do == "go":
         return Steering(lambda state, now: color_map.go(state, now, look, seconds, way))  # type: ignore[arg-type]
+    if do == "shuffle":  # by chance, from the look the page shows, which it may not have sent yet
+        return Steering(lambda state, now: color_map.go(state, now, color_map.shuffled(look, kind), seconds, way))  # type: ignore[arg-type]
     if do == "nudge":
         return Steering(lambda state, now: color_map.nudged(state, now, which, kind, seconds, way))
     return Steering(lambda state, now: color_map.sent_home(state, now, seconds, way))
@@ -98,7 +101,9 @@ def apply_steering(colors: SharedColors | None, steer: Steer) -> None:
     if colors is None or not colors.from_map:
         raise _refuse("the shared colors come from a theme, not from the color map")
     shown = colors.map
-    shown.state = steer(shown.state, shown.clock())
+    now = shown.clock()
+    shown.pause(False, now)
+    shown.state = steer(shown.state, now)
 
 
 def _move(move: Move, now: float, places: Callable[[Any], object]) -> dict[str, Any]:
@@ -122,15 +127,17 @@ class SteeringReport:
         if colors is None:
             return {"source": None}
         state = colors.map.state
-        now = colors.map.clock()
+        now = colors.map.time()
         look = look or state.look
         if self._previewed != look:
             self._previewed, self._preview = look, preview(look)
         shift, change = colors.map.shift, colors.motion.change
         last = colors.motion.last_moment
-        moved = colors.from_map and shift != STILL
-        if moved and self._shifted != (state.look, shift):
-            self._shifted, self._shown = (state.look, shift), preview(state.look, shift)
+        # On the way back from a big moment the colors are those between, not where it goes.
+        there = color_map.here(state, now) if colors.motion.is_back(now) else state.look
+        moved = colors.from_map and (shift != STILL or there is not state.look)
+        if moved and self._shifted != (there, shift):
+            self._shifted, self._shown = (there, shift), preview(there, shift)
         return {
             "source": "map" if colors.from_map else "theme",
             "look": look_settings(state.look),
@@ -146,7 +153,8 @@ class SteeringReport:
             "shown": self._shown if moved else None,
             "heard": change and {"loudness": round(change[0], 2), "tone": round(change[1], 3)},
             # Seconds since the last big moment; None before the first.
-            "moment": None if last is None else round(max(0.0, now - last), 1),
+            "moment": None if last is None else round(max(0.0, colors.map.clock() - last), 1),
+            "mood": colors.motion.last_mood,  # the one it went to, if it did
             "frozen": state.frozen,
         }
 

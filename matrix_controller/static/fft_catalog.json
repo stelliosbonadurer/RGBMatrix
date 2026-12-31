@@ -156,6 +156,8 @@
    "music_hue": "tone",
    "music_tone_returns": true,
    "music_moments": false,
+   "music_moments_to": "turn",
+   "music_moods": [],
    "music_moments_return": true,
    "music_return_seconds": 15.0,
    "rotation_enabled": false,
@@ -3785,9 +3787,12 @@
      "music_hue": "tone",
      "music_tone_returns": true,
      "music_moments": false,
+     "music_moments_to": "turn",
+     "music_moods": [],
      "music_moments_return": true,
      "music_return_seconds": 15.0
     },
+    "max_music_moods": 8,
     "fields": [
      {
       "name": "source",
@@ -3856,7 +3861,7 @@
      },
      {
       "name": "distance",
-      "label": "Distance (\u00b0)",
+      "label": "Angle (\u00b0)",
       "type": "number",
       "min": -90.0,
       "max": 90.0,
@@ -3873,7 +3878,7 @@
      },
      {
       "name": "complement",
-      "label": "Add the opposite",
+      "label": "Enable Mood 4",
       "type": "boolean",
       "default": false,
       "shown_when": {

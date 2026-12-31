@@ -13,8 +13,8 @@ its journey has its own runner with a stand-in.
 - `driver-folds` closes the legend, Mood Colors, and Follow the music, each on its own. The phone remembers it.
 - `driver-pick` picks on the ring (hue) and the disc (shade), by tap, dragged dot, or the
   Fine tune sliders. A pick shows in the strips and waits for Transition, or Undo.
-- `driver-scheme` places the parts: One hue, Adjacent, Opposite, Triad, Tetrad, Free, a distance,
-  and the opposite as Mood 4. Each color is Mood 1 turned, with its shade.
+- `driver-scheme` places the parts: One hue, Adjacent, Opposite, Triad, Tetrad, Free, an angle right below them,
+  and Mood 4, the opposite, when it is enabled. Each color is Mood 1 turned, with its shade.
 - `driver-top` makes the top of the bars white, follow the bottom in a scheme, or be free.
 - `driver-blend` drags a line's three handles, or types their places: solid ends and the crossover.
 - `driver-link` opens a color's chain, which gives it handles and a Gradient of its own, and links it again.
@@ -25,10 +25,12 @@ its journey has its own runner with a stand-in.
 - `driver-music` lets the music move the colors: Music influence; Loudness, Hue (Tone or Notes), and Big moments,
   each with a switch and Come back or Stay; the time coming back takes; and Freeze, beside Shuffle and Reset. The lines and the small dots show the
   colors as they are now, and the white line on the ring where Mood 1 was in the last 30 s.
+- `driver-switch`: a big moment turns the colors, shuffles them, takes random ones, or goes to one of the moods marked under it
+  (`journeys/fft-mood-switching.mjs`, with the same runner).
 - `driver-moods` saves the colors and what the music does as a mood, without the layers. A tap goes there with the set
   time; Update, Rename, and Delete are under the tapped one.
-- `driver-shuffle`: Shuffle, below the wheel, goes to random colors that fit the scheme, or with Free anywhere; Reset goes
-  back to the start colors. Both act at once, with the Time and Way under Fine tune.
+- `driver-shuffle`: Shuffle, below the wheel, goes to random colors that fit the scheme, Random to any at all; Reset goes
+  back to the start colors. They act at once, with the Time and Way under Fine tune.
 - `driver-match` sets each visible bars layer's part.
 - `driver-save`: a scene saved on the Layers page has the steered colors.
 - `driver-theme` saves one color as a theme from its line, and opens it. Making themes is in

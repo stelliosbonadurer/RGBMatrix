@@ -100,7 +100,8 @@ full influence three layers first lost up to 30 of 133 FPS, and since `6d54f04` 
 *Built 2026-12-31. The user found part A's strength right and asked that coming back be an option. So loudness, hue,
 and big moments each have Come back or Stay; Stay for big moments is the free roam below. Settled: quiet moments
 don't count; the jump is 90° to 180° at random, times the influence; the bass coming back counts too.
-How long coming back takes is a setting, Return Speed. The page also shows where Mood 1 has been, on the ring.*
+How long coming back takes is a setting, Return Speed. The page also shows where Mood 1 has been, on the ring.
+Since then a big moment can also go to new colors by chance or to a saved mood ([ADR-0020](../../decisions/0020-big-moments-to-new-colors.md)).*
 
 - **What counts:** the short loudness average rises well above the long one within about two
   seconds, after a quieter passage. At most one in about 8 s.

@@ -42,14 +42,16 @@
       <label id="live-row" class="driver-switch" hidden>Live: colors follow my finger<input id="live" class="switch" type="checkbox"></label>
       <div id="wheel-controls" hidden>
         <div class="wheel-buttons wheel-only" role="group" aria-label="The colors">
-          <button id="shuffle" class="button secondary" type="button">Shuffle</button>
+          <button id="shuffle" class="button secondary" type="button" data-shuffle="scheme">Shuffle</button>
+          <button id="random" class="button secondary" type="button" data-shuffle="random">Random</button>
           <button id="home" class="button secondary" type="button">Reset</button>
           <button id="freeze" class="button secondary" type="button" hidden></button>
         </div>
         <fieldset class="driver-choice">
           <legend class="field-label">Scheme</legend>
           <div id="schemes" class="dials"></div>
-          <label id="complement-row" class="driver-switch">Add the opposite as Mood 4<input id="complement" class="switch" type="checkbox"></label>
+          <div id="angle-host"></div>
+          <label id="complement-row" class="driver-switch">Enable Mood 4<input id="complement" class="switch" type="checkbox"></label>
         </fieldset>
         <div id="which" class="driver-which" role="radiogroup" aria-label="End of the bars to change">
           <label><input type="radio" name="which" value="bottom"> Bottom of the bars</label>
@@ -68,7 +70,7 @@
                   <option value="cut">Cut</option>
                 </select></div>
             </div>
-            <p class="field-help">How the colors go to new ones: with Shuffle, Reset, Transition, and moods.</p>
+            <p class="field-help">How the colors go to new ones: with Shuffle, Random, Reset, Transition, and moods.</p>
           </div>
         </details>
       </div>
@@ -77,7 +79,7 @@
         <ul id="legend" class="legend" aria-label="Dots on the wheel"></ul>
       </details>
       <p class="field-help">Drag a dot, or tap a color. Ring: hue. Disc: softer to stronger, brighter to deeper.</p>
-      <p id="buttons-help" class="field-help" hidden><b>Shuffle</b> picks new colors that fit the scheme; with Free every dot goes anywhere. <b>Reset</b> goes back to the colors of the launch, or of the scene or mood that was loaded last.</p>
+      <p id="buttons-help" class="field-help" hidden><b>Shuffle</b> picks new colors that fit the scheme. <b>Random</b> picks any at all, each by itself, so the scheme becomes Free. <b>Reset</b> goes back to the colors of the launch, or of the scene or mood that was loaded last.</p>
     </section>
 
     <div id="message" class="message" role="status" aria-live="polite" hidden></div>
@@ -115,7 +117,7 @@
 
     <details id="music" class="panel driver-fold" open hidden>
       <summary><h2 class="section-title" id="music-title">Follow the music</h2><span id="music-hint" class="summary-hint"></span></summary>
-      <p class="field-help">The music moves the colors from where you put them, and the scheme stays. The white line on the ring shows where Mood 1 has been.</p>
+      <p class="field-help">The music moves the colors from where you put them. The scheme stays, unless big moments are set to random colors or a mood. The white line on the ring shows where Mood 1 has been.</p>
       <div class="field driver-slider">
         <div class="field-head"><label class="field-label" for="music-influence">Music influence</label><span id="music-influence-value" class="meta"></span></div>
         <input id="music-influence" type="range" min="0" max="100" step="1">
@@ -165,7 +167,19 @@
         </div>
         <div class="music-part">
           <label class="driver-switch">Big moments<input id="music-moments" class="switch" type="checkbox"></label>
-          <p class="field-help">When the music gets much louder at once, or the bass comes back, all the colors jump round the wheel, either way. At most every 8 seconds. <span id="music-moment"></span></p>
+          <p class="field-help">When the music gets much louder at once, or the bass comes back. At most every 8 seconds. <span id="music-moment"></span></p>
+          <p class="field-help music-after">Each one</p>
+          <div class="picks picks-four" role="radiogroup" aria-label="What a big moment does">
+            <label><input type="radio" name="moments-to" value="turn"> <span>Turns the colors</span></label>
+            <label><input type="radio" name="moments-to" value="scheme"> <span>Shuffles them</span></label>
+            <label><input type="radio" name="moments-to" value="random"> <span>Random colors</span></label>
+            <label><input type="radio" name="moments-to" value="moods"> <span>Goes to a mood</span></label>
+          </div>
+          <p id="music-moments-help" class="field-help"></p>
+          <div id="music-moods" hidden>
+            <div id="music-mood-tiles" class="mood-tiles" role="group" aria-label="Moods that big moments go to"></div>
+            <p id="music-moods-note" class="field-help"></p>
+          </div>
           <p class="field-help music-after">Afterwards the colors</p>
           <div class="picks" role="radiogroup" aria-label="Big moments: afterwards the colors">
             <label><input type="radio" name="moments-after" value="returns"> <span>Come back</span></label>

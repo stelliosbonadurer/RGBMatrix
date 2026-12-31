@@ -12,7 +12,7 @@ import time
 from typing import Any
 
 from core.color_motion import (
-    RETURN_SECONDS_DEFAULT, RETURN_SECONDS_MAX, RETURN_SECONDS_MIN, ColorMotion,
+    MOMENTS_TO, RETURN_SECONDS_DEFAULT, RETURN_SECONDS_MAX, RETURN_SECONDS_MIN, TURN, ColorMotion,
 )
 from core.setting_checks import LayerSettingsError, exact_fields, number_setting
 from themes import get_theme, list_themes
@@ -135,9 +135,12 @@ MUSIC_DEFAULTS: dict[str, object] = {
     "music_influence": 0.0,
     "music_loudness": True, "music_loudness_returns": True,
     "music_tone": True, "music_hue": BY_TONE, "music_tone_returns": True,
-    "music_moments": False, "music_moments_return": True,
+    "music_moments": False, "music_moments_to": TURN, "music_moods": [], "music_moments_return": True,
     "music_return_seconds": RETURN_SECONDS_DEFAULT,
 }
+
+# The moods a big moment can go to: copies, so a scene needs no saved ones (ADR-0020).
+MAX_MUSIC_MOODS, MAX_MOOD_NAME = 8, 64
 
 
 def default_shared_colors() -> dict[str, object]:
@@ -149,7 +152,7 @@ def default_shared_colors() -> dict[str, object]:
         "top": SAME, "top_distance": DISTANCE, "top_white": 1.0, "blend": list(EVEN),
         "own_blends": list(LINKED), "bottom_dim": 0.0,
         "scheme": NEIGHBORS, "distance": DISTANCE, "complement": False, "angles": list(ANGLES),
-        **MUSIC_DEFAULTS, **ROTATION_DEFAULTS, "rotation_themes": [],
+        **MUSIC_DEFAULTS, "music_moods": [], **ROTATION_DEFAULTS, "rotation_themes": [],
     }
 
 
@@ -169,6 +172,7 @@ def shared_colors_descriptor() -> dict[str, object]:
         "part_themes": list(PART_NAMES),
         # Not fields: the Color Driver page has controls of its own for them.
         "placed": {name: default_shared_colors()[name] for name in _PLACED},
+        "max_music_moods": MAX_MUSIC_MOODS,
         "fields": [
             {"name": "source", "label": "Colors from", "type": "choice", "choices": list(SOURCES),
              "default": FROM_THEME,
@@ -194,11 +198,11 @@ def shared_colors_descriptor() -> dict[str, object]:
                  "tetrad": "Two pairs of opposites, so all four differ.",
                  "free": "Each where the Color Driver page put it.",
              }},
-            {"name": "distance", "label": "Distance (°)", "type": "number",
+            {"name": "distance", "label": "Angle (°)", "type": "number",
              "min": -DISTANCE_MAX, "max": DISTANCE_MAX, "default": DISTANCE,
              "shown_when": dict(_WITH_DISTANCE),
              "help": "How far apart the scheme's hues lie. Below 0 the scheme is mirrored."},
-            {"name": "complement", "label": "Add the opposite", "type": "boolean", "default": False,
+            {"name": "complement", "label": "Enable Mood 4", "type": "boolean", "default": False,
              "shown_when": {"field": "scheme", "values": [NEIGHBORS, TRIAD]},
              "help": "Mood 4 is the one across the wheel from Mood 1. Off, it is the same as Mood 3."},
             *rotation,
@@ -225,13 +229,37 @@ def normalize_shared_colors(value: Mapping[str, object]) -> dict[str, object]:
     settings["music_influence"] = number_setting(settings, "music_influence", 0.0, 1.0)
     settings["music_return_seconds"] = number_setting(
         settings, "music_return_seconds", RETURN_SECONDS_MIN, RETURN_SECONDS_MAX)
-    if not isinstance(settings["music_hue"], str) or settings["music_hue"] not in MUSIC_HUES:
-        raise LayerSettingsError("music_hue must be one of " + ", ".join(MUSIC_HUES), field="music_hue")
-    for name in MUSIC_DEFAULTS:
-        if name not in ("music_influence", "music_hue", "music_return_seconds") and not isinstance(settings[name], bool):
+    for name, choices in (("music_hue", MUSIC_HUES), ("music_moments_to", MOMENTS_TO)):
+        if not isinstance(settings[name], str) or settings[name] not in choices:
+            raise LayerSettingsError(f"{name} must be one of " + ", ".join(choices), field=name)
+    settings["music_moods"] = _moods(settings["music_moods"])
+    for name, default in MUSIC_DEFAULTS.items():
+        if isinstance(default, bool) and not isinstance(settings[name], bool):
             raise LayerSettingsError(f"{name} must be a boolean", field=name)
     check_rotation(settings)
     return settings
+
+
+def _moods(value: object) -> list[dict[str, object]]:
+    if not isinstance(value, list) or len(value) > MAX_MUSIC_MOODS:
+        raise LayerSettingsError(f"music_moods must be a list of at most {MAX_MUSIC_MOODS} moods", field="music_moods")
+    moods = []
+    for mood in value:
+        if not isinstance(mood, Mapping):
+            raise LayerSettingsError("each of the music_moods must be an object", field="music_moods")
+        mood = dict(mood)
+        try:
+            exact_fields(mood, frozenset(("name", *LOOK_NAMES)), "a mood")
+            check_look(mood)
+        except LayerSettingsError as exc:
+            raise LayerSettingsError(f"music_moods: {exc}", field="music_moods") from exc
+        name = mood["name"]
+        if not isinstance(name, str) or not name.strip() or len(name) > MAX_MOOD_NAME:
+            raise LayerSettingsError(f"music_moods: a name must have 1 to {MAX_MOOD_NAME} characters", field="music_moods")
+        moods.append(mood)
+    if len({mood["name"] for mood in moods}) != len(moods):
+        raise LayerSettingsError("music_moods: each mood needs a name of its own", field="music_moods")
+    return moods
 
 
 def check_look(settings: dict[str, object]) -> None:
@@ -328,7 +356,8 @@ class SharedColors:
         self.from_map = settings["source"] == FROM_MAP
         # There with a theme too, so going to one and back keeps where it was steered.
         self.map = ColorMap(look_of(settings), clock)
-        self.motion = ColorMotion(settings, self.map)
+        self.motion = ColorMotion(settings, self.map, [
+            (str(mood["name"]), look_of(mood)) for mood in settings["music_moods"]])  # type: ignore[attr-defined]
         self.names = () if self.from_map else rotation_names(settings)
         self.by_song = len(self.names) > 1 and settings["rotation_change"] in WITH_SONG
         self.by_moment = len(self.names) > 1 and settings["rotation_change"] in WITH_MOMENT
@@ -358,7 +387,12 @@ class SharedColors:
     def adopt(self, previous: "SharedColors") -> None:
         """Keep what was steered over an edit (its layers keep a rotation)."""
 
-        self.map.state = carried_over(self.map.state.home, previous.map.state, self.map.clock())
+        now = self.map.clock()
+        previous.map.pause(False, now)  # frozen, it is stopped again at once
+        home, state = self.map.state.home, previous.map.state
+        if not (previous.from_map and self.from_map):  # with a theme the document's scheme is what shows
+            state = state._replace(look=state.look._replace(harmony=home.harmony))
+        self.map.state = carried_over(home, state, now)
         self.motion.adopt(previous.motion)
 
     @staticmethod

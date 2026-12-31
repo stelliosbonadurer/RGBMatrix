@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import random
 import threading
 import unittest
 
@@ -17,11 +18,11 @@ from tests.test_fft_shared_colors import apart, grid, hue_of  # noqa: E402
 from tests.test_fft_layer_analysis import _Runtime  # noqa: E402
 from color_steering import COMMANDS, SteeringReport, apply_steering, parse_steering  # noqa: E402
 from core.layer_plan import ActiveLayerPlan  # noqa: E402
-from core.shared_colors import LOOK_NAMES, default_shared_colors, look_of, look_settings, preview  # noqa: E402
+from core.shared_colors import LOOK_NAMES, check_look, default_shared_colors, look_of, look_settings, preview  # noqa: E402
 from matrix_controller.runtime_transport import FrameBoundaryRuntimeBridge, RuntimeControlError  # noqa: E402
 from structural_control import StructuralRuntimeCoordinator, StructuralValidationError  # noqa: E402
 from themes import color_map, harmony, oklab  # noqa: E402
-from themes.color_map import AROUND, BOTH, BOTTOM, CUT, DIP, TOP, Look  # noqa: E402
+from themes.color_map import AROUND, BOTH, BOTTOM, CUT, DIP, TOP, ColorMap, Look  # noqa: E402
 from themes.harmony import FREE, NEIGHBORS, OPPOSITE, SCHEMES, TETRAD, TOPS, TRIAD, WHITE, Harmony  # noqa: E402
 from themes.parts import COLOR1, COLOR2, COLOR3, COLOR4, PART_NAMES, turned  # noqa: E402
 
@@ -174,6 +175,59 @@ class PointTests(unittest.TestCase):
             points = color_map.nudged(free, 0.0, which, "cooler", 0.0, CUT).look.points
             self.assertEqual([point[0] for point in points], [bottom, top])
 
+    def test_shuffled_colors_fit_the_scheme_or_go_anywhere(self) -> None:
+        pick = random.Random(5).uniform
+        hues, shades = set(), []
+        for scheme in SCHEMES:
+            look = one(BLUE, harmony=Harmony(scheme, 25.0, True), top=WHITE, bottom_dim=0.2)
+            for _ in range(60):
+                fits = color_map.shuffled(look, "scheme", pick)
+                hue, strength, light = fits.points[0]
+                self.assertTrue(strength >= 0.5 and 0.6 <= light <= 1.0)
+                if scheme == FREE:
+                    self.assertNotEqual(fits.harmony.angles, look.harmony.angles)
+                    self.assertEqual(fits.harmony._replace(angles=look.harmony.angles), look.harmony)
+                else:
+                    self.assertGreaterEqual(apart(hue, 250.0), 59.9)
+                    self.assertEqual(fits, look._replace(points=fits.points))
+                any_ = color_map.shuffled(look, "random", pick)
+                self.assertEqual((any_.harmony.scheme, any_.top, any_.bottom_dim), (FREE, WHITE, 0.2))
+                hues.update((any_.points[0][0], *(angle + 1000 for angle in any_.harmony.angles)))
+                shades.append(any_.points[0][1:])
+                check_look(look_settings(any_))
+        self.assertGreater(len(hues), 1300)
+        self.assertLess(min(strength for strength, _ in shades), 0.1)  # nothing is kept out
+        self.assertLess(min(light for _, light in shades), 0.45)
+        both = color_map.shuffled(two(BLUE, ORANGE), "random", pick)
+        self.assertNotIn(ORANGE, both.points)
+        self.assertEqual(len(both.points), 2)
+
+    def test_reset_hurries_what_is_on_a_longer_way_home(self) -> None:
+        home = one(BLUE)
+        slow = color_map.switched(color_map.at_rest(home), 0.0, one(ORANGE, harmony=Harmony(TETRAD)), 60.0)
+        self.assertEqual(slow.look, home)
+        sent = color_map.sent_home(slow, 10.0, 2.0, AROUND)
+        for before, after in zip(slow.moves, sent.moves):
+            np.testing.assert_allclose(before.at(10.0)[0], after.at(10.0)[0])  # without a step
+            np.testing.assert_allclose(after.at(12.0)[0], before.end)
+        self.assertEqual(color_map.sent_home(slow, 59.5, 2.0, AROUND).bottom, slow.bottom)  # it is there sooner
+        self.assertEqual(color_map.sent_home(slow, 10.0, 2.0, CUT).bottom.at(10.0)[0][0] % 360.0, 250.0)
+
+    def test_where_the_colors_are_is_a_look_of_its_own(self) -> None:
+        there = one(ORANGE, harmony=Harmony(TETRAD), top=WHITE, bottom_dim=0.4)
+        state = color_map.switched(color_map.at_rest(one(BLUE)), 0.0, there, 10.0)
+        for now in (0.0, 4.0, 9.0):
+            live = ColorMap(state.home, lambda: now)
+            live.state = state
+            live.look(now)
+            shown = preview(color_map.here(state, now))
+            for part in range(4):
+                for stop in shown[f"color{part + 1}"]:
+                    at = [place for place, _ in live.stops(part)[0]]
+                    near = min(range(len(at)), key=lambda index: abs(at[index] - stop["position"]))
+                    if abs(at[near] - stop["position"]) < 1e-6:
+                        np.testing.assert_allclose(stop["color"], live.stops(part)[0][near][1], atol=2)
+
     def test_an_edit_keeps_what_was_steered_unless_it_picks_another(self) -> None:
         def over(home, now=1.0):
             return color_map.carried_over(home, steered, now)
@@ -183,17 +237,17 @@ class PointTests(unittest.TestCase):
         self.assertEqual(over(home), steered)
         kept = over(going)  # saved where it was going
         self.assertEqual((kept[:4], kept.home), (steered[:4], going))
-        # The points and the scheme count apart.
+        # A new scheme leaves the points.
         other = over(one(BLUE, harmony=Harmony(TETRAD)))
         self.assertEqual((other.bottom, other.top, other.look.harmony), (steered.bottom, steered.top, Harmony(TETRAD)))
         np.testing.assert_allclose(other.turns.at(1.0)[0], harmony.turns_of(Harmony(TETRAD)))
         green = one((120.0, 1.0, 1.0))
         other = over(green)
-        self.assertEqual((other.bottom.at(1.0)[0][0] % 360, other.turns, other.look.points),
-                         (120.0, steered.turns, green.points))
+        self.assertEqual((other.bottom.at(1.0)[0][0] % 360, other.look), (120.0, green))  # with its scheme
+        np.testing.assert_allclose(other.turns.at(1.0)[0], harmony.turns_of(green.harmony))
         self.assertEqual(color_map.sent_home(kept, 20.0, 0.0, CUT).look, going)
         solid = home._replace(blend=(0.2, 0.5, 0.8))
-        self.assertEqual(over(solid).look, solid._replace(harmony=going.harmony))
+        self.assertEqual(over(solid).look, solid)
 
 
 _POINT = {"hue": 10.0, "strength": 1.0, "light": 1.0}
@@ -508,6 +562,15 @@ class SteeringTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeControlError, "come from a theme"):
             self.send({"do": "home", "seconds": 0, "way": "cut"})
 
+    def test_the_scheme_that_showed_with_a_theme_is_there_on_the_wheel(self) -> None:
+        # Steered to a tetrad, then a mood with a theme has the scheme of the start.
+        self.send({"do": "go", "look": look(55, scheme=TETRAD), "seconds": 0, "way": "cut"})
+        for source in ("theme", "map"):
+            self.active.stage(self.plan(source=source))
+            self.active.begin_frame()
+        shown = self.coordinator.handle_runtime_operation("colors", {})["look"]
+        self.assertEqual((shown["scheme"], shown["points"]), (look()["scheme"], look(55)["points"]))
+
     def test_bad_commands_are_refused_before_the_render_thread(self) -> None:
         go = {"do": "go", "look": look(), "seconds": 1, "way": "dip"}
         nudge = {"do": "nudge", "point": "both", "kind": "warmer", "seconds": 1, "way": "dip"}
@@ -523,7 +586,7 @@ class SteeringTests(unittest.TestCase):
             with self.subTest(command=command), self.assertRaises(RuntimeControlError) as caught:
                 parse_steering(command)
             self.assertEqual((caught.exception.code, caught.exception.path), ("invalid_value", path))
-        self.assertEqual(set(COMMANDS), {"go", "nudge", "home", "preview", "freeze"})
+        self.assertEqual(set(COMMANDS), {"go", "nudge", "home", "preview", "freeze", "shuffle"})
 
     def test_the_preview_is_worked_out_once_per_look(self) -> None:
         report, colors = SteeringReport(), self.active.active.colors

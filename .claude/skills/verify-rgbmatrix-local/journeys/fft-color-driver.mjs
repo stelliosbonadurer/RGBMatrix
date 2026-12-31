@@ -228,25 +228,35 @@ export default async function (ctx) {
     check(!near(look.points[0].hue, before.points[0].hue, 59) && look.scheme === before.scheme && look.distance === before.distance,
       `${JSON.stringify(before.points)} to ${JSON.stringify(look.points)}`);
     await page.waitForFunction(() => !document.querySelector("#shuffle").disabled);
-    await radio("scheme", "free").check(); // it waits, and Shuffle takes it along
+    await radio("scheme", "tetrad").check(); // it waits, and Shuffle takes it along
     await button("Shuffle").click();
-    const free = (await until("the free scheme", (r) => r.look.scheme === "free")).look;
-    check(String(free.angles) !== String(look.angles) && !(await go.isVisible()), `${free.angles}`);
+    await until("the tetrad", (r) => r.look.scheme === "tetrad" && r.look.points[0].hue !== look.points[0].hue);
+    check(!(await go.isVisible()), "the pick still waits");
+    await page.waitForFunction(() => !document.querySelector("#shuffle").disabled);
+    await button("Random").click();
+    const first = (await until("the free scheme", (r) => r.look.scheme === "free")).look;
+    await radio("scheme", "free").and(page.locator(":checked")).waitFor();
+    await page.waitForFunction(() => !document.querySelector("#shuffle").disabled);
+    await button("Shuffle").click(); // with Free every color moves by itself
+    const next = (await until("others", (r) => r.look.points[0].hue !== first.points[0].hue)).look;
+    check(next.scheme === "free" && next.angles.every((angle, index) => angle !== first.angles[index]), `${first.angles} to ${next.angles}`);
     await button("Reset").click();
     await until("home", (r) => hues(r)[0] === 250 && r.look.scheme === "neighbors");
     return main;
   });
 
-  await step("a scheme shows its dots, and dragging one sets the distance", async () => {
+  await step("a scheme shows its dots, and dragging one sets the angle", async () => {
     await radio("scheme", "triad").check();
     check((await page.locator("#marks .mark-part").count()) === 2, "not two parts on the wheel");
-    await page.getByLabel("Add the opposite").check();
+    await page.getByLabel("Enable Mood 4").check();
     check((await page.locator("#marks .mark-part").count()) === 3, "the opposite has no dot");
     await page.locator("#preview-color4").waitFor();
+    check(await page.getByLabel("Angle", { exact: true }).isVisible(), "the angle isn't below the scheme"); // Fine tune is closed
     await drag(250 + 130, 250 + 155, PARTS); // Accent, from 50 to 25 degrees off the opposite
     check((await colors()).look.scheme === "neighbors", "it moved before the button");
     await go.click();
     const { look } = await until("the triad", (r) => r.look.scheme === "triad");
+    await page.locator("#distance-value").getByText(`${Math.round(Math.abs(look.distance))}°`).waitFor();
     check(near(look.distance, 25, 2) && look.complement === true && look.points[0].hue === 250, JSON.stringify(look));
     return main;
   });

@@ -40,7 +40,7 @@ export function colorsDescriptor(info) {
 // shape is checked, so that an odd scene loads; the FFT checks the values.
 export const placedNames = info => Object.keys(info?.capabilities?.colors?.placed || {});
 const like = (value, model) => (Array.isArray(model)
-  ? Array.isArray(value) && value.length > 0 && value.every(item => like(item, model[0]))
+  ? Array.isArray(value) && (!model.length || (value.length > 0 && value.every(item => like(item, model[0]))))
   : model && typeof model === 'object'
     ? value && typeof value === 'object' && Object.keys(model).every(name => like(value[name], model[name]))
     : typeof value === typeof model);
@@ -119,6 +119,12 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 // parts of the strength, degrees round the wheel, and a big moment's least and most degrees.
 export const REACH = {strength: 0.4, hue: 40, jump: [90, 180]};
 
+function momentReach({music_moments_to: to, music_moods: moods, scheme}, degrees) {
+  if (to === 'scheme' || to === 'random') return 'each one goes all the way to new colors, at any influence.';
+  if (to === 'moods' && moods.length) return 'each one goes all the way to a mood, at any influence.';
+  return `each one turns ${scheme === 'free' ? 'each color by its own' : 'them'} ${degrees} round the wheel.`;
+}
+
 // What the influence that is set means for each effect that is on: [name, text].
 export function musicReach(colors) {
   const at = whole => Math.round(whole * colors.music_influence);
@@ -130,7 +136,7 @@ export function musicReach(colors) {
       ? `bright sound turns them up to ${degrees}° round the wheel toward orange, dark sound toward blue.`
       : colors.music_tone_returns ? `they turn up to ${degrees}° round the wheel toward the strongest note's color.`
         : `they go all the way to the strongest note's color, up to ${degrees}° a second.`],
-    colors.music_moments && ['Big moments', `each one turns them ${at(REACH.jump[0])} to ${at(REACH.jump[1])}° round the wheel.`],
+    colors.music_moments && ['Big moments', momentReach(colors, `${at(REACH.jump[0])} to ${at(REACH.jump[1])}°`)],
   ].filter(Boolean);
 }
 

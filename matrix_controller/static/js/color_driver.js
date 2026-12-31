@@ -14,7 +14,7 @@ import {createMusic} from './color_music.js';
 import * as map from './programs/color_map.js';
 import {descriptorFor, isShown, lockedNames, settingParameter} from './programs/fft.js';
 import {colorsDescriptor, layerThemes, partName, partThemes, plainChoices, plainMetadata, reconcileColors, takesPart} from './programs/fft_colors.js';
-import {alike} from './programs/fft_moods.js';
+import {alike, bare} from './programs/fft_moods.js';
 import {QUESTION, needsSong} from './programs/fft_song.js';
 import * as fftThemes from './programs/fft_themes.js';
 import * as maker from './theme_maker.js';
@@ -260,10 +260,10 @@ const SLIDERS = {
     read: () => Math.round(look().top_white * 100), text: value => `${value} %`, write: value => ({...look(), top_white: value / 100})},
   dim: {label: 'Darker at the bottom', max: 60, host: 'dim-host', read: () => Math.round(look().bottom_dim * 100),
     text: value => (value ? `${value} %` : 'off'), write: value => ({...look(), bottom_dim: value / 100})},
-  distance: {label: 'Distance of the colors', min: map.DISTANCE[0], max: map.DISTANCE[1], shown: () => map.hasDistance(look()),
+  distance: {label: 'Angle', host: 'angle-host', min: map.DISTANCE[0], max: map.DISTANCE[1], shown: () => map.hasDistance(look()),
     read: () => Math.round(Math.abs(look().distance)), text: value => `${value}°`,
     write: value => ({...look(), distance: signed(value, look().distance)})},
-  top: {label: 'Distance of the top', min: map.DISTANCE[0], max: map.DISTANCE[1], shown: () => map.topHasDistance(look()),
+  top: {label: 'Angle of the top', min: map.DISTANCE[0], max: map.DISTANCE[1], shown: () => map.topHasDistance(look()),
     read: () => Math.round(Math.abs(look().top_distance)), text: value => `${value}°`,
     write: value => ({...look(), top_distance: signed(value, look().top_distance)})},
 };
@@ -481,12 +481,16 @@ $('saved-color-open').addEventListener('click', () => {
 
 // ---- The music's part --------------------------------------------------------------------
 
-const music = createMusic({change: setShared, freeze: on => steer({do: 'freeze', on})});
+const music = createMusic({change: setShared, freeze: on => steer({do: 'freeze', on}), allMoods: () => moods.forMusic()});
 
 // ---- Moods --------------------------------------------------------------------------------
 
 const moods = createMoods({
   now: () => (themed() ? shared() : {...shared(), ...look()}),
+  entries: () => shared().music_moods, // the ones that big moments go to
+  lookNames: () => Object.keys(report.look),
+  most: () => snapshot.structure.capabilities.colors.max_music_moods,
+  change: setShared,
   run: () => snapshot.run_id,
   fit: colors => reconcileColors(colors, snapshot.structure).colors,
   stopsOf: name => plainMetadata(snapshot.structure).find(theme => theme.name === name)?.badge || [],
@@ -499,7 +503,8 @@ const moods = createMoods({
 // Its colors become the start colors. On the wheel they go there first, with the time and way
 // that are set: a structure whose colors are where a move already goes lets it run on.
 async function loadMood({name, colors: saved}) {
-  const {colors, unavailable} = reconcileColors(saved, snapshot.structure);
+  const {colors: fitted, unavailable} = reconcileColors(saved, snapshot.structure);
+  const colors = bare(fitted); // big moments go on to the same ones
   const target = Object.fromEntries(Object.keys(report.look).map(key => [key, colors[key]]));
   const fromMap = colors.source === 'map';
   clearTimeout(waitTimer);
@@ -541,7 +546,7 @@ function refresh() {
   }
   if (!snapshot) return;
   all('.wheel-only').forEach(element => { element.hidden = !on; });
-  $('fine-tune').hidden = !on && !map.hasDistance(look());
+  $('fine-tune').hidden = !on;
   drawSource();
   const shown = look();
   music.draw(shared(), report, shown.points[0].strength);
@@ -562,7 +567,7 @@ function refresh() {
   $('go-bar').hidden = !on || !draft || live() || !steers();
   $('go').disabled = $('undo').disabled = busy;
   $('go').textContent = draft ? `Transition: ${map.describe(draft)}` : '';
-  for (const button of all('#shuffle, #home, #freeze')) button.disabled = busy;
+  for (const button of all('[data-shuffle], #home, #freeze')) button.disabled = busy;
   drawLines();
   drawLayers();
   moods.draw();
@@ -983,11 +988,13 @@ $('go').addEventListener('click', async () => {
   refresh();
 });
 // What is picked and not sent yet counts: a scheme that waits is the one it fits.
-$('shuffle').addEventListener('click', () => {
-  const next = map.shuffled(look());
-  forget();
-  steer({do: 'go', look: next, ...timing()});
-});
+for (const button of all('[data-shuffle]')) {
+  button.addEventListener('click', () => {
+    const from = look();
+    forget();
+    steer({do: 'shuffle', kind: button.dataset.shuffle, look: from, ...timing()});
+  });
+}
 $('home').addEventListener('click', () => {
   forget();
   steer({do: 'home', ...timing()});

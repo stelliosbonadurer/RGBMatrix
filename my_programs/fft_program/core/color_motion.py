@@ -1,8 +1,9 @@
 """The music moves the color map (ADR-0017, ADR-0018).
 
 Louder is bolder. The hue leans with the tone, brighter to warmer, or toward the strongest
-note's color. A big moment, such as a drop, makes the colors jump. Each of the three either
-comes back to the place where the colors were put, or stays where the music took it.
+note's color. A big moment, such as a drop, makes the colors jump, or go to new ones or to a
+mood (ADR-0020). Each of the three either comes back to the place where the colors were put, or
+stays where the music took it.
 
 One ``ColorMotion`` serves all the layers of a plan. At most every ``STEP_SECONDS`` it reads
 a small bar view of the launch's spectrum. The frames between only compare a time.
@@ -11,13 +12,17 @@ a small bar view of the launch's spectrum. The frames between only compare a tim
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 import math
 import random
 from typing import Any
 
 from core.analysis_plan import AGGREGATION_BAND_ENERGY, FREQUENCY_SCALE_LOG
-from themes.color_map import COOL_HUE, WARM_HUE, ColorMap, point_of, turn_between, turned_round
+from themes.color_map import (
+    COOL_HUE, FITTING, RANDOM, WARM_HUE, ColorMap, Look, point_of, same_look, scattered, shuffled, switched,
+    turn_between, turned_round,
+)
+from themes.harmony import FREE
 
 STEP_SECONDS = 1 / 60  # at 30 a second, the shortest window would miss most of a beat
 NOW_SECONDS = 0.4  # each of the two stages of "now": two, so that single beats don't show
@@ -48,6 +53,10 @@ BASS_COLUMNS = 4  # up to about 180 Hz
 KNOWN_SECONDS = 3.0  # of sound before the first
 MOMENT_SPACING = 8.0  # seconds, at least
 JUMP_MIN, JUMP_MAX = 90.0, 180.0  # degrees either way, with the influence at 1
+
+# What a big moment does: turn all the colors, pick new ones by chance, or go to one of the moods.
+TURN, MOODS = "turn", "moods"
+MOMENTS_TO = (TURN, FITTING, RANDOM, MOODS)
 
 COLUMNS = 16
 MIN_HZ, MAX_HZ = 40.0, 16000.0
@@ -166,7 +175,7 @@ class ColorMotion:
     of the display, or when the themes change at big moments."""
 
     def __init__(
-        self, settings: Mapping[str, Any], shown: ColorMap,
+        self, settings: Mapping[str, Any], shown: ColorMap, moods: Sequence[tuple[str, Look]] = (),
         pick: Callable[[float, float], float] = random.uniform,
     ) -> None:
         self._influence = float(settings["music_influence"]) if settings["source"] == "map" else 0.0
@@ -176,6 +185,10 @@ class ColorMotion:
         self._loudness_returns = settings["music_loudness_returns"]
         self._hue_returns = settings["music_tone_returns"]
         self._jumps_return = settings["music_moments_return"]
+        self._moments_to = settings["music_moments_to"]
+        self._moods = tuple(moods)
+        self.last_mood: str | None = None  # the one the last moment went to
+        self._back: Look | None = None  # where a moment's colors are on their way back to
         self._return_seconds = float(settings["music_return_seconds"])
         self.wanted = self._influence > 0.0 and bool(self._loudness or self._hue or self._jumps)
         self.by_notes = self.wanted and self._hue and settings["music_hue"] == "notes"
@@ -218,7 +231,8 @@ class ColorMotion:
             self.notes.adopt(previous.notes)
         self._next, self._last = previous._next, previous._last
         self._strength, self._turn = previous._strength, previous._turn
-        self._jump = previous._jump
+        self._jump, self._back = previous._jump, previous._back
+        self.last_mood = previous.last_mood
         self._drift = previous._drift * self._return_seconds / previous._return_seconds  # the same part of the way
         self._from, self._placed = previous._from, previous._placed
         self._map.shift = previous._map.shift
@@ -229,7 +243,7 @@ class ColorMotion:
         return None if self.view is None else self._hearing.change
 
     def update(self, now: float) -> None:
-        if now < self._next or (self.view is None and not (self._strength or self._turn or self._drift)):
+        if now < self._next or (self.view is None and not (self._strength or self._turn or self._drift or self._back)):
             return
         elapsed = min(0.25, now - self._last)
         self._last, self._next = now, now + STEP_SECONDS
@@ -248,8 +262,19 @@ class ColorMotion:
             self.last_moment = now
         if self.notes is not None:
             self.notes.listen(now)
-        if not self._map.state.frozen:
+        if self._back is not None and not self.is_back(now):
+            self._back = None
+        self._map.follows = self._back is not None
+        frozen = self._map.state.frozen
+        self._map.pause(frozen and self._back is not None, now)
+        if not frozen:
             self._move(now, elapsed, came and self._jumps)
+
+    def is_back(self, now: float) -> bool:
+        """Whether the colors are on the way back from a big moment's, and nobody sent them elsewhere."""
+        state, paused = self._map.state, self._map.paused
+        now = now if paused is None else paused
+        return self._back is not None and state.look == self._back and any(move.part(now) < 1.0 for move in state.moves)
 
     def _move(self, now: float, elapsed: float, jumps: bool) -> None:
         state = self._map.state
@@ -262,7 +287,7 @@ class ColorMotion:
                 self._from[1], self._turn = here[1], 0.0
         if abs(self._turn) > 180.0 and (self._hue_returns or not self.by_notes):
             self._turn = turn_between(0.0, self._turn)  # it had walked round the wheel: back the shorter way
-        jump = self._jumped(elapsed, jumps)
+        jump = self._jumped(now, elapsed, jumps)
         base = self._map.state.bottom.at(now)[0][0] + jump
         strength = turn = 0.0
         if self.view is not None:
@@ -313,15 +338,42 @@ class ColorMotion:
             self._turn += min(step, max(-step, turn_between(base + self._turn, point_of(hue)[0])))
         return self._turn
 
-    def _jumped(self, elapsed: float, jumps: bool) -> float:
+    def _new_look(self) -> Look | None:
+        """The colors a big moment goes to; None when it only turns the ones there are."""
+        look = self._map.state.look
+        self.last_mood = None if self._moments_to != MOODS else self.last_mood
+        if self._moments_to in (FITTING, RANDOM):
+            return shuffled(look, self._moments_to, self._pick)
+        if self._moments_to == MOODS and self._moods:
+            others = [mood for mood in self._moods if not same_look(mood[1], look)]
+            others = [mood for mood in others if mood[0] != self.last_mood] or others
+            if not others:  # the only one is where it stayed: back to the start, then
+                self.last_mood = None
+                return self._map.state.home
+            self.last_mood, chosen = others[min(len(others) - 1, int(self._pick(0.0, len(others))))]
+            return chosen
+        # With the free scheme nothing holds the colors together: each jumps by itself.
+        return scattered(look, self._far) if look.harmony.scheme == FREE else None
+
+    def _far(self) -> float:
+        way = 1.0 if self._pick(-1.0, 1.0) >= 0.0 else -1.0
+        return way * self._influence * self._pick(JUMP_MIN, JUMP_MAX)
+
+    def _jumped(self, now: float, elapsed: float, jumps: bool) -> float:
         """The degrees that big moments add now, on their way back to none."""
         # Turned off it is gone within a second.
         self._drift = max(0.0, self._drift - elapsed * (1.0 if self._jumps else self._return_seconds))
         left = self._drift / self._return_seconds
         jump = self._jump * left * left * (3.0 - 2.0 * left)
-        if jumps:
-            way = 1.0 if self._pick(-1.0, 1.0) >= 0.0 else -1.0
-            far = way * self._influence * self._pick(JUMP_MIN, JUMP_MAX)
+        if not jumps:
+            return jump
+        look = self._new_look()
+        if look is not None:
+            state = self._map.state
+            self._back = state.look if self._jumps_return else None
+            self._map.state = switched(state, now, look, self._return_seconds if self._jumps_return else None)
+        else:
+            far = self._far()
             if self._jumps_return:
                 # Back the shorter way.
                 self._jump = jump = turn_between(0.0, jump + far)
@@ -332,5 +384,6 @@ class ColorMotion:
 
 
 __all__ = [
-    "RETURN_SECONDS_DEFAULT", "RETURN_SECONDS_MAX", "RETURN_SECONDS_MIN", "ColorMotion", "Hearing", "Moments",
+    "MOMENTS_TO", "MOODS", "RETURN_SECONDS_DEFAULT", "RETURN_SECONDS_MAX", "RETURN_SECONDS_MIN", "TURN",
+    "ColorMotion", "Hearing", "Moments",
 ]

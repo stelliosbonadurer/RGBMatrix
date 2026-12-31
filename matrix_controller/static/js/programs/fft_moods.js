@@ -27,6 +27,25 @@ export function withMood(moods, name, colors) {
 export const withName = (moods, name, next) => moods.map(mood => (mood.name === name ? {...mood, name: next} : mood));
 export const without = (moods, name) => moods.filter(mood => mood.name !== name);
 
+// What a mood has of `colors`: not the moods that big moments go to, as it would hold itself.
+export const bare = ({music_moods: _moods, ...colors}) => colors;
+
+// ---- The moods that big moments go to (ADR-0020): copies of a mood's look, with its name -----
+
+// `moods` have the colors as the running FFT takes them. One from a theme has no look to go to.
+export const forMusic = (moods, lookNames) => moods.filter(({colors}) => colors.source === 'map')
+  .map(({name, colors}) => ({name, ...Object.fromEntries(lookNames.map(key => [key, colors[key]]))}));
+
+// Those of the music after the saved moods changed: the same ones, with their new looks and names.
+// `known` are the names before, so one that only a scene has stays. `renamed` is [from, to].
+export function followed(entries, available, known, renamed = []) {
+  return entries.flatMap(entry => {
+    const name = entry.name === renamed[0] ? renamed[1] : entry.name;
+    const now = available.find(one => one.name === name);
+    return now ? [now] : known.includes(entry.name) ? [] : [entry];
+  });
+}
+
 // Whether two values are the same, but for the rounding of a report.
 export function alike(one, other) {
   if (typeof one === 'number' && typeof other === 'number') return Math.abs(one - other) < 0.006;
