@@ -165,6 +165,7 @@ export function settingText(field, value) {
     });
   }
   if (field?.type === 'boolean' && typeof value === 'boolean') return value ? 'On' : 'Off';
+  if (typeof value === 'string' && field?.choice_labels?.[value]) return field.choice_labels[value];
   if (typeof value === 'number' && Number.isFinite(value)) {
     // The unit is in the row's label, as in the editor (displayParameter).
     return numberText(field?.display?.scale ? fft.toDisplay(field, value) : value);
@@ -172,7 +173,7 @@ export function settingText(field, value) {
   return rawText(value);
 }
 
-// One layer's settings (D-038): the editor's three sections, holding only the
+// One layer's settings (D-038): the editor's sections, holding only the
 // fields that apply to its own values, each row {name, label, text, changed,
 // missing}; `text` is an array for a point list. `labelOf` names a theme ID. A setting or layer type this
 // catalog doesn't describe is listed raw in `unknown`. Returns {known, sections, unknown}.

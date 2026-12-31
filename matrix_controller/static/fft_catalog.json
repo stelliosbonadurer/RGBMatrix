@@ -99,7 +99,10 @@
      "particle_slide": 1.0,
      "particle_scatter": 0.4,
      "particle_fade_seconds": 1.0,
-     "particle_interact": false
+     "particle_interact": false,
+     "analysis_method": "shared",
+     "analysis_window": "1024",
+     "window_cycles": "16"
     }
    }
   ],
@@ -191,6 +194,10 @@
      "settings": {
       "groups": [
        {
+        "id": "analysis",
+        "label": "Analysis"
+       },
+       {
         "id": "range",
         "label": "Range & weighting"
        },
@@ -220,6 +227,78 @@
        }
       ],
       "fields": [
+       {
+        "name": "analysis_method",
+        "label": "Analysis",
+        "group": "analysis",
+        "type": "choice",
+        "choices": [
+         "shared",
+         "overlapping",
+         "separate",
+         "per_frequency"
+        ],
+        "default": "shared",
+        "choice_labels": {
+         "shared": "Same as Analyzer",
+         "overlapping": "Overlapping windows",
+         "separate": "Separate windows",
+         "per_frequency": "Window per frequency"
+        },
+        "choice_help": {
+         "shared": "uses the Analyzer section's method and window.",
+         "overlapping": "this layer's own window length, analyzed after every step.",
+         "separate": "its own window length, each window all new sound. Long ones move in visible steps.",
+         "per_frequency": "long windows for bass and short ones for treble, with its own detail against speed."
+        },
+        "help": "How this layer listens. It changes live, without a relaunch. The source and step stay the Analyzer section's."
+       },
+       {
+        "name": "analysis_window",
+        "label": "Window (samples)",
+        "group": "analysis",
+        "type": "choice",
+        "choices": [
+         "512",
+         "1024",
+         "2048",
+         "4096",
+         "8192"
+        ],
+        "default": "1024",
+        "shown_when": {
+         "field": "analysis_method",
+         "values": [
+          "overlapping",
+          "separate"
+         ]
+        },
+        "help": "Shorter reacts faster; longer tells nearby notes apart better. Background noise reads differently between windows, so the noise floor may need adjusting. For a layer that snaps to hits, lower Rise too: it usually slows the bars more than the window does."
+       },
+       {
+        "name": "window_cycles",
+        "label": "Detail against speed",
+        "group": "analysis",
+        "type": "choice",
+        "choices": [
+         "8",
+         "16",
+         "32"
+        ],
+        "default": "16",
+        "choice_labels": {
+         "8": "Faster (8 cycles)",
+         "16": "Balanced (16 cycles)",
+         "32": "More detail (32 cycles)"
+        },
+        "shown_when": {
+         "field": "analysis_method",
+         "values": [
+          "per_frequency"
+         ]
+        },
+        "help": "How many periods of a frequency its window holds. More tells nearby notes apart better but reacts later."
+       },
        {
         "name": "theme",
         "label": "Theme",

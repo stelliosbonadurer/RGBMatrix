@@ -126,7 +126,7 @@ test('cards describe kind, category, output, and layers top first', () => {
 test('layer details follow the editor sections and show only applicable fields', () => {
   const detail = library.layerDetail(defaultLayer, structure);
   assert.equal(detail.known, true);
-  assert.deepEqual(detail.sections.map(section => section.label), ['Range & weighting', 'Level', 'Appearance', 'Particles']);
+  assert.deepEqual(detail.sections.map(section => section.label), ['Analysis', 'Range & weighting', 'Level', 'Appearance', 'Particles']);
   const rows = detail.sections.flatMap(section => section.rows);
   assert.ok(rows.every(row => !row.changed && !row.missing));
   const names = rows.map(row => row.name);

@@ -211,6 +211,12 @@ Properties that the tests and lessons depend on:
   setup (`AudioProcessor` has no in-place mutators).
 - With one view, the worker runs the original single-projection path. With several,
   it computes one spectrum and projects it into each claimed view.
+- A layer with its own analysis gets a `LayerAnalysisRunner` (`core/layer_analysis.py`), run
+  after the launch's results are published. The callback keeps up to 8192 samples of block
+  references for it (no copy) and, while there is one, wakes the worker for every block.
+  Analyses of the same block share FFTs by window size (`SharedSpectra`), so a tick runs at
+  most five. A new view gets its first result with the next block. A hidden layer's own
+  analysis runs only while its meter is armed.
 - `prepare_frame()` returns `None` (skip draw, sleep 1 ms) only until every analyzer
   group has its first result.
 
@@ -287,7 +293,8 @@ analyzer's vector, `direct` only); `clock` (the time of day, `direct` only; it
 leases `main-audio` because a layer must name an analyzer, and ignores the result); and
 `album-art` (the playing song's cover, `direct` only, below). `current-bars` settings (see
 `current_bars_settings_descriptor()`) cover presentation (theme, gradient, overflow,
-shadows, peaks, smoothing, dynamic-theme speed/freeze, particles) and the projection: `min_freq`,
+shadows, peaks, smoothing, dynamic-theme speed/freeze, particles), the layer's analysis
+(`analysis_method`, `analysis_window`, `window_cycles`), and the projection: `min_freq`,
 `max_freq`, `frequency_scale`, `noise_floor_dbfs`, `floor_points`, `aggregation`,
 `weight_points`. Every descriptor field carries `help`, a
 short `label`, and a `group` from the descriptor's ordered `groups` list; a field
@@ -321,10 +328,11 @@ Identities are deliberately separate (fft-modular-runtime M7 D-001/D-002):
 - **capture**: device, rate, channels, dtype, and block size (the window; callbacks deliver
   `callback_size`, 256 samples from the USB mic and 512 from Bluetooth). Exactly one per process;
   never open a second `InputStream` for the same device.
-- **transform**: Hann, `block_size`, `fft_size`. Exactly one is supported now;
-  `AnalyzerRegistry` rejects a second.
-- **projection**: the five range/weight settings above. These are per-layer, not
-  analyzers. Equivalent projections deduplicate to one `AudioProjection`. The
+- **transform**: Hann, `block_size`, `fft_size`. The launch has exactly one
+  (`AnalyzerRegistry` rejects a second); a layer's own analysis adds its window's, on the same
+  capture ([ADR-0012](decisions/0012-analysis-per-layer.md)).
+- **projection**: the seven range/weight settings above and the analysis they read. These
+  are per-layer, not analyzers. Equivalent projections deduplicate to one `AudioProjection`. The
   primary projection always exists and is never removed.
 
 `OrderedLayerPlan` groups visible layers by projection. Each projection is leased

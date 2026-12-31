@@ -50,6 +50,11 @@ from core.analyzer_registry import (
     standard_analyzer_capabilities,
     standard_analyzer_definition,
 )
+from core.layer_analysis import (
+    LAYER_ANALYSIS_FIELDS,
+    LAYER_ANALYSIS_SETTING_NAMES,
+    layer_analysis,
+)
 from core.output import (
     DIRECT_OUTPUT_PATH,
     PILLOW_BULK_OUTPUT_PATH,
@@ -143,10 +148,11 @@ CURRENT_BARS_SETTING_NAMES = frozenset({
     "floor_points",
     "brightness",
     *(field["name"] for field in PARTICLE_FIELDS),
+    *LAYER_ANALYSIS_SETTING_NAMES,
 })
 # The settings that pick a layer's projection (D-012, D-017;
-# fft-frequency-projection D-019); every other setting is presentation and never
-# splits a shared projection.
+# fft-frequency-projection D-019), with its analysis (LAYER_ANALYSIS_SETTING_NAMES,
+# ADR-0012); every other setting is presentation and never splits a shared projection.
 CURRENT_BARS_PROJECTION_SETTING_NAMES = (
     "min_freq",
     "max_freq",
@@ -659,8 +665,9 @@ def current_bars_settings_from_runtime(
         # Not cast: a settings file's brightness_boost above 1 must fail
         # validation, not clamp (fft-frequency-projection D-037).
         "brightness": settings.color.brightness_boost,
-        # Layer settings only: a settings file has no particle fields.
+        # Layer settings only: a settings file has no particle or own-analysis fields.
         **{field["name"]: field["default"] for field in PARTICLE_FIELDS},
+        **{field["name"]: field["default"] for field in LAYER_ANALYSIS_FIELDS},
     }
 
 
@@ -668,6 +675,7 @@ def current_bars_settings_from_runtime(
 # setting groups, and the conditions that show a field. A hidden field keeps its
 # value and is still sent; the page only draws what these say.
 CURRENT_BARS_SETTING_GROUPS = (
+    {"id": "analysis", "label": "Analysis"},
     {"id": "range", "label": "Range & weighting"},
     {"id": "level", "label": "Level"},
     {"id": "look", "label": "Look"},
@@ -696,6 +704,7 @@ def current_bars_settings_descriptor() -> dict[str, object]:
     return {
         "groups": [dict(group) for group in CURRENT_BARS_SETTING_GROUPS],
         "fields": [
+            *(dict(field) for field in LAYER_ANALYSIS_FIELDS),
             {"name": "theme", "label": "Theme", "group": "look",
              "type": "choice", "choices": list_themes(), "default": "ocean",
              "choice_metadata": get_theme_metadata(),
@@ -983,6 +992,12 @@ def normalize_current_bars_settings(
             normalized[name] = _number(
                 normalized, name, field["min"], field["max"],
                 integer=field["type"] == "integer",
+            )
+    for field in LAYER_ANALYSIS_FIELDS:
+        name = field["name"]
+        if not isinstance(normalized[name], str) or normalized[name] not in field["choices"]:
+            raise LayerSettingsError(
+                f"{name} must be one of " + ", ".join(field["choices"]), field=name
             )
     normalized["min_freq"] = _number(normalized, "min_freq", 1.0, 24000.0)
     normalized["max_freq"] = _number(normalized, "max_freq", 1.0, 24000.0)
@@ -1349,6 +1364,8 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
                     name: normalized[name]
                     for name in CURRENT_BARS_PROJECTION_SETTING_NAMES
                 },
+                layer_analysis(normalized, settings.audio),
+                visible=definition.visible,
             )
         except ValueError as exc:
             # Sample-rate checks such as Nyquist only fail here; name the layer.

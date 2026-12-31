@@ -23,6 +23,9 @@ export function h(tag, props = {}, ...children) {
 
 let fieldCounter = 0;
 
+// A choice's name on the page; most are shown as they are sent.
+const choiceName = (parameter, choice) => parameter.choiceLabels?.[choice] ?? choice;
+
 function writeInput(parameter, input, value) {
   if (parameter.type === 'bool') input.checked = Boolean(value);
   else input.value = value === null || value === undefined ? '' : String(value);
@@ -39,6 +42,10 @@ export function createField(parameter, value, {onInput, readOnly = false} = {}) 
   const helpText = h('span', {}, defaultHelp);
   const rangeNote = range ? h('span', {className: 'field-range'}, range) : null;
   const help = h('p', {className: 'field-help', id: `${id}-help`}, helpText, rangeNote ? ' ' : null, rangeNote);
+  // One bullet for each choice that has its own help (a layer's Analysis).
+  const choiceHelp = Object.entries(parameter.choiceHelp || {});
+  const choiceList = choiceHelp.length ? h('ul', {className: 'field-help help-list'}, ...choiceHelp.map(
+    ([choice, text]) => h('li', {}, h('strong', {}, `${choiceName(parameter, choice)}: `), text))) : null;
   const error = h('p', {className: 'field-error', id: `${id}-error`, role: 'alert', hidden: true});
   // A warning doesn't block sending (the FFT page's assumed Nyquist, D-069).
   const warning = h('p', {className: 'field-warning', id: `${id}-warning`, hidden: true});
@@ -53,7 +60,7 @@ export function createField(parameter, value, {onInput, readOnly = false} = {}) 
     input = h('input', {type: 'checkbox', id, className: 'switch'});
   } else if (parameter.type === 'enum') {
     input = h('select', {id});
-    for (const choice of parameter.choices || []) input.append(h('option', {value: choice}, choice));
+    for (const choice of parameter.choices || []) input.append(h('option', {value: choice}, choiceName(parameter, choice)));
   } else {
     input = h('input', {type: 'text', id, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off'});
     if (parameter.type === 'int' || parameter.type === 'float') input.inputMode = numberInputMode(parameter);
@@ -72,7 +79,7 @@ export function createField(parameter, value, {onInput, readOnly = false} = {}) 
     head.append(input);
     element.append(head, help, details, error, warning);
   } else {
-    element.append(head, input, help, details, error, warning);
+    element.append(head, input, help, ...(choiceList ? [choiceList] : []), details, error, warning);
   }
   if (onInput) {
     const eventName = parameter.type === 'bool' || parameter.type === 'enum' ? 'change' : 'input';
@@ -134,7 +141,7 @@ export function createField(parameter, value, {onInput, readOnly = false} = {}) 
       if (parameter.type !== 'enum') return;
       const value = input.value;
       parameter.choices = [...choices];
-      input.replaceChildren(...choices.map(choice => h('option', {value: choice}, choice)));
+      input.replaceChildren(...choices.map(choice => h('option', {value: choice}, choiceName(parameter, choice))));
       input.value = value;
     },
   };

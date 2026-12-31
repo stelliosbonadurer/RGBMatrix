@@ -1,6 +1,7 @@
 # 0003: One audio capture and one FFT per process
 
-Status: Accepted 2026-11-22
+Status: Accepted 2026-11-22; amended 2026-12-30 by [ADR-0012](0012-analysis-per-layer.md):
+layers can have their own analyses. One capture stays the rule.
 Source: fft-modular-runtime M7 D-001/D-002; fft-analysis-window D-009
 
 ## Context
@@ -39,8 +40,7 @@ second, energy-preserving copy of that spectrum when a layer uses `band_energy`.
   `CURRENT_BARS_PROJECTION_SETTING_NAMES`, telemetry's `_PROJECTION_FIELDS`, and the
   page's `mappingKey()`. Presentation settings must never split a projection.
 - Each distinct projection still costs frame time (Python bin loop).
-- A future second transform (another window or cadence) needs a shared capture owner
-  first ([roadmap](../roadmap.md#several-fft-transforms)).
+- A layer's own window comes from this same capture ([ADR-0012](0012-analysis-per-layer.md)).
 - The `music-signals` analyzer reads the same capture in the FFT worker and runs only
   while a layer uses it.
 

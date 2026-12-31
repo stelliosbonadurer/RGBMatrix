@@ -331,6 +331,8 @@ export function settingParameter(field) {
     label: field.label,
     type: PARAMETER_TYPES[field.type] || 'string',
     choices: field.choices,
+    choiceLabels: field.choice_labels,
+    choiceHelp: field.choice_help,
     minimum: field.min,
     maximum: field.max,
     description: field.help || '',
@@ -392,6 +394,8 @@ export function settingGroups(descriptor) {
 // The bars descriptor's seven semantic groups are presented in four larger tools
 // without changing field ownership; an unknown group in it goes under Appearance.
 const BARS_SECTIONS = [
+  {id: 'analysis', label: 'Analysis',
+    help: 'The sound this layer reads, before its range and weighting.'},
   {id: 'range', label: 'Range & weighting'},
   {id: 'level', label: 'Level',
     help: 'Overall bar height, the same for every frequency: auto level, then gain, then response curve.'},
@@ -399,7 +403,7 @@ const BARS_SECTIONS = [
   {id: 'particles', label: 'Particles'},
 ];
 const BARS_SECTION_OF_GROUP = new Map([
-  ['range', 'range'], ['level', 'level'],
+  ['analysis', 'analysis'], ['range', 'range'], ['level', 'level'],
   ['look', 'appearance'], ['peaks', 'appearance'], ['motion', 'appearance'], ['dynamic', 'appearance'],
   ['particles', 'particles'],
 ]);
@@ -754,7 +758,7 @@ export function draftChanges(baseline, draft) {
 
 // ---- Bar mappings (D-066) ---------------------------------------------------
 
-// Layers with the same range, scale, noise floor and floor points, aggregation,
+// Layers with the same analysis, range, scale, noise floor and floor points, aggregation,
 // and weighting points share one bucketing of the spectrum
 // (core/analyzer_registry.py); hidden layers count too. Every other setting, such
 // as the response curve and spread, is per layer and free. A missing scale is log
@@ -762,12 +766,19 @@ export function draftChanges(baseline, draft) {
 // (fft-frequency-projection D-014, D-015).
 const FLAT_FLOOR = Object.freeze([Object.freeze({position: 0, offset_db: 0})]);
 
+// A layer's own analysis (core/layer_analysis.py): the settings its method uses. A
+// missing one is the Analyzer section's.
+function analysisKey({analysis_method: method = 'shared', analysis_window: samples, window_cycles: cycles} = {}) {
+  if (method === 'shared') return null;
+  return [method, method === PER_FREQUENCY ? cycles : samples];
+}
+
 export function mappingKey(settings) {
   const points = sortedPoints(settings?.weight_points || []).map(point => [point.position, point.weight]);
   const floor = sortedPoints(settings?.floor_points || FLAT_FLOOR).map(point => [point.position, point.offset_db]);
   return JSON.stringify([
     settings?.min_freq, settings?.max_freq, settings?.noise_floor_dbfs, settings?.aggregation, points,
-    settings?.frequency_scale ?? 'log', floor,
+    settings?.frequency_scale ?? 'log', floor, analysisKey(settings),
   ]);
 }
 

@@ -19,6 +19,7 @@ from core.analysis_plan import (
     floor_points_document,
     weight_points_document,
 )
+from core.layer_analysis import LayerAnalysis
 from core.music_signals import (
     MUSIC_SIGNALS_ANALYZER_ID,
     MUSIC_SIGNALS_ANALYZER_TYPE,
@@ -123,10 +124,15 @@ def _transform_key(settings: Mapping[str, object]) -> tuple[object, ...]:
 def _projection_candidate(
     definition: CompiledAnalyzerDefinition,
     settings: Mapping[str, object],
+    analysis: LayerAnalysis | None = None,
 ) -> StandardAnalysisCandidate:
     return StandardAnalysisCandidate(
         schema_version=1,
-        block_size=settings["block_size"],  # type: ignore[arg-type]
+        block_size=(
+            settings["block_size"]  # type: ignore[arg-type]
+            if analysis is None
+            else analysis.block_size
+        ),
         fft_size=settings["fft_size"],  # type: ignore[arg-type]
         num_bins=definition.result_shape[0],
         min_freq=settings["min_freq"],  # type: ignore[arg-type]
@@ -490,24 +496,37 @@ class AnalyzerRegistry:
         self,
         definition: CompiledAnalyzerDefinition,
         projection_settings: Mapping[str, object],
+        analysis: LayerAnalysis | None = None,
+        *,
+        visible: bool = True,
     ) -> _AnalyzerRuntime:
-        """Resolve one layer range onto the shared FFT owner."""
+        """Resolve one layer range onto the shared capture owner.
+
+        ``analysis`` is the layer's own, or None for the launch's (ADR-0012). A hidden
+        layer's own analysis gets an idle projection, so showing it makes another.
+        """
         base = self._validate_shared_pipeline(definition)
         settings = dict(base)
         if set(projection_settings) != set(_PROJECTION_SETTING_NAMES):
             raise AnalyzerRegistryError("layer projection settings are incomplete")
         settings.update(projection_settings)
         key = self._layer_projection_key(definition, settings)
+        if analysis is not None:
+            key = (*key, analysis, visible)
         runtime = self._projection_runtimes.get(key)
         prepared = self._projection_prepared
         if runtime is None:
-            candidate = _projection_candidate(definition, settings)
+            candidate = _projection_candidate(definition, settings, analysis)
             creator = getattr(self._owner, "create_projection", None)
             if not callable(creator):
                 raise AnalyzerRegistryError(
                     "analyzer runtime does not support per-layer projections"
                 )
-            runtime = creator(candidate)
+            runtime = (
+                creator(candidate)
+                if analysis is None
+                else creator(candidate, analysis, idle=not visible)
+            )
             self._validate_runtime(runtime, definition)
             self._projection_runtimes[key] = runtime
             if prepared is not None:

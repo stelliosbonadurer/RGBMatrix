@@ -636,11 +636,11 @@ class WebServiceTests(unittest.TestCase):
     def test_largest_weighted_structure_fits_the_web_and_launch_bounds(self) -> None:
         # web-control-refactor M2 AC 8: weight_points[k].weight sits at depth 6
         # of _bounded_runtime_value's 8, and 16 points stay under the 48-item cap.
-        # fft-level-controls M4: a layer's settings (42 keys with
-        # the particle settings) stay under the 48-field cap on every object.
+        # fft-level-controls M4: a layer's settings (45 keys with
+        # the particle and analysis settings) stay under the 48-field cap on every object.
         document = self._largest_structure_document()
         settings = document["layers"][0]["settings"]
-        self.assertEqual(len(settings), 42)
+        self.assertEqual(len(settings), 45)
         self.assertLessEqual(len(settings), MAX_RUNTIME_CHANGES)
         encoded = json.dumps(document, separators=(",", ":"), allow_nan=False)
         self.assertLessEqual(len(encoded.encode("utf-8")), MAX_LAUNCH_STRUCTURE_BYTES)

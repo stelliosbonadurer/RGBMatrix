@@ -168,6 +168,19 @@ frequency detail nor how long a window holds older sound, and separate windows i
 The panel shows at most one result per frame, so some of the 172 are never seen. The Pi
 check holds a 256 step to the 512 step's limits. Changing it relaunches the program.
 
+### Analysis per layer
+
+A bars layer reads the analysis above unless its **Analysis** section says otherwise. It can
+pick overlapping or separate windows with a length of its own, or a window per frequency with
+its own detail. The change is live and is saved with the layer. The source and the analysis
+step stay the Analyzer section's.
+
+For a layer that follows a solo, pick a 512 or 1024 window, set the range to the
+instrument's, and lower **Rise**: at its default of 0.2 s it slows the bars more than the
+window does. Background noise reads differently between windows, so check the noise floor
+after changing one. Layers share the FFTs of windows they have in common, so an analysis
+never runs more than five.
+
 ### USB mic blocks
 
 The USB mic delivers 256 samples per callback, with a latency that gives the driver a

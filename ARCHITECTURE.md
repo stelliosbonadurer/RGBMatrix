@@ -103,10 +103,10 @@ The FFT's configuration is split intentionally:
 
 ## FFT runtime architecture
 
-The FFT runtime has one capture stream, one transform per audio block, and up to
-eight ordered display layers. Layers can use different ranges, frequency spacing,
-noise floors, weighting curves, level behavior, and themes. Layers with identical
-projection settings share the same projected result; every layer still owns its own
+The FFT runtime has one capture stream, one analysis that every layer
+reads unless it chooses its own, and up to eight ordered display layers. Layers can use different ranges, frequency spacing,
+noise floors, weighting curves, level behavior, and themes. Layers with the same analysis
+and projection settings share the same projected result; every layer still owns its own
 auto-level envelope, smoothing, peaks, and renderer state.
 
 | Responsibility | Source |
@@ -434,6 +434,19 @@ The complete live document has this shape:
 
 The entire encoded launch structure is limited to 32 KiB. A raw structure replaces
 the whole current layer list and backend; it is not a patch.
+
+### Analysis
+
+A bars layer reads the Analyzer section's analysis or its own, on the same capture and
+step ([ADR-0012](docs/decisions/0012-analysis-per-layer.md)). Changing it is a live update.
+
+<!-- BEGIN GENERATED fft-settings:analysis -->
+| Setting | Type and range | Default | What it changes |
+| --- | --- | --- | --- |
+| `analysis_method` | `shared`, `overlapping`, `separate`, or `per_frequency` | `shared` | How this layer listens. It changes live, without a relaunch. The source and step stay the Analyzer section's. |
+| `analysis_window` | `512`, `1024`, `2048`, `4096`, or `8192` | `1024` | Shorter reacts faster; longer tells nearby notes apart better. Background noise reads differently between windows, so the noise floor may need adjusting. For a layer that snaps to hits, lower Rise too: it usually slows the bars more than the window does. Used only when `analysis_method` is `overlapping` or `separate`. |
+| `window_cycles` | `8`, `16`, or `32` | `16` | How many periods of a frequency its window holds. More tells nearby notes apart better but reacts later. Used only when `analysis_method` is `per_frequency`. |
+<!-- END GENERATED fft-settings:analysis -->
 
 ### Range & weighting
 

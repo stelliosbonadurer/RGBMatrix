@@ -13,6 +13,7 @@ floors, and weights apply to it unchanged.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np  # type: ignore
 
@@ -65,19 +66,27 @@ class FrequencyWindows:
         self._amplitude = np.zeros(len(frequencies))
         self._energy = np.zeros(len(frequencies))
 
-    def analyze(self, samples: np.ndarray, energy: bool) -> tuple[np.ndarray, np.ndarray]:
+    def analyze(
+        self, samples: np.ndarray | None, energy: bool, spectra: Any = None
+    ) -> tuple[np.ndarray, np.ndarray]:
         """The newest samples' spectrum for mean and max bars, and for band energy ones.
 
         They differ because a shorter window spreads a tone over more bins: the first
         keeps the tone's peak, the second its total. The second is zero unless
         ``energy``. Each FFT allocates its result, as the one-window path's does.
+        ``spectra`` (core/layer_analysis.SharedSpectra) has them already made, or makes
+        them for other analyses to share.
         """
 
         self._amplitude.fill(0.0)
         self._energy.fill(0.0)
         for stage in self._stages:
-            np.multiply(samples[-stage.size:], stage.window, out=stage.windowed)
-            magnitudes = np.abs(np.fft.rfft(stage.windowed, n=self._fft_size)[stage.bins])
+            if spectra is not None:
+                spectrum = spectra.spectrum(stage.size)
+            else:
+                np.multiply(samples[-stage.size:], stage.window, out=stage.windowed)
+                spectrum = np.fft.rfft(stage.windowed, n=self._fft_size)
+            magnitudes = np.abs(spectrum[stage.bins])
             self._amplitude[stage.bins] += magnitudes * stage.amplitude
             if energy:
                 self._energy[stage.bins] += magnitudes * magnitudes * stage.power

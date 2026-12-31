@@ -41,10 +41,11 @@ test('the catalog has the shape the page reads', () => {
   assert.deepEqual(fft.layerTypes(structure).map(item => item.layer_type), ['current-bars', 'music-automata', 'clock', 'album-art']);
   const descriptor = fft.descriptorFor(structure, 'current-bars');
   const groups = fft.settingGroups(descriptor);
-  assert.deepEqual(groups.map(group => group.label), ['Range & weighting', 'Level', 'Look', 'Peaks', 'Motion', 'Dynamic theme', 'Particles']);
-  assert.deepEqual(groups[0].fields.map(field => field.label), ['Min Hz', 'Max Hz', 'Frequency scale', 'Base floor (dBFS)', 'Floor points', 'Bar aggregation', 'Weighting points']);
-  assert.deepEqual(groups[1].fields.map(field => field.label), ['Auto level', 'Headroom', 'Attack (s)', 'Release (s)', 'Max auto boost (dB)', 'Gain', 'Response curve']);
-  assert.deepEqual(groups[2].fields.map(field => field.label).slice(-2), ['Spread (columns)', 'Spread falloff']);
+  assert.deepEqual(groups.map(group => group.label), ['Analysis', 'Range & weighting', 'Level', 'Look', 'Peaks', 'Motion', 'Dynamic theme', 'Particles']);
+  assert.deepEqual(groups[0].fields.map(field => field.label), ['Analysis', 'Window (samples)', 'Detail against speed']);
+  assert.deepEqual(groups[1].fields.map(field => field.label), ['Min Hz', 'Max Hz', 'Frequency scale', 'Base floor (dBFS)', 'Floor points', 'Bar aggregation', 'Weighting points']);
+  assert.deepEqual(groups[2].fields.map(field => field.label), ['Auto level', 'Headroom', 'Attack (s)', 'Release (s)', 'Max auto boost (dB)', 'Gain', 'Response curve']);
+  assert.deepEqual(groups[3].fields.map(field => field.label).slice(-2), ['Spread (columns)', 'Spread falloff']);
   // The default layer is every descriptor default.
   assert.deepEqual(structure.layers[0].settings, fft.defaultSettings(descriptor));
 });
@@ -129,13 +130,14 @@ test('settings come only from the descriptor, under its groups (D-053)', () => {
   assert.equal(fft.isShown(madeUp.fields[2], {}), true);
 });
 
-test('the seven descriptor groups become the four authoring sections without losing a field', () => {
+test('the eight descriptor groups become the five authoring sections without losing a field', () => {
   const descriptor = fft.descriptorFor(catalog.structure, 'current-bars');
   const sections = fft.layerSections(descriptor);
-  assert.deepEqual(sections.map(section => section.label), ['Range & weighting', 'Level', 'Appearance', 'Particles']);
-  assert.deepEqual(sections[0].fields.map(field => field.group), Array(7).fill('range'));
-  assert.deepEqual(sections[1].fields.map(field => field.group), Array(7).fill('level'));
-  assert.deepEqual([...new Set(sections[2].fields.map(field => field.group))], ['look', 'peaks', 'motion', 'dynamic']);
+  assert.deepEqual(sections.map(section => section.label), ['Analysis', 'Range & weighting', 'Level', 'Appearance', 'Particles']);
+  assert.deepEqual(sections[0].fields.map(field => field.name), ['analysis_method', 'analysis_window', 'window_cycles']);
+  assert.deepEqual(sections[1].fields.map(field => field.group), Array(7).fill('range'));
+  assert.deepEqual(sections[2].fields.map(field => field.group), Array(7).fill('level'));
+  assert.deepEqual([...new Set(sections[3].fields.map(field => field.group))], ['look', 'peaks', 'motion', 'dynamic']);
   assert.deepEqual(sections.flatMap(section => section.fields.map(field => field.name)).sort(),
     descriptor.fields.map(field => field.name).sort());
   // The particle theme needs both particles on and their color set to theme.
@@ -145,7 +147,7 @@ test('the seven descriptor groups become the four authoring sections without los
   // An unknown group in a bars descriptor stays editable under Appearance.
   const barsPlus = {...descriptor, groups: [...descriptor.groups, {id: 'sparkle', label: 'Sparkle'}],
     fields: [...descriptor.fields, {name: 'twinkle', label: 'Twinkle', group: 'sparkle', type: 'boolean', default: false}]};
-  assert.equal(fft.layerSections(barsPlus)[2].fields.at(-1).name, 'twinkle');
+  assert.equal(fft.layerSections(barsPlus)[3].fields.at(-1).name, 'twinkle');
 });
 
 test('another layer type shows its own groups as sections, never an empty one (D-018)', () => {
@@ -169,7 +171,7 @@ test('another layer type shows its own groups as sections, never an empty one (D
 });
 
 test('layer disclosure memory defaults, migrates names, prunes removed layers, and stays bounded', () => {
-  assert.deepEqual(fft.defaultLayerSectionState(), {range: false, level: false, appearance: false, particles: false});
+  assert.deepEqual(fft.defaultLayerSectionState(), {analysis: false, range: false, level: false, appearance: false, particles: false});
   const old = {bass: {range: true, level: false, appearance: true},
     gone: {range: false, level: true, appearance: false}};
   const next = fft.reconcileLayerSectionStates(old, [
@@ -178,7 +180,7 @@ test('layer disclosure memory defaults, migrates names, prunes removed layers, a
   ]);
   assert.deepEqual(next, {
     'low bass': {range: true, level: false, appearance: true},
-    treble: {range: false, level: false, appearance: false, particles: false},
+    treble: {analysis: false, range: false, level: false, appearance: false, particles: false},
   });
   const many = Array.from({length: 12}, (_item, index) => ({name: `layer ${index}`}));
   assert.equal(Object.keys(fft.reconcileLayerSectionStates({}, many)).length, 8);
@@ -193,7 +195,7 @@ test('layer disclosure storage round-trips valid state and ignores malformed rec
   const states = {bass: {range: true, level: true, appearance: false}};
   assert.equal(fft.writeLayerSectionStates(storage, states), true);
   assert.deepEqual(fft.readLayerSectionStates(storage), states);
-  assert.deepEqual(fft.layerSectionState(states, 'missing'), {range: false, level: false, appearance: false, particles: false});
+  assert.deepEqual(fft.layerSectionState(states, 'missing'), {analysis: false, range: false, level: false, appearance: false, particles: false});
   for (const raw of ['not json', '{}', '{"version":2,"layers":{}}',
     '{"version":1,"layers":{"bass":{"range":"yes"}}}', '{"version":1,"layers":{"bass":{}}}']) {
     values.set(fft.LAYER_SECTION_STORAGE_KEY, raw);
@@ -404,6 +406,17 @@ test('floor points split a bar mapping; missing ones are flat (fft-frequency-pro
   assert.equal(fft.mappingCount([{settings}, {settings: older}]), 1);
   // Moving the single flat point is still a different curve to the runtime.
   assert.equal(fft.mappingCount([{settings}, {settings: {...settings, floor_points: [{position: 0.5, offset_db: 0}]}}]), 2);
+});
+
+test("a layer's own analysis splits a bar mapping by the settings its method uses", () => {
+  const settings = {min_freq: 100, max_freq: 6300, analysis_method: 'shared', analysis_window: '1024', window_cycles: '16'};
+  const count = (...changes) => fft.mappingCount(changes.map(change => ({settings: {...settings, ...change}})));
+  const {analysis_method: _m, analysis_window: _w, window_cycles: _c, ...older} = settings;
+  assert.equal(fft.mappingCount([{settings}, {settings: older}, {settings: {...settings, analysis_window: '512'}}]), 1);
+  assert.equal(count({}, {analysis_method: 'overlapping'}, {analysis_method: 'overlapping', window_cycles: '32'}), 2);
+  assert.equal(count({analysis_method: 'overlapping'}, {analysis_method: 'overlapping', analysis_window: '512'},
+    {analysis_method: 'separate'}, {analysis_method: 'per_frequency'},
+    {analysis_method: 'per_frequency', analysis_window: '512'}, {analysis_method: 'per_frequency', window_cycles: '8'}), 5);
 });
 
 test('a new floor point lands in the widest gap on the offset curve at 0.1 dB (D-031)', () => {

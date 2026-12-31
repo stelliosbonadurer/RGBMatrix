@@ -81,6 +81,12 @@ _PROJECTION_FIELDS = (
     "frequency_scale",
     "floor_points",
 )
+# A layer's own analysis: the setting its method uses besides itself.
+_ANALYSIS_FIELDS = {
+    "overlapping": "analysis_window",
+    "separate": "analysis_window",
+    "per_frequency": "window_cycles",
+}
 _TEMPERATURE_PATTERN = re.compile(r"temp=([-+]?[0-9]+(?:\.[0-9]+)?)")
 
 
@@ -198,6 +204,9 @@ def _distinct_projection_count(structure: Optional[Mapping[str, Any]]) -> Option
             "analyzer_id": layer.get("analyzer_id"),
             "settings": {name: settings.get(name) for name in _PROJECTION_FIELDS},
         }
+        method = settings.get("analysis_method")
+        if isinstance(method, str) and method in _ANALYSIS_FIELDS:
+            key["analysis"] = [method, settings.get(_ANALYSIS_FIELDS[method])]
         keys.add(json.dumps(key, sort_keys=True, separators=(",", ":"), allow_nan=False))
     return len(keys)
 

@@ -646,7 +646,7 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
         group_ids = [group["id"] for group in descriptor["groups"]]
         self.assertEqual(
             group_ids,
-            ["range", "level", "look", "peaks", "motion", "dynamic", "particles"],
+            ["analysis", "range", "level", "look", "peaks", "motion", "dynamic", "particles"],
         )
         self.assertTrue(all(group["label"].strip() for group in descriptor["groups"]))
         labels = []
@@ -672,6 +672,8 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
         self.assertEqual(
             {name: condition["field"] for name, condition in conditional.items()},
             {
+                "analysis_window": "analysis_method",
+                "window_cycles": "analysis_method",
                 "peak_color_mode": "peak_enabled",
                 "peak_hold_seconds": "peak_enabled",
                 "peak_fall_rate": "peak_enabled",
@@ -1001,7 +1003,7 @@ class LayerBrightnessFieldTests(unittest.TestCase):
     def test_the_launch_default_is_full_and_the_range_validates(self) -> None:
         self.assertEqual(Settings().color.brightness_boost, 1.0)
         self.assertEqual(self.defaults["brightness"], 1.0)
-        self.assertEqual(len(self.defaults), 42)
+        self.assertEqual(len(self.defaults), 45)
         for value in (0.1, 0.37, 0.55, 1.0, 1):
             with self.subTest(value=value):
                 normalized = normalize_current_bars_settings(

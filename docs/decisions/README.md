@@ -8,7 +8,7 @@ what replaced it.
 | --- | --- | --- |
 | [0001](0001-single-process-fft-runtime.md) | The FFT runtime is one process; no separate matrix process | Accepted 2026-11-20 |
 | [0002](0002-compiled-hot-path.md) | Compile modular configuration into a concrete per-frame plan; no general compositor | Accepted 2026-11-19 (supersedes the November 17 refactor design) |
-| [0003](0003-one-capture-one-transform.md) | One audio capture and one FFT per process; ranges are per-layer projections | Accepted 2026-11-22 |
+| [0003](0003-one-capture-one-transform.md) | One audio capture and one FFT per process; ranges are per-layer projections | Accepted 2026-11-22; amended by 0012 |
 | [0004](0004-direct-backend-default.md) | `direct` is the default backend; `pillow-bulk` is explicit and deprecated | Accepted 2026-11-19; amended 2026-12-16 |
 | [0005](0005-whole-structure-updates.md) | FFT changes are whole `structure.set` documents applied between frames | Accepted 2026-11-23 |
 | [0006](0006-lan-control-access.md) | Visualization control is open on the trusted LAN until a security update | Accepted 2026-11-23; revisit in quick-items M5 |
@@ -17,6 +17,7 @@ what replaced it.
 | [0009](0009-private-program-files.md) | Personal data reaches a program only through a private program file, never argv or the status | Accepted 2026-12-27 |
 | [0010](0010-third-party-hosts-from-the-phone.md) | Third-party hosts are fetched by the phone; only that page's CSP names them | Accepted 2026-12-27 |
 | [0011](0011-song-lookups-from-the-pi.md) | The album-art layer's helper process looks songs up online from the Pi; nothing else there does | Accepted 2026-12-30 |
+| [0012](0012-analysis-per-layer.md) | A bars layer can choose its own analysis, on the one capture; at most five FFTs per tick | Accepted 2026-12-30 (amends 0003) |
 
 ## Conventions
 

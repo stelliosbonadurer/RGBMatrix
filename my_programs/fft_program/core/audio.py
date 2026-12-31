@@ -22,7 +22,8 @@ from core.analysis_plan import (
     StandardAnalysisPlan,
     compile_standard_analysis_plan,
 )
-from core.frequency_windows import LONGEST_WINDOW, FrequencyWindows
+from core.frequency_windows import LONGEST_WINDOW, WINDOW_SIZES, FrequencyWindows
+from core.layer_analysis import LayerAnalysis, LayerAnalysisRunner, SharedSpectra
 from core.level_meter import LevelMeter, level_bars
 from core.music_signals import SIGNAL_COUNT, MusicSignalsDetector
 
@@ -160,6 +161,10 @@ class _ProjectionRecord:
     meter: LevelMeter
     plan: Optional[StandardAnalysisPlan] = None
     epoch: int = 0
+    # The layer's own analysis, or None for the launch's. An idle one (a hidden
+    # layer's) runs only while its level meter is read.
+    analysis: Optional[LayerAnalysis] = None
+    idle: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,6 +176,19 @@ class _WorkerProjectionState:
     transport: _LatestAnalysisTransport
     epoch: int
     meter: Optional[LevelMeter] = None
+    idle: bool = False
+
+    @property
+    def wanted(self) -> bool:
+        return not self.idle or (self.meter is not None and self.meter.armed)
+
+
+@dataclass(frozen=True, slots=True)
+class _WorkerLayerAnalysis:
+    """One analysis that layers chose for themselves, and its projections (ADR-0012)."""
+
+    runner: LayerAnalysisRunner
+    projections: tuple[_WorkerProjectionState, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,6 +211,8 @@ class _WorkerAnalysisState:
     # Set for a window per frequency, which replaces the one-window transform.
     frequency_windows: Optional[FrequencyWindows] = None
     band_energy: bool = False  # whether any projection needs its energy spectrum
+    # Analyses of layers' own, shortest window first.
+    layer_analyses: tuple[_WorkerLayerAnalysis, ...] = ()
 
     @property
     def plan(self) -> StandardAnalysisPlan:
@@ -402,6 +422,18 @@ class AudioProcessor:
         self._window_buffer: Optional[np.ndarray] = None
         self._worker_blocks: list[np.ndarray] = []
         self._ready_blocks: Any = None
+        self._ready_count = 0
+        # The newest blocks, whatever the launch's window: references, for the layers'
+        # own analyses, which so start from sound already heard. ``_block_count``
+        # numbers the blocks. The worker joins them in ``_history_buffer``.
+        self._block_count = 0
+        self._history: deque[np.ndarray] = deque(
+            maxlen=max(1, LONGEST_WINDOW // audio_settings.callback_size)
+        )
+        self._history_blocks: list[np.ndarray] = []
+        self._history_buffer: Optional[np.ndarray] = None
+        self._spectra: Optional[SharedSpectra] = None
+        self._layer_runners: dict[LayerAnalysis, LayerAnalysisRunner] = {}
         self._frequency_windows: Optional[FrequencyWindows] = None
         if (
             audio_settings.analysis_method == "per_frequency"
@@ -419,7 +451,7 @@ class AudioProcessor:
                 audio_settings.hop_size // audio_settings.callback_size
             )
             self._window_buffer = np.zeros(audio_settings.block_size, dtype=np.float32)
-            self._clear_window()
+        self._clear_window()
         self.song_finder: Any = None
 
         # Stream (initialized in start())
@@ -439,20 +471,34 @@ class AudioProcessor:
     def create_projection(
         self,
         candidate: StandardAnalysisCandidate,
+        analysis: Optional[LayerAnalysis] = None,
+        *,
+        idle: bool = False,
     ) -> AudioProjection:
-        """Create one projection without opening another capture stream."""
-        if self._transform_key(candidate) != self._transform_key(
-            self.analysis_candidate
-        ):
+        """Create one projection without opening another capture stream.
+
+        It reads the launch's analysis, or its layer's own ``analysis``. ``idle`` is
+        for a hidden layer: its own analysis runs only while its level meter is read.
+        """
+        fft_size = self.analysis_candidate.fft_size
+        block_size = (
+            self.analysis_candidate.block_size if analysis is None else analysis.block_size
+        )
+        if self._transform_key(candidate) != (block_size, fft_size):
             raise ValueError(
-                "separate FFT transforms are not active yet; projection must share "
-                "block_size and fft_size"
+                "a projection must share its analysis's block_size and fft_size"
+            )
+        if analysis is not None and LONGEST_WINDOW % self.audio_settings.callback_size:
+            raise ValueError(
+                f"a layer's own analysis needs capture blocks that divide {LONGEST_WINDOW}"
             )
         token = object()
         record = _ProjectionRecord(
             candidate=candidate,
             transport=_LatestAnalysisTransport(candidate.num_bins),
             meter=LevelMeter(candidate.num_bins),
+            analysis=analysis,
+            idle=idle and analysis is not None,
         )
         self._projection_records[token] = record
         try:
@@ -505,11 +551,12 @@ class AudioProcessor:
         )
 
     def _clear_window(self) -> None:
-        """Fill a joined window with silence, for the first blocks of a stream."""
-        if self._window_buffer is None:
-            return
+        """Fill the kept blocks with silence, for the first ones of a stream."""
         size = self.audio_settings.callback_size
         silence = np.zeros(size, dtype=np.float32)
+        self._history.extend([silence] * (self._history.maxlen or 0))
+        if self._window_buffer is None:
+            return
         count = self.audio_settings.block_size // size
         self._window_blocks = deque([silence] * count, maxlen=count)
         waits = self._blocks_per_analysis > 1
@@ -626,12 +673,16 @@ class AudioProcessor:
         transform_key: Optional[tuple[int, int]] = None
         window: Optional[np.ndarray] = None
         fft_size = 0
+        own: dict[LayerAnalysis, list[_WorkerProjectionState]] = {}
         for token, record in self._projection_records.items():
             plan = record.plan
             if plan is None:
                 continue
             candidate_key = self._transform_key(record.candidate)
-            if transform_key is None:
+            analysis = record.analysis
+            if analysis is not None:
+                pass  # its window is its own
+            elif transform_key is None:
                 transform_key = candidate_key
                 window = plan.window
                 fft_size = plan.fft_size
@@ -640,13 +691,14 @@ class AudioProcessor:
             if token in changed_tokens:
                 record.epoch += 1
                 record.transport.activate_epoch(record.epoch)
-            projections.append(
+            (projections if analysis is None else own.setdefault(analysis, [])).append(
                 _WorkerProjectionState(
                     token=token,
                     plan=plan,
                     transport=record.transport,
                     epoch=record.epoch,
                     meter=record.meter,
+                    idle=record.idle,
                 )
             )
         if not projections or window is None:
@@ -670,8 +722,29 @@ class AudioProcessor:
                 projection.plan.aggregation == AGGREGATION_BAND_ENERGY
                 for projection in projections
             ),
+            layer_analyses=tuple(
+                _WorkerLayerAnalysis(self._layer_runner(analysis), tuple(own[analysis]))
+                for analysis in sorted(own, key=lambda each: (each.block_size, each.cycles))
+            ),
         )
+        for analysis in tuple(self._layer_runners):
+            if analysis not in own:
+                del self._layer_runners[analysis]
         self._analysis_wake.set()
+
+    def _layer_runner(self, analysis: LayerAnalysis) -> LayerAnalysisRunner:
+        """The one runner of a layers' analysis, and what every one of them reads."""
+        runner = self._layer_runners.get(analysis)
+        if runner is None:
+            fft_size = self.analysis_candidate.fft_size
+            runner = LayerAnalysisRunner(
+                analysis, self.sample_rate, fft_size, self.audio_settings.callback_size
+            )
+            if self._spectra is None:
+                self._history_buffer = np.zeros(LONGEST_WINDOW, dtype=np.float32)
+                self._spectra = SharedSpectra(fft_size)
+            self._layer_runners[analysis] = runner
+        return runner
     
     @staticmethod
     def _analyze_into(
@@ -755,10 +828,76 @@ class AudioProcessor:
                 np.copyto(signals_slot, values)
 
     def _process_latest_samples_once(self) -> bool:
-        """Analyze at most one newest sample generation without waiting."""
+        """Analyze the newest samples once for the launch, then for layers' own analyses.
+
+        The launch's results are published first, so other analyses never delay them.
+        """
+        state = self._worker_state
+        due: list[tuple[_WorkerLayerAnalysis, list[_WorkerProjectionState]]] = []
+        if state is not None and state.layer_analyses:
+            with self._sample_lock:
+                count = self._block_count
+                self._history_blocks[:] = self._history  # references only
+            for own in state.layer_analyses:
+                wanted = [each for each in own.projections if each.wanted]
+                # A new projection gets its first result now: the panel waits for it,
+                # and the next separate window could be 186 ms away.
+                if wanted and (own.runner.due(count) or any(
+                    each.transport.published_sequence == 0 for each in wanted
+                )):
+                    due.append((own, wanted))
+        published = self._process_launch_analysis(self._spectra if due else None)
+        if due:
+            spectra, buffer = self._spectra, self._history_buffer
+            assert spectra is not None and buffer is not None
+            np.concatenate(self._history_blocks, out=buffer)
+            spectra.load(buffer, count)
+            for own, wanted in due:
+                published = self._process_layer_analysis(own, wanted, count) or published
+        return published
+
+    def _process_layer_analysis(
+        self,
+        own: _WorkerLayerAnalysis,
+        wanted: list[_WorkerProjectionState],
+        count: int,
+    ) -> bool:
+        """Run one analysis of layers' own and publish its bars."""
+        claimed = []
+        for projection in wanted:
+            destination = projection.transport.claim_write()
+            if destination is not None:
+                claimed.append((projection, destination))
+        if not claimed:
+            return False
+        try:
+            spectrum, energy = own.runner.analyze(
+                self._spectra,
+                count,
+                any(
+                    projection.plan.aggregation == AGGREGATION_BAND_ENERGY
+                    for projection, _destination in claimed
+                ),
+            )
+            self._project_all(spectrum, energy, claimed, None, None, count)
+        except BaseException:
+            for projection, _destination in claimed:
+                projection.transport.abort_claimed()
+            raise
+        published = False
+        for projection, _destination in claimed:
+            published = projection.transport.publish_claimed(projection.epoch) or published
+        return published
+
+    def _process_launch_analysis(self, spectra: Optional[SharedSpectra]) -> bool:
+        """Analyze at most one newest sample generation without waiting.
+
+        ``spectra`` is given when layers' own analyses run next, to share its FFTs.
+        """
         with self._sample_lock:
             samples = self.latest_samples
             generation = self.sample_generation
+            ready_count = self._ready_count
             if self._window_blocks is not None:
                 # References only (64 for 8192 samples in 128s), so the callback waits for no sample copy.
                 self._worker_blocks[:] = self._ready_blocks
@@ -795,9 +934,18 @@ class AudioProcessor:
                 return False
 
         try:
+            if spectra is not None and self.audio_settings.block_size in WINDOW_SIZES:
+                spectra.load(samples, ready_count)
+            else:
+                spectra = None
             if state.frequency_windows is not None:
-                spectrum, energy = state.frequency_windows.analyze(samples, state.band_energy)
+                spectrum, energy = state.frequency_windows.analyze(
+                    samples, state.band_energy, spectra
+                )
                 self._project_all(spectrum, energy, claimed, signals, signals_slot, generation)
+            elif spectra is not None:
+                spectrum = np.abs(spectra.spectrum(self.audio_settings.block_size))
+                self._project_all(spectrum, spectrum, claimed, signals, signals_slot, generation)
             elif signals is None and len(claimed) == 1:
                 # Bars only: exactly the path that ran before signals existed.
                 projection, destination = claimed[0]
@@ -897,17 +1045,24 @@ class AudioProcessor:
             if status:
                 self.callback_status_count += 1
             self.have_data = True
+            self._history.append(samples)  # a reference
+            self._block_count += 1
+            ready = True
             if self._window_blocks is not None:
                 self._window_blocks.append(samples)
                 if self._blocks_per_analysis > 1:
                     self._blocks_until_ready -= 1
-                    if self._blocks_until_ready:
-                        return  # part of a hop: nothing to analyze yet
-                    self._blocks_until_ready = self._blocks_per_analysis
-                    self._ready_blocks[:] = self._window_blocks  # references only
-            # One generation is one window ready to analyze, not always one callback.
-            self.sample_generation += 1
-        self._analysis_wake.set()
+                    ready = not self._blocks_until_ready  # else part of a hop
+                    if ready:
+                        self._blocks_until_ready = self._blocks_per_analysis
+                        self._ready_blocks[:] = self._window_blocks  # references only
+            if ready:
+                # One generation is one window ready to analyze, not always one callback.
+                self.sample_generation += 1
+                self._ready_count = self._block_count
+        # A layer's own analysis may have a shorter hop than the launch's.
+        if ready or self._layer_runners:
+            self._analysis_wake.set()
     
     def start(self) -> None:
         """Start the audio input stream."""

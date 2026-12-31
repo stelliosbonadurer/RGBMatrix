@@ -229,6 +229,8 @@ class SettingsReferenceTests(unittest.TestCase):
         auto, peaks = ("auto_level", [True]), ("peak_enabled", [True])
         dynamic = ("theme", ["dynamic", "dynamic_lateral_gradient"])
         reviewed = {
+            "analysis_window": ("analysis_method", ["overlapping", "separate"]),
+            "window_cycles": ("analysis_method", ["per_frequency"]),
             "auto_level_headroom": auto, "auto_level_attack_seconds": auto,
             "auto_level_release_seconds": auto, "auto_level_max_boost_db": auto,
             "peak_color_mode": peaks, "peak_hold_seconds": peaks, "peak_fall_rate": peaks,

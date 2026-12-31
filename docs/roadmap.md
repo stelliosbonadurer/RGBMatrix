@@ -47,11 +47,9 @@ output lock (web-control-refactor D-061) and quick-items D-008 with nothing to d
 
 ## Several FFT transforms
 
-Kept by the user; do it after FFT performance. With one capture owner feeding several
-transforms, each layer could pick its own window or update rate (a long window for
-bass detail, a short one for treble). Never open a second `InputStream` for the same
-device ([ADR-0003](decisions/0003-one-capture-one-transform.md)). Part of a later,
-larger expansion of analyzers.
+Built 2026-12-30: a bars layer can choose its own window or method
+([ADR-0012](decisions/0012-analysis-per-layer.md)). Left: a step per layer, and stopping the
+launch's analysis when no layer reads it.
 
 ## 64 custom themes and the snapshot size
 

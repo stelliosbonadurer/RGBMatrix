@@ -44,6 +44,8 @@ Preconditions:
   group, picks `album_skyline`, and reads the saved scene back.
 - **Analysis method.** `journeys/fft-analysis-method.mjs` checks the default, the update rate
   each method states, what Launch sends (the request is caught), and Restore defaults.
+- **Analysis per layer.** `journeys/fft-layer-analysis.mjs` checks a bars layer's Analysis
+  section: the default, which settings each method shows, and the saved scene.
 - **Song recognition.** `journeys/fft-song-recognition.mjs` checks the switch under
   Analyzer: off in a fresh run, a confirm when a layer or scene newly needs it, and kept
   across a reload. It needs a fresh run.

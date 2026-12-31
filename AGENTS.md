@@ -46,9 +46,10 @@ Read on demand, not up front:
   compile off the frame path; per frame, use stable NumPy buffers with no per-frame
   allocation, boxing, or validation. Name every new allocation, copy, lock, or wait.
   No per-sample Python work in the audio callback.
-- **One process, one capture, one transform** ([ADR-0001](docs/decisions/0001-single-process-fft-runtime.md),
-  [ADR-0003](docs/decisions/0003-one-capture-one-transform.md)): never open a second
-  `InputStream`; frequency ranges are per-layer projections.
+- **One process, one capture** ([ADR-0001](docs/decisions/0001-single-process-fft-runtime.md),
+  [ADR-0003](docs/decisions/0003-one-capture-one-transform.md),
+  [ADR-0012](docs/decisions/0012-analysis-per-layer.md)): never open a second `InputStream`;
+  frequency ranges are per-layer projections, and layers' own analyses share the capture.
 - **Whole-structure updates** ([ADR-0005](docs/decisions/0005-whole-structure-updates.md)):
   FFT changes are complete `structure.set` documents applied between frames; clients build
   from the snapshot, never from hardcoded copies.

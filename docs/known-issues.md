@@ -11,9 +11,10 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
 
 ## FFT runtime: limits by design
 
-- One capture and one transform per process. Never open a second `InputStream` for
-  the same device. Another window, size, or cadence needs a shared capture owner
-  first ([pending](roadmap.md#several-fft-transforms)).
+- One capture per process. Never open a second `InputStream` for the same device. A layer's
+  own analysis reads the same capture, at the same step
+  ([ADR-0012](decisions/0012-analysis-per-layer.md)). The launch's analysis always runs,
+  even when no layer reads it.
 - Music automata's hit detection was tuned at a 512-sample window. Overlapping windows
   change less from one to the next, so long windows hide short hits. On the synthetic
   track (Mac), treble hits found of 149: 127 at 512, 110 at 1024, 104 at 2048, 9 at
