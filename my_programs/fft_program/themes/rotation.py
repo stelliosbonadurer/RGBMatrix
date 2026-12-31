@@ -1,8 +1,8 @@
 """A layer's rotation: a list of themes shown one after another, with a fade between them.
 
-``Rotation`` is the driver: it only counts, by a clock or by the playing song. The layers
-that share the display's colors have one between them (``core/shared_colors.py``). ``RotatingTheme`` stands in for the
-layer's theme and draws what the rotation says. Between changes it hands every call to the
+``Rotation`` is the driver: it only counts, by a clock, by the playing song, or by the
+music's big moments. The layers that share the display's colors have one between them
+(``core/shared_colors.py``). ``RotatingTheme`` stands in for the layer's theme and draws what the rotation says. Between changes it hands every call to the
 theme that shows, so a frame costs one comparison of times more than that theme alone.
 
 No NumPy here: the web service imports this package.
@@ -14,13 +14,17 @@ from .base import BaseTheme
 RGB = Tuple[int, int, int]
 
 BY_TIME, BY_SONG, BY_TIME_OR_SONG = "time", "song", "time_or_song"
-ROTATION_CHANGES = (BY_TIME, BY_SONG, BY_TIME_OR_SONG)
+BY_MOMENT, BY_TIME_OR_MOMENT = "moment", "time_or_moment"  # a big one (core/color_motion.py)
+ROTATION_CHANGES = (BY_TIME, BY_SONG, BY_TIME_OR_SONG, BY_MOMENT, BY_TIME_OR_MOMENT)
+WITH_TIME = (BY_TIME, BY_TIME_OR_SONG, BY_TIME_OR_MOMENT)
+WITH_SONG, WITH_MOMENT = (BY_SONG, BY_TIME_OR_SONG), (BY_MOMENT, BY_TIME_OR_MOMENT)
 
 
 class Rotation:
     """Which of ``names`` shows now. The render thread calls it."""
 
-    __slots__ = ("_by_song", "_by_time", "_cover", "_seconds", "_since", "index", "names", "shared")
+    __slots__ = ("_by_moment", "_by_song", "_by_time", "_cover", "_moments", "_seconds", "_since", "index",
+                 "names", "shared")
 
     def __init__(
         self, names: Sequence[str], change: str, seconds: float, *, shared: bool = False
@@ -28,8 +32,10 @@ class Rotation:
         self.names = tuple(names)
         self.index = 0
         self.shared = shared  # by every layer that has a part of the display's colors
-        self._by_time = change != BY_SONG
-        self._by_song = change != BY_TIME
+        self._by_time = change in WITH_TIME
+        self._by_song = change in WITH_SONG
+        self._by_moment = change in WITH_MOMENT
+        self._moments: Optional[int] = None  # how many there had been
         self._seconds = seconds
         self._since: Optional[float] = None  # when the shown one began
         self._cover: Any = None  # the last song found; it outlives silence
@@ -39,13 +45,14 @@ class Rotation:
         someone who picks a theme wants to see it."""
         if previous.shared != self.shared:
             return
-        self._cover = previous._cover
+        self._cover, self._moments = previous._cover, previous._moments
         shown = previous.names[previous.index]
         if previous.names[0] == self.names[0] and shown in self.names:
             self.index, self._since = self.names.index(shown), previous._since
 
-    def update(self, now: float, cover: Any = None) -> int:
-        """The index to show. ``cover`` is the playing song's, or None without one."""
+    def update(self, now: float, cover: Any = None, moments: int = 0) -> int:
+        """The index to show. ``cover`` is the playing song's, or None without one; ``moments``
+        how many big moments there have been."""
         if self._since is None:
             self._since = now
         change = self._by_time and now - self._since >= self._seconds
@@ -54,6 +61,9 @@ class Rotation:
             # Shazam may give one song several keys, so its names decide.
             if self._by_song and last is not None:
                 change |= (cover.title, cover.artist) != (last.title, last.artist)
+        if self._by_moment and self._moments is not None:
+            change |= moments != self._moments
+        self._moments = moments
         if change:
             self.index = (self.index + 1) % len(self.names)
             self._since = now
@@ -119,15 +129,15 @@ class RotatingTheme(BaseTheme):
     def shows(self, theme: BaseTheme) -> bool:
         return theme is self._to or theme is self._from
 
-    def update(self, now: float, cover: Any = None) -> None:
+    def update(self, now: float, cover: Any = None, moments: int = 0) -> None:
         """Once a frame. A change that comes during a fade waits for its end."""
         if self._new:
             self._new = False
-            self._to = self.themes[self.rotation.update(now, cover)]
+            self._to = self.themes[self.rotation.update(now, cover, moments)]
             self._show(self._to)
             return
         if self._from is None:
-            theme = self.themes[self.rotation.update(now, cover)]
+            theme = self.themes[self.rotation.update(now, cover, moments)]
             if theme is self._to:
                 return
             old, self._to = self._to, theme
@@ -174,4 +184,7 @@ class RotatingTheme(BaseTheme):
         return self._to.get_color(height_ratio, column_ratio)
 
 
-__all__ = ["BY_SONG", "BY_TIME", "BY_TIME_OR_SONG", "ROTATION_CHANGES", "RotatingTheme", "Rotation"]
+__all__ = [
+    "BY_MOMENT", "BY_SONG", "BY_TIME", "BY_TIME_OR_MOMENT", "BY_TIME_OR_SONG", "ROTATION_CHANGES",
+    "RotatingTheme", "Rotation", "WITH_MOMENT", "WITH_SONG", "WITH_TIME",
+]

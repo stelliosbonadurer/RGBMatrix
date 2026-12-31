@@ -37,6 +37,8 @@ test('a rotation counts when it has an album theme or changes at a new song', ()
   assert.equal(needs({rotation_themes: ['album'], rotation_enabled: false}), false);
   assert.equal(needs({rotation_themes: ['warm'], rotation_change: 'song'}), true);
   assert.equal(needs({rotation_themes: ['warm'], rotation_change: 'time_or_song'}), true);
+  assert.equal(needs({rotation_themes: ['warm'], rotation_change: 'moment'}), false);
+  assert.equal(needs({rotation_themes: ['warm'], rotation_change: 'time_or_moment'}), false);
   assert.equal(needs({rotation_themes: [], rotation_change: 'song'}), false); // nothing to change to
 });
 

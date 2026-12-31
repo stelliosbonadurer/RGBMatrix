@@ -488,7 +488,10 @@ hands it to the next plan in `adopt_state_from`, whether or not a layer shows it
 The map's `shift` is the music's ([ADR-0017](decisions/0017-music-moves-the-colors.md)). With an influence
 set, the plan's one `ColorMotion` (`core/color_motion.py`) leases a 16-column projection of the launch's
 spectrum at most 60 times a second and replaces the shift when the change can be seen; the map then works its colors
-out again, one of the four a frame, and the overflow layers' only when a bar overflows. With no influence, or no visible layer with a part, the projection isn't there.
+out again, one of the four a frame, and the overflow layers' only when a bar overflows. With no influence, or no visible layer with a part, the projection isn't there,
+unless a rotation goes on at big moments: the same `ColorMotion` counts them (`Moments`), and `Rotation` compares the count.
+Each effect comes back or stays ([ADR-0018](decisions/0018-big-moments-and-staying.md)). A big moment that stays turns the
+`State` itself (`turned_round`). `State.placed` counts the colors someone picked, and what had stayed starts again from there.
 Adding a theme means defining it (a class, or a `color_stop_theme(...)` in
 `palettes.py`) and registering it in `themes/registry.py`; `test_fft_catalog` then
 prints the command that regenerates the page catalog. Only the FFT process validates theme names (`core/layer_plan.py`); the

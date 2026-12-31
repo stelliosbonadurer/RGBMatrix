@@ -248,7 +248,7 @@ class SettingsReferenceTests(unittest.TestCase):
             **{name: ("rotation_enabled", [True]) for name in (
                 "rotation_themes", "rotation_change", "rotation_fade_seconds")},
             "rotation_enabled": ("theme", ["display_color_1", "display_color_2", "display_color_3", "display_color_4"]),
-            "rotation_seconds": ("rotation_change", ["time", "time_or_song"]),
+            "rotation_seconds": ("rotation_change", ["time", "time_or_song", "time_or_moment"]),
             **{name: ("particles_enabled", [True]) for name in (
                 "particle_count", "particle_radius", "particle_color", "particle_gravity", "particle_kick",
                 "particle_bounce", "particle_slide", "particle_scatter",

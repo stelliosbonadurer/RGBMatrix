@@ -63,6 +63,17 @@ export default async function (ctx) {
     return page.locator("#music");
   });
 
+  await step("a line on the ring shows where Color 1 has been", async () => {
+    const line = page.locator("#marks .trail-line");
+    check((await line.count()) >= 1, "no line");
+    const now = () => line.first().getAttribute("d");
+    const before = await now();
+    await page.waitForTimeout(1200);
+    check((await now()) !== before, "the line stands still");
+    await page.getByText("White line: where Color 1 was in the last 30 seconds").waitFor();
+    return page.locator(".driver-page > .panel").first();
+  });
+
   await step("Freeze holds the colors, so that one can be saved as it shows", async () => {
     await until("loud and bright", (r) => r.shift.strength > 0.15 && r.shift.hue < -15);
     const [wheel, freeze] = [await page.locator("#wheel-box").boundingBox(), await page.locator("#freeze").boundingBox()];
@@ -98,11 +109,51 @@ export default async function (ctx) {
     await page.locator("#music-tone").uncheck();
     await until("no turn", (r) => r.shift.hue === 0 || Math.abs(r.shift.hue) < 1);
     await page.locator("#music-loudness").uncheck();
-    await page.getByText("Turn on Loudness or Tone").waitFor();
+    await page.getByText("Turn on Loudness, Hue, or Big moments").waitFor();
     await until("nothing", (r) => r.heard === null && r.shift.strength === 0);
     await page.locator("#music-loudness").check();
     await page.locator("#music-tone").check();
     await until("both again", (r) => r.heard !== null);
+    return page.locator("#music");
+  });
+
+  const set = async (name, value) => page.locator(`#music input[name="${name}"][value="${value}"]`).check({ force: true });
+  const shared = async () => (await running()).structure.colors;
+
+  await step("loudness and hue can stay where the music took them", async () => {
+    await set("loudness-after", "stays");
+    await set("tone-after", "stays");
+    await until("both stay", (r) => r.heard !== null);
+    await page.waitForTimeout(400);
+    const colors = await shared();
+    check(colors.music_loudness_returns === false && colors.music_tone_returns === false, JSON.stringify(colors));
+    await set("hue-by", "notes");
+    await page.locator("#music-by-notes").waitFor();
+    check(!(await page.locator("#music-tone-meter").isVisible()), "the tone's meter shows");
+    await page.waitForTimeout(400);
+    check((await shared()).music_hue === "notes", "it isn't in the structure");
+    return page.locator("#music");
+  });
+
+  await step("a big moment jumps and comes back, or moves the dots", async () => {
+    await page.locator("#music-loudness").uncheck();
+    await page.locator("#music-tone").uncheck();
+    await page.locator("#music-moments").check();
+    const start = (await colors()).look.points[0].hue;
+    let report = await until("a jump", (r) => Math.abs(r.shift.hue) > 60, 24);
+    check(report.moment !== null && report.moment < 8, `the last moment: ${report.moment}`);
+    check(report.look.points[0].hue === start, "the dot moved");
+    await page.getByText(/The last one: \d+ s ago/).waitFor();
+    await set("moments-after", "stays");
+    report = await until("the dot", (r) => Math.abs(r.look.points[0].hue - start) > 60, 24);
+    check(report.home.points[0].hue !== report.look.points[0].hue, "the start color went along");
+    await button("Start color").click();
+    await until("home", (r) => r.look.points[0].hue === r.home.points[0].hue);
+    await set("moments-after", "returns");
+    await page.locator("#music-moments").uncheck();
+    for (const name of ["loudness", "tone"]) await page.locator(`#music-${name}`).check();
+    for (const name of ["loudness", "tone"]) await set(`${name}-after`, "returns");
+    await set("hue-by", "tone");
     return page.locator("#music");
   });
 

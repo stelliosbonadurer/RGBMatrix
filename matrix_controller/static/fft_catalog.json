@@ -151,7 +151,12 @@
    ],
    "music_influence": 0.0,
    "music_loudness": true,
+   "music_loudness_returns": true,
    "music_tone": true,
+   "music_hue": "tone",
+   "music_tone_returns": true,
+   "music_moments": false,
+   "music_moments_return": true,
    "rotation_enabled": false,
    "rotation_themes": [],
    "rotation_change": "time",
@@ -2383,15 +2388,19 @@
         "choices": [
          "time",
          "song",
-         "time_or_song"
+         "time_or_song",
+         "moment",
+         "time_or_moment"
         ],
         "default": "time",
         "choice_labels": {
          "time": "After a time",
          "song": "At a new song",
-         "time_or_song": "After a time, or at a new song"
+         "time_or_song": "After a time, or at a new song",
+         "moment": "At a big moment",
+         "time_or_moment": "After a time, or at a big moment"
         },
-        "help": "What moves to the next theme. New songs need Song recognition, a switch under Analyzer, and are noticed several seconds after they start.",
+        "help": "What moves to the next theme. New songs need Song recognition, a switch under Analyzer, and are noticed several seconds after they start. A big moment is when the music gets much louder at once, or the bass comes back.",
         "group": "look"
        },
        {
@@ -2401,7 +2410,8 @@
          "field": "rotation_change",
          "values": [
           "time",
-          "time_or_song"
+          "time_or_song",
+          "time_or_moment"
          ]
         },
         "type": "number",
@@ -3769,7 +3779,12 @@
      ],
      "music_influence": 0.0,
      "music_loudness": true,
-     "music_tone": true
+     "music_loudness_returns": true,
+     "music_tone": true,
+     "music_hue": "tone",
+     "music_tone_returns": true,
+     "music_moments": false,
+     "music_moments_return": true
     },
     "fields": [
      {
@@ -3908,15 +3923,19 @@
       "choices": [
        "time",
        "song",
-       "time_or_song"
+       "time_or_song",
+       "moment",
+       "time_or_moment"
       ],
       "default": "time",
       "choice_labels": {
        "time": "After a time",
        "song": "At a new song",
-       "time_or_song": "After a time, or at a new song"
+       "time_or_song": "After a time, or at a new song",
+       "moment": "At a big moment",
+       "time_or_moment": "After a time, or at a big moment"
       },
-      "help": "What moves to the next theme. New songs need Song recognition, a switch under Analyzer, and are noticed several seconds after they start."
+      "help": "What moves to the next theme. New songs need Song recognition, a switch under Analyzer, and are noticed several seconds after they start. A big moment is when the music gets much louder at once, or the bass comes back."
      },
      {
       "name": "rotation_seconds",
@@ -3925,7 +3944,8 @@
        "field": "rotation_change",
        "values": [
         "time",
-        "time_or_song"
+        "time_or_song",
+        "time_or_moment"
        ]
       },
       "type": "number",

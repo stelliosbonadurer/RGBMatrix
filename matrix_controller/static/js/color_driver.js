@@ -9,7 +9,7 @@ import {api} from './api.js';
 import {createQuickChange} from './fft_quick_change.js';
 import {createThemeList, createThemePicker} from './fft_theme_picker.js';
 import {announceSaved} from './fft_saved_assets.js';
-import {CENTER, DISC, RING_IN, createWheel, dial, isNear, mark, onDisc, onRing, svg} from './color_wheel.js';
+import {CENTER, DISC, RING_IN, createTrail, createWheel, dial, isNear, mark, onDisc, onRing, svg} from './color_wheel.js';
 import {createMusic} from './color_music.js';
 import * as map from './programs/color_map.js';
 import {descriptorFor, isShown, lockedNames, settingParameter} from './programs/fft.js';
@@ -53,6 +53,7 @@ const [POINT_TRACK, PART_TRACK] = [136, 108]; // the bars' two colors outside, t
 const [POINT_REACH, PART_REACH] = [20, 16];
 
 const wheel = createWheel($('wheel'), $('marks'), $('legend'));
+const trail = createTrail(); // of Color 1, while the music moves it
 const steers = () => !$('display').hidden; // or the wheel makes a theme
 
 const elapsedOf = move => move.elapsed + (performance.now() - receivedAt) / 1000;
@@ -81,6 +82,12 @@ function runningMarks() {
     ...[top, bottom].map(point => mark(onDisc(point), 'mark-running', 4, map.colorOf(point)))];
 }
 
+// One reading of it for each report.
+function drawTrail() {
+  if (report?.source !== 'map' || !music.isOn()) trail.clear();
+  else trail.add(map.moveAt(report.bottom, elapsedOf(report.bottom)).at.hue + report.shift.hue);
+}
+
 function drawMarks() {
   cancelAnimationFrame(drawing);
   if (report?.source !== 'map' || !steers()) return;
@@ -105,7 +112,7 @@ function drawMarks() {
   if (shown.top === 'white') marks.push(mark(onDisc(map.topPoint(shown)), 'mark-part', 9, map.colorOf(map.topPoint(shown)), 'T'));
   if (moves().some(moving) || draft) marks.push(...runningMarks());
   else if (music.isOn()) marks.unshift(...runningMarks()); // under the dots, which they seldom leave far
-  wheel.draw(marks);
+  wheel.draw([trail.group, ...marks]);
   wheel.paint(Math.round(shown.points[free() ? chosen : 0].hue) % 360);
   drawNow();
   if (some && !document.hidden) drawing = requestAnimationFrame(drawMarks);
@@ -124,6 +131,7 @@ function explain() {
       [[{rgb: map.colorOf({...bottom, hue}), label: numberOf(name)}], `Color ${numberOf(name)}`]),
     ...(free() ? [] : [[[{rgb: map.colorOf(bottom)}], 'Shade of all of them']]),
     ...(draft || music.isOn() || moves().some(moving) ? [[[{rgb: map.colorOf(report.bottom.to), small: true}], 'On the panel now']] : []),
+    ...(music.isOn() ? [[[{rgb: [255, 255, 255], small: true}], 'White line: where Color 1 was in the last 30 seconds, the newest outside']] : []),
   ]);
 }
 
@@ -781,6 +789,7 @@ function drawGradients() {
 
 function took(next) {
   report = next;
+  drawTrail();
   receivedAt = performance.now();
   stamp($('last-updated'));
 }

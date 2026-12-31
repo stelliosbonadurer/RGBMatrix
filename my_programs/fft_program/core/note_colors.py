@@ -90,42 +90,55 @@ class NoteColors:
         self._hue: np.ndarray | None = None
         self._shares: np.ndarray | None = None
         self._colors: Mapping[str, Any] | None = None
+        self._fresh = False  # heard since the colors were made
 
     def adopt(self, previous: "NoteColors") -> None:
         """Go on from the previous plan's colors, so an edit doesn't restart them."""
         self._next, self._last = previous._next, previous._last
         self._hue, self._shares = previous._hue, previous._shares
-        self._colors = previous._colors
+        self._colors, self._fresh = previous._colors, previous._fresh
+
+    @property
+    def hue(self) -> tuple[int, int, int] | None:
+        """The one color of the strongest note, as last heard."""
+        return None if self._hue is None else tuple(map(int, self._hue))  # type: ignore[return-value]
 
     def update(self, now: float) -> Mapping[str, Any] | None:
         """The colors by theme name; the same object while they don't change."""
+        self.listen(now)
+        if self._fresh and self._hue is not None and self._shares is not None:
+            self._fresh = False
+            self._colors = {
+                "notes": _layers(self._hue * _SHADES),
+                "notes_chord": _layers(side_by_side(self._shares)),
+            }
+        return self._colors
+
+    def listen(self, now: float) -> None:
+        """Take the next reading when it is due. Enough for ``hue``."""
         if now < self._next:
-            return self._colors
+            return
         elapsed = min(0.25, now - self._last)
         self._last, self._next = now, now + STEP_SECONDS
         levels = self._view.get_fft_magnitudes()
         if levels is None:
-            return self._colors
+            return
         try:
             shares = shares_of(levels)
         finally:
             self._view.release_fft_magnitudes()
         if shares is None:
-            return self._colors
+            return
         hue = blended_hue(shares)
         if hue is None:
-            return self._colors
+            return
         if self._hue is None or self._shares is None:
             self._hue, self._shares = hue, shares
         else:
             part = 1.0 - math.exp(-elapsed / SETTLE_SECONDS)
             self._hue = self._hue + (hue - self._hue) * part
             self._shares = self._shares + (shares - self._shares) * part
-        self._colors = {
-            "notes": _layers(self._hue * _SHADES),
-            "notes_chord": _layers(side_by_side(self._shares)),
-        }
-        return self._colors
+        self._fresh = True
 
 
 def note_colors_for(registry: Any, definition: Any, audio: Any) -> NoteColors:

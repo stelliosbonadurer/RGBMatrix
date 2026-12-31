@@ -21,8 +21,9 @@ its journey has its own runner with a stand-in.
 - `driver-keep` keeps a pick that isn't sent when the page is left or the network is lost, and the steered
   colors when Evolvi Music's page relaunches.
 - `driver-live`, right below the wheel, sends picks while the finger moves.
-- `driver-music` lets the music move the colors: Music influence, a switch and a meter each for Loudness and
-  Tone, and Freeze, right below the wheel. The lines and the small dots show the colors as they are now.
+- `driver-music` lets the music move the colors: Music influence; Loudness, Hue (Tone or Notes), and Big moments,
+  each with a switch and Come back or Stay; and Freeze, right below the wheel. The lines and the small dots show the
+  colors as they are now, and the white line on the ring where Color 1 was in the last 30 s.
 - `driver-nudge` moves at once: Warmer, Cooler, Softer, Bolder, Surprise me, Start color.
 - `driver-match` sets each visible bars layer's part.
 - `driver-save` saves the running layers and the steered colors as a scene.

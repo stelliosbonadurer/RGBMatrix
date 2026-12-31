@@ -127,6 +127,7 @@ class SteeringReport:
         if self._previewed != look:
             self._previewed, self._preview = look, preview(look)
         shift, change = colors.map.shift, colors.motion.change
+        last = colors.motion.last_moment
         moved = colors.from_map and shift != STILL
         if moved and self._shifted != (state.look, shift):
             self._shifted, self._shown = (state.look, shift), preview(state.look, shift)
@@ -144,6 +145,8 @@ class SteeringReport:
             "shift": {"hue": round(shift[0], 2), "strength": round(shift[1], 4)},
             "shown": self._shown if moved else None,
             "heard": change and {"loudness": round(change[0], 2), "tone": round(change[1], 3)},
+            # Seconds since the last big moment; None before the first.
+            "moment": None if last is None else round(max(0.0, now - last), 1),
             "frozen": state.frozen,
         }
 

@@ -46,6 +46,42 @@ export function dial(hands, white = false) {
     }), ...(white ? [svg('circle', {class: 'white', cx: 17, cy: 17, r: 5})] : []));
 }
 
+// Where a color has been on the ring, as a line that starts at the rim and goes inward with time.
+const TRAIL_SECONDS = 30;
+const TRAIL_PIECES = 10; // each fainter than the one before
+const [TRAIL_OUT, TRAIL_IN] = [RING_OUT - 3, RING_IN + 3];
+const TRAIL_GAP = 60; // degrees from one reading to the next: a jump, not a way
+export function createTrail() {
+  const group = svg('g', {class: 'trail'});
+  let places = []; // {at, hue}, the newest last
+  return {
+    group,
+    clear() {
+      if (places.length) group.replaceChildren();
+      places = [];
+    },
+    add(hue, now = performance.now() / 1000) {
+      places = [...places.filter(({at}) => now - at < TRAIL_SECONDS), {at: now, hue}];
+      const paths = Array.from({length: TRAIL_PIECES}, () => '');
+      const spotOf = ({at, hue: one}) => {
+        const {x, y} = onRing(one, TRAIL_OUT + (TRAIL_IN - TRAIL_OUT) * (now - at) / TRAIL_SECONDS);
+        return `${x.toFixed(1)} ${y.toFixed(1)}`;
+      };
+      places.slice(1).forEach((place, index) => {
+        const last = places[index];
+        const turn = map.wrap(place.hue - last.hue + 180) - 180;
+        if (Math.abs(turn) > TRAIL_GAP || place.at - last.at > 2) return;
+        const steps = Math.max(1, Math.ceil(Math.abs(turn) / 5)); // along the ring, not across a corner
+        const way = Array.from({length: steps + 1}, (_item, step) => spotOf({hue: last.hue + turn * step / steps,
+          at: last.at + (place.at - last.at) * step / steps}));
+        paths[Math.min(TRAIL_PIECES - 1, Math.floor((now - last.at) / TRAIL_SECONDS * TRAIL_PIECES))] += `M${way.join('L')}`;
+      });
+      group.replaceChildren(...paths.flatMap((d, index) => (d ? ['trail-edge', 'trail-line'].map(name =>
+        svg('path', {d, class: name, opacity: (1 - index / TRAIL_PIECES * 0.8).toFixed(2)})) : [])));
+    },
+  };
+}
+
 function paintRing(context) {
   const image = context.createImageData(SIZE, SIZE);
   const table = Array.from({length: 360}, (_item, hue) => map.colorAt(hue, 1));

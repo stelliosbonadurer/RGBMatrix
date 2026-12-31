@@ -16,6 +16,8 @@ export function albumThemes(info, layerType) {
     .map(theme => theme.name));
 }
 
+const bySong = ({rotation_change}) => rotation_change === 'song' || rotation_change === 'time_or_song';
+
 // Whether a draft layer uses the playing song, hidden or not: album art, an album
 // theme in a theme field that is in use (a particle theme only counts when shown), or a
 // rotation that has one or changes at a new song. A part of the display's shared `colors`
@@ -26,11 +28,11 @@ export function needsSong(layer, info, colors = null) {
   const album = albumThemes(info, layer.layer_type);
   if (colors && colors.source !== 'map' && colorRules.takesPart(layer, info) && (album.has(colors.theme) ||
     (colors.rotation_enabled && colors.rotation_themes.length &&
-      (colors.rotation_change !== 'time' || colors.rotation_themes.some(name => album.has(name)))))) return true;
+      (bySong(colors) || colors.rotation_themes.some(name => album.has(name)))))) return true;
   const list = fields.find(field => field.name === themes.THEME_LIST_FIELD);
   const listed = layer.settings?.[themes.THEME_LIST_FIELD];
   if (list && Array.isArray(listed) && listed.length && fft.isShown(list, layer.settings, fields) &&
-    (layer.settings.rotation_change !== 'time' || listed.some(name => album.has(name)))) return true;
+    (bySong(layer.settings) || listed.some(name => album.has(name)))) return true;
   return fields.some(field => themes.THEME_FIELDS.includes(field.name) &&
     album.has(layer.settings?.[field.name]) && fft.isShown(field, layer.settings, fields));
 }

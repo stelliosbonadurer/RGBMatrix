@@ -97,13 +97,14 @@ from core.shared_colors import (
     rotation_names,
     shared_colors_descriptor,
 )
+from core.color_motion import ColorMotion
 from core.note_colors import NoteColors, note_colors_for
 from core.song_finder import finder_for
 from themes import get_theme, get_theme_metadata, list_themes
 from themes.album import ALBUM_THEMES, AlbumTheme
 from themes.notes import LIVE_NOTE_THEMES, NotesTheme
 from themes.parts import PART_NAMES, PartTheme
-from themes.rotation import BY_TIME, RotatingTheme, Rotation
+from themes.rotation import WITH_MOMENT, WITH_SONG, RotatingTheme, Rotation
 from visualizers.bars_unified import BarsUnifiedVisualizer
 from visualizers.peaks import draw_peaks
 
@@ -539,6 +540,7 @@ class _CurrentBarsPresentation:
     __slots__ = (
         "album_themes",
         "clock",
+        "motion",
         "note_colors",
         "note_themes",
         "particle_color",
@@ -568,6 +570,7 @@ class _CurrentBarsPresentation:
         song_finder: Any | None = None,
         note_colors: NoteColors | None = None,
         shared_colors: SharedColors | None = None,
+        motion: ColorMotion | None = None,
     ) -> None:
         self.scaler = scaler
         self.visualizer = visualizer
@@ -596,6 +599,8 @@ class _CurrentBarsPresentation:
         # The same for the notes; a hidden layer has the themes but not their colors.
         self.note_themes = tuple(theme for theme, _rotation in used if isinstance(theme, NotesTheme))
         self.note_colors = note_colors
+        # What finds the big moments, when a rotation here goes by them.
+        self.motion = motion
         # The scaler's own arrays: stable identities for every frame (D-028).
         self.smoothed = scaler.smoothed_bars
         self.peaks = scaler.peak_heights
@@ -616,10 +621,14 @@ class _CurrentBarsPresentation:
             for theme in self.note_themes:
                 theme.update(colors, now)
         cover = None if finder is None else finder.cover
+        moments = 0
+        if self.motion is not None:
+            self.motion.update(now)
+            moments = self.motion.moments
         if self.rotation is not None:
-            self.rotation.update(now, cover)
+            self.rotation.update(now, cover, moments)
         if self.particle_rotation is not None:
-            self.particle_rotation.update(now, cover)
+            self.particle_rotation.update(now, cover, moments)
         if self.shared_colors is not None:
             covers = None if finder is None else finder.colors
             self.shared_colors.update(covers, colors, now)
@@ -1400,7 +1409,8 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
         if particles is not None and definition.visible and normalized["particle_interact"]:
             particle_pool.add(particles)
         shown_themes = set(rotation_names(normalized))
-        needs_song = len(shown_themes) > 1 and normalized["rotation_change"] != BY_TIME
+        needs_song = len(shown_themes) > 1 and normalized["rotation_change"] in WITH_SONG
+        needs_moments = len(shown_themes) > 1 and normalized["rotation_change"] in WITH_MOMENT
         particle_theme = None
         if particles is not None and normalized["particle_color"] == "theme":
             name, brightness = str(normalized["particle_theme"]), normalized["brightness"]
@@ -1413,16 +1423,21 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
         if takes_part:
             shown_themes.update(shared_colors.names)
             needs_song = needs_song or shared_colors.by_song
+            needs_moments = needs_moments or shared_colors.by_moment
         # A hidden layer isn't prepared, so it doesn't make the notes be read.
         follows_notes = definition.visible and bool(shown_themes & _NOTE_THEME_NAMES)
-        if follows_notes and note_colors is None:
+        motion = shared_colors.motion
+        moves = definition.visible and takes_part and motion.wanted
+        if (follows_notes or moves and motion.by_notes) and note_colors is None:
             try:
                 note_colors = note_colors_for(analyzer_registry, definition.analyzer, settings.audio)
             except ValueError as exc:
                 raise LayerPlanCompilationError(str(exc), layer_id=definition.layer_id) from exc
-        if definition.visible and takes_part and shared_colors.from_map and shared_colors.motion.wanted:
+        if moves and motion.by_notes:
+            motion.notes = note_colors
+        if moves or definition.visible and needs_moments:
             try:
-                shared_colors.motion.listen(analyzer_registry, definition.analyzer)
+                motion.listen(analyzer_registry, definition.analyzer, moments=needs_moments)
             except ValueError as exc:
                 raise LayerPlanCompilationError(str(exc), layer_id=definition.layer_id) from exc
         presentation = _CurrentBarsPresentation(
@@ -1444,6 +1459,7 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
             else None,
             note_colors if follows_notes else None,
             shared_colors if takes_part else None,
+            motion if needs_moments else None,
         )
         if output_backend == DIRECT_OUTPUT_PATH:
             executor = _DirectBarsExecutor(presentation, height)

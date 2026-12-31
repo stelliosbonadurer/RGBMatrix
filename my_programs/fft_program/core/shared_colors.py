@@ -23,7 +23,9 @@ from themes.harmony import (
 )
 from themes.notes import NotesTheme
 from themes.parts import COLOR1, PART_NAMES, PartSource, part_theme
-from themes.rotation import BY_TIME, ROTATION_CHANGES, RotatingTheme, Rotation
+from themes.rotation import (
+    BY_TIME, ROTATION_CHANGES, WITH_MOMENT, WITH_SONG, WITH_TIME, RotatingTheme, Rotation,
+)
 
 # Theme rotation: the Theme first, then up to this many others, and again.
 MAX_ROTATION_THEMES = 8
@@ -56,10 +58,11 @@ def rotation_fields(help_text: str) -> list[dict[str, object]]:
          "choice_labels": {
              "time": "After a time", "song": "At a new song",
              "time_or_song": "After a time, or at a new song",
+             "moment": "At a big moment", "time_or_moment": "After a time, or at a big moment",
          },
-         "help": "What moves to the next theme. New songs need Song recognition, a switch under Analyzer, and are noticed several seconds after they start."},
+         "help": "What moves to the next theme. New songs need Song recognition, a switch under Analyzer, and are noticed several seconds after they start. A big moment is when the music gets much louder at once, or the bass comes back."},
         {"name": "rotation_seconds", "label": "Each theme for (s)",
-         "shown_when": {"field": "rotation_change", "values": ["time", "time_or_song"]},
+         "shown_when": {"field": "rotation_change", "values": list(WITH_TIME)},
          "type": "number", "min": ROTATION_SECONDS_MIN, "max": ROTATION_SECONDS_MAX,
          "default": ROTATION_SECONDS_DEFAULT,
          "help": "Seconds from one change to the next, the fade included."},
@@ -124,7 +127,14 @@ _WHEN_THEME = {"field": "source", "values": [FROM_THEME]}
 _WITH_DISTANCE = {"field": "scheme", "values": [NEIGHBORS, TRIAD, TETRAD]}
 MAX_POINTS = 2
 # How far the music moves the map's colors, and by what (``color_motion.py``).
-MUSIC_DEFAULTS: dict[str, object] = {"music_influence": 0.0, "music_loudness": True, "music_tone": True}
+BY_TONE, BY_NOTES = "tone", "notes"
+MUSIC_HUES = (BY_TONE, BY_NOTES)  # what ``music_tone``, which moves the hue, goes by
+MUSIC_DEFAULTS: dict[str, object] = {
+    "music_influence": 0.0,
+    "music_loudness": True, "music_loudness_returns": True,
+    "music_tone": True, "music_hue": BY_TONE, "music_tone_returns": True,
+    "music_moments": False, "music_moments_return": True,
+}
 
 
 def default_shared_colors() -> dict[str, object]:
@@ -210,8 +220,10 @@ def normalize_shared_colors(value: Mapping[str, object]) -> dict[str, object]:
         raise LayerSettingsError("the shared colors can't come from themselves", field="theme")
     check_look(settings)
     settings["music_influence"] = number_setting(settings, "music_influence", 0.0, 1.0)
-    for name in ("music_loudness", "music_tone"):
-        if not isinstance(settings[name], bool):
+    if not isinstance(settings["music_hue"], str) or settings["music_hue"] not in MUSIC_HUES:
+        raise LayerSettingsError("music_hue must be one of " + ", ".join(MUSIC_HUES), field="music_hue")
+    for name in MUSIC_DEFAULTS:
+        if name not in ("music_influence", "music_hue") and not isinstance(settings[name], bool):
             raise LayerSettingsError(f"{name} must be a boolean", field=name)
     check_rotation(settings)
     return settings
@@ -313,7 +325,8 @@ class SharedColors:
         self.map = ColorMap(look_of(settings), clock)
         self.motion = ColorMotion(settings, self.map)
         self.names = () if self.from_map else rotation_names(settings)
-        self.by_song = len(self.names) > 1 and settings["rotation_change"] != BY_TIME
+        self.by_song = len(self.names) > 1 and settings["rotation_change"] in WITH_SONG
+        self.by_moment = len(self.names) > 1 and settings["rotation_change"] in WITH_MOMENT
         self._fade_seconds = float(settings["rotation_fade_seconds"])  # type: ignore[arg-type]
         self._rotation = Rotation(
             self.names or ("",), str(settings["rotation_change"]),

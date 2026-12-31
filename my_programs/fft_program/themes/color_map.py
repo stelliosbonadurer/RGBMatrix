@@ -156,6 +156,7 @@ class State(NamedTuple):
     look: Look  # where all of it is going, or is
     home: Look  # the document's
     frozen: bool = False  # the music's shift stays as it is
+    placed: int = 0  # how often someone chose a color
 
     @property
     def moves(self) -> Tuple[Move, ...]:
@@ -240,7 +241,18 @@ def go(state: State, now: float, look: Look, seconds: float, way: str) -> State:
     blend = state.blend
     if any(abs(a - b) > 0.0001 for a, b in zip(look.blends, blend.end)):
         blend = Move(blend.at(now)[0], look.blends, now, seconds, way)
-    return State(bottom, top, turns, dim, blend, look, state.home, state.frozen)
+    chosen = len(look.points) != len(state.look.points) or not all(map(_near, look.points, state.look.points))
+    return State(bottom, top, turns, dim, blend, look, state.home, state.frozen, state.placed + chosen)
+
+
+def turned_round(state: State, degrees: float) -> State:
+    """All of it further round the wheel at once, a move under way included. Home stays."""
+
+    def turn(move: Move) -> Move:
+        return move._replace(start=(move.start[0] + degrees, *move.start[1:]), end=(move.end[0] + degrees, *move.end[1:]))
+
+    points = tuple(((hue + degrees) % 360.0, strength, light) for hue, strength, light in state.look.points)
+    return state._replace(bottom=turn(state.bottom), top=turn(state.top), look=state.look._replace(points=points))
 
 
 def nudged(
@@ -270,7 +282,8 @@ def nudged(
 
 
 def sent_home(state: State, now: float, seconds: float, way: str) -> State:
-    return go(state, now, state.home, seconds, way)
+    """Also when only the music has moved the colors: that starts from there again."""
+    return go(state, now, state.home, seconds, way)._replace(placed=state.placed + 1)
 
 
 def _same_points(one: Look, other: Look) -> bool:
@@ -398,5 +411,5 @@ __all__ = [
     "AROUND", "BOTH", "BOTTOM", "COOLER", "CUT", "ColorMap", "DIM_MAX", "DIP", "EVEN", "LIGHT_MIN", "LINKED", "Look",
     "MOVE_SECONDS_MAX", "Move", "NUDGES", "Point", "RGB", "STILL", "Shift", "State", "TOP", "WARMER",
     "WAYS", "WHICH", "at_rest", "carried_over", "color_at", "go", "nudged", "point_of", "sent_home",
-    "shifted", "turn_between",
+    "shifted", "turn_between", "turned_round",
 ]

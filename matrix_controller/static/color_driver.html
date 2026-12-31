@@ -118,20 +118,52 @@
 
     <section id="music" class="panel" aria-labelledby="music-title" hidden>
       <h2 class="section-title" id="music-title">Follow the music</h2>
-      <p class="field-help">The music moves the colors round where you put them, and the scheme stays. When it goes on the same for some seconds, they come back.</p>
+      <p class="field-help">The music moves the colors from where you put them, and the scheme stays. The white line on the ring shows where Color 1 has been.</p>
       <div class="field driver-slider">
         <div class="field-head"><label class="field-label" for="music-influence">Music influence</label><span id="music-influence-value" class="meta"></span></div>
         <input id="music-influence" type="range" min="0" max="100" step="1">
       </div>
       <p id="music-note" class="note" hidden></p>
       <div id="music-parts" hidden>
-        <label class="driver-switch">Loudness<input id="music-loudness" class="switch" type="checkbox"></label>
-        <div id="music-loudness-meter" class="music-meter" aria-hidden="true"><i></i></div>
-        <p class="music-ends field-help"><span>Quieter: softer</span> <span>Louder: bolder</span></p>
-        <p id="music-full" class="field-help">Color 1 is about as strong as it can be, so loud music can't make it bolder. Less Strength, under Fine tune, leaves room.</p>
-        <label class="driver-switch">Tone<input id="music-tone" class="switch" type="checkbox"></label>
-        <div id="music-tone-meter" class="music-meter" aria-hidden="true"><i></i></div>
-        <p class="music-ends field-help"><span>Darker: toward blue</span> <span>Brighter: toward orange</span></p>
+        <ul class="help-list field-help">
+          <li><b>Come back:</b> once the music goes on the same, the colors are where you put them again.</li>
+          <li><b>Stay:</b> they stay where the music took them until it changes again, or you pick a color.</li>
+        </ul>
+        <div class="music-part">
+          <label class="driver-switch">Loudness<input id="music-loudness" class="switch" type="checkbox"></label>
+          <div id="music-loudness-meter" class="music-meter" aria-hidden="true"><i></i></div>
+          <p class="music-ends field-help"><span>Quieter: softer</span> <span>Louder: bolder</span></p>
+          <div class="picks" role="radiogroup" aria-label="Loudness: afterwards the colors">
+            <label><input type="radio" name="loudness-after" value="returns"> <span>Come back</span></label>
+            <label><input type="radio" name="loudness-after" value="stays"> <span>Stay</span></label>
+          </div>
+          <p id="music-full" class="field-help">Color 1 is about as strong as it can be, so loud music can't make it bolder. Less Strength, under Fine tune, leaves room.</p>
+        </div>
+        <div class="music-part">
+          <label class="driver-switch">Hue<input id="music-tone" class="switch" type="checkbox"></label>
+          <div class="picks" role="radiogroup" aria-label="What the hue follows">
+            <label><input type="radio" name="hue-by" value="tone"> <span>Tone</span></label>
+            <label><input type="radio" name="hue-by" value="notes"> <span>Notes</span></label>
+          </div>
+          <div id="music-by-tone">
+            <div id="music-tone-meter" class="music-meter" aria-hidden="true"><i></i></div>
+            <p class="music-ends field-help"><span>Darker: toward blue</span> <span>Brighter: toward orange</span></p>
+          </div>
+          <p id="music-by-notes" class="field-help">Toward the color of the strongest note, the same colors as in the theme notes. With Stay, on from note to note round the wheel.</p>
+          <div class="picks" role="radiogroup" aria-label="Hue: afterwards the colors">
+            <label><input type="radio" name="tone-after" value="returns"> <span>Come back</span></label>
+            <label><input type="radio" name="tone-after" value="stays"> <span>Stay</span></label>
+          </div>
+        </div>
+        <div class="music-part">
+          <label class="driver-switch">Big moments<input id="music-moments" class="switch" type="checkbox"></label>
+          <p class="field-help">When the music gets much louder at once, or the bass comes back, the colors jump to another part of the wheel. At most every 8 seconds. <span id="music-moment"></span></p>
+          <div class="picks" role="radiogroup" aria-label="Big moments: afterwards the colors">
+            <label><input type="radio" name="moments-after" value="returns"> <span>Come back</span></label>
+            <label><input type="radio" name="moments-after" value="stays"> <span>Stay</span></label>
+          </div>
+          <p class="field-help">Come back takes 15 seconds. With Stay the dots on the wheel move too.</p>
+        </div>
         <p class="field-help">The meters compare the sound now with its last seconds.</p>
       </div>
     </section>

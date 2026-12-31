@@ -1,5 +1,5 @@
-// The Color Driver page's part for the music (ADR-0017): how far it moves the colors and by
-// what, two meters of what is heard, and Freeze. color_driver.js says what the FFT reported and
+// The Color Driver page's part for the music (ADR-0017, ADR-0018): how far it moves the colors,
+// by what, and whether they come back, two meters of what is heard, and Freeze. color_driver.js says what the FFT reported and
 // sends the changes. No math of the wheel here.
 
 const $ = id => document.getElementById(id);
@@ -9,6 +9,16 @@ const GLIDE_MS = 200; // from one report's shift to the next
 const NONE = {hue: 0, strength: 0};
 const NEAR = {hue: 0.3, strength: 0.004};
 const FULL_STRENGTH = 0.95;
+// What moves the colors, by the names in the page: [its setting, whether it comes back].
+const PARTS = {
+  loudness: ['music_loudness', 'music_loudness_returns'],
+  tone: ['music_tone', 'music_tone_returns'],
+  moments: ['music_moments', 'music_moments_return'],
+};
+const METERS = ['loudness', 'tone'];
+const radios = name => document.querySelectorAll(`#music input[name="${name}"]`);
+const pick = (name, value) => radios(name).forEach(input => { input.checked = input.value === value; });
+const ago = seconds => (seconds < 60 ? `${Math.round(seconds)} s` : `${Math.round(seconds / 60)} min`);
 
 // `change(colors, wait)` sends the settings, `freeze(on)` the command.
 export function createMusic({change, freeze}) {
@@ -26,9 +36,13 @@ export function createMusic({change, freeze}) {
   slider.addEventListener('pointercancel', () => {
     if (colors && colors.music_influence !== from) change({music_influence: from}, wait);
   });
-  for (const name of ['loudness', 'tone']) {
-    $(`music-${name}`).addEventListener('change', ({target}) => change({[`music_${name}`]: target.checked}, 0));
+  for (const [name, [setting, returns]] of Object.entries(PARTS)) {
+    $(`music-${name}`).addEventListener('change', ({target}) => change({[setting]: target.checked}, 0));
+    for (const input of radios(`${name}-after`)) {
+      input.addEventListener('change', () => change({[returns]: input.value === 'returns'}, 0));
+    }
   }
+  for (const input of radios('hue-by')) input.addEventListener('change', () => change({music_hue: input.value}, 0));
   $('freeze').addEventListener('click', () => freeze(!report.frozen));
 
   const isOn = () => report?.source === 'map' && (colors.music_influence > 0 || report.frozen);
@@ -47,7 +61,7 @@ export function createMusic({change, freeze}) {
   function note() {
     if (report.source !== 'map') return 'The music can move the colors when Color 1 comes from the wheel.';
     if (!colors.music_influence) return '';
-    if (!colors.music_loudness && !colors.music_tone) return 'Turn on Loudness or Tone, or the music moves nothing.';
+    if (!Object.values(PARTS).some(([setting]) => colors[setting])) return 'Turn on Loudness, Hue, or Big moments, or the music moves nothing.';
     if (!report.heard) return 'No layer that shows has one of the display colors, so there is nothing to move.';
     return '';
   }
@@ -75,11 +89,20 @@ export function createMusic({change, freeze}) {
       $('music-influence-value').textContent = Number(slider.value) ? `${slider.value} %` : 'off';
       const isUsed = usable && colors.music_influence > 0;
       $('music-parts').hidden = !isUsed;
-      for (const name of ['loudness', 'tone']) {
-        $(`music-${name}`).checked = colors[`music_${name}`];
-        $(`music-${name}-meter`).classList.toggle('idle', !colors[`music_${name}`]);
+      for (const [name, [setting, returns]] of Object.entries(PARTS)) {
+        $(`music-${name}`).checked = colors[setting];
+        pick(`${name}-after`, colors[returns] ? 'returns' : 'stays');
+        for (const input of radios(`${name}-after`)) input.disabled = !colors[setting];
+      }
+      for (const name of METERS) {
+        $(`music-${name}-meter`).classList.toggle('idle', !colors[PARTS[name][0]]);
         drawMeter(name, report.heard);
       }
+      pick('hue-by', colors.music_hue);
+      for (const input of radios('hue-by')) input.disabled = !colors.music_tone;
+      $('music-by-tone').hidden = colors.music_hue !== 'tone';
+      $('music-by-notes').hidden = colors.music_hue !== 'notes';
+      $('music-moment').textContent = !colors.music_moments ? '' : report.moment === null ? 'None yet.' : `The last one: ${ago(report.moment)} ago.`;
       $('music-full').hidden = strength < FULL_STRENGTH;
       $('music-note').textContent = note();
       $('music-note').hidden = !note();

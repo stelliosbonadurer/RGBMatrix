@@ -1,19 +1,23 @@
-"""The music moves the color map: louder is bolder, brighter sound is warmer (ADR-0017).
+"""The music moves the color map (ADR-0017, ADR-0018).
+
+Louder is bolder. The hue leans with the tone, brighter to warmer, or toward the strongest
+note's color. A big moment, such as a drop, makes the colors jump. Each of the three either
+comes back to the place where the colors were put, or stays where the music took it.
 
 One ``ColorMotion`` serves all the layers of a plan. At most every ``STEP_SECONDS`` it reads
-a small bar view of the launch's spectrum, compares how loud and how bright the sound is now
-with its last seconds, and shifts the map's colors round the place where they were put. The
-frames between only compare a time.
+a small bar view of the launch's spectrum. The frames between only compare a time.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections import deque
+from collections.abc import Callable, Mapping
 import math
+import random
 from typing import Any
 
 from core.analysis_plan import AGGREGATION_BAND_ENERGY, FREQUENCY_SCALE_LOG
-from themes.color_map import COOL_HUE, WARM_HUE, ColorMap, turn_between
+from themes.color_map import COOL_HUE, WARM_HUE, ColorMap, point_of, turn_between, turned_round
 
 STEP_SECONDS = 1 / 60  # at 30 a second, the shortest window would miss most of a beat
 NOW_SECONDS = 0.4  # each of the two stages of "now": two, so that single beats don't show
@@ -25,8 +29,22 @@ SETTLE_SECONDS = 0.4  # of the shift, toward what is heard
 
 LOUD_DB, BRIGHT_OCTAVES = 6.0, 0.5  # changes this large have the whole effect
 STRENGTH_SHIFT, HUE_SHIFT = 0.4, 40.0  # with the influence at 1: a part of the strength, degrees
+# A hue that stays where the notes took it walks toward each one, this many degrees a second.
+WALK_SPEED = 40.0
 # Smaller steps than these can't be seen, and new colors cost new tables.
 STRENGTH_STEP, HUE_STEP = 0.01, 1.0
+
+# A big moment: a short average of the sound rises over everything it was from five seconds
+# to one second ago. Or the bass is back after such a time without, as in a drop.
+FAST_SECONDS = 0.25
+PEAK_SECONDS, PEAKS, LATEST_PEAKS = 0.25, 20, 4  # what is remembered: each quarter second's peak
+LOUDER_DB, BASS_DB = 3.0, 6.0
+BASS_PART_DB = -10.0  # of the whole sound, at least, or it's no bass to speak of
+BASS_COLUMNS = 4  # up to about 180 Hz
+KNOWN_SECONDS = 3.0  # of sound before the first
+MOMENT_SPACING = 8.0  # seconds, at least
+JUMP_MIN, JUMP_MAX = 90.0, 180.0  # degrees either way, with the influence at 1
+DRIFT_SECONDS = 15.0  # back again
 
 COLUMNS = 16
 MIN_HZ, MAX_HZ = 40.0, 16000.0
@@ -53,7 +71,16 @@ class Hearing:
         self._usual = [0.0, 0.0]
         self._heard = 0.0  # seconds of sound so far
         self._silent = 0.0
-        self.change = (0.0, 0.0)  # dB and octaves above or below the last seconds
+        self.now = (0.0, 0.0)  # dB and octaves; to be trusted once ``known``
+        self.change = (0.0, 0.0)  # above or below the last seconds
+
+    @property
+    def known(self) -> bool:
+        return self._heard > START_SECONDS
+
+    @property
+    def silent(self) -> bool:
+        return self._heard == 0.0 or self._silent >= REST_SECONDS
 
     def hear(self, levels: list[float], elapsed: float) -> tuple[float, float]:
         power = level = placed = 0.0
@@ -75,7 +102,7 @@ class Hearing:
             for index, value in enumerate(new):
                 stage[index] += (value - stage[index]) * part
             new = list(stage)
-        now = (10.0 * math.log10(new[0]), new[2] / new[1] * self._octaves_apart)
+        now = self.now = (10.0 * math.log10(new[0]), new[2] / new[1] * self._octaves_apart)
         # First whatever it is now, then a plain mean until there are enough seconds for a running one.
         known = self._heard - START_SECONDS
         part = 1.0 if known <= elapsed else 1.0 - math.exp(-elapsed / min(known, USUAL_SECONDS))
@@ -85,38 +112,107 @@ class Hearing:
         return self.change
 
 
+class Moments:
+    """Finds the big moments. Quiet ones don't count: loudness softens the colors then."""
+
+    def __init__(self) -> None:
+        self._fast = [0.0, 0.0]  # power of all of it, and of the bass
+        self._peaks: deque[tuple[float, float]] = deque(maxlen=PEAKS)  # in dB
+        self._peak = [-math.inf, -math.inf]  # of this quarter second
+        self._filled = 0.0
+        self._before = (math.inf, math.inf)  # the most from five seconds to one second ago
+        self._heard = self._wait = 0.0
+
+    def hear(self, levels: list[float], elapsed: float) -> bool:
+        """Take one reading. True when a big moment comes."""
+        bass = sum(one * one for one in levels[:BASS_COLUMNS])
+        power = bass + sum(one * one for one in levels[BASS_COLUMNS:])
+        if power >= SILENCE_POWER:
+            self._heard += elapsed
+        self._wait -= elapsed
+        part = 1.0 - math.exp(-elapsed / FAST_SECONDS)
+        now = []
+        for index, value in enumerate((power, bass)):
+            self._fast[index] += (value - self._fast[index]) * part
+            now.append(10.0 * math.log10(max(self._fast[index], SILENCE_POWER)))
+            self._peak[index] = max(self._peak[index], now[index])
+        self._filled += elapsed
+        if self._filled >= PEAK_SECONDS:
+            self._peaks.append((self._peak[0], self._peak[1]))
+            self._peak, self._filled = [-math.inf, -math.inf], 0.0
+            if len(self._peaks) == PEAKS:
+                earlier = list(self._peaks)[:-LATEST_PEAKS]
+                self._before = max(one[0] for one in earlier), max(one[1] for one in earlier)
+        if self._wait > 0.0 or self._heard < KNOWN_SECONDS:
+            return False
+        louder, fuller = now[0] - self._before[0], now[1] - self._before[1]
+        dropped = fuller >= BASS_DB and louder >= -1.0 and now[1] - now[0] >= BASS_PART_DB
+        if louder < LOUDER_DB and not dropped:
+            return False
+        self._wait = MOMENT_SPACING
+        return True
+
+
 def _limited(value: float) -> float:
     return min(1.0, max(-1.0, value))
 
 
 class ColorMotion:
-    """Shifts ``shown`` with the music. The render thread calls it, when a layer shows a color."""
+    """Shifts ``shown`` with the music. The render thread calls it, when a layer shows a color
+    of the display, or when the themes change at big moments."""
 
-    def __init__(self, settings: Mapping[str, Any], shown: ColorMap) -> None:
-        self._influence = float(settings["music_influence"])
-        self._loudness, self._tone = settings["music_loudness"], settings["music_tone"]
-        self.wanted = self._influence > 0.0 and bool(self._loudness or self._tone)
+    def __init__(
+        self, settings: Mapping[str, Any], shown: ColorMap,
+        pick: Callable[[float, float], float] = random.uniform,
+    ) -> None:
+        self._influence = float(settings["music_influence"]) if settings["source"] == "map" else 0.0
+        self._loudness, self._hue = settings["music_loudness"], settings["music_tone"]
+        self._jumps = self._influence > 0.0 and settings["music_moments"]
+        # Each comes back to where the colors were put, or stays.
+        self._loudness_returns = settings["music_loudness_returns"]
+        self._hue_returns = settings["music_tone_returns"]
+        self._jumps_return = settings["music_moments_return"]
+        self.wanted = self._influence > 0.0 and bool(self._loudness or self._hue or self._jumps)
+        self.by_notes = self.wanted and self._hue and settings["music_hue"] == "notes"
         self.view: Any = None  # none: nothing is read
+        self.notes: Any = None  # a ``NoteColors``, when the hue follows them
+        self.moments = 0  # how many there were, for the rotations
+        self.last_moment: float | None = None
+        self._pick = pick
         self._map = shown
         self._hearing = Hearing()
+        self._moments: Moments | None = None
         self._next = -math.inf
         self._last = 0.0
         self._strength = self._turn = 0.0
+        # What loudness and tone are measured from when they stay; None: from the last seconds.
+        self._from: list[float | None] = [None, None]
+        self._placed = shown.state.placed
+        self._jump, self._drift = 0.0, 0.0  # degrees, and the seconds left of the way back
 
-    def listen(self, registry: Any, definition: Any) -> None:
+    def listen(self, registry: Any, definition: Any, *, moments: bool = False) -> None:
         """Ask for the reading, once for all layers. It lasts as long as the plan."""
         if self.view is None:
             highest = min(MAX_HZ, registry.resolve(definition).sample_rate / 2.0)
             self.view = registry.resolve_projection(
                 definition, {**_READING, "max_freq": highest}, columns=COLUMNS)
             self._hearing = Hearing(math.log2(highest / MIN_HZ))
+        if (moments or self._jumps) and self._moments is None:
+            self._moments = Moments()
 
     def adopt(self, previous: "ColorMotion") -> None:
         """Go on from the previous plan's, so an edit doesn't move the colors."""
         if previous.view is not None:
             self._hearing = previous._hearing
+        if self._moments is not None and previous._moments is not None:
+            self._moments = previous._moments
+        self.moments, self.last_moment = previous.moments, previous.last_moment
+        if self.notes is not None and previous.notes is not None:
+            self.notes.adopt(previous.notes)
         self._next, self._last = previous._next, previous._last
         self._strength, self._turn = previous._strength, previous._turn
+        self._jump, self._drift = previous._jump, previous._drift
+        self._from, self._placed = previous._from, previous._placed
         self._map.shift = previous._map.shift
 
     @property
@@ -125,10 +221,11 @@ class ColorMotion:
         return None if self.view is None else self._hearing.change
 
     def update(self, now: float) -> None:
-        if now < self._next or (self.view is None and not self._strength and not self._turn):
+        if now < self._next or (self.view is None and not (self._strength or self._turn or self._drift)):
             return
         elapsed = min(0.25, now - self._last)
         self._last, self._next = now, now + STEP_SECONDS
+        came = False
         if self.view is not None:
             levels = self.view.get_fft_magnitudes()
             if levels is not None:
@@ -137,29 +234,93 @@ class ColorMotion:
                 finally:
                     self.view.release_fft_magnitudes()
                 self._hearing.hear(heard, elapsed)
+                came = self._moments is not None and self._moments.hear(heard, elapsed)
+        if came:
+            self.moments += 1
+            self.last_moment = now
+        if self.notes is not None:
+            self.notes.listen(now)
+        if not self._map.state.frozen:
+            self._move(now, elapsed, came and self._jumps)
+
+    def _move(self, now: float, elapsed: float, jumps: bool) -> None:
         state = self._map.state
-        if state.frozen:
-            return
+        if state.placed != self._placed:  # someone chose a color: what stayed starts from there
+            self._placed = state.placed
+            here = self._hearing.now if self._hearing.known else (None, None)
+            if not self._loudness_returns:
+                self._from[0], self._strength = here[0], 0.0
+            if not self._hue_returns:
+                self._from[1], self._turn = here[1], 0.0
+        if abs(self._turn) > 180.0 and (self._hue_returns or not self.by_notes):
+            self._turn = turn_between(0.0, self._turn)  # it had walked round the wheel: back the shorter way
+        jump = self._jumped(elapsed, jumps)
+        base = self._map.state.bottom.at(now)[0][0] + jump
         strength = turn = 0.0
         if self.view is not None:
-            louder, brighter = self._hearing.change
             if self._loudness:
-                strength = STRENGTH_SHIFT * self._influence * _limited(louder / LOUD_DB)
-            if self._tone:
-                most = HUE_SHIFT * self._influence * _limited(brighter / BRIGHT_OCTAVES)
-                left = turn_between(state.bottom.at(now)[0][0], WARM_HUE if most > 0.0 else COOL_HUE)
+                strength = STRENGTH_SHIFT * self._influence * self._part(0, LOUD_DB, self._loudness_returns)
+            if self._hue and self.by_notes:
+                turn = self._toward_note(base, elapsed)
+            elif self._hue:
+                most = HUE_SHIFT * self._influence * self._part(1, BRIGHT_OCTAVES, self._hue_returns)
+                left = turn_between(base, WARM_HUE if most > 0.0 else COOL_HUE)
                 turn = math.copysign(min(abs(left), abs(most)), left)
         part = 1.0 - math.exp(-elapsed / SETTLE_SECONDS)
         self._strength += (strength - self._strength) * part
         self._turn += (turn - self._turn) * part
         if not strength and not turn and abs(self._strength) < STRENGTH_STEP / 2 and abs(self._turn) < HUE_STEP / 2:
             self._strength = self._turn = 0.0
+        shown_turn, shown_strength = self._map.shift
+        turn = self._turn + jump
+        if not turn and not self._strength:
             if self._map.shift != (0.0, 0.0):
                 self._map.shift = (0.0, 0.0)
-            return
-        shown_turn, shown_strength = self._map.shift
-        if abs(self._turn - shown_turn) >= HUE_STEP or abs(self._strength - shown_strength) >= STRENGTH_STEP:
-            self._map.shift = (self._turn, self._strength)
+        elif abs(turn - shown_turn) >= HUE_STEP or abs(self._strength - shown_strength) >= STRENGTH_STEP:
+            self._map.shift = (turn, self._strength)
+
+    def _part(self, index: int, full: float, returns: bool) -> float:
+        """How much of the whole effect: -1 to 1."""
+        hearing = self._hearing
+        if returns or not hearing.known:
+            self._from[index] = None
+            return _limited(hearing.change[index] / full)
+        origin = self._from[index]
+        if origin is None:  # as it is now, and from here on it stays
+            origin = hearing.now[index] - hearing.change[index]
+        # It moves along when the sound goes further, so that the way back starts at once.
+        origin = min(hearing.now[index] + full, max(hearing.now[index] - full, origin))
+        self._from[index] = origin
+        return (hearing.now[index] - origin) / full
+
+    def _toward_note(self, base: float, elapsed: float) -> float:
+        hue = self.notes.hue if self.notes is not None else None
+        if self._hue_returns:
+            if hue is None or self._hearing.silent:
+                return 0.0
+            most = HUE_SHIFT * self._influence
+            return min(most, max(-most, turn_between(base, point_of(hue)[0])))
+        if hue is not None and not self._hearing.silent:
+            step = WALK_SPEED * self._influence * elapsed
+            self._turn += min(step, max(-step, turn_between(base + self._turn, point_of(hue)[0])))
+        return self._turn
+
+    def _jumped(self, elapsed: float, jumps: bool) -> float:
+        """The degrees that big moments add now, on their way back to none."""
+        # Turned off it is gone within a second.
+        self._drift = max(0.0, self._drift - elapsed * (1.0 if self._jumps else DRIFT_SECONDS))
+        left = self._drift / DRIFT_SECONDS
+        jump = self._jump * left * left * (3.0 - 2.0 * left)
+        if jumps:
+            way = 1.0 if self._pick(-1.0, 1.0) >= 0.0 else -1.0
+            far = way * self._influence * self._pick(JUMP_MIN, JUMP_MAX)
+            if self._jumps_return:
+                # Back the shorter way.
+                self._jump = jump = turn_between(0.0, jump + far)
+                self._drift = DRIFT_SECONDS
+            else:
+                self._map.state = turned_round(self._map.state, far)
+        return jump
 
 
-__all__ = ["ColorMotion", "Hearing"]
+__all__ = ["ColorMotion", "Hearing", "Moments"]
