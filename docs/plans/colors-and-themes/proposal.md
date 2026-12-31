@@ -2,8 +2,8 @@
 
 Status: rough plan, 2026-12-30. Color from notes (step 1), rotation inside one layer
 (step 2), shared colors (step 3), the color map (step 4), and the Theme Maker's step A are
-built. Steps 5 and 6 and the Theme Maker's step B are designed below but not built, and each
-needs its own approval. The ideas are the user's unless marked *(added)*.
+built. Steps 5 and 6 (detailed in [music-moves-colors.md](music-moves-colors.md)) and the Theme
+Maker's step B are designed but not built, and each needs its own approval. The ideas are the user's unless marked *(added)*.
 
 ## Goal
 
@@ -46,8 +46,8 @@ common: the current colors, the rotation, and the steering. Layers take a part f
 | 2 | Rotation: a list, a time, and an optional change at a new song. Built 2026-12-30 inside one layer (`themes/rotation.py`) | Needs no new analysis |
 | 3 | Shared colors, with layers taking a part (main, support, accent), from themes or a rotation. Built 2026-12-30 ([ADR-0015](../../decisions/0015-shared-colors.md)) | Rotation gives it something to coordinate |
 | 4 | The dynamic source: points on a color map, transitions, and buttons, steered from the phone. Built 2026-12-30 on a page of its own ([ADR-0016](../../decisions/0016-color-map-steering.md)) | Its controls act on the shared colors |
-| 5 | The music moves the points: loudness, loudness shifts, tone color, notes | Needs two small analyzers |
-| 6 | Beat and BPM | Waits for that analyzer; adds more ways to choose the next point |
+| 5 | The music moves the points: loudness and tone color ([part A](music-moves-colors.md#part-a-slow-movement)), then loudness shifts and notes ([part B](music-moves-colors.md#part-b-big-moments)) | Needs two small analyzers |
+| 6 | Beat and BPM ([part C](music-moves-colors.md#part-c-beat-and-bpm)) | Waits for that analyzer; adds more ways to choose the next point |
 
 Step 2 can start inside one layer, but its state should be easy to move into the director.
 
@@ -193,6 +193,8 @@ Until step B, a new theme shows after the next start, as now. Live would change 
 layers that have a part of the shared colors, and end when the page closes.
 
 ### The music moves the points (steps 5 and 6)
+
+The build plan, in three parts, is [music-moves-colors.md](music-moves-colors.md).
 
 The user sets a **home** for each point, and the music moves the colors around it. A music
 influence setting says how far; zero is not at all. A tap on the map moves home, so the

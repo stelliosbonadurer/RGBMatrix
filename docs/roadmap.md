@@ -55,7 +55,14 @@ launch's analysis when no layer reads it.
 
 Rough plan from the user's ideas (2026-12-30): rotating themes, picking them by the music,
 steering from the phone, and layers whose colors match. Order, limits, and open questions:
-[proposal.md](plans/colors-and-themes/proposal.md).
+[proposal.md](plans/colors-and-themes/proposal.md). Next:
+[the music moves the colors](plans/colors-and-themes/music-moves-colors.md).
+
+## Library refactor
+
+The user will rework the FFT Library page once the analyzers and automatic colors have settled
+(2026-12-31). Known then: it is still titled "FFT Library", and it shows sample swatches for
+the shared colors instead of what they are now.
 
 ## Send descriptions once, not with every status
 
