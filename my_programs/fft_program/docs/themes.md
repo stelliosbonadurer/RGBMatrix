@@ -56,6 +56,21 @@ The `vice_*` themes use the GTA VI Miami-sunset palette (approximate hex values 
 overflow layers brighten toward white, so stacked layers stay distinct. Use one per
 layer, for example pink, purple, and teal for three layers, adding orange for a fourth.
 
+## Rotating Themes
+
+Under a bars layer's **Appearance**, turn on **Rotate themes** and add up to eight themes. The
+layer shows its Theme first, then the list in order, then starts again.
+
+- **Change:** after a time (5 s to an hour), at a new song, or whichever comes first. New
+  songs need Song recognition. They are named from the sound, so the change comes several
+  seconds into the song, or up to about a minute in if there was no gap before it.
+- **Theme fade:** 0 to 10 s. Two themes whose colors run the same way, up the bars or across
+  them, blend. Any others dim to dark and back.
+- Album and notes themes can be in the list. An album theme there keeps Song recognition
+  working while the layer shows, also between its turns.
+- An edit keeps the rotation's place, but picking another Theme shows that one at once.
+- Each layer rotates by itself, and a theme of the particles' own doesn't rotate.
+
 ## Selecting a Theme
 
 ### Per Layer

@@ -1,7 +1,7 @@
 # Colors and themes: rough plan
 
-Status: rough plan, 2026-12-30. Color from notes (step 1) is built; each
-later step needs its own approval and design. The ideas are the user's unless marked
+Status: rough plan, 2026-12-30. Color from notes (step 1) and rotation inside one
+layer (step 2) are built; each later step needs its own approval and design. The ideas are the user's unless marked
 *(added)*.
 
 ## Goal
@@ -42,7 +42,7 @@ common: the current colors, the rotation, and the steering. Layers take a part f
 | Step | Build | Why here |
 | --- | --- | --- |
 | 1 | Color from notes, on a fading theme base shared with the album themes. Built 2026-12-30 ([ADR-0014](../../decisions/0014-color-from-notes.md)) | Asked for; its fade is reused by every later step |
-| 2 | Rotation: a list, a time, and an optional change at a new song | Needs no new analysis |
+| 2 | Rotation: a list, a time, and an optional change at a new song. Built 2026-12-30 inside one layer (`themes/rotation.py`) | Needs no new analysis |
 | 3 | The color director, with matching layers | Rotation gives it something to coordinate |
 | 4 | Steering from the phone | Its controls act on the director |
 | 5 | Pick by tempo, beat, and tone color | Waits for those analyzers |
@@ -54,17 +54,17 @@ on which analyzer to build next, this one wins (the user's decision, 2026-12-30)
 
 ## What the design must respect
 
-- **Settings are bounded.** A layer's settings hold at most 64 fields and 46 are used,
+- **Settings are bounded.** A layer's settings hold at most 64 fields and 51 are used,
   so shared color settings belong beside the layers in the structure, not in each layer.
   The launch structure must also fit 64 KiB, and the running snapshot 128 KiB.
 - **Edits restart dynamic colors.** An edit rebuilds each layer's theme; bars, peaks,
-  particles, and note colors carry over, other theme state doesn't. Rotation and steering must survive an edit.
+  particles, and note colors carry over, other theme state doesn't. Rotation survives an edit; steering must too.
 - **Steering and whole-structure updates.** [ADR-0005](../../decisions/0005-whole-structure-updates.md)
   allows only complete structure changes, one at a time. Dragging a slider that way may be
   too slow, and would restart the colors. A small steering message would need an ADR.
 - **Not every pair of themes can fade.** Two that run the same way blend as color tables.
   One that runs up and one that runs across don't, and `dynamic_lateral_gradient` runs
-  both ways. Those need a cut or a dip through dark.
+  both ways. Those dip through dark.
 - **Frame time.** Bars draw quickly because most gradients run one way (`gradient_axis`).
   Colors should change in steps, as album fades do, not be recomputed for each pixel.
 - **Readability.** Matched colors must stay distinct where layers overlap, and none may be

@@ -530,13 +530,19 @@ export function writeLayerSectionStates(storage, states) {
   }
 }
 
-// With the descriptor's `fields`, a field under a hidden one is hidden too.
+// With the descriptor's `fields`, a field under a hidden one is hidden too. A list
+// setting holds a value when it lists it, and a condition's `or` is a second one that
+// will do.
 export function isShown(field, settings, fields = []) {
-  const condition = field.shown_when;
-  if (!condition) return true;
+  return !field.shown_when || conditionHolds(field.shown_when, settings, fields);
+}
+
+function conditionHolds(condition, settings, fields) {
   const above = fields.find(other => other.name === condition.field);
-  return (condition.values || []).some(value => sameValue(settings?.[condition.field], value)) &&
-    (!above || isShown(above, settings, fields));
+  const held = settings?.[condition.field];
+  const holds = value => (Array.isArray(held) ? held.includes(value) : sameValue(held, value));
+  return ((condition.values || []).some(holds) && (!above || isShown(above, settings, fields))) ||
+    Boolean(condition.or && conditionHolds(condition.or, settings, fields));
 }
 
 // The one rule between two settings (normalize_current_bars_settings): the range

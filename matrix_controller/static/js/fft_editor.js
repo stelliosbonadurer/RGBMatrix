@@ -14,7 +14,7 @@ import {createBluetoothControls} from './fft_bluetooth_controls.js';
 import {createLayerGraph} from './fft_graph.js';
 import {createPresetControls} from './fft_preset_controls.js';
 import {createSongControls} from './fft_song_controls.js';
-import {createThemePicker} from './fft_theme_picker.js';
+import {createThemeList, createThemePicker} from './fft_theme_picker.js';
 import {createThemesEditor} from './fft_themes_editor.js';
 import {filesChangedSinceLaunch, parseValue} from './model.js';
 import * as fft from './programs/fft.js';
@@ -680,12 +680,16 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         } else {
           const onInput = field.name === fftLayout.GRAPH_FIELDS.scale ? () => scaleEdited(uid) : edited;
           // The Theme field is the categorized picker (D-020); it keeps the field's interface.
+          const metadata = () => (fftThemes.themeMetadata(info, layer.layer_type) || [])
+            .map(theme => ({...theme, display_name: themeLabel(theme.name)}));
           const control = field.display
             ? createDisplayField(field, layer.settings?.[field.name], {onInput})
+            : field.type === 'themes'
+              ? createThemeList({...fft.settingParameter(field), maxItems: field.max_items,
+                choices: fftThemes.themeChoices(info, layer.layer_type) || []},
+              layer.settings?.[field.name], {onInput, metadata})
             : fftThemes.THEME_FIELDS.includes(field.name) && field.type === 'choice'
-              ? createThemePicker(fft.settingParameter(field), layer.settings?.[field.name], {
-                onInput, metadata: () => (fftThemes.themeMetadata(info, layer.layer_type) || [])
-                  .map(theme => ({...theme, display_name: themeLabel(theme.name)}))})
+              ? createThemePicker(fft.settingParameter(field), layer.settings?.[field.name], {onInput, metadata})
               : createField(fft.settingParameter(field), layer.settings?.[field.name], {onInput});
           fields.set(field.name, control);
           boxFor(field).append(control.element);
@@ -1590,6 +1594,15 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           switched.push({layer_id: layerId, theme: stash[uid][name]});
           stash[uid] = {...stash[uid], [name]: fallback};
         }
+      }
+      const list = row.fields.get(fftThemes.THEME_LIST_FIELD);
+      if (list) {
+        const before = list.read().value;
+        list.setChoices(choices);
+        const kept = before.filter(name => choices.includes(name));
+        if (kept.length < before.length) list.write(kept);
+        switched.push(...before.filter(name => !choices.includes(name))
+          .map(theme => ({layer_id: layerId, theme, path: fftThemes.THEME_LIST_FIELD})));
       }
     }
     if (loaded) refresh();

@@ -123,6 +123,7 @@ test('the relaunch rule needs both a themes change and a custom-themed layer (D-
   assert.equal(themes.themesNeedRelaunch(true, layers(['ocean', 'warm'])), false);
   assert.equal(themes.themesNeedRelaunch(false, layers(['my_a'])), false);
   assert.equal(themes.themesNeedRelaunch(true, [{settings: {theme: 'ocean', particle_theme: 'my_a'}}]), true);
+  assert.equal(themes.themesNeedRelaunch(true, [{settings: {theme: 'ocean', rotation_themes: ['warm', 'my_a']}}]), true);
   const reasons = fft.relaunchReasons({status: {parameters: {}}, draft: {source: 'usb-mic'}, specs: {}, matrixChanged: false, themes: true});
   assert.deepEqual(reasons, ['the custom themes changed since launch']);
 });
@@ -136,6 +137,22 @@ test('the fallback note names each theme and its layers', () => {
     {layer_id: 'a', theme: 'my_x'}, {layer_id: 'b', theme: 'my_x'}, {layer_id: 'c', theme: 'my_x'},
     {layer_id: '', theme: 'my_y'},
   ]), "my_x isn't saved on the Pi, so layers a, b and c use ocean. my_y isn't saved on the Pi, so layer (no name) uses ocean.");
+});
+
+test('the fallback note says a rotation leaves a missing theme out', () => {
+  assert.equal(themes.fallbackNote([
+    {path: 'structure.layers[0].settings.theme', layer_id: 'a', theme: 'my_x'},
+    {path: 'structure.layers[0].settings.rotation_themes', layer_id: 'a', theme: 'my_x'},
+  ]), "my_x isn't saved on the Pi, so layer a uses ocean. my_x isn't saved on the Pi, so layer a leaves it out of the rotation.");
+});
+
+test('a theme moves within its list and never out of it', () => {
+  const list = ['a', 'b', 'c'];
+  assert.deepEqual(themes.moveTheme(list, 0, 1), ['b', 'a', 'c']);
+  assert.deepEqual(themes.moveTheme(list, 2, -1), ['a', 'c', 'b']);
+  assert.deepEqual(themes.moveTheme(list, 0, -1), list);
+  assert.deepEqual(themes.moveTheme(list, 2, 1), list);
+  assert.deepEqual(list, ['a', 'b', 'c']);
 });
 
 test('the fallback note and the layer summary use a theme\'s display name when it is known', () => {

@@ -342,7 +342,7 @@ Identities are deliberately separate (fft-modular-runtime M7 D-001/D-002):
 once per frame no matter how many layers read it. Every layer owns its own
 `ScalingProcessor`, visualizer instance, theme, and peaks, so layers don't share
 temporal state. When a `structure.set` keeps a layer ID, `ActiveLayerPlan.begin_frame`
-copies that layer's auto-level envelope, bars, peaks, hold timers, and particles into the new
+copies that layer's auto-level envelope, bars, peaks, hold timers, particles, and theme rotation into the new
 plan's layer as it promotes it on the render thread (fft-level-controls D-007,
 D-028); a new ID starts fresh.
 
@@ -385,7 +385,7 @@ The same validator and compiler run once at launch for
 `RGB_MATRIX_LAUNCH_STRUCTURE` (D-016), on the render thread before the first frame
 and before the listener starts. A failure leaves the default layer and publishes
 `{code, message, path}` as `structure.launch_error`. Launch only, a layer theme that
-looks like a custom theme (`my_*`) but isn't registered becomes `ocean` first and is
+looks like a custom theme (`my_*`) but isn't registered becomes `ocean` first (a rotation leaves it out instead) and is
 listed as `{path, layer_id, theme}` in `structure.theme_fallbacks`
 (`structural_control.launch_theme_fallbacks`, fft-themes D-013); a live
 `structure.set` still refuses it. The next successful `structure.set` clears both.
@@ -461,6 +461,12 @@ and the finder's thread works the colors out once per song (`core/album_palette.
 (`core/note_colors.py`), which leases a 12-column notes projection of its own at most 30
 times a second; the registry keeps that projection while a visible layer uses it, and
 `adopt_state` carries the colors over an edit ([ADR-0014](decisions/0014-color-from-notes.md)).
+A layer with `rotation_enabled` gets a `RotatingTheme` (`themes/rotation.py`) in place of its
+theme. Its `Rotation` counts, by the layer's clock or by the cover the `SongFinder` holds, and
+between changes the object hands every call straight to the theme that shows. During a fade
+two themes with the same `gradient_axis` blend, and any others dip through dark, so there is
+always one axis to draw lines along. A change that comes during a fade waits for its end. `adopt_state` keeps
+the place and the fade over an edit, unless the layer's Theme itself changed.
 Adding a theme means defining it (a class, or a `color_stop_theme(...)` in
 `palettes.py`) and registering it in `themes/registry.py`; `test_fft_catalog` then
 prints the command that regenerates the page catalog. Only the FFT process validates theme names (`core/layer_plan.py`); the

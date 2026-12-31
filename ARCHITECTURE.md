@@ -508,6 +508,11 @@ when it is switched back on.
 | --- | --- | --- | --- |
 | `theme` | one of the choices below | `ocean` | Color theme for this layer: it sets the bar, overflow, and peak colors. |
 | `brightness` | number, 0.1-1 (page: 10-100 %) | `1` | Scales this layer's colors, peaks included. It doesn't change bar height. 100 % is the theme's own colors; the panel's LED brightness still applies on top. |
+| `rotation_enabled` | boolean | `false` | Move through several themes: the Theme above first, then the list in order, then again. A theme of the particles' own doesn't rotate. |
+| `rotation_themes` | list of up to 8 different themes | `[]` | Up to 8 themes that follow, in this order. With none, the Theme stays. Used only when `rotation_enabled` is `true`. |
+| `rotation_change` | `time`, `song`, or `time_or_song` | `time` | What moves to the next theme. New songs need Song recognition, a switch under Analyzer, and are noticed several seconds after they start. Used only when `rotation_enabled` is `true`. |
+| `rotation_seconds` | number, 5-3600 | `60` | Seconds from one change to the next, the fade included. Used only when `rotation_change` is `time` or `time_or_song`. |
+| `rotation_fade_seconds` | number, 0-10 | `2` | Seconds a change takes; 0 changes at once. Themes whose colors run the same way, up the bars or across them, blend. Others dim to dark and back. Used only when `rotation_enabled` is `true`. |
 | `gradient` | boolean | `false` | On: each pixel gets its own color along the bar. Off: one color per bar. |
 | `overflow` | boolean | `true` | On: loud bars wrap past the top in layered colors. Off: bars stop at the top. |
 | `bars` | boolean | `true` | Draw the bars. Turn off to show only the peak markers. |
@@ -550,8 +555,8 @@ runtime snapshot.
 <!-- BEGIN GENERATED fft-settings:dynamic -->
 | Setting | Type and range | Default | What it changes |
 | --- | --- | --- | --- |
-| `dynamic_cycle_speed` | number, 0-5 | `0.06` | Color cycling speed for the dynamic themes; ignored by other themes. Used only when `theme` is `dynamic` or `dynamic_lateral_gradient`. |
-| `dynamic_frozen` | boolean | `false` | Pause color cycling for the dynamic themes. Used only when `theme` is `dynamic` or `dynamic_lateral_gradient`. |
+| `dynamic_cycle_speed` | number, 0-5 | `0.06` | Color cycling speed for the dynamic themes; ignored by other themes. Used only when `theme` is `dynamic` or `dynamic_lateral_gradient`, or `rotation_themes` lists one. |
+| `dynamic_frozen` | boolean | `false` | Pause color cycling for the dynamic themes. Used only when `theme` is `dynamic` or `dynamic_lateral_gradient`, or `rotation_themes` lists one. |
 <!-- END GENERATED fft-settings:dynamic -->
 
 ### Particles

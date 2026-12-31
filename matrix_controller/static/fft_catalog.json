@@ -89,6 +89,11 @@
       }
      ],
      "brightness": 1.0,
+     "rotation_enabled": false,
+     "rotation_themes": [],
+     "rotation_change": "time",
+     "rotation_seconds": 60.0,
+     "rotation_fade_seconds": 2.0,
      "particles_enabled": false,
      "particle_count": 48,
      "particle_radius": 1,
@@ -2184,6 +2189,86 @@
         "help": "Scales this layer's colors, peaks included. It doesn't change bar height. 100 % is the theme's own colors; the panel's LED brightness still applies on top."
        },
        {
+        "name": "rotation_enabled",
+        "label": "Rotate themes",
+        "group": "look",
+        "type": "boolean",
+        "default": false,
+        "help": "Move through several themes: the Theme above first, then the list in order, then again. A theme of the particles' own doesn't rotate."
+       },
+       {
+        "name": "rotation_themes",
+        "label": "Then these themes",
+        "group": "look",
+        "shown_when": {
+         "field": "rotation_enabled",
+         "values": [
+          true
+         ]
+        },
+        "type": "themes",
+        "max_items": 8,
+        "default": [],
+        "help": "Up to 8 themes that follow, in this order. With none, the Theme stays."
+       },
+       {
+        "name": "rotation_change",
+        "label": "Change",
+        "group": "look",
+        "shown_when": {
+         "field": "rotation_enabled",
+         "values": [
+          true
+         ]
+        },
+        "type": "choice",
+        "choices": [
+         "time",
+         "song",
+         "time_or_song"
+        ],
+        "default": "time",
+        "choice_labels": {
+         "time": "After a time",
+         "song": "At a new song",
+         "time_or_song": "After a time, or at a new song"
+        },
+        "help": "What moves to the next theme. New songs need Song recognition, a switch under Analyzer, and are noticed several seconds after they start."
+       },
+       {
+        "name": "rotation_seconds",
+        "label": "Each theme for (s)",
+        "group": "look",
+        "shown_when": {
+         "field": "rotation_change",
+         "values": [
+          "time",
+          "time_or_song"
+         ]
+        },
+        "type": "number",
+        "min": 5.0,
+        "max": 3600.0,
+        "default": 60.0,
+        "help": "Seconds from one change to the next, the fade included."
+       },
+       {
+        "name": "rotation_fade_seconds",
+        "label": "Theme fade (s)",
+        "group": "look",
+        "shown_when": {
+         "field": "rotation_enabled",
+         "values": [
+          true
+         ]
+        },
+        "type": "number",
+        "min": 0.0,
+        "max": 10.0,
+        "default": 2.0,
+        "help": "Seconds a change takes; 0 changes at once. Themes whose colors run the same way, up the bars or across them, blend. Others dim to dark and back."
+       },
+       {
         "name": "gradient",
         "label": "Gradient",
         "group": "look",
@@ -2353,7 +2438,14 @@
          "values": [
           "dynamic",
           "dynamic_lateral_gradient"
-         ]
+         ],
+         "or": {
+          "field": "rotation_themes",
+          "values": [
+           "dynamic",
+           "dynamic_lateral_gradient"
+          ]
+         }
         },
         "type": "number",
         "min": 0.0,
@@ -2370,7 +2462,14 @@
          "values": [
           "dynamic",
           "dynamic_lateral_gradient"
-         ]
+         ],
+         "or": {
+          "field": "rotation_themes",
+          "values": [
+           "dynamic",
+           "dynamic_lateral_gradient"
+          ]
+         }
         },
         "type": "boolean",
         "default": false,
@@ -2853,6 +2952,7 @@
       "backend_constraints": {
        "pillow-bulk": {
         "theme": "ocean",
+        "rotation_enabled": false,
         "gradient": false,
         "overflow": true,
         "bars": true,

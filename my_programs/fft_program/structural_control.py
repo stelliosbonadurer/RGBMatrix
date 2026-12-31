@@ -66,8 +66,8 @@ def launch_theme_fallbacks(
 ) -> tuple[object, list[dict[str, str]]]:
     """Replace unregistered custom themes in a launch document with the default.
 
-    Custom themes load only at launch (fft-themes D-005), so a preset can name one
-    this run doesn't have. Only names shaped like a custom theme (``my_*``) fall
+    A layer's rotation leaves them out instead. Custom themes load only at launch
+    (fft-themes D-005), so a preset can name one this run doesn't have. Only names shaped like a custom theme (``my_*``) fall
     back; anything else is left for the validator to refuse. Returns the document
     (copied only where it changed) and one ``{path, layer_id, theme}`` per change.
     Anything that isn't the expected shape is returned unchanged for the validator.
@@ -98,6 +98,22 @@ def launch_theme_fallbacks(
                 "layer_id": layer_id if isinstance(layer_id, str) else "",
                 "theme": theme,
             })
+        rotation = settings.get("rotation_themes")
+        if isinstance(rotation, list):
+            gone = [
+                name for name in rotation
+                if isinstance(name, str) and name not in registered
+                and CUSTOM_THEME_NAME.fullmatch(name)
+            ]
+            if gone:  # left out of the rotation, which goes on with the others
+                settings = {**settings, "rotation_themes": [n for n in rotation if n not in gone]}
+                layers[index] = {**layer, "settings": settings}
+                layer_id = layer.get("layer_id")
+                fallbacks += [{
+                    "path": f"structure.layers[{index}].settings.rotation_themes",
+                    "layer_id": layer_id if isinstance(layer_id, str) else "",
+                    "theme": name,
+                } for name in gone]
     if not fallbacks:
         return document, []
     return {**document, "layers": layers}, fallbacks

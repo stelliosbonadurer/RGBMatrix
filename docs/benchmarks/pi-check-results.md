@@ -342,3 +342,10 @@ analyses/s, result-age p95 11.72 ms, 0.61 cores, no audio failures, 57.9 °C, th
 two visible, read 133.4 swap FPS and 116.1 unique FPS, slowest frame 14.9 ms: one reading.
 Not measured: a layer with a note theme.
 The user kept this version.
+
+**16 layers** (`21aaa3b`): the standard check (default layer, 512 window, 30 s) passed every
+gate: 134.4 swap FPS, 117.7 unique FPS, 166.7 analyses/s, result-age p95 11.59 ms, 0.60
+cores, no audio failures, 56.0 °C, throttled `0x0`. Evidence: `20261231T023028Z-21aaa3b`. The
+user's eight layers, restored after it with two visible, read 134.6 swap FPS and 117.1 unique
+FPS, slowest frame 7.6 ms: one reading. Not measured: more than eight layers. The user kept
+this version.

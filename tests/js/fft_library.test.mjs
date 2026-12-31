@@ -193,11 +193,12 @@ test('theme references name every saved preset layer that uses the theme', () =>
   ]);
   const text = library.deleteThemeText('my_sun', references, {fallback: 'the default theme (ocean)'});
   assert.match(text, /^Delete theme my_sun\?/);
-  assert.match(text, /2 saved scenes and layers use it\. They are kept, and their layers switch to the default theme \(ocean\) when loaded:/);
+  assert.match(text, /2 saved scenes and layers use it\. They are kept, and their layers switch to the default theme \(ocean\), or leave it out of their rotation, when loaded:/);
   assert.match(text, /• Party \(scene\): top, low/);
   assert.match(text, /• Glow \(saved layer\): glow/);
   assert.match(text, /A running Music FFT keeps it until it next launches\./);
   assert.match(library.deleteThemeText('my_sun', references.slice(1)), /\n1 saved scene or layer uses it\. It is kept, and its layers switch /);
+  assert.deepEqual(library.themeReferences([record('d', 'Turns', {layers: [layerWith('mid', {theme: 'ocean', rotation_themes: ['warm', 'my_sun']})]})], 'my_sun').map(item => item.layers), [['mid']]);
   assert.match(library.deleteThemeText('my_sun', []), /No saved scene or layer uses it\./);
   assert.match(library.deleteThemeText('my_sun', [], {presetsUsable: false}), /can't be listed/);
   assert.equal(library.deletePresetText(entries[1]), "Delete saved layer Glow? This can't be undone.");

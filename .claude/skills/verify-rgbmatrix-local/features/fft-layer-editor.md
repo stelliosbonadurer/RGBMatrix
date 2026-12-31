@@ -44,6 +44,9 @@ Preconditions:
   group, picks `album_skyline`, and reads the saved scene back.
 - **Note themes.** `journeys/fft-note-themes.mjs` does the same for the Notes group and
   `notes_chord`, which must not ask for Song recognition.
+- **Theme rotation.** `journeys/fft-theme-rotation.mjs` turns Rotate themes on, picks, orders,
+  and removes themes, checks that changing at a new song asks for Song recognition, and
+  reads the saved scene back.
 - **Analysis method.** `journeys/fft-analysis-method.mjs` checks the default, the update rate
   each method states, what Launch sends (the request is caught), and Restore defaults.
 - **Analysis per layer.** `journeys/fft-layer-analysis.mjs` checks a bars layer's Analysis

@@ -533,3 +533,13 @@ test('a reconciled layer moves to an analyzer its type accepts (music-automata D
   const kept = presets.reconcileLayer(structure.layers[0], structure, structure.output_backend);
   assert.equal(kept.analyzer, null);
 });
+
+test('a rotation keeps its order and leaves out a theme that is gone', () => {
+  const real = catalog.structure;
+  const layer = {...real.layers[0], settings: {...real.layers[0].settings, rotation_themes: ['warm', 'my_gone', 'ocean']}};
+  const result = presets.reconcile({backend: real.output_backend, layers: [layer]}, real);
+  assert.deepEqual(result.layers[0].settings.rotation_themes, ['warm', 'ocean']);
+  assert.match(presets.reconcileNote('Scene', result.changes), /my_gone isn't available, so its rotation leaves it out\./);
+  assert.notEqual(presets.contentKey({layers: [layer]}, () => ({fields: []})),
+    presets.contentKey({layers: [result.layers[0]]}, () => ({fields: []})));
+});

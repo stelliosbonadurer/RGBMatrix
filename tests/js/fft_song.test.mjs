@@ -30,6 +30,16 @@ test('a particle theme counts only while it is in use', () => {
   assert.equal(song.needsSong(layer('current-bars', {...themed, particles_enabled: true, particle_color: 'white'}), info), false);
 });
 
+test('a rotation counts when it has an album theme or changes at a new song', () => {
+  const needs = settings => song.needsSong(layer('current-bars', {rotation_enabled: true, ...settings}), info);
+  assert.equal(needs({rotation_themes: ['warm']}), false);
+  assert.equal(needs({rotation_themes: ['warm', 'album']}), true);
+  assert.equal(needs({rotation_themes: ['album'], rotation_enabled: false}), false);
+  assert.equal(needs({rotation_themes: ['warm'], rotation_change: 'song'}), true);
+  assert.equal(needs({rotation_themes: ['warm'], rotation_change: 'time_or_song'}), true);
+  assert.equal(needs({rotation_themes: [], rotation_change: 'song'}), false); // nothing to change to
+});
+
 test('the lines say what is happening and what is wrong', () => {
   const line = (enabled, state, needed = true) => song.statusLine({enabled, state}, needed);
   assert.equal(song.statusLine(null, true).text, '');

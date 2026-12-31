@@ -1,4 +1,5 @@
-// The categorized Theme picker (fft-authoring-workflow M4, D-020–D-022) and the
+// The categorized Theme picker (fft-authoring-workflow M4, D-020–D-022), the list of
+// themes a rotation goes through, and the
 // category disclosures it shares with the themes editor's New theme panel
 // (D-023). The grouping, labels, and memory rules are in programs/fft_themes.js.
 //
@@ -224,6 +225,138 @@ export function createThemePicker(parameter, value, {onInput, metadata, memory =
     // The hidden select can't take focus; a server error on Theme lands here.
     focus(options) {
       button.focus(options);
+    },
+  };
+}
+
+// ---- The theme list (a layer's rotation) ---------------------------------------------
+
+// A setting that lists themes in order: a row for each, with buttons to move and remove
+// it, and one picker that adds. It has the shared field's interface; `read` and `write`
+// take the list. `parameter.choices` are the Theme field's.
+export function createThemeList(parameter, value, {onInput, metadata, memory = categoryMemory()} = {}) {
+  // The shared field gives the label, marker, help, and error; its input stays hidden.
+  const base = createField({...parameter, type: 'string'}, '');
+  base.element.classList.add('theme-field');
+  base.input.hidden = true;
+  const label = base.element.querySelector('label.field-label');
+  label.removeAttribute('for');
+  const title = parameter.label || parameter.name;
+  const maxItems = parameter.maxItems ?? Infinity;
+  const rows = h('ol', {className: 'theme-list-rows', 'aria-label': title});
+  const add = h('button', {type: 'button', className: 'button secondary small', 'aria-expanded': 'false'}, '+ Add themes');
+  const panel = h('div', {className: 'theme-picker-panel', hidden: true});
+  add.setAttribute('aria-controls', panel.id = `${base.input.id}-panel`);
+  base.input.after(rows, add, panel);
+
+  let names = [];
+  let groups = [];
+  let choices = [...(parameter.choices || [])];
+  let boxes = [];
+  let disclosures = null;
+  let disabled = false;
+
+  const setOpen = open => {
+    panel.hidden = !open;
+    add.setAttribute('aria-expanded', String(open));
+    add.textContent = open ? 'Done' : '+ Add themes';
+    if (open) disclosures?.sync();
+  };
+  add.addEventListener('click', () => setOpen(panel.hidden));
+  panel.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    setOpen(false);
+    add.focus();
+  });
+
+  function change(next, focusAt = null) {
+    names = next;
+    drawRows();
+    if (focusAt) rows.children[focusAt.index]?.querySelector(`[data-act="${focusAt.act}"]:not(:disabled)`)?.focus();
+    onInput?.(parameter.name);
+  }
+
+  function drawRows() {
+    const known = new Map(groups.flatMap(group => group.themes).map(item => [item.name, item]));
+    rows.replaceChildren(...names.map((name, index) => {
+      const shown = known.get(name)?.display_name || name;
+      const button = (act, text, said, off, run) => {
+        const control = h('button', {type: 'button', className: `icon-button${act === 'remove' ? ' danger-text' : ''}`,
+          'data-act': act, 'aria-label': `${said} ${shown}`}, text);
+        control.disabled = disabled || off;
+        control.addEventListener('click', run);
+        return control;
+      };
+      return h('li', {className: 'theme-list-row', 'data-theme-name': name},
+        badgeTile(known.get(name)?.badge), h('span', {className: 'theme-choice-name'}, shown),
+        button('up', '▲', 'Earlier:', index === 0,
+          () => change(themes.moveTheme(names, index, -1), {index: index - 1, act: 'up'})),
+        button('down', '▼', 'Later:', index === names.length - 1,
+          () => change(themes.moveTheme(names, index, 1), {index: index + 1, act: 'down'})),
+        button('remove', '✕', 'Remove', false, () => {
+          change(names.filter(other => other !== name), {index: Math.min(index, names.length - 2), act: 'remove'});
+          if (!names.length) add.focus();
+        }));
+    }));
+    rows.hidden = !names.length;
+    for (const box of boxes) {
+      box.checked = names.includes(box.value);
+      box.disabled = disabled || (!box.checked && names.length >= maxItems);
+    }
+    for (const entry of disclosures?.groups || []) {
+      const count = entry.group.themes.filter(item => names.includes(item.name)).length;
+      entry.mark.hidden = !count;
+      entry.mark.textContent = `${count} chosen`;
+    }
+    add.disabled = disabled;
+    if (disabled && !panel.hidden) setOpen(false);
+  }
+
+  // Redraws the picker only when the groups changed, so an open panel keeps its focus.
+  function render() {
+    const next = themes.themeGroups(choices, metadata?.() || []);
+    if (!disclosures || JSON.stringify(next) !== JSON.stringify(groups)) {
+      groups = next;
+      boxes = [];
+      disclosures?.dispose();
+      disclosures = categoryDisclosures(groups, item => {
+        const box = h('input', {type: 'checkbox', value: item.name});
+        box.addEventListener('change', () => {
+          change(box.checked ? [...names, item.name] : names.filter(name => name !== item.name));
+        });
+        boxes.push(box);
+        return h('label', {className: 'theme-choice'}, box, badgeTile(item.badge),
+          h('span', {className: 'theme-choice-text'},
+            h('span', {className: 'theme-choice-name'}, item.display_name),
+            item.description ? h('span', {className: 'theme-choice-help'}, item.description) : null));
+      }, {memory, label: `${title} choices`});
+      panel.replaceChildren(disclosures.element);
+    }
+    drawRows();
+  }
+
+  names = Array.isArray(value) ? [...value] : [];
+  render();
+
+  return {
+    ...base,
+    read: () => ({value: [...names]}),
+    write(next) {
+      names = Array.isArray(next) ? [...next] : [];
+      drawRows();
+    },
+    setChoices(next) {
+      choices = [...next];
+      render();
+    },
+    setDisabled(next) {
+      if (disabled === Boolean(next)) return;
+      disabled = Boolean(next);
+      drawRows();
+    },
+    focus(options) {
+      add.focus(options);
     },
   };
 }

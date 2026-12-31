@@ -175,7 +175,7 @@ export function settingText(field, value) {
 
 // One layer's settings (D-038): the editor's sections, holding only the
 // fields that apply to its own values, each row {name, label, text, changed,
-// missing}; `text` is an array for a point list. `labelOf` names a theme ID. A setting or layer type this
+// missing}; `text` is an array for a point or theme list. `labelOf` names a theme ID. A setting or layer type this
 // catalog doesn't describe is listed raw in `unknown`. Returns {known, sections, unknown}.
 export function layerDetail(layer, structure, labelOf = id => id) {
   const settings = isObject(layer?.settings) ? layer.settings : {};
@@ -196,7 +196,9 @@ export function layerDetail(layer, structure, labelOf = id => id) {
         return {
           name: field.name,
           label,
-          text: themes.THEME_FIELDS.includes(field.name) && typeof value === 'string' ? labelOf(value) : settingText(field, value),
+          text: field.type === 'themes' && Array.isArray(value)
+            ? (value.length ? value.map(name => labelOf(rawText(name))) : 'None')
+            : themes.THEME_FIELDS.includes(field.name) && typeof value === 'string' ? labelOf(value) : settingText(field, value),
           changed: !missing && !sameSetting(field, value, field.default),
           missing,
         };
@@ -250,12 +252,12 @@ export function keepThemeLabels(labels, view) {
 export const stopText = stop => `${typeof stop?.position === 'number' ? numberText(stop.position) : '?'} · ${
   Array.isArray(stop?.color) ? themes.colorText(stop.color) : '?'}`;
 
-// Every layer of a saved scene or layer whose Theme or particle theme is `name`: [{preset_id, name, kind, layers}],
+// Every layer of a saved scene or layer whose Theme, particle theme, or rotation names `name`: [{preset_id, name, kind, layers}],
 // in list order, `layers` named in the editor's order.
 export function themeReferences(entries, name) {
   const result = [];
   for (const entry of entries || []) {
-    const layers = layerRows(entry).filter(layer => themes.THEME_FIELDS.some(field => layer?.settings?.[field] === name)).map(layerName);
+    const layers = layerRows(entry).filter(layer => themes.namedThemes(layer?.settings).includes(name)).map(layerName);
     if (layers.length) result.push({preset_id: entry.preset_id, name: entry.name, kind: presets.isLayerPreset(entry) ? presets.LAYER_KIND : 'preset', layers});
   }
   return result;
@@ -271,8 +273,8 @@ export function deleteThemeText(name, references, {presetsUsable = true, fallbac
     lines.push('No saved scene or layer uses it.');
   } else {
     lines.push(references.length === 1
-      ? `1 saved scene or layer uses it. It is kept, and its layers switch to ${fallback} when loaded:`
-      : `${references.length} saved scenes and layers use it. They are kept, and their layers switch to ${fallback} when loaded:`);
+      ? `1 saved scene or layer uses it. It is kept, and its layers switch to ${fallback}, or leave it out of their rotation, when loaded:`
+      : `${references.length} saved scenes and layers use it. They are kept, and their layers switch to ${fallback}, or leave it out of their rotation, when loaded:`);
     for (const reference of references) {
       lines.push(`• ${reference.name} (${kindNoun(reference)}): ${reference.layers.join(', ')}`);
     }

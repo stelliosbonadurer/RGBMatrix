@@ -10,7 +10,7 @@
 // (D-010), and bodies never send one.
 
 import * as fft from './fft.js';
-import {THEME_FIELDS} from './fft_themes.js';
+import {THEME_FIELDS, themeChoices} from './fft_themes.js';
 
 export const DEFAULT_ID = 'default';
 export const DEFAULT_NAME = 'Default';
@@ -270,7 +270,7 @@ export function contentKey(content, descriptorOf) {
 // layer (no uid), the values the lock replaced (for the D-061 stash), and what
 // changed: settings filled from defaults, settings dropped, fixed values set,
 // choices the descriptor no longer lists (a deleted custom theme, fft-themes
-// D-013) set to their default, and the analyzer when its own isn't available.
+// D-013) set to their default or, in a rotation, left out, and the analyzer when its own isn't available.
 export function reconcileLayer(stored, info, backend) {
   const descriptor = fft.descriptorFor(info, stored?.layer_type);
   if (!descriptor) return {layer: null, layerType: stored?.layer_type};
@@ -285,6 +285,12 @@ export function reconcileLayer(stored, info, backend) {
         !field.choices.includes(given[field.name])) {
       settings[field.name] = copy(field.default);
       unavailable.push({field: field.name, label: field.label || field.name, from: given[field.name], to: field.default});
+    } else if (field.type === 'themes' && Array.isArray(given[field.name])) {
+      const choices = themeChoices(info, stored.layer_type) || [];
+      settings[field.name] = given[field.name].filter(name => choices.includes(name));
+      for (const from of given[field.name].filter(name => !choices.includes(name))) {
+        unavailable.push({field: field.name, label: field.label || field.name, from, to: null});
+      }
     } else if (hasOwn(given, field.name)) {
       settings[field.name] = copy(given[field.name]);
     } else {
@@ -384,6 +390,10 @@ export function reconcileNote(subject, changes, {saveTo = null, backend = null, 
     parts.push(`Its output ${changes.backend.from ?? '(none)'} isn't available, so it uses ${changes.backend.to}.`);
   }
   for (const item of changes.unavailable || []) {
+    if (item.to === null) {
+      parts.push(`${themeLabel(String(item.from))} isn't available, so its rotation leaves it out.`);
+      continue;
+    }
     const from = THEME_FIELDS.includes(item.field) ? themeLabel(String(item.from)) : String(item.from);
     parts.push(`Its ${item.label.toLowerCase()} ${from} isn't available, so it uses ${String(item.to)}.`);
   }

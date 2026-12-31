@@ -76,7 +76,26 @@ export const savedThemeNames = snapshot => savedThemeMetadata(snapshot).map(them
 
 // The settings that name a theme: the layer's, and its particles' own.
 export const THEME_FIELDS = Object.freeze(['theme', 'particle_theme']);
+// The setting that lists themes, in order: a layer's rotation. Its choices are the
+// Theme field's.
+export const THEME_LIST_FIELD = 'rotation_themes';
 const isThemeField = field => THEME_FIELDS.includes(field.name) && field.type === 'choice';
+
+// Every theme a layer's settings name, in use or not.
+export function namedThemes(settings) {
+  const list = settings?.[THEME_LIST_FIELD];
+  return [...THEME_FIELDS.map(name => settings?.[name]), ...(Array.isArray(list) ? list : [])]
+    .filter(name => typeof name === 'string');
+}
+
+// A theme list with one moved by `delta` places, unless that leaves the list.
+export function moveTheme(names, index, delta) {
+  const to = index + delta;
+  if (to < 0 || to >= names.length) return names;
+  const next = [...names];
+  next.splice(to, 0, ...next.splice(index, 1));
+  return next;
+}
 
 // The layer's own Theme field. It alone carries choice_metadata; every theme field has
 // the same choices.
@@ -386,7 +405,7 @@ export function excludedNote(names) {
 // D-018: a run started with a different saved themes file and a layer uses a
 // custom theme, so only a relaunch shows it (FFT loads themes at launch, D-005).
 export function themesNeedRelaunch(themesChanged, layers) {
-  return Boolean(themesChanged) && layers.some(layer => THEME_FIELDS.some(name => isCustomName(layer.settings?.[name])));
+  return Boolean(themesChanged) && layers.some(layer => namedThemes(layer.settings).some(isCustomName));
 }
 
 const listText = items => (items.length === 1 ? items[0]
@@ -395,18 +414,22 @@ const listText = items => (items.length === 1 ? items[0]
 // The page message for layers that use the default theme instead of theirs:
 // after a launch (the child's theme_fallbacks, D-013) or after a save removed a
 // theme an unsent layer used (D-017). Each item is {layer_id, theme}; `labelOf`
-// names a theme ID.
+// names a theme ID. One whose `path` ends in the theme list was left out of a rotation.
 export function fallbackNote(items, fallback = 'ocean', labelOf = id => id) {
   if (!Array.isArray(items) || !items.length) return '';
-  const byTheme = new Map();
+  const groups = new Map();
   for (const item of items) {
     const theme = String(item.theme);
-    if (!byTheme.has(theme)) byTheme.set(theme, []);
-    byTheme.get(theme).push(String(item.layer_id || '').trim() || '(no name)');
+    const listed = String(item.path || '').endsWith(THEME_LIST_FIELD);
+    const key = `${listed} ${theme}`;
+    if (!groups.has(key)) groups.set(key, {theme, listed, layers: []});
+    groups.get(key).layers.push(String(item.layer_id || '').trim() || '(no name)');
   }
-  return [...byTheme].map(([theme, layers]) =>
-    `${labelOf(theme)} isn't saved on the Pi, so ${layers.length === 1 ? 'layer' : 'layers'} ${listText(layers)} ` +
-    `${layers.length === 1 ? 'uses' : 'use'} ${fallback}.`).join(' ');
+  return [...groups.values()].map(({theme, listed, layers}) => {
+    const one = layers.length === 1;
+    const what = listed ? `${one ? 'leaves' : 'leave'} it out of the rotation` : `${one ? 'uses' : 'use'} ${fallback}`;
+    return `${labelOf(theme)} isn't saved on the Pi, so ${one ? 'layer' : 'layers'} ${listText(layers)} ${what}.`;
+  }).join(' ');
 }
 
 // ---- The document (D-008, D-015) ---------------------------------------------------

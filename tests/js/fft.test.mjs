@@ -144,6 +144,11 @@ test('the eight descriptor groups become the five authoring sections without los
   const particleTheme = descriptor.fields.find(field => field.name === 'particle_theme');
   const shows = (on, color) => fft.isShown(particleTheme, {particles_enabled: on, particle_color: color}, descriptor.fields);
   assert.deepEqual([shows(true, 'theme'), shows(false, 'theme'), shows(true, 'white')], [true, false, false]);
+  // The dynamic settings show for the Theme, or for a rotation that is on and lists one.
+  const speed = descriptor.fields.find(field => field.name === 'dynamic_cycle_speed');
+  const cycles = (theme, on, list) => fft.isShown(speed, {theme, rotation_enabled: on, rotation_themes: list}, descriptor.fields);
+  assert.deepEqual([cycles('dynamic', false, []), cycles('ocean', true, ['warm', 'dynamic']),
+    cycles('ocean', false, ['dynamic']), cycles('ocean', true, ['warm'])], [true, true, false, false]);
   // An unknown group in a bars descriptor stays editable under Appearance.
   const barsPlus = {...descriptor, groups: [...descriptor.groups, {id: 'sparkle', label: 'Sparkle'}],
     fields: [...descriptor.fields, {name: 'twinkle', label: 'Twinkle', group: 'sparkle', type: 'boolean', default: false}]};

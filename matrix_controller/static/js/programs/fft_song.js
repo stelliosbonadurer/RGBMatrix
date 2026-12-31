@@ -15,12 +15,17 @@ export function albumThemes(info, layerType) {
     .map(theme => theme.name));
 }
 
-// Whether a draft layer uses the playing song, hidden or not: album art, or an album
-// theme in a theme field that is in use (a particle theme only counts when shown).
+// Whether a draft layer uses the playing song, hidden or not: album art, an album
+// theme in a theme field that is in use (a particle theme only counts when shown), or a
+// rotation that has one or changes at a new song.
 export function needsSong(layer, info) {
   if (layer.layer_type === ALBUM_ART) return true;
   const fields = fft.descriptorFor(info, layer.layer_type)?.fields || [];
   const album = albumThemes(info, layer.layer_type);
+  const list = fields.find(field => field.name === themes.THEME_LIST_FIELD);
+  const listed = layer.settings?.[themes.THEME_LIST_FIELD];
+  if (list && Array.isArray(listed) && listed.length && fft.isShown(list, layer.settings, fields) &&
+    (layer.settings.rotation_change !== 'time' || listed.some(name => album.has(name)))) return true;
   return fields.some(field => themes.THEME_FIELDS.includes(field.name) &&
     album.has(layer.settings?.[field.name]) && fft.isShown(field, layer.settings, fields));
 }
@@ -28,7 +33,7 @@ export function needsSong(layer, info) {
 export const QUESTION = 'This needs song recognition, which is off. While a layer that uses it shows, ' +
   'the Pi sends Shazam a fingerprint of the sound (not a recording) about once a minute. Turn it on?';
 
-export const HELP = 'Lets the Pi name the playing song, for album art layers and album themes. ' +
+export const HELP = 'Lets the Pi name the playing song, for album art layers, album themes, and theme rotations that change at a new song. ' +
   'It only works while a layer that uses it shows: then the Pi sends Shazam a fingerprint of the ' +
   'sound (not a recording) about once a minute, and gets the cover from Apple.';
 

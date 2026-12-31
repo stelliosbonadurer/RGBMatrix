@@ -57,10 +57,10 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
   Not yet seen on the panel (M5).
 - Every object in a runtime command is capped at 64 fields (`MAX_RUNTIME_CHANGES`,
   `matrix_controller/web_service.py`), and a layer's settings are one object, so
-  the 46 `current-bars` settings count toward it. The 64 KiB launch structure
-  (32 until 2026-12-30) is about as near: 16 layers at their longest use 55 KB, and each new
+  the 51 `current-bars` settings count toward it. The 64 KiB launch structure
+  (32 until 2026-12-30) is about as near: 16 layers at their longest use 62 KB, and each new
   setting adds up to about 0.5 KB. A running FFT's snapshot must fit a 128 KiB frame (64 KiB until
-  2026-12-30): descriptions of the settings take 39 KB of it, those layers 55 KB, and
+  2026-12-30): descriptions of the settings take about 40 KB of it, those layers 62 KB, and
   custom themes the rest ([roadmap](roadmap.md#send-descriptions-once-not-with-every-status)).
   `test_web_service`'s largest-structure test builds from the catalog and fails first
   when a new setting would cross the field cap or the 64 KiB launch structure.

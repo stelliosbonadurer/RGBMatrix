@@ -683,6 +683,10 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
                 "auto_level_max_boost_db": "auto_level",
                 "dynamic_cycle_speed": "theme",
                 "dynamic_frozen": "theme",
+                "rotation_themes": "rotation_enabled",
+                "rotation_change": "rotation_enabled",
+                "rotation_seconds": "rotation_change",
+                "rotation_fade_seconds": "rotation_enabled",
                 "spread_falloff": "spread_radius",
                 "aggregation": "frequency_scale",
                 "floor_points": "frequency_scale",
@@ -702,11 +706,11 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
         )
         for name, condition in conditional.items():
             with self.subTest(field=name):
-                self.assertEqual(set(condition), {"field", "values"})
+                self.assertEqual(set(condition) - {"or"}, {"field", "values"})
                 target = fields[condition["field"]]
                 self.assertNotEqual(condition["field"], name)
                 # One chain, which the page follows: a hidden condition hides both.
-                if name != "particle_theme":
+                if name not in ("particle_theme", "rotation_seconds"):
                     self.assertNotIn("shown_when", target)
                 self.assertTrue(condition["values"])
                 if target["type"] == "boolean":
@@ -723,6 +727,8 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
             fields["dynamic_frozen"]["shown_when"]["values"],
             ["dynamic", "dynamic_lateral_gradient"],
         )
+        self.assertEqual(fields["dynamic_frozen"]["shown_when"]["or"],
+                         {"field": "rotation_themes", "values": ["dynamic", "dynamic_lateral_gradient"]})
         # Falloff shows for every radius but 0, which is off (D-039).
         self.assertEqual(
             fields["spread_falloff"]["shown_when"]["values"], list(range(1, 17))
@@ -1007,7 +1013,7 @@ class LayerBrightnessFieldTests(unittest.TestCase):
     def test_the_launch_default_is_full_and_the_range_validates(self) -> None:
         self.assertEqual(Settings().color.brightness_boost, 1.0)
         self.assertEqual(self.defaults["brightness"], 1.0)
-        self.assertEqual(len(self.defaults), 46)
+        self.assertEqual(len(self.defaults), 51)
         for value in (0.1, 0.37, 0.55, 1.0, 1):
             with self.subTest(value=value):
                 normalized = normalize_current_bars_settings(

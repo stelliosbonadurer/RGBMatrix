@@ -81,6 +81,8 @@ def _type_cell(field: dict) -> str:
         return _either([_code(choice) for choice in choices])
     if kind == "points":
         return f"{field['min_items']}-{field['max_items']} points"
+    if kind == "themes":
+        return f"list of up to {field['max_items']} different themes"
     return kind
 
 
@@ -104,9 +106,10 @@ def _what_cell(field: dict) -> str:
     condition = field.get("shown_when")
     if condition:
         # D-004: every field the page hides is also unused while hidden.
-        parts.append(
-            f"Used only when `{condition['field']}` is {_values(condition['values'])}."
-        )
+        used = f"Used only when `{condition['field']}` is {_values(condition['values'])}"
+        if other := condition.get("or"):
+            used += f", or `{other['field']}` lists one"
+        parts.append(f"{used}.")
     return " ".join(parts).replace("|", "\\|")
 
 
@@ -239,6 +242,9 @@ class SettingsReferenceTests(unittest.TestCase):
             "spread_falloff": ("spread_radius", list(range(1, 17))),
             "dynamic_cycle_speed": dynamic, "dynamic_frozen": dynamic,
             "particle_theme": ("particle_color", ["theme"]),
+            **{name: ("rotation_enabled", [True]) for name in (
+                "rotation_themes", "rotation_change", "rotation_fade_seconds")},
+            "rotation_seconds": ("rotation_change", ["time", "time_or_song"]),
             **{name: ("particles_enabled", [True]) for name in (
                 "particle_count", "particle_radius", "particle_color", "particle_gravity", "particle_kick",
                 "particle_bounce", "particle_slide", "particle_scatter",

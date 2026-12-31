@@ -83,6 +83,7 @@ my_programs/fft_program/
 │   ├── gradients.py        the seven original hand-coded themes
 │   ├── color_stops.py      data-driven color-stop theme type (lookup table per instance)
 │   ├── palettes.py         color-stop built-ins: six vice_* and five Default themes
+│   ├── rotation.py         a layer's theme rotation: when it changes, and the fade
 │   ├── custom.py           custom my_* themes from the program config file (parser + loader)
 │   └── registry.py         name-to-theme registry (new instance per lookup)
 ├── visualizers/

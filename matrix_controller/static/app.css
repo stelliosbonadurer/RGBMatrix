@@ -1263,6 +1263,10 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
   border-radius: var(--radius-small);
   background: var(--surface);
 }
+/* The themes a rotation goes through, in order. */
+.theme-list-rows { display: grid; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; }
+.theme-list-row { display: flex; align-items: center; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-small); }
+.theme-list-row .theme-choice-name { flex: 1; min-width: 0; margin-left: 10px; }
 .theme-category { border-top: 1px solid var(--line); }
 .theme-category:first-child { border-top: 0; }
 .theme-category > summary { min-height: 44px; align-items: center; }

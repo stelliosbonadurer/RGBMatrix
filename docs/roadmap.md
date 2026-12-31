@@ -74,7 +74,7 @@ theme badges) beside about 1 to 3 KB for each layer. Custom themes add their sto
   and `tools/fft_layers.py`, which all build from the snapshot
   ([ADR-0005](decisions/0005-whole-structure-updates.md)).
 - Until then the frame is 128 KiB (raised from 64 on 2026-12-30). 16 layers at their
-  longest (55 KB) or 32 large custom themes (55 KB) fit, but not both; 16 ordinary layers
+  longest (62 KB) or 32 large custom themes (55 KB) fit, but not both; 16 ordinary layers
   (21 KB) fit with those themes. From reading the code, a
   snapshot over the frame closes the control connection (not reproduced).
 - Next: measure how often each part is sent and who reads it, then choose.
