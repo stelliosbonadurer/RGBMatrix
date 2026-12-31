@@ -217,10 +217,28 @@ So the trials reach full speed within seconds but this scene doesn't hold it: it
 set before (full speed within a few seconds, at each launch). It started fast and slowed after about six seconds, so
 "the first seconds are slow" doesn't explain it. Not known: what makes its frames longer then, and whether it settles later.
 
+**Work per frame, the same four bar layers** (2026-12-31, `6d54f04` plus a temporary log on the render thread, not
+kept; one launch each, live music from the USB mic, not the same passage; CPU at 1800 MHz throughout):
+
+| Run | Mean FPS | Seconds above 100 FPS | Middle drawing time, by second | Middle work, by second |
+| --- | ---: | ---: | ---: | ---: |
+| With album art (60 s) | 72 | 6 of 60 | 3.9–5.4 ms | 4.9–6.5 ms |
+| Without (50 s) | 115 | 37 of 50 | 1.7–6.5 ms | 2.6–7.6 ms |
+
+- **The music makes the difference.** Work is mostly 5.0–5.7 ms, and about 6.4 fits one refresh. In loud passages, more
+  bars and more overflow take it above that for a moment: all three drops in the second run came with
+  a middle frame of 6.1–6.5 ms.
+- **A short surge costs seconds.** About a quarter of a second above the limit goes to half speed; the way back is a trial
+  3 to 24 s later, though the frames fit again long before. The second run was at full speed for good after a quiet moment.
+- **Not song recognition** (inferred): it had its answer after 9 s and the first run stayed slow for most of the next 50, with
+  the drawing's CPU time close to its elapsed time, so nothing else was holding it up. The runs' difference can come from the music.
+- The log itself disturbed the first run: it printed once a second where the pacer counts it at once, which can cause a
+  drop. In the second it printed elsewhere. So compare the first run's work, not its FPS.
+
 ## Still open
 
-- Why the four layers slow down seconds after a launch, and whether switching between the two speeds looks
-  worse than staying at the slower one. Needs the work per frame, which the live page doesn't have.
+- Riding out short surges at full speed, where each frame that doesn't fit costs only itself, and coming back sooner.
+- Cheaper drawing of bars with a height gradient and overflow, which would keep the four layers off the edge.
 
 - A scene that only just fits its refreshes gets pauses near the 1 ms minimum (the
   11 ms row above). None of the setups run on the Pi was that close.
