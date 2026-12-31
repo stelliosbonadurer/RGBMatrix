@@ -6,7 +6,10 @@ its journey has its own runner with a stand-in.
 
 ## Sub-features
 
-- `driver-source` switches between the theme and the color map. The theme keeps the scheme.
+- `driver-source` takes Color 1 from the wheel or from a theme, with its rotation. Those changes
+  show at once. The theme keeps the scheme, and the wheel the steered color.
+- `driver-custom` lists the custom themes: Edit opens one, Set as Color 1 shows it, after a question and a
+  restart if the running Music FFT hasn't loaded it as it is saved.
 - `driver-pick` picks on the ring (hue) and the disc (shade), by tap, dragged dot, or the
   Fine tune sliders. A pick shows in the strips and waits for Transition, or Undo.
 - `driver-scheme` places the parts: One hue, Adjacent, Opposite, Triad, Tetrad, Free, a distance,
@@ -25,13 +28,12 @@ its journey has its own runner with a stand-in.
 
 ## How to get to it (user POV)
 
-- `Colors` in the bar at the top of every Music FFT page, or `Open the Color Driver ›` in its
-  Display colors section.
+- `Colors` in the bar at the top of every Music FFT page, or in the text of its Display colors section.
 
 ## Driving it
 
 - `bin/rgbm-fft-standin journeys/fft-color-driver.mjs --name fft-color-driver`. It starts and
-  stops its own server. The page, routes, structure, steering, and plan are the real code; the
+  stops its own server. A launch there loads the saved themes and the structure. The page, routes, structure, steering, and plan are the real code; the
   supervisor, microphone, and panel aren't, so it proves nothing about the panel.
 - With nothing running: `bin/rgbm-browser shot /color-driver --name driver-stopped` on a
   normal run opens on `A theme`; `On the display` shows a banner and no controls.

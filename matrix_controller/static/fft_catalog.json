@@ -2312,7 +2312,7 @@
           "copy_source": null
          }
         ],
-        "help": "Color theme for this layer: it sets the bar, overflow, and peak colors. The Display Colors match other layers that use them; Display colors, above the layers, sets them."
+        "help": "Color theme for this layer: it sets the bar, overflow, and peak colors. The Display Colors match other layers that use them; the Colors page sets them."
        },
        {
         "name": "brightness",
@@ -3765,9 +3765,9 @@
       "default": "theme",
       "choice_labels": {
        "theme": "A theme",
-       "map": "The color map"
+       "map": "The wheel"
       },
-      "help": "A theme, set here, or the color map, which is set and moved on the Color Driver page."
+      "help": "What Color 1 is: a theme, or colors picked on the wheel, which can be steered."
      },
      {
       "name": "theme",

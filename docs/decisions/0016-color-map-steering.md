@@ -12,6 +12,10 @@ structure documents, which compile a new plan and change the revision for every 
 
 ## Decision
 
+- The Color Driver page is the only place that sets the shared colors (the user's wish, 2026-12-31):
+  Color 1 from the wheel or from a theme, with the theme's rotation. Music FFT's page had fields
+  for them too; it now only carries them along with what it sends and saves. So they can't be
+  set while Music FFT is stopped, only loaded with a scene.
 - The shared colors get a `source`: a theme, or the **map**. What is chosen on the map is one
   **look**: the bars' bottom color as a `point` (hue, strength, light), how their `top` color
   follows from it, and the scheme that places the other parts.

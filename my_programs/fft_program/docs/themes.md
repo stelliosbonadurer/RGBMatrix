@@ -74,11 +74,13 @@ layer shows its Theme first, then the list in order, then starts again.
 ## Display Colors
 
 Layers can share one set of colors, so they match. Give each layer a theme from the **Display
-Colors** group, then set the shared theme in the **Display colors** section above the layers.
+Colors** group, then set the colors on the **Colors** page (the Color Driver, in the bar at the top)
+while Music FFT runs. There **Color 1** comes **from a theme** or **from the wheel**. The **Display colors** section
+of the main page says what they are; there they only change with a scene.
 
 | Theme | Colors | Meant for |
 | --- | --- | --- |
-| Color 1 (`display_color_1`) | The shared theme, exactly | The main bars |
+| Color 1 (`display_color_1`) | The theme or the wheel's color, exactly | The main bars |
 | Color 2 (`display_color_2`) | The same, turned round the color wheel | Another layer |
 | Color 3 (`display_color_3`) | The same, turned the other way or to the opposite | Another layer |
 | Color 4 (`display_color_4`) | A fourth, in schemes that have one; else the same as Color 3 | Another layer |
@@ -93,16 +95,18 @@ The names in brackets are what scenes and the API store.
   - Opposite: the others from across the color wheel.
   - Triad: Colors 2 and 3 on either side of the opposite.
   - Tetrad: two pairs of opposites, so all four differ.
-  - Free: where the Color Driver page put them.
+  - Free: where they were put on the wheel.
 - **Distance** is how far apart the scheme's hues lie; below 0 mirrors it. **Add the opposite**
   gives Adjacent and Triad a Color 4.
 - A theme's dark places stay dark, and dark yellow looks olive.
+- With Color 1 from a theme, a change there shows on the panel at once. The lines below it show the
+  four colors; for a theme drawn by code, such as an album's, they show a sample.
 - **Rotate themes** works as in a layer, but every layer with a part changes together. Those
   layers don't use their own rotation.
 - Any theme can be shared, album, notes, and custom ones too.
 - Particles can take another part than their bars.
 - The page's swatches of Colors 1 to 4 show what they are now, also after steering on the Color Driver page.
-- **Quick change**, in the same section, lists the theme of every layer that shows, and of particles that have
+- **Quick change**, in the main page's Display colors section, lists the theme of every layer that shows, and of particles that have
   their own, with the top layer first. Picking one there is the same as in the layer itself, so it
   waits for the button at the bottom of the page. Layers without a theme, such as Album Art, aren't listed.
 
@@ -110,8 +114,8 @@ Why it works this way: [ADR-0015](../../../docs/decisions/0015-shared-colors.md)
 
 ### Color Driver
 
-Instead of a theme, the shared colors can come from a **color map**. Open **Colors**
-in the bar at the top while Music FFT runs, and turn the map on.
+With Color 1 **from the wheel**, the shared colors come from a color map instead of a theme. Going to
+a theme and back keeps the color where it was steered.
 
 - **Wheel:** the ring has the hues, with a dot for each color (1 to 4), and T for the top of
   Color 1's bars; a legend under the wheel names them. The disc has the shade of all of them: softer to
@@ -190,11 +194,16 @@ peaks included, and can't brighten them past the theme's own.
 Custom themes are FFT's program config file, saved by the web service on the Pi
 (`<state directory>/program-files/fft.themes.json`). Make them on the **Color Driver** page
 (`/color-driver`) under **A theme**, on the same wheel that steers the display. Music FFT need
-not run. Its page's **Custom themes** section and the Library link there. The API is
-`GET`/`PUT /api/v1/programs/fft/files/themes`.
+not run. The Library links there. The API is `GET`/`PUT /api/v1/programs/fft/files/themes`.
+
+**Custom themes**, at the bottom of that page, has the saved ones in folders. While the wheel steers the
+display, tap one for **Edit**, which opens it under **A theme**, and **Set as Color 1**. Music FFT
+loads the themes when it starts, so for a new or changed one the page asks to restart it; the
+layers, the settings, and the steered scheme stay. An open theme has the same button beside
+**Make a copy**.
 
 - **Start** with a new theme, a copy of any theme made of color stops (themes drawn by code can't
-  be copied, and the page says so), or a color saved with **Save as theme** while the color map is on.
+  be copied, and the page says so), or a color saved with **Save as theme**.
 - **Generate** fills every color that isn't locked, so lock the ones to keep. The first locked
   color sets the hue. **What Generate makes** has the scheme, the top color from the bottom
   one, and the shades. Generate is right below the colors, with Undo and Redo. The space bar generates too; Undo and Redo go through every change.

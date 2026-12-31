@@ -26,6 +26,12 @@ const NEW_STOPS = [{position: 0, color: [0, 64, 255]}, {position: 1, color: [255
 const TEXT_TRIM = /^[ \t\r\n\f\v]+|[ \t\r\n\f\v]+$/g;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/; // Unicode Cc, as Python's unicodedata
 
+// Whether two themes draw the same, whatever the order of their fields.
+const sorted = (_key, value) => (value && typeof value === 'object' && !Array.isArray(value)
+  ? Object.fromEntries(Object.entries(value).sort(([one], [other]) => (one < other ? -1 : 1))) : value);
+const drawn = ({axis = 'height', stops, overflow = []}) => JSON.stringify([axis, stops, overflow], sorted);
+export const sameColors = (one, other) => Boolean(one && other) && drawn(one) === drawn(other);
+
 export const isCustomName = name => typeof name === 'string' && NAME_PATTERN.test(name);
 
 const copy = value => JSON.parse(JSON.stringify(value));

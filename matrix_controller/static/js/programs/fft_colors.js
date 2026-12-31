@@ -32,7 +32,7 @@ export function colorsDescriptor(info) {
     (field.name === 'theme' ? {...field, choices: plainChoices(info)} : field))};
 }
 
-// What the Color Driver page places has no field here: this page only carries it. The
+// What has no field: the Color Driver page's wheel and lines set it. The
 // shape is checked, so that an odd scene loads; the FFT checks the values.
 export const placedNames = info => Object.keys(info?.capabilities?.colors?.placed || {});
 const like = (value, model) => (Array.isArray(model)
@@ -117,7 +117,7 @@ export function colorsSummary(colors, info, count, labelOf = name => name) {
   const fromMap = colors.source === 'map';
   const listed = !fromMap && colors.rotation_enabled ? colors.rotation_themes.filter(name => name !== colors.theme).length : 0;
   return [ // the map's scheme is the Color Driver's, which may have moved it since
-    fromMap ? 'Color map' : listed ? `${labelOf(colors.theme)} + ${listed}` : labelOf(colors.theme),
+    fromMap ? 'From the wheel' : listed ? `${labelOf(colors.theme)} + ${listed}` : labelOf(colors.theme),
     ...(fromMap ? [] : [scheme?.choice_labels?.[colors.scheme] || colors.scheme]),
     count ? plural(count, 'layer') : 'not used',
   ].join(' · ');

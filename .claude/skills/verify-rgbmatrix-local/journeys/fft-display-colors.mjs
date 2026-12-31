@@ -1,5 +1,5 @@
-// fft-display-colors: share one theme between two layers, change it and its scheme, and
-// read the saved scene back; Quick change lists and changes each layer's theme. See features/fft-layer-editor.md.
+// fft-display-colors: two layers share the display's colors, which a scene brings and keeps (the
+// Color Driver page sets them); Quick change lists and changes each layer's theme. See features/fft-layer-editor.md.
 //
 //   bin/rgbm-browser journey journeys/fft-display-colors.mjs --name fft-display-colors
 
@@ -10,7 +10,8 @@ export default async function (ctx) {
   const scenes = page.getByRole("region", { name: "Scenes" });
   const colors = page.locator(".colors-row");
   const summary = () => colors.locator(".summary-hint").first().textContent();
-  const field = (name) => colors.locator(`[data-name="${name}"]`);
+  const swatches = () => layers.locator(".layer-line-secondary > .theme-swatch").evaluateAll((all) =>
+    all.map((one) => getComputedStyle(one).backgroundImage));
 
   async function pick(area, name, setting = "theme") {
     const theme = area.locator(`[data-name="${setting}"]`).first();
@@ -25,6 +26,18 @@ export default async function (ctx) {
     await theme.locator(".theme-picker-button").click();
   }
 
+  async function sceneOf(name) {
+    const entry = (await api("/api/v1/presets")).json.presets.find((preset) => preset.name === name);
+    return (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json;
+  }
+  async function saveAs(name) {
+    await scenes.getByRole("button", { name: "Save as new…" }).click();
+    await scenes.getByRole("textbox", { name: "Name" }).fill(name);
+    await scenes.getByRole("button", { name: "Save", exact: true }).click();
+    await scenes.getByRole("status").filter({ hasText: `Saved ${name}` }).waitFor();
+    return (await sceneOf(name)).structure;
+  }
+
   await step("the section says that no layer uses it", async () => {
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
     check((await summary()) === "ocean · Adjacent · not used", `summary ${await summary()}`);
@@ -32,7 +45,8 @@ export default async function (ctx) {
     check(!(await marker.isVisible()), "it says that something changed");
     await colors.locator("summary").first().click();
     check(await colors.locator(".note").isVisible(), "the hint isn't shown");
-    check(!(await field("rotation_themes").isVisible()), "the list shows while rotation is off");
+    check((await colors.getByRole("link", { name: "Colors" }).getAttribute("href")) === "/color-driver", "no link to the Colors page");
+    check((await colors.locator("[data-name]:not([data-name^=quick_])").count()) === 0, "the colors can be set here too");
     return colors;
   });
 
@@ -73,79 +87,35 @@ export default async function (ctx) {
     return quick;
   });
 
-  await step("the cards have their theme's colors, which follow the shared ones", async () => {
-    const swatches = () => layers.locator(".layer-line-secondary > .theme-swatch").evaluateAll((all) =>
-      all.map((one) => getComputedStyle(one).backgroundImage));
-    const shared = () => field("theme").locator(".theme-picker-button .theme-swatch").evaluate((one) =>
-      getComputedStyle(one).backgroundImage);
-    const before = await swatches();
-    check(before[1] === (await shared()), `Color 1 is ${before[1]}, the shared theme ${await shared()}`);
-    check(before[0] !== before[1], "Color 3 looks like Color 1");
-    await field("scheme").locator("select").selectOption("family");
-    check((await swatches())[0] === before[1], "One hue left Color 3 another color");
-    await field("scheme").locator("select").selectOption("neighbors");
-    check((await swatches()).join() === before.join(), "the swatches didn't come back");
-    return layers;
-  });
-
-  await step("choose the shared theme, scheme, and rotation", async () => {
-    const names = await field("theme").locator("input[type=radio]").evaluateAll((all) => all.map((one) => one.value));
-    check(names.includes("warm") && !names.some((name) => name.startsWith("display_")), `offers ${names}`);
-    await pick(colors, "warm");
-    await field("scheme").locator("select").selectOption("opposite");
-    check(await colors.locator("> summary .changed-marker").isVisible(), "no mark for the change");
-    await field("rotation_enabled").locator("input").check();
-    await field("rotation_themes").getByRole("button", { name: "+ Add themes" }).click();
-    const box = field("rotation_themes").locator('input[value="forest"]');
-    if (!(await box.isVisible())) {
-      await field("rotation_themes").locator("summary").filter({ hasText: /^Default ?·/ }).first().click();
-    }
-    await box.check();
-    await field("rotation_themes").getByRole("button", { name: "Done" }).click();
-    check((await summary()) === "warm + 1 · Opposite · 2 layers", `summary ${await summary()}`);
-    return colors;
-  });
-
-  await step("the color map leaves only a link to the Color Driver", async () => {
-    await field("source").locator("select").selectOption("map");
-    const shown = await colors.locator("[data-name]").evaluateAll((all) =>
-      all.filter((one) => one.offsetParent).map((one) => one.dataset.name));
-    check(shown.filter((name) => !name.startsWith("quick_")).join() === "source", `it shows ${shown}`);
-    check((await summary()) === "Color map · 2 layers", `summary ${await summary()}`);
-    check(await colors.getByRole("link", { name: "Open the Color Driver" }).isVisible(), "no link");
-    await field("source").locator("select").selectOption("theme");
-    check((await summary()) === "warm + 1 · Opposite · 2 layers", `summary ${await summary()}`);
-    return colors;
-  });
-
-  await step("a bad number is refused", async () => {
-    await field("rotation_seconds").locator("input").fill("1");
-    check(await field("rotation_seconds").locator(".field-error").isVisible(), "no error shows");
-    await field("rotation_seconds").locator("input").fill("30");
-    check(!(await field("rotation_seconds").locator(".field-error").isVisible()), "the error stays");
-    return colors;
-  });
-
-  await step("a cover theme asks for Song recognition", async () => {
-    ctx.answerDialogs = "dismiss";
-    await pick(colors, "album");
-    check(ctx.dialogs.length === 1 && ctx.dialogs[0].message.startsWith("This needs song recognition"),
-      `asked ${JSON.stringify(ctx.dialogs)}`);
-    await pick(colors, "warm");
-    return colors;
-  });
-
+  let before;
   await step("save the scene and read it back", async () => {
-    await scenes.getByRole("button", { name: "Save as new…" }).click();
-    await scenes.getByRole("textbox", { name: "Name" }).fill(sceneName);
-    await scenes.getByRole("button", { name: "Save", exact: true }).click();
-    await scenes.getByRole("status").filter({ hasText: `Saved ${sceneName}` }).waitFor();
-    const entry = (await api("/api/v1/presets")).json.presets.find((p) => p.name === sceneName);
-    const { structure } = (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json;
-    const saved = structure.colors;
-    check(saved.theme === "warm" && saved.scheme === "opposite" && saved.rotation_enabled === true &&
-      saved.rotation_seconds === 30 && saved.rotation_themes.join() === "forest", `stored ${JSON.stringify(saved)}`);
+    before = await swatches();
+    check(before.length === 2 && before[0] !== before[1], "Color 3 looks like Color 1");
+    const structure = await saveAs(sceneName);
+    check(structure.colors.theme === "ocean" && structure.colors.source === "theme", JSON.stringify(structure.colors));
     check(structure.layers.map((layer) => layer.settings.theme).join() === "display_color_1,display_color_3", "wrong parts");
     return scenes;
+  });
+
+  await step("a scene brings its colors, to the cards too, and keeps them when saved", async () => {
+    const { structure } = await sceneOf(sceneName);
+    const wanted = { theme: "warm", scheme: "opposite", rotation_enabled: true, rotation_seconds: 45, rotation_themes: ["forest"] };
+    const reply = await api("/api/v1/presets", { method: "POST", body: { name: `Warm ${run.run_id}`,
+      structure: { ...structure, colors: { ...structure.colors, ...wanted } } } });
+    check(reply.status < 300, JSON.stringify(reply.json));
+    ctx.answerDialogs = "accept";
+    await page.reload({ waitUntil: "networkidle" });
+    await scenes.getByRole("button", { name: /^Scene / }).click();
+    const choice = scenes.getByRole("radio", { name: new RegExp(`Warm ${run.run_id}`) });
+    if (!(await choice.isVisible())) await scenes.locator("summary", { hasText: "Uncategorized" }).click();
+    await choice.check();
+    await scenes.getByRole("button", { name: "Load" }).click();
+    await colors.locator(".summary-hint").filter({ hasText: "warm + 1 · Opposite · 2 layers" }).waitFor();
+    check(await colors.locator("> summary .changed-marker").isVisible(), "no mark for the change");
+    const after = await swatches();
+    check(after[0] !== before[0] && after[1] !== before[1], "the cards kept their colors");
+    const kept = (await saveAs(`Again ${run.run_id}`)).colors;
+    check(Object.keys(wanted).every((name) => String(kept[name]) === String(wanted[name])), JSON.stringify(kept));
+    return page.getByRole("main");
   });
 }

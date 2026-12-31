@@ -154,8 +154,8 @@ def shared_colors_descriptor() -> dict[str, object]:
         "fields": [
             {"name": "source", "label": "Colors from", "type": "choice", "choices": list(SOURCES),
              "default": FROM_THEME,
-             "choice_labels": {"theme": "A theme", "map": "The color map"},
-             "help": "A theme, set here, or the color map, which is set and moved on the Color Driver page."},
+             "choice_labels": {"theme": "A theme", "map": "The wheel"},
+             "help": "What Color 1 is: a theme, or colors picked on the wheel, which can be steered."},
             # The page gives it the choices of a layer's Theme, without the parts.
             {"name": "theme", "label": "Theme", "type": "choice", "default": "ocean",
              "shown_when": dict(_WHEN_THEME),

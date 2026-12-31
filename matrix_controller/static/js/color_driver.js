@@ -1,26 +1,28 @@
-// The Color Driver page: steer the color map of a running Music FFT (ADR-0016), or make a
-// theme with the same wheel (theme_maker.js).
+// The Color Driver page: set the shared colors of a running Music FFT, or make a theme with the
+// same wheel (theme_maker.js). Color 1 comes from the color map, which is steered on the wheel
+// (ADR-0016), or from a theme, such as one of the saved ones the page lists.
 // What is picked on the wheel is a draft of the whole look, which one small command sends;
-// with Live on it goes while the finger moves. What belongs to the structure (the map on
-// or off, a layer's theme) goes as a whole document, like everything else.
+// with Live on it goes while the finger moves. What belongs to the structure (Color 1's
+// theme, a layer's theme) goes as a whole document, like everything else.
 
 import {api} from './api.js';
 import {createQuickChange} from './fft_quick_change.js';
+import {createThemeList, createThemePicker} from './fft_theme_picker.js';
 import {announceSaved} from './fft_saved_assets.js';
 import {CENTER, DISC, RING_IN, createWheel, dial, mark, onDisc, onRing, svg} from './color_wheel.js';
 import * as map from './programs/color_map.js';
-import {descriptorFor, lockedNames} from './programs/fft.js';
-import {layerThemes, partThemes, takesPart} from './programs/fft_colors.js';
+import {descriptorFor, isShown, lockedNames, settingParameter} from './programs/fft.js';
+import {colorsDescriptor, layerThemes, partThemes, plainChoices, plainMetadata, takesPart} from './programs/fft_colors.js';
 import {presetBody} from './programs/fft_presets.js';
 import {QUESTION, needsSong} from './programs/fft_song.js';
 import * as fftThemes from './programs/fft_themes.js';
 import * as maker from './theme_maker.js';
-import {h, poll, showBanner, showMessage, stamp} from './ui.js';
+import {createField, h, poll, showBanner, showMessage, stamp} from './ui.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => document.querySelectorAll(selector);
 const numberOf = part => part.slice(-1); // color2: 2
-const STOPPED = "Music FFT isn't running. Start it, and the color map shows here.";
+const STOPPED = "Music FFT isn't running. Start it, and the display's colors show here.";
 // Live: one command at most this often, each a short move, so the panel follows evenly.
 const LIVE_MS = 100;
 const LIVE_SECONDS = 0.12;
@@ -36,7 +38,8 @@ let busy = false;
 let drawing = 0;
 
 const say = (text, tone) => showMessage($('message'), text, tone);
-const look = () => draft || report.look;
+const themed = () => report.source !== 'map';
+const look = () => (themed() ? {...report.look, ...schemeOf(shared())} : draft || report.look);
 const free = () => look().top === 'free';
 const live = () => $('live').checked;
 const way = () => $('way').value;
@@ -154,6 +157,10 @@ function drag({x, y}) {
 const same = (one, other) => JSON.stringify(one) === JSON.stringify(other);
 
 function pick(next) {
+  if (themed()) {
+    setShared(schemeOf(next), 200); // a slider may still be moving
+    return;
+  }
   // While a command is on its way, the report is of before it: the old look is a pick then.
   draft = !busy && !streaming && same(next, report.look) ? null : next;
   keep();
@@ -276,7 +283,10 @@ function buildDials() {
 // ---- The colors as lines -----------------------------------------------------------------
 
 // What the lines show: the draft's colors once the FFT has sent them, or else the panel's.
-const lineColors = () => (draft && draftPreview?.colors) || report.preview;
+const lineColors = () => (themed()
+  ? Object.fromEntries(map.partStops({...shared(), source: 'theme'}, sharedTheme()?.badge || [])
+    .map((stops, index) => [`color${index + 1}`, stops]))
+  : (draft && draftPreview?.colors) || report.preview);
 const percent = place => String(Number((place * 100).toFixed(1)));
 
 function buildLines() {
@@ -294,8 +304,10 @@ function drawLines() {
     const [strip, ...handles] = $(`preview-${part}`).parentElement.children;
     strip.style.background = fftThemes.gradientCss(stops);
     $(`${part}-row`).hidden = part !== 'color1' && !own.includes(part);
+    $(`${part}-row`).querySelector('.save-color').hidden = themed() && !sharedTheme()?.copy_source;
     const turned = part === 'color1' ? 0 : turns[map.PARTS.indexOf(part)];
     map.placeColors(shown).forEach((color, index) => {
+      handles[index].hidden = themed();
       handles[index].style.left = `${shown.blend[index] * 100}%`;
       handles[index].style.setProperty('--dot', map.css(map.colorOf({...color, hue: color.hue + turned})));
     });
@@ -370,14 +382,13 @@ $('saved-color-open').addEventListener('click', () => {
 
 function refresh() {
   const on = report?.source === 'map';
-  $('driver').hidden = !on;
-  $('off').hidden = on || !snapshot;
-  $('match').hidden = !snapshot;
+  $('driver').hidden = $('match').hidden = !snapshot;
+  maker.drawUse();
   if (steers()) {
-    $('turn-off').hidden = $('live-row').hidden = !on;
+    $('live-row').hidden = !on;
     wheel.setUsable(on);
     if (!on) {
-      $('now').textContent = snapshot ? 'The colors come from a theme' : 'Nothing to steer now';
+      $('now').textContent = snapshot ? `Color 1 is ${nameOf({name: shared().theme})} · ${map.schemeLabel(shared().scheme)}` : 'Nothing to steer now';
       $('go-bar').hidden = true;
       wheel.draw([]);
       wheel.explain([]);
@@ -385,13 +396,16 @@ function refresh() {
     }
   }
   if (!snapshot) return;
+  all('.wheel-only').forEach(element => { element.hidden = !on; });
+  $('fine-tune').hidden = !on && !map.hasDistance(look());
+  drawSource();
   const shown = look();
   if (!free()) chosen = 0;
-  for (const [name, {read, text, shown: isShown}] of Object.entries(SLIDERS)) {
+  for (const [name, {read, text, shown: isVisible}] of Object.entries(SLIDERS)) {
     const value = read();
     $(name).value = String(value);
     $(`${name}-value`).textContent = text(value);
-    $(`${name}-row`).hidden = isShown ? !isShown() : false;
+    $(`${name}-row`).hidden = (!on && name !== 'distance') || (isVisible ? !isVisible() : false);
   }
   all('input[name="scheme"]').forEach(input => { input.checked = input.value === shown.scheme; });
   all('input[name="top"]').forEach(input => { input.checked = input.value === shown.top; });
@@ -403,11 +417,179 @@ function refresh() {
   $('go-bar').hidden = !on || !draft || live() || !steers();
   $('go').disabled = $('undo').disabled = busy;
   $('go').textContent = draft ? `Transition: ${map.describe(draft)}` : '';
-  for (const button of all('[data-nudge], #home, #turn-on, #turn-off, #save')) button.disabled = busy;
+  for (const button of all('[data-nudge], #home, #save')) button.disabled = busy;
   drawLines();
   drawLayers();
   drawMarks();
   if (on && steers()) explain();
+}
+
+// ---- Where Color 1 comes from ------------------------------------------------------------
+
+// The structure's colors, with what is on its way to it.
+let waiting = null;
+let waitTimer = 0;
+const shared = () => ({...snapshot.structure.colors, ...waiting});
+const schemeOf = ({scheme, distance, complement, angles}) => ({scheme, distance, complement, angles});
+// A theme as the pickers name it: Music FFT's page has the same names.
+const nameOf = ({name}) => (fftThemes.isCustomName(name) ? maker.nameOf(name) : name);
+const sharedTheme = () => plainMetadata(snapshot.structure).find(theme => theme.name === shared().theme);
+
+// A change of the colors that belongs to the structure. It goes at once, or after `wait`.
+function setShared(change, wait = 0) {
+  waiting = {...waiting, ...change};
+  clearTimeout(waitTimer);
+  waitTimer = setTimeout(sendShared, wait);
+  refresh();
+}
+
+async function sendShared() {
+  if (busy) {
+    waitTimer = setTimeout(sendShared, 100);
+    return;
+  }
+  const sent = waiting;
+  if (!snapshot || !sent) return;
+  const before = songLayers();
+  if (await send({colors: sent}, () => { if (waiting === sent) waiting = null; })) await askForSong(before);
+}
+
+let sourceFields = new Map(); // setting name -> its field
+let sourceRun = null;
+function buildSource() {
+  const {structure} = snapshot;
+  const metadata = () => plainMetadata(structure).map(theme => ({...theme, display_name: nameOf(theme)}));
+  const drawnElsewhere = ['source', ...Object.keys(schemeOf({}))];
+  const {fields} = colorsDescriptor(structure);
+  sourceFields = new Map(fields.filter(field => !drawnElsewhere.includes(field.name)).map(field => {
+    const parameter = settingParameter(field);
+    const value = shared()[field.name];
+    const changed = () => {
+      const {value: next, error} = control.read();
+      control.setError(error || null);
+      if (!error) setShared({[field.name]: next});
+    };
+    let control;
+    if (field.name === 'theme') control = createThemePicker(parameter, value, {onInput: changed, metadata});
+    else if (field.type === 'themes') {
+      control = createThemeList({...parameter, maxItems: field.max_items, choices: plainChoices(structure)}, value,
+        {onInput: changed, metadata});
+    } else if (field.type === 'number') {
+      control = createField(parameter, value);
+      control.input.addEventListener('change', changed); // once it is typed
+    } else control = createField(parameter, value, {onInput: changed});
+    return [field.name, {field, control}];
+  }));
+  $('source-fields').replaceChildren(...[...sourceFields.values()].map(({control}) => control.element));
+}
+
+let sourceKey = '';
+function drawSource() {
+  const colors = shared();
+  all('input[name="source"]').forEach(input => { input.checked = input.value === colors.source; });
+  $('source-fields').hidden = !themed();
+  const live = !sharedTheme()?.copy_source;
+  $('lines-note').hidden = !themed() || !(live || colors.rotation_enabled);
+  $('lines-note').textContent = `${colors.rotation_enabled ? 'The lines show the first theme. ' : ''}${
+    live ? 'The lines are a sample: this theme works out its colors as it runs.' : ''}`;
+  if (snapshot.run_id !== sourceRun) {
+    sourceRun = snapshot.run_id;
+    buildSource(); // it may have other custom themes
+  }
+  const key = JSON.stringify(colors);
+  if (key === sourceKey) return;
+  sourceKey = key;
+  const fields = [...sourceFields.values()].map(({field}) => field);
+  for (const [name, {field, control}] of sourceFields) {
+    if (document.activeElement !== control.input && !same(control.read().value, colors[name])) {
+      control.write(colors[name]);
+      control.setError(null);
+    }
+    control.setHidden(!isShown(field, colors, fields));
+  }
+}
+
+// Color 1 from a theme or the wheel. What was steered stays, for the scheme and for the way back.
+function setSource(change) {
+  const steered = themed() ? {} : report.look;
+  forget();
+  setShared({...steered, ...change});
+}
+all('input[name="source"]').forEach(input => input.addEventListener('change', () => setSource({source: input.value})));
+
+// ---- A custom theme as Color 1 -------------------------------------------------------------
+
+// Whether the running FFT has the theme as it is saved. It loads the themes when it starts.
+const isLoaded = theme => fftThemes.sameColors(theme,
+  plainMetadata(snapshot.structure).find(({name}) => name === theme.name)?.copy_source);
+
+maker.setHost({
+  filed() { // the names may be others
+    sourceRun = null;
+    sourceKey = layersKey = '';
+    if (snapshot) refresh();
+  },
+  make: () => setMode('theme'),
+  edit(name) {
+    if (!maker.openTheme(name)) return;
+    setMode('theme');
+    window.scrollTo(0, 0); // to the wheel
+  },
+  useState(theme) {
+    if (!snapshot) return {text: 'Set as Color 1', disabled: true, why: "Music FFT isn't running."};
+    if (restarting) return {text: 'Restarting Music FFT…', disabled: true, why: ''};
+    const isNow = themed() && shared().theme === theme.name && isLoaded(theme);
+    return {text: isNow ? 'This is Color 1' : 'Set as Color 1', disabled: isNow || busy,
+      why: isLoaded(theme) ? '' : 'It is new or changed, so Music FFT has to restart to show it.'};
+  },
+  async use(theme) {
+    if (!snapshot || busy || !theme) return;
+    if (isLoaded(theme)) {
+      setSource({source: 'theme', theme: theme.name});
+      return;
+    }
+    if (!window.confirm(`Restart Music FFT to show ${fftThemes.displayName(theme)}? The panel is dark for some seconds. Its layers and settings stay.`)) return;
+    if (!await restartWith(theme.name)) $('message').scrollIntoView({block: 'center'});
+  },
+});
+
+let restarting = false;
+const RESTART_MS = 20000;
+// The same launch again, with the layers and colors as they are now and this theme as Color 1.
+async function restartWith(theme) {
+  const document = map.changedDocument(snapshot.structure,
+    {colors: {...(themed() ? {} : report.look), ...waiting, source: 'theme', theme}});
+  restarting = true;
+  forget();
+  const done = await working(async () => {
+    const before = await api.status();
+    if (before.visualization_id !== 'fft' || String(before.run_id) !== String(snapshot.run_id)) {
+      throw Object.assign(new Error(), {code: 'stale_run'});
+    }
+    const {run_id: run} = await api.run('fft', before.parameters, document);
+    for (const end = Date.now() + RESTART_MS; ;) {
+      const status = await api.status().catch(() => null);
+      if (status?.state === 'failed') throw new Error(`Music FFT stopped: ${status.last_error || 'it gave no reason'}`);
+      if (status && String(status.run_id) !== String(run)) throw new Error('Music FFT was stopped or replaced meanwhile.');
+      const next = await api.runtime().catch(() => null);
+      if (String(next?.run_id) === String(run)) {
+        const colors = await api.runtimeColors();
+        snapshot = next;
+        took(colors);
+        $('saved-color').hidden = true; // it says that a launch is needed
+        break;
+      }
+      if (Date.now() > end) throw new Error("Music FFT is starting, but its layers haven't loaded yet.");
+      await new Promise(again_ => { setTimeout(again_, 300); });
+    }
+    if (snapshot.structure.colors.theme !== theme) throw new Error("Music FFT couldn't load that theme.");
+  }, () => { restarting = false; });
+  if (!done) {
+    snapshot = report = null; // whatever runs now
+    await load();
+  }
+  refresh();
+  return done;
 }
 
 // ---- What the layers have ---------------------------------------------------------------
@@ -416,12 +598,12 @@ function refresh() {
 function themesOf(layerType) {
   const {structure} = snapshot;
   const themes = fftThemes.themeMetadata(structure, layerType);
-  const shared = report.source === 'map' ? Object.values(report.preview)
+  const now = report.source === 'map' ? Object.values(report.preview)
     : map.partStops(structure.colors, themes.find(theme => theme.name === structure.colors.theme)?.badge || []);
   return themes.map(theme => ({
     ...theme,
-    display_name: fftThemes.isCustomName(theme.name) ? theme.display_name : theme.name,
-    badge: shared[partThemes(structure).indexOf(theme.name)] || theme.badge,
+    display_name: nameOf(theme),
+    badge: now[partThemes(structure).indexOf(theme.name)] || theme.badge,
   }));
 }
 
@@ -434,11 +616,19 @@ $('layers').append(quick.element);
 
 let picked = null; // {uid, field, theme} on its way, so that its line already shows it
 async function pickTheme({uid: index, field}, theme) {
-  const needs = () => needsSong(snapshot.structure.layers[index], snapshot.structure, snapshot.structure.colors);
-  const before = needs();
+  const before = songLayers();
   picked = {uid: index, field, theme};
   const done = await send({indexes: [index], settings: {[field]: theme}}, () => { picked = null; });
-  if (!done || before || !needs()) return;
+  if (done) await askForSong(before);
+}
+
+// The layers whose colors or cover need the song, and the question when one more does.
+function songLayers() {
+  const {layers, colors} = snapshot.structure;
+  return layers.flatMap((layer, index) => (needsSong(layer, snapshot.structure, colors) ? [index] : []));
+}
+async function askForSong(before) {
+  if (!snapshot || songLayers().every(index => before.includes(index))) return;
   try {
     const {enabled} = await api.songRecognition();
     if (!enabled && window.confirm(QUESTION)) await api.setSongRecognition(true);
@@ -566,7 +756,7 @@ async function saveScene(event) {
   }
   const {output_backend: backend, layers, colors} = snapshot.structure;
   const saved = await working(() => api.createPreset(presetBody({
-    name, backend, layers, colors: {...colors, ...report.look},
+    name, backend, layers, colors: themed() ? colors : {...colors, ...report.look},
   })));
   if (!saved) return;
   announceSaved('presets');
@@ -604,10 +794,11 @@ function setMode(mode, linked) {
   $('theme').hidden = !making;
   $('display').hidden = making;
   $('theme-others').hidden = !making;
-  $('turn-off').hidden = $('live-row').hidden = $('go-bar').hidden = true;
+  $('live-row').hidden = $('go-bar').hidden = true;
   if (making) maker.show(wheel, linked);
   else {
     wheel.take(steering);
+    maker.rest();
     refresh();
   }
 }
@@ -641,13 +832,6 @@ for (const button of all('[data-nudge]')) {
 $('home').addEventListener('click', () => {
   forget();
   steer({do: 'home', ...timing()});
-});
-$('turn-on').addEventListener('click', () => send({colors: {source: 'map'}}));
-// The theme keeps the scheme that was steered.
-$('turn-off').addEventListener('click', () => {
-  const {scheme, distance, complement, angles} = report.look;
-  forget();
-  send({colors: {source: 'theme', scheme, distance, complement, angles}});
 });
 $('save-form').addEventListener('submit', saveScene);
 

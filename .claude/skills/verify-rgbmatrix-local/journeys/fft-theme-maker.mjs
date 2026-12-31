@@ -185,9 +185,11 @@ export default async function (ctx) {
     await button("Save").click();
     await message("Saved ");
     check((await saved()).length === 2, "the copy");
-    await part.locator("summary", { hasText: "Start from a copy" }).click();
-    await part.locator("#theme-sources summary", { hasText: "Default Vice" }).click();
-    await part.getByRole("button", { name: /^Copy .*vice_city/ }).click();
+    await page.getByLabel("On the display").check(); // a copy leads back from there
+    await page.locator("summary", { hasText: "Start from a copy" }).click();
+    await page.locator("#theme-sources summary", { hasText: "Default Vice" }).click();
+    await page.getByRole("button", { name: /^Copy .*vice_city/ }).click();
+    await part.waitFor();
     await button("Save").click();
     await message("Saved ");
     const all = await saved();
@@ -278,16 +280,31 @@ export default async function (ctx) {
     return page.getByRole("main");
   });
 
-  await step("Music FFT's page and the library lead here", async () => {
-    await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
-    const section = page.getByRole("region", { name: "Custom themes" });
-    const links = section.locator("a");
-    check((await links.count()) === 3, `${await links.count()} links`);
-    check((await links.last().getAttribute("href")).startsWith("/color-driver#my_"), "a link");
-    await section.screenshot({ path: `${process.env.TMPDIR || "/tmp"}/maker_links.png` });
-    await links.first().click();
-    await page.waitForURL("**/color-driver#themes");
+  await step("the custom themes stay below, where a tap offers to edit one", async () => {
+    await page.getByLabel("On the display").check();
+    const tile = page.locator("#theme-tiles .theme-choices .maker-tile").first();
+    const label = await tile.innerText();
+    await tile.click();
+    const actions = page.locator(".maker-actions");
+    check(await actions.getByRole("button", { name: "Set as Color 1" }).isDisabled(), "it can be set with nothing running");
+    check((await actions.innerText()).includes("isn't running"), await actions.innerText());
+    await tile.click();
+    check((await actions.count()) === 0, "a second tap leaves the buttons");
+    await tile.click();
+    await actions.getByRole("button", { name: "Edit" }).click();
     await part.waitFor();
+    check((await name.inputValue()) === label, `${await name.inputValue()} opened, not ${label}`);
+    check((await page.locator(".maker-actions").count()) === 0, "the buttons are still there");
+    return page.locator("#theme-yours");
+  });
+
+  await step("Music FFT's page no longer lists them, but its layers can pick them", async () => {
+    await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
+    check((await page.getByText("Custom themes", { exact: true }).count()) === 0, "the section is still there");
+    const [theme] = await saved();
+    check((await page.locator(`li.layer-row [data-name="theme"] input[value="${theme.name}"]`).count()) > 0, "no layer can pick it");
+    await page.getByRole("navigation", { name: "Music FFT" }).getByRole("link", { name: "Colors" }).click();
+    await page.waitForURL("**/color-driver");
     return page.getByRole("main");
   });
 }

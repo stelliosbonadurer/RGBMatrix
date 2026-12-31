@@ -33,7 +33,6 @@
       <!-- One height for both uses, so the wheel stays where it is. -->
       <div class="wheel-head">
         <p id="now"></p>
-        <button id="turn-off" class="link-button" type="button" hidden>Back to the theme</button>
         <button id="theme-others" class="link-button" type="button" hidden>Open another</button>
       </div>
       <div id="wheel-box" class="wheel-box">
@@ -50,25 +49,28 @@
     <div id="display" class="driver-mode">
     <div id="stopped" class="banner" role="status" hidden></div>
 
-    <section id="off" class="panel" aria-labelledby="off-title" hidden>
-      <h2 class="section-title" id="off-title">Steer the colors</h2>
-      <p class="field-help">Switch to the color map to steer them here. The theme stays set, so you can switch back.</p>
-      <button id="turn-on" class="button primary driver-wide" type="button">Use the color map</button>
-    </section>
-
     <section id="driver" class="panel" aria-labelledby="map-title" hidden>
-      <h2 class="section-title" id="map-title">Color map</h2>
-      <p class="field-help">Each line runs from the bottom of the bars to the top. The scheme turns Color 1 round the ring for the others, and changes nothing else.</p>
+      <h2 class="section-title" id="map-title">Display colors</h2>
+      <fieldset class="driver-choice">
+        <legend class="field-label">Color 1</legend>
+        <div class="picks">
+          <label><input type="radio" name="source" value="map"> <span>From the wheel</span></label>
+          <label><input type="radio" name="source" value="theme"> <span>From a theme</span></label>
+        </div>
+      </fieldset>
+      <div id="source-fields" class="fields" hidden></div>
+      <p id="lines-help" class="field-help">Each line runs from the bottom of the bars to the top. The scheme turns Color 1 round the ring for the others, and changes nothing else.</p>
       <div id="previews" class="driver-lines"></div>
       <div id="saved-color" class="line-saved" role="status" hidden>
         <span id="saved-color-text"></span> <button id="saved-color-open" class="link-button" type="button">Open it</button>
       </div>
-      <div class="line-places">
+      <p id="lines-note" class="field-help" hidden></p>
+      <div class="line-places wheel-only">
         <label>Solid up to <input id="place-0" type="number" min="0" max="100" step="1" inputmode="decimal"></label>
         <label>Crossover at <input id="place-1" type="number" min="0" max="100" step="1" inputmode="decimal"></label>
         <label>Solid from <input id="place-2" type="number" min="0" max="100" step="1" inputmode="decimal"></label>
       </div>
-      <p class="field-help">Drag a line's three handles, or type their places, 0 (bottom) to 100 (top): the bottom color is solid up to the left one, the top color from the right one, and they are mixed half and half at the middle one. All the lines share them. <button id="place-even" class="link-button" type="button">Even blend</button></p>
+      <p class="field-help wheel-only">Drag a line's three handles, or type their places, 0 (bottom) to 100 (top): the bottom color is solid up to the left one, the top color from the right one, and they are mixed half and half at the middle one. All the lines share them. <button id="place-even" class="link-button" type="button">Even blend</button></p>
       <label class="driver-switch">Gradient<input id="gradient" class="switch" type="checkbox" aria-describedby="gradient-help gradient-some"></label>
       <p id="gradient-help" class="field-help">On: the colors run along every bar, as on the lines. Off: each bar is one color, from its height. Changes every layer with one of these colors, at once.</p>
       <p id="gradient-some" class="field-help"></p>
@@ -79,7 +81,7 @@
         <label id="complement-row" class="driver-switch">Add the opposite as Color 4<input id="complement" class="switch" type="checkbox"></label>
       </fieldset>
 
-      <fieldset class="driver-choice">
+      <fieldset class="driver-choice wheel-only">
         <legend class="field-label">Top of the bars</legend>
         <div id="tops" class="dials"></div>
         <div id="which" class="driver-which" role="radiogroup" aria-label="Point to change">
@@ -89,12 +91,12 @@
         <div id="dim-host"></div>
       </fieldset>
 
-      <details class="driver-fine">
+      <details id="fine-tune" class="driver-fine">
         <summary>Fine tune</summary>
         <div id="sliders"></div>
       </details>
 
-      <div class="field-pair">
+      <div class="field-pair wheel-only">
         <div class="field"><label class="field-label" for="time">Time</label><select id="time"></select></div>
         <div class="field"><label class="field-label" for="way">Way</label>
           <select id="way">
@@ -104,7 +106,7 @@
           </select></div>
       </div>
 
-      <div class="driver-buttons" role="group" aria-label="Quick moves">
+      <div class="driver-buttons wheel-only" role="group" aria-label="Quick moves">
         <button class="button" type="button" data-nudge="warmer">Warmer</button>
         <button class="button" type="button" data-nudge="cooler">Cooler</button>
         <button class="button" type="button" data-nudge="softer">Softer</button>
@@ -112,7 +114,7 @@
         <button class="button" type="button" data-nudge="surprise">Surprise me</button>
         <button id="home" class="button" type="button">Start color</button>
       </div>
-      <p class="field-help driver-help">These act at once, with the time and way above. Start color goes back to the launch's or the scene's.</p>
+      <p class="field-help driver-help wheel-only">These act at once, with the time and way above. Start color goes back to the launch's or the scene's.</p>
     </section>
 
     <section id="match" class="panel" aria-labelledby="match-title" hidden>
@@ -230,21 +232,26 @@
         </div>
         <p id="theme-id" class="field-help theme-id"></p>
       </details>
-      <div id="theme-saved-tools" class="maker-row" hidden>
-        <button id="theme-copy" class="button secondary small" type="button">Make a copy</button>
-        <button id="theme-delete" class="button secondary small danger-text" type="button">Delete</button>
+      <div id="theme-saved-tools" hidden>
+        <div class="maker-row">
+          <button id="theme-use" class="button secondary small" type="button">Set as Color 1</button>
+          <button id="theme-copy" class="button secondary small" type="button">Make a copy</button>
+          <button id="theme-delete" class="button secondary small danger-text" type="button">Delete</button>
+        </div>
+        <p id="theme-use-why" class="field-help"></p>
       </div>
     </section>
+    </div>
 
     <section id="theme-yours" class="panel" aria-labelledby="theme-tiles-title">
-      <h2 class="section-title" id="theme-tiles-title">Your themes</h2>
+      <h2 class="section-title" id="theme-tiles-title">Custom themes</h2>
+      <p id="theme-tiles-help" class="field-help" hidden>Tap one to edit it or to set it as Color 1.</p>
       <div id="theme-tiles" class="maker-tiles"></div>
       <details id="theme-start" class="driver-fine">
         <summary>Start from a copy</summary>
         <div id="theme-sources"></div>
       </details>
     </section>
-    </div>
 
     <div id="go-bar" class="driver-go" hidden>
       <button id="undo" class="button" type="button">Undo</button>

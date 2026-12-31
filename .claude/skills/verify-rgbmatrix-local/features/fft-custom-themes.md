@@ -19,9 +19,8 @@ the Music FFT program's `themes` file. Music FFT need not run.
 
 ## How to get to it (user POV)
 
-- Music FFT, Custom themes section: a link for each theme, and `Make a theme ›`.
 - FFT Library, Themes: `Make a theme ›`, and a link on each theme's card.
-- Color Driver: `A theme`, or `Save as theme` beside a color and `Open it` while the color map is on.
+- Color Driver: `A theme`; a tile under Custom themes, then `Edit`; or `Save as theme` beside a color, then `Open it`.
 - `/color-driver#<name>` opens that theme, or a copy of a built-in. With nothing running the
   page opens on `A theme`.
 

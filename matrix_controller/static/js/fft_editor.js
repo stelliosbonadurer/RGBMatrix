@@ -28,31 +28,18 @@ import {createField, h} from './ui.js';
 
 export const id = fft.id;
 
-// The custom themes file: this page only lists the saved themes, which the layers' Theme
-// choices need, and links to the Theme Maker on the Color Driver page, which changes them.
-// program.js keeps the snapshot and draws this in place of its generic editor.
-export const fileEditors = {[fftThemes.FILE_NAME]: createThemeLinks};
+// The custom themes file: the layers' Theme choices need the saved themes, which the Colors
+// page shows and changes. Here is only a note when they can't be used. program.js keeps the
+// snapshot and puts this in place of its generic editor.
+export const fileEditors = {[fftThemes.FILE_NAME]: createThemesNote};
 
-function createThemeLinks() {
-  const note = h('p', {className: 'note', hidden: true},
-    "The saved themes can't be used, so launches have none. The Color Driver page says why and can remove the file.");
-  const list = h('ul', {className: 'theme-links', 'aria-label': 'Custom themes'});
+function createThemesNote() {
+  const element = h('p', {className: 'note', hidden: true}, "The saved custom themes can't be used, so launches have none. The ",
+    h('a', {href: `${fftThemes.MAKER_PAGE}#themes`}, 'Colors page'), ' says why and can remove the file.');
   let saved = null;
-  const setSaved = document => {
-    if (document === saved) return;
-    saved = document;
-    list.replaceChildren(...(document?.themes || []).map(theme => h('li', {},
-      h('a', {href: `${fftThemes.MAKER_PAGE}#${theme.name}`}, badgeTile(theme.stops), fftThemes.displayName(theme)))));
-    list.hidden = !list.children.length;
-  };
+  const setSaved = document => { saved = document; };
   return {
-    element: h('section', {className: 'panel', 'aria-labelledby': 'custom-themes-title'},
-      h('div', {className: 'section-head'},
-        h('h2', {className: 'section-title', id: 'custom-themes-title'}, 'Custom themes'),
-        h('a', {className: 'library-link', href: `${fftThemes.MAKER_PAGE}#themes`}, 'Make a theme ›')),
-      note,
-      h('p', {className: 'field-help'}, "Themes of your own for the layers' Theme setting. A new or changed one shows from the next launch."),
-      list),
+    element,
     banner: h('div', {hidden: true}),
     selfSaving: true,
     read: () => ({document: saved, errors: {}}),
@@ -62,7 +49,7 @@ function createThemeLinks() {
     setState() {},
     setDisabled() {},
     setUnusable(error) {
-      note.hidden = !error;
+      element.hidden = !error;
     },
   };
 }
@@ -74,7 +61,6 @@ const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 let editorCounter = 0;
-const COLORS_UID = 'colors'; // in a draft's errors, beside the layers' uids
 
 // `parameters` are the program's launch options: its analyzer settings,
 // audio_source (D-050) and those in fft.ANALYZER_OPTIONS (fft-analysis-window D-001).
@@ -259,11 +245,11 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
   // ---- Display colors (ADR-0015) --------------------------------------------------
 
-  // One theme and scheme for the display. It's collapsed, and hidden when the controller has none.
+  // What the layers show of the display's colors. It's collapsed, and hidden when the controller has none.
   const colorsSummary = h('span', {className: 'summary-hint'});
   const colorsMarker = h('span', {className: 'changed-marker', title: 'Unsent change', hidden: true}, '●');
   const colorsNote = h('p', {className: 'note', hidden: true}, colorRules.UNUSED);
-  const colorsBox = h('div', {className: 'fields'});
+  const colorsError = h('p', {className: 'field-error', role: 'alert', hidden: true});
   // Quick change writes the layers' own Theme fields.
   const quick = createQuickChange({
     choices: layerType => fftThemes.themeChoices(info, layerType),
@@ -279,37 +265,17 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   const colorsRow = h('details', {className: 'panel analyzer-row colors-row', hidden: true,
     onToggle: () => refreshQuick(readDraft())},
     h('summary', {}, h('span', {className: 'summary-title'}, 'Display colors'), colorsMarker, colorsSummary),
-    h('p', {className: 'field-help'}, 'One set of colors for the layers that pick a theme from Display Colors, so they match.'),
-    colorsNote, colorsBox,
-    h('a', {className: 'library-link driver-link', href: '/color-driver'}, 'Open the Color Driver ›'),
+    h('p', {className: 'field-help'}, 'The layers with a theme from Display Colors share Colors 1 to 4, so they match. Set them under ',
+      h('a', {href: '/color-driver'}, 'Colors'), '.'),
+    colorsNote, colorsError,
     quickArea);
-  let placed = {}; // what only the Color Driver page sets, carried along
-  const colorFields = new Map(); // setting name -> its field
+  // The draft's shared colors, which the Colors page sets: here they only come from the running
+  // FFT or a scene, and go with what is sent and saved. Null when the controller has none.
+  let sharedColors = null;
 
-  function buildColors(colors) {
-    colorFields.clear();
-    placed = Object.fromEntries(colorRules.placedNames(info).map(name => [name, colors?.[name]]));
-    const fields = colors ? colorRules.colorsDescriptor(info).fields : [];
-    for (const field of fields) {
-      colorFields.set(field.name, createSetting(field, colors[field.name],
-        {onInput: edited, choices: field.choices || colorRules.plainChoices(info),
-          metadata: () => labelled(colorRules.plainMetadata(info))}));
-    }
-    colorsBox.replaceChildren(...[...colorFields.values()].map(control => control.element));
-    colorsRow.hidden = !fields.length;
-  }
-
-  // The colors as typed and their errors, by setting; null without any.
-  function readColors() {
-    if (!colorFields.size) return {colors: null, errors: {}};
-    const colors = {...placed};
-    const errors = {};
-    for (const [name, control] of colorFields) {
-      const {value, error} = control.read();
-      colors[name] = value;
-      if (error) errors[name] = error;
-    }
-    return {colors, errors};
+  function setColors(colors) {
+    sharedColors = colors ?? null;
+    colorsRow.hidden = !sharedColors;
   }
 
   // A relaunch goes on with the colors where they were steered, as an update does.
@@ -317,21 +283,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     if (!snapshot || colors?.source !== 'map') return;
     const report = await api.runtimeColors().catch(() => null);
     if (String(report?.run_id) !== String(snapshot?.run_id)) return;
-    buildColors(colorRules.withSteered(colors, baseline.colors, report));
+    setColors(colorRules.withSteered(colors, baseline.colors, report));
   }
 
   function refreshColors(draft) {
     if (!draft.colors) return;
-    const {fields} = colorRules.colorsDescriptor(info);
-    const errors = {...draft.errors.get(COLORS_UID)};
-    if (serverError?.target === 'colors') errors[serverError.key || 'theme'] = serverError.message;
-    for (const field of fields) {
-      const control = colorFields.get(field.name);
-      control.setChanged(!sameJson(baseline.colors?.[field.name], draft.colors[field.name]));
-      control.setError(errors[field.name] || null);
-      control.setHidden(!fft.isShown(field, draft.colors, fields) && !errors[field.name]);
-      control.setDisabled(busy);
-    }
+    const message = serverError?.target === 'colors' ? serverError.message : '';
+    colorsError.textContent = message;
+    colorsError.hidden = !message;
     const count = draft.layers.filter(layer => colorRules.takesPart(layer, info)).length;
     colorsNote.hidden = count > 0;
     colorsMarker.hidden = Object.keys(draft.colors).every(name => sameJson(baseline.colors?.[name], draft.colors[name]));
@@ -359,7 +318,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   }
 
   function refreshPartBadges(draft) {
-    if (!draft.colors || Object.keys(draft.errors.get(COLORS_UID)).length) return; // half typed: the last ones stay
+    if (!draft.colors) return;
     const report = String(steered?.run_id) === String(snapshot?.run_id) ? steered : null;
     const colors = colorRules.withSteered(draft.colors, baseline.colors, report);
     const stops = badgeOf(colors.theme);
@@ -483,9 +442,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       const error = fft.nameError(layer.layer_id, others);
       if (error) errors.get(layer.uid).layer_id = error;
     });
-    const {colors, errors: colorErrors} = readColors();
-    errors.set(COLORS_UID, colorErrors);
-    return {...analyzer, backend, layers, colors, errors, warnings, context};
+    return {...analyzer, backend, layers, colors: sharedColors, errors, warnings, context};
   }
 
   // What the graph and the Nyquist check use (D-049, D-069): the current run's
@@ -1442,7 +1399,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     lockNote = '';
     serverError = null;
     writeChoices();
-    buildColors(baseline.colors);
+    setColors(baseline.colors);
     buildRows(baseline.layers.map(layer => ({...layer, settings: JSON.parse(JSON.stringify(layer.settings))})));
     setOpen(openIndex >= 0 && openIndex < order.length ? order[openIndex] : null);
     refresh();
@@ -1461,7 +1418,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       if (Object.keys(result.replaced?.[index] || {}).length) stash[uid] = result.replaced[index];
       return {...layer, uid};
     });
-    buildColors(result.colors);
+    setColors(result.colors);
     buildRows(layers);
     setOpen(null);
     songMayAsk = true;
@@ -1645,7 +1602,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
   function revealServerError() {
     if (serverError?.target === 'colors') {
-      (colorFields.get(serverError.key)?.element || colorsRow).scrollIntoView({block: 'center'});
+      colorsRow.scrollIntoView({block: 'center'});
       return;
     }
     if (serverError?.target !== 'layer') return;
@@ -1776,19 +1733,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           .map(theme => ({layer_id: layerId, theme, path: fftThemes.THEME_LIST_FIELD})));
       }
     }
-    if (colorFields.size) {
+    if (sharedColors) {
       const plain = colorRules.plainChoices(info);
-      const [theme, list] = [colorFields.get('theme'), colorFields.get(fftThemes.THEME_LIST_FIELD)];
-      const [before, listed] = [theme.input.value, list.read().value];
-      theme.setChoices(plain);
-      list.setChoices(plain);
-      if (!plain.includes(before)) {
-        theme.write(themeFallback());
-        switched.push({theme: before, path: 'structure.colors.theme'});
-      }
+      const {theme, rotation_themes: listed} = sharedColors;
       const gone = listed.filter(name => !plain.includes(name));
-      if (gone.length) list.write(listed.filter(name => plain.includes(name)));
+      if (!plain.includes(theme)) switched.push({theme, path: 'structure.colors.theme'});
       switched.push(...gone.map(name => ({theme: name, path: `structure.colors.${fftThemes.THEME_LIST_FIELD}`})));
+      setColors({...sharedColors, theme: plain.includes(theme) ? theme : themeFallback(),
+        rotation_themes: listed.filter(name => plain.includes(name))});
     }
     if (loaded) refresh();
     return fftThemes.fallbackNote(switched.filter(item => item.theme), themeFallback(), themeLabel);

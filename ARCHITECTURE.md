@@ -515,7 +515,7 @@ when it is switched back on.
 <!-- BEGIN GENERATED fft-settings:look -->
 | Setting | Type and range | Default | What it changes |
 | --- | --- | --- | --- |
-| `theme` | one of the choices below | `ocean` | Color theme for this layer: it sets the bar, overflow, and peak colors. The Display Colors match other layers that use them; Display colors, above the layers, sets them. |
+| `theme` | one of the choices below | `ocean` | Color theme for this layer: it sets the bar, overflow, and peak colors. The Display Colors match other layers that use them; the Colors page sets them. |
 | `brightness` | number, 0.1-1 (page: 10-100 %) | `1` | Scales this layer's colors, peaks included. It doesn't change bar height. 100 % is the theme's own colors; the panel's LED brightness still applies on top. |
 | `rotation_enabled` | boolean | `false` | Move through several themes: the Theme above first, then the list in order, then again. A theme of the particles' own doesn't rotate. Used only when `theme` is not `display_color_1`, `display_color_2`, `display_color_3`, or `display_color_4`. |
 | `rotation_themes` | list of up to 8 different themes | `[]` | Up to 8 themes that follow, in this order. With none, the Theme stays. Used only when `rotation_enabled` is `true`. |

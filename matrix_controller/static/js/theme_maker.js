@@ -32,6 +32,11 @@ let future = [];
 let at = 0; // the list shown: 0 the main colors, then the overflow's
 let chosen = 0;
 let busy = false;
+// What the page's other part does for this one: make() shows this part, edit(name) opens a
+// saved theme here, use(theme) makes it Color 1, useState(theme) says what the button for that
+// reads and why it rests, and filed() hears that the saved themes are others.
+let host = null;
+let selected = ''; // the tile whose buttons show while the wheel steers the display
 
 const say = (text, tone) => showMessage($('message'), text, tone);
 const list = () => draft.lists[at];
@@ -103,6 +108,7 @@ function openCopy(source) {
   open(themes.copyTheme(source, saved()), false);
   drawTiles();
   $('start').open = false;
+  if (part.hidden) host.make();
   window.scrollTo(0, 0);
 }
 
@@ -214,8 +220,10 @@ const folderMemory = {isOpen: key => !closed.isOpen(key), setOpen: (key, open) =
 let folders = null;
 
 function drawTiles() {
+  const making = !part.hidden;
+  const pressed = name => (making ? (name ? origin !== null && meta.name === name : origin === null) : name !== '' && name === selected);
   const tile = (name, text, tile_) => h('button', {type: 'button', className: 'maker-tile', 'data-theme-name': name,
-    'aria-pressed': String(name ? origin !== null && meta.name === name : origin === null)}, tile_, h('span', {}, text));
+    'aria-pressed': String(pressed(name))}, tile_, h('span', {}, text));
   folders?.dispose();
   const groups = themes.groupThemes(saved());
   folders = categoryDisclosures(groups, theme => {
@@ -223,10 +231,36 @@ function drawTiles() {
     badge.style.background = themes.gradientCss(theme.stops, theme.axis);
     return tile(theme.name, themes.displayName(theme), badge);
   }, {memory: folderMemory, label: 'Your themes'});
-  const holder = origin === null ? null : themes.groupOf(groups, meta?.name);
+  const holder = making && origin !== null ? themes.groupOf(groups, meta.name) : null;
   for (const {group, mark: badge} of folders.groups) badge.hidden = group !== holder;
   $('tiles').replaceChildren(tile('', 'New', h('i', {'aria-hidden': 'true'}, '+')), folders.element);
+  $('tiles-help').hidden = making || !saved().length;
+  const chosenTile = making || !selected ? null : $('tiles').querySelector(`[data-theme-name="${selected}"]`);
+  if (chosenTile) {
+    chosenTile.after(h('div', {className: 'maker-actions', role: 'group', 'aria-label': chosenTile.textContent},
+      h('div', {className: 'maker-row'},
+        h('button', {type: 'button', className: 'button secondary small', onClick: () => host.edit(selected)}, 'Edit'),
+        h('button', {type: 'button', className: 'button secondary small', 'data-use': '',
+          onClick: () => host.use(maker.savedTheme(file.document, selected))})),
+      h('p', {className: 'field-help', 'data-use-why': ''})));
+  }
+  drawUse();
 }
+
+// The buttons that make a saved theme Color 1: the open theme's, and the selected tile's.
+export function drawUse() {
+  const draw = (button, why, name, rest = '') => {
+    const theme = button && maker.savedTheme(file?.document, name);
+    if (!theme) return;
+    const state = host.useState(theme);
+    button.textContent = state.text;
+    button.disabled = Boolean(rest) || state.disabled;
+    why.textContent = rest || state.why;
+  };
+  draw($('use'), $('use-why'), meta?.name, isOpenDirty() ? 'Save the changes to set it as Color 1.' : '');
+  draw($('tiles').querySelector('[data-use]'), $('tiles').querySelector('[data-use-why]'), selected);
+}
+const isOpenDirty = () => origin !== null && isDirty();
 
 const listName = index => (index ? `Overflow ${index}` : 'Main');
 function drawLists() {
@@ -299,6 +333,7 @@ function drawSaving() {
   $('save').disabled = busy || !usable || (origin !== null && !isDirty());
   $('saved-tools').hidden = origin === null;
   $('delete').disabled = $('copy').disabled = busy || !usable;
+  drawUse();
   $('id').textContent = origin === null ? '' : `ID, which never changes: ${meta.name}`;
 }
 
@@ -509,7 +544,18 @@ for (const [id, field] of [['name', 'display_name'], ['category', 'category'], [
 
 $('tiles').addEventListener('click', event => {
   const name = event.target.closest('.maker-tile')?.dataset.themeName;
-  if (name === undefined || busy || !maySwitch()) return;
+  if (name === undefined || busy) return;
+  if (part.hidden) {
+    if (!name) {
+      host.edit('');
+      return;
+    }
+    selected = selected === name ? '' : name;
+    drawTiles();
+    $('tiles').querySelector(`[data-theme-name="${name}"]`).focus();
+    return;
+  }
+  if (!maySwitch()) return;
   const theme = maker.savedTheme(file?.document, name);
   if (theme) openSaved(theme);
   else openNew();
@@ -530,6 +576,10 @@ function drawSources() {
     source.description ? h('span', {className: 'theme-choice-help'}, source.description) : null)), {label: 'Themes to copy'});
   $('sources').replaceChildren(sourcesDrawn.element, h('p', {className: 'field-help'}, themes.excludedNote(excluded)));
 }
+$('use').addEventListener('click', () => {
+  say('');
+  host.use(maker.savedTheme(file.document, meta.name));
+});
 $('start').addEventListener('toggle', () => {
   if ($('start').open) drawSources();
 });
@@ -545,6 +595,7 @@ function took(next) {
   $('categories').replaceChildren(...themes.categorySuggestions([...builtins, ...saved()]).map(value => h('option', {value})));
   drawTiles();
   if ($('start').open) drawSources();
+  host.filed();
 }
 
 async function working(task, failed) {
@@ -671,7 +722,21 @@ async function start(linked) {
   drawTiles();
 }
 
-let started = null; // the first load; steering the display needs none of it
+let started = null; // the first load
+
+// The page's other part shows: only the saved themes are left of this one.
+export function rest() {
+  started ||= start('');
+  drawTiles();
+}
+export function setHost(next) {
+  host = next;
+}
+// What a custom theme is called. The running FFT only knows its ID.
+export const nameOf = id => {
+  const theme = maker.savedTheme(file?.document, id);
+  return theme ? themes.displayName(theme) : id;
+};
 
 // The part is shown: it takes the wheel, and the first time opens the theme named `linked`.
 export function show(pageWheel, linked = '') {
@@ -679,6 +744,7 @@ export function show(pageWheel, linked = '') {
   wheel = pageWheel;
   wheel.take(picking);
   document.getElementById('now').textContent = '';
+  if (file) drawTiles();
   refresh();
 }
 
@@ -701,8 +767,10 @@ export async function saveColors(stops) {
   }
 }
 
-// Opens a saved theme. False: the changes to the open one were kept instead.
+// Opens a saved theme, or with no name a new one. False: the changes to the open one were
+// kept instead.
 export function openTheme(name) {
+  if (name && origin !== null && meta.name === name) return true; // with its changes
   if (!maySwitch()) return false;
   openLinked(name);
   drawTiles();

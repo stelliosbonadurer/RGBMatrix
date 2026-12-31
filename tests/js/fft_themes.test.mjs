@@ -482,3 +482,14 @@ test('RGB text accepts the three pasted forms and rejects everything else (D-026
   assert.equal(themes.colorText(pink), '255, 46, 136');
   assert.deepEqual(themes.parseColorText(themes.colorText(pink)), pink);
 });
+
+test('two themes are the same when they draw the same, whatever they are called', () => {
+  const stops = [{position: 0, color: [255, 0, 0]}, {position: 1, color: [0, 0, 255]}];
+  const turned = stops.map(({position, color}) => ({color, position}));
+  const one = theme({name: 'my_one', stops, overflow: [stops]});
+  assert.equal(themes.sameColors(one, {axis: 'height', stops: turned, overflow: [turned]}), true);
+  assert.equal(themes.sameColors({stops}, {axis: 'height', stops, overflow: []}), true);
+  assert.equal(themes.sameColors(one, {...one, axis: 'column'}), false);
+  assert.equal(themes.sameColors(one, {...one, overflow: []}), false);
+  assert.equal(themes.sameColors(one, undefined), false);
+});

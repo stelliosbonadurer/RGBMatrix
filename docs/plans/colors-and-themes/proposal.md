@@ -175,7 +175,8 @@ A theme edited by hand can still have a gray blend. The page says so and offers 
 
 - The file format stays the same: colors are stops, and hard steps are stops in pairs.
 - Music FFT's Custom themes section became links, so that no setting is in two places.
-  The page does all that section did: rename, copy, delete, overflow, category.
+  The page does all that section did: rename, copy, delete, overflow, category. On 2026-12-31 the
+  section moved to the Color Driver page (the user's wish), where a theme can be edited or set as Color 1.
 - Both parts share the page's one wheel (`color_wheel.js`). A theme has a
   darker range (light from 0.2, not 0.4), because the built-in themes start that dark.
 - A saved color keeps its exact channels until someone moves it, as the map can't hold every color.

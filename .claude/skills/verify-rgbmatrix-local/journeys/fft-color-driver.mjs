@@ -59,13 +59,92 @@ export default async function (ctx) {
     check((await running()).layers[0].settings.theme === theme, `the layer hasn't got ${theme}`);
   }
 
-  await step("the colors come from a theme until the map is switched on", async () => {
+  const field = (name) => page.locator(`#source-fields [data-name="${name}"]`);
+  // Until the running structure's colors are so.
+  async function shared(what, holds) {
+    for (let tries = 0; tries < 80; tries += 1) {
+      const now = await running().catch(() => null); // between two runs there is none
+      if (now && holds(now.colors)) return now.colors;
+      await page.waitForTimeout(100);
+    }
+    check(false, `${what}: ${JSON.stringify((await running()).colors)}`);
+  }
+  const gradientOf = (part) => page.locator(`#preview-${part}`).evaluate((one) => getComputedStyle(one).backgroundImage);
+  async function choose(name) { // Color 1's theme
+    await field("theme").locator(".theme-picker-button").click();
+    const input = field("theme").locator(`input[value="${name}"]`);
+    if (!(await input.isVisible())) await field("theme").locator("details", { has: page.locator(`input[value="${name}"]`) }).locator("summary").click();
+    await input.check();
+    await field("theme").locator(".theme-picker-button").click();
+  }
+
+  await step("Color 1 comes from a theme, which is changed at once", async () => {
     await page.goto(base + "/color-driver", { waitUntil: "networkidle" });
-    await button("Use the color map").waitFor();
-    check(await page.locator("#wheel-box.idle").isVisible() && !(await page.locator("#legend li").count()), "the wheel works without the map");
-    await button("Use the color map").click();
+    await page.locator("#driver").waitFor();
+    check(await radio("source", "theme").isChecked(), "it isn't from a theme");
+    check(await page.locator("#wheel-box.idle").isVisible() && !(await page.locator("#legend li").count()), "the wheel works for a theme");
+    check(!(await radio("top", "white").isVisible()) && !(await page.locator(".line b").first().isVisible()), "the wheel's settings show");
+    check(!(await field("rotation_themes").isVisible()), "the list shows while rotation is off");
+    const names = await field("theme").locator("input[type=radio]").evaluateAll((all) => all.map((one) => one.value));
+    check(names.includes("warm") && !names.some((name) => name.startsWith("display_")), `offers ${names}`);
+    const [first, second] = [await gradientOf("color1"), await gradientOf("color2")];
+    await choose("warm");
+    await shared("the theme", (now) => now.theme === "warm");
+    check((await gradientOf("color1")) !== first && (await gradientOf("color2")) !== second, "the lines stayed");
+    await now.filter({ hasText: "Color 1 is warm · Adjacent" }).waitFor();
+    await radio("scheme", "opposite").check();
+    await shared("the scheme", (now) => now.scheme === "opposite");
+    check((await page.locator("#previews > div:visible").count()) === 2, "not two lines for one opposite");
+    return page.locator("#driver");
+  });
+
+  await step("it rotates through a list, and a bad number is refused", async () => {
+    await field("rotation_enabled").locator("input").check();
+    await shared("the rotation", (now) => now.rotation_enabled === true);
+    await field("rotation_themes").getByRole("button", { name: "+ Add themes" }).click();
+    const box = field("rotation_themes").locator('input[value="forest"]');
+    if (!(await box.isVisible())) await field("rotation_themes").locator("summary").filter({ hasText: /^Default ?·/ }).first().click();
+    await box.check();
+    await field("rotation_themes").getByRole("button", { name: "Done" }).click();
+    await shared("the list", (now) => now.rotation_themes.join() === "forest");
+    const seconds = field("rotation_seconds").locator("input");
+    await seconds.fill("1");
+    await seconds.press("Enter");
+    check(await field("rotation_seconds").locator(".field-error").isVisible(), "no error shows");
+    await seconds.fill("45");
+    await seconds.press("Enter");
+    const after = await shared("the time", (now) => now.rotation_seconds === 45);
+    check(after.theme === "warm" && after.scheme === "opposite", JSON.stringify(after));
+    check(!(await field("rotation_seconds").locator(".field-error").isVisible()), "the error stays");
+    await page.locator("#driver").screenshot({ path: `${process.env.TMPDIR || "/tmp"}/driver_theme.png` });
+    await field("rotation_enabled").locator("input").uncheck();
+    await shared("no rotation", (now) => now.rotation_enabled === false);
+    return page.locator("#driver");
+  });
+
+  await step("a cover theme asks for Song recognition once a layer shows it", async () => {
+    await page.route("**/api/v1/song-recognition", (route) => route.fulfill({ json: { enabled: false } }));
+    ctx.answerDialogs = "dismiss";
+    await give("display_color_1");
+    await choose("album");
+    await shared("the cover", (now) => now.theme === "album");
+    for (let tries = 0; tries < 40 && !ctx.dialogs.length; tries += 1) await page.waitForTimeout(100);
+    check(ctx.dialogs.length === 1 && ctx.dialogs[0].message.startsWith("This needs song recognition"), JSON.stringify(ctx.dialogs));
+    check(await page.locator("#lines-note").isVisible() && !(await page.locator(".save-color").first().isVisible()), "a cover's colors can be saved");
+    await page.unroute("**/api/v1/song-recognition");
+    await choose("warm");
+    await shared("the theme", (now) => now.theme === "warm");
+    await radio("scheme", "neighbors").check();
+    await shared("the scheme", (now) => now.scheme === "neighbors");
+    await give("ocean");
+    return page.locator("#driver");
+  });
+
+  await step("Color 1 comes from the wheel", async () => {
+    await radio("source", "map").check();
     await page.locator("#wheel-box:not(.idle)").waitFor();
     check((await running()).colors.source === "map", "the map is off");
+    check(!(await field("theme").isVisible()), "the theme still shows");
     check(await page.locator("#unused").isVisible(), "no hint that no layer shows the colors");
     return main;
   });
@@ -405,15 +484,69 @@ export default async function (ctx) {
     return page.getByRole("main");
   });
 
-  await step("back to one color, and to the theme, which keeps the scheme", async () => {
+  await step("one color, then a theme, which keeps the scheme, and back to the steered color", async () => {
     await radio("top", "same").check();
     await radio("scheme", "tetrad").check();
+    await tap(100);
     await go.click();
-    await until("one color", (r) => r.look.top === "same" && r.look.scheme === "tetrad");
-    await button("Back to the theme").click();
-    await button("Use the color map").waitFor();
-    const shared = (await running()).colors;
-    check(shared.source === "theme" && shared.scheme === "tetrad", JSON.stringify(shared));
+    const { look } = await until("one color", (r) => r.look.top === "same" && r.look.scheme === "tetrad");
+    await radio("source", "theme").check();
+    await shared("the theme", (now) => now.source === "theme" && now.scheme === "tetrad" && now.theme === "warm");
+    await radio("source", "map").check();
+    await shared("the wheel", (now) => now.source === "map");
+    check(JSON.stringify((await colors()).look) === JSON.stringify(look), "the steered color is lost");
+    return main;
+  });
+
+  // The two themes saved from the lines above: Music FFT hasn't loaded them.
+  const tiles = page.locator("#theme-tiles");
+  const actions = tiles.locator(".maker-actions");
+  const setAs = button("Set as Color 1");
+
+  await step("a new custom theme is set as Color 1 with a restart, which keeps everything else", async () => {
+    const [, second] = (await api("/api/v1/programs/fft/files/themes")).json.document.themes;
+    const before = (await api("/api/v1/runtime")).json;
+    const { look } = await colors();
+    await tiles.locator(`[data-theme-name="${second.name}"]`).click();
+    check((await actions.locator("button").allTextContents()).join() === "Edit,Set as Color 1", await actions.textContent());
+    check((await actions.textContent()).includes("has to restart"), "it doesn't say that it restarts");
+    await actions.screenshot({ path: `${process.env.TMPDIR || "/tmp"}/driver_actions.png` });
+    ctx.answerDialogs = "dismiss";
+    await setAs.click();
+    check(ctx.dialogs.at(-1).message.startsWith("Restart Music FFT to show"), ctx.dialogs.at(-1).message);
+    check((await api("/api/v1/runtime")).json.run_id === before.run_id, "it restarted without a yes");
+    ctx.answerDialogs = "accept";
+    await setAs.click();
+    await button("This is Color 1").waitFor();
+    const after = (await api("/api/v1/runtime")).json;
+    check(after.run_id !== before.run_id, "it didn't restart");
+    const { source, theme, scheme, points } = after.structure.colors;
+    check(source === "theme" && theme === second.name && scheme === look.scheme && JSON.stringify(points) === JSON.stringify(look.points), JSON.stringify(after.structure.colors));
+    check(JSON.stringify(after.structure.layers) === JSON.stringify(before.structure.layers), "the layers changed");
+    check(await radio("source", "theme").isChecked() && (await field("theme").locator(".theme-picker-name").textContent()) === second.display_name, "the fields don't show it");
+    return page.locator("#theme-yours");
+  });
+
+  await step("a loaded one is set at once, and Edit opens it", async () => {
+    const [first] = (await api("/api/v1/programs/fft/files/themes")).json.document.themes;
+    const { run_id } = (await api("/api/v1/runtime")).json;
+    await tiles.locator(`[data-theme-name="${first.name}"]`).click();
+    check(!(await actions.textContent()).includes("restart"), "a loaded theme needs a restart");
+    await setAs.click();
+    await shared("the first theme", (now) => now.theme === first.name);
+    check((await api("/api/v1/runtime")).json.run_id === run_id, "it restarted");
+    await actions.getByRole("button", { name: "Edit" }).click();
+    await page.locator("#theme").waitFor();
+    check((await page.locator("#theme-name").inputValue()) === first.display_name, "another theme opened");
+    check(await page.locator("#theme-use").textContent() === "This is Color 1" && await page.locator("#theme-use").isDisabled(), "it isn't Color 1 here");
+    await page.locator("#theme-generate").click();
+    await page.locator("#theme-use-why").filter({ hasText: "Save the changes" }).waitFor();
+    await button("Save").click();
+    await page.locator("#theme-use:enabled").waitFor();
+    check((await page.locator("#theme-use-why").textContent()).includes("has to restart"), "a changed theme needs no restart");
+    await page.locator("#theme-use").click();
+    await page.locator("#theme-use").filter({ hasText: "This is Color 1" }).waitFor();
+    check((await api("/api/v1/runtime")).json.run_id !== run_id, "it didn't restart");
     return main;
   });
 }
