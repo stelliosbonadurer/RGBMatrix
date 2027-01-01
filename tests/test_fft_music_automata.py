@@ -421,7 +421,7 @@ class SettingsTests(unittest.TestCase):
             ("note_factions", "1"), ("faction_6_theme", "no such theme"), ("rule", "seeds"),
             ("speed", 0.0), ("life_seconds", 61), ("life_seconds", -1), ("cell_size", 2), ("note_window", "1024"),
             ("jump_db", float("nan")), ("based_on", "beat"), ("spawning", "never"),
-            ("burst_on_drums", 1), ("burst_from", 1.5), ("fill_seconds", 0), ("burst_patches", 0), ("range_window", "256"),
+            ("burst_on_drums", 1), ("burst_from", 1.5), ("fill_seconds", 0), ("burst_patches", 0), ("hit_patches", 9), ("range_window", "256"),
             ("faction_ranges", even_ranges(3)[:5]), ("faction_ranges", [[50, 250]] * 6),
             ("faction_ranges", [{"low": 250, "high": 250}] * 6),
             ("faction_ranges", [{"low": 19, "high": 250}] * 6),
@@ -732,8 +732,21 @@ class LayerTests(unittest.TestCase):
                 self.assertGreater(sizes(state)[faction], 0)
                 self.assertEqual(sum(sizes(state)), sizes(state)[faction])
 
+    def test_a_hit_gives_as_many_patches_as_set_in_its_factions_places(self) -> None:
+        for patches in (1, 6):
+            plan, state = layer(self.runtime, hit_patches=patches)
+            spawned = []
+            state.spawn = lambda *hit: spawned.append(hit)
+            self.frames(plan, level(), 0.2)
+            self.frames(plan, level(F=-20), 0.1)
+            self.assertEqual(len(spawned), patches)
+            self.assertEqual(spawned[0][0], 5)
+            self.assertLessEqual({which for which, _strength in spawned}, {4, 5, 6, 7})
+            self.assertEqual(len({strength for _which, strength in spawned}), 1)
+
     def test_a_note_of_nobody_or_of_a_faction_too_many_does_nothing(self) -> None:
-        plan, state = layer(self.runtime, factions=2, note_factions=[0, 0, 5, 3] + [1] * 8)
+        plan, state = layer(
+            self.runtime, factions=2, note_factions=[0, 0, 5, 3] + [1] * 8, hit_patches=4)
         self.frames(plan, level(), 0.2)
         self.frames(plan, level(C=-20, D=-20, **{"D#": -20}), 0.5)
         self.assertEqual(sum(sizes(state)), 0)

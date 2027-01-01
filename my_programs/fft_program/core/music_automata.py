@@ -177,6 +177,7 @@ def music_automata_settings_descriptor() -> dict[str, object]:
     by_notes = {"field": "based_on", "values": [BY_NOTES]}
     by_ranges = {"field": "based_on", "values": [BY_RANGES]}
     in_bursts = {"field": "spawning", "values": [IN_BURSTS]}
+    at_hits = {"field": "spawning", "values": [EVERY_HIT]}
     return {
         "groups": [
             {"id": "factions", "label": "Factions"},
@@ -233,10 +234,13 @@ def music_automata_settings_descriptor() -> dict[str, object]:
              "type": "choice", "choices": [EVERY_HIT, IN_BURSTS], "default": EVERY_HIT,
              "choice_labels": {EVERY_HIT: "Every hit", IN_BURSTS: "Save up and burst"},
              "choice_help": {
-                 EVERY_HIT: "each note or range that gets suddenly louder gives a patch at once.",
+                 EVERY_HIT: "each note or range that gets suddenly louder gives new cells at once.",
                  IN_BURSTS: "a faction saves up while its part of the music is loud, and lets it all out at once. Quiet parts save up little or nothing.",
              },
              "help": "When new cells come."},
+            {"name": "hit_patches", "label": "Patches per hit", "group": "spawns",
+             "type": "integer", "min": 1, "max": 8, "default": 1, "shown_when": at_hits,
+             "help": "How many patches of new cells each hit gives its faction. With several, every hit looks like a burst. Notes hit more often than ranges, so they need fewer."},
             {"name": "fill_seconds", "label": "Time to fill (s)", "group": "spawns",
              "type": "number", "min": 0.25, "max": 30.0, "default": 3.0, "shown_when": in_bursts,
              "help": "How long the loudest sound of the last minutes takes to fill a faction's bank. Quieter sound takes longer, and quiet sound empties it again."},
@@ -418,6 +422,7 @@ class MusicAutomataPresentation:
             len(self._faction_of), jump, settings["noise_floor_dbfs"],
             int(window) / sample_rate, strong_db=strong, near_db=near,
         )
+        self._hit_patches = settings["hit_patches"]
         # Only for bursts. ``drums`` is what sets off all factions, if anything does.
         self.drums = drums
         self.bank = BurstBank(
@@ -465,7 +470,7 @@ class MusicAutomataPresentation:
                 self._save_up(self.bank, levels, hits, seconds)
             else:
                 for which, strength in hits:
-                    self.spawn(which, strength)
+                    self.hit(which, strength)
         self._credit += seconds * self._speed
         steps = min(int(self._credit), MAX_STEPS_PER_FRAME)
         self._credit = min(self._credit - steps, 1.0)
@@ -493,13 +498,22 @@ class MusicAutomataPresentation:
             if full > 0.0 and (drum or ready):
                 self.burst(faction, bank.take(faction))
 
+    def hit(self, which: int, strength: float) -> None:
+        """A patch in the place of this note or range, and the others in its faction's."""
+        self.spawn(which, strength)
+        faction = self._faction_of[which]
+        if faction is not None:
+            self._scatter(faction, self._hit_patches - 1, strength)
+
     def burst(self, faction: int, full: float) -> None:
         """Patches in the places of a faction, as many as its bank was ``full``."""
+        if self._members[faction]:
+            self._scatter(faction, max(1, round(full * self._burst_patches)), 1.0)
+
+    def _scatter(self, faction: int, patches: int, strength: float) -> None:
         members = self._members[faction]
-        if not members:
-            return
-        for _ in range(max(1, round(full * self._burst_patches))):
-            self.spawn(members[int(self.board.rng.integers(len(members)))], 1.0)
+        for _ in range(patches):
+            self.spawn(members[int(self.board.rng.integers(len(members)))], strength)
 
     def spawn(self, which: int, strength: float) -> None:
         """New cells for the faction of this note or range, if it has one."""

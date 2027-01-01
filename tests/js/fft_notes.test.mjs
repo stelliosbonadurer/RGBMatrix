@@ -94,6 +94,8 @@ test('the notes show when it is based on them, and the ranges else', () => {
 });
 
 test('what belongs to bursts shows only with them', () => {
+  assert.equal(fft.isShown(field('hit_patches'), {spawning: 'bursts'}, descriptor.fields), false);
+  assert.equal(fft.isShown(field('hit_patches'), {spawning: 'hits'}, descriptor.fields), true);
   const names = ['fill_seconds', 'burst_from', 'burst_patches', 'burst_on_drums', 'burst_on_jump', 'burst_loudness'];
   const shown = spawning => names.filter(name => fft.isShown(field(name), {spawning}, descriptor.fields));
   assert.equal(field('spawning').default, 'hits');

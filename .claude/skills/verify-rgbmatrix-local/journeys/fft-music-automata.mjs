@@ -121,7 +121,9 @@ export default async function (ctx) {
     await layers.locator("summary").filter({ hasText: /^New cells/ }).click();
     const fullness = layers.getByLabel("Fullness needed (%)", { exact: true });
     check(!(await fullness.isVisible()), "its settings show without it");
+    await layers.getByLabel("Patches per hit", { exact: true }).fill("6");
     await layers.getByRole("combobox", { name: "Spawning", exact: true }).selectOption("bursts");
+    check(!(await layers.getByLabel("Patches per hit", { exact: true }).isVisible()), "what is for hits still shows");
     await fullness.fill("75");
     await layers.getByLabel("Own jump sets it off", { exact: true }).uncheck();
     check(await layers.getByLabel("Drums set off all", { exact: true }).isChecked(), "drums are off");
@@ -129,7 +131,7 @@ export default async function (ctx) {
     await layers.locator(".layer-unsent:visible").first().waitFor({ state: "hidden" });
     const found = (await api("/api/v1/runtime")).json;
     const { settings: s } = (found.structure || found).layers.find((layer) => layer.layer_type === "music-automata");
-    check(s.spawning === "bursts" && s.burst_from === 0.75 && s.burst_on_jump === false && s.burst_on_drums === true, JSON.stringify(s));
+    check(s.spawning === "bursts" && s.hit_patches === 6 && s.burst_from === 0.75 && s.burst_on_jump === false && s.burst_on_drums === true, JSON.stringify(s));
     return layers;
   });
 

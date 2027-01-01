@@ -1,6 +1,6 @@
 # 0027: Music automata can save up the music and let it out in bursts
 
-Status: Proposed 2027-01-01; built and tested on the Mac, not yet seen on the Pi
+Status: Proposed 2027-01-01; on the Pi since then (`980c3f7`)
 Source: user request of 2027-01-01; adds to [ADR-0025](0025-music-automata-factions.md) and [ADR-0026](0026-automata-frequency-ranges.md)
 
 ## Context
@@ -10,7 +10,8 @@ new cells when it is quiet, and large bursts: activity is saved up, and a drum, 
 
 ## Decision
 
-- **"Spawning" chooses between every hit, still the default, and saving up.**
+- **"Spawning" chooses between every hit, still the default, and saving up.** A hit can give up to eight patches (`hit_patches`), for the look of a burst
+  without the wait.
 - **Each faction has a bank** (`core/burst_bank.py`). It fills while the faction's notes or range are loud, and empties while they are quiet. Loud is measured against the
   loudest of the last minutes, each faction against itself, so the volume doesn't matter and high sounds count as much as bass.
   The loudness is averaged over half a second. The level of a moment filled a bank hardly ever, as a beat is only at its loudest for moments.
@@ -31,7 +32,7 @@ new cells when it is quiet, and large bursts: activity is saved up, and a drum, 
 
 ## Evidence
 
-All on the Mac, 2027-01-01.
+On the Mac, 2027-01-01, but for the last table.
 
 - **Drums**, on 32 songs of MUSDB18 with the real drum track to compare, 7 s each: the trigger finds 80 % of the kicks and snares, and 78 % of what it finds is one. The best
   setting without the split had 73 and 68 %. A jump of 6 dB finds more (89 %), and more wrong ones (74 % right).
@@ -44,4 +45,11 @@ All on the Mac, 2027-01-01.
   | Patches at once, on average | 1.2 to 2.8 | 5.7 to 10.6 |
   | Time between, on average | 0.2 to 0.6 s | 1.2 to 2.3 s |
 
-- **Cost:** three full bursts at once, 24 patches, take 0.3 ms, and a frame without a generation 5 µs. Not measured on the Pi.
+- **Cost:** three full bursts at once, 24 patches, take 0.3 ms, and a frame without a generation 5 µs, on the Mac.
+- **On the Pi**, 2027-01-01, `980c3f7`, the user's one automata layer at 16 generations a second, about 20 s each, without knowing what sounded. No error, `0x0` throttled:
+
+  | | Frames a second | Slowest frame | Analyses a second |
+  | --- | --- | --- | --- |
+  | Ranges, every hit | 132 | 17 ms | 86 |
+  | Ranges, saving up | 131 | 16 ms | 80 |
+  | Notes, saving up | 130 | 23 ms | 66 |

@@ -3739,10 +3739,26 @@
          "bursts": "Save up and burst"
         },
         "choice_help": {
-         "hits": "each note or range that gets suddenly louder gives a patch at once.",
+         "hits": "each note or range that gets suddenly louder gives new cells at once.",
          "bursts": "a faction saves up while its part of the music is loud, and lets it all out at once. Quiet parts save up little or nothing."
         },
         "help": "When new cells come."
+       },
+       {
+        "name": "hit_patches",
+        "label": "Patches per hit",
+        "group": "spawns",
+        "type": "integer",
+        "min": 1,
+        "max": 8,
+        "default": 1,
+        "shown_when": {
+         "field": "spawning",
+         "values": [
+          "hits"
+         ]
+        },
+        "help": "How many patches of new cells each hit gives its faction. With several, every hit looks like a burst. Notes hit more often than ranges, so they need fewer."
        },
        {
         "name": "fill_seconds",
