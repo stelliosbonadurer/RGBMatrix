@@ -37,7 +37,7 @@ bars. Everything else that is read from the sound, such as the beat, is in [anal
 | Column spread (max of the neighbors) | Removed 2026-12-31; the rolling average took its place |
 | Only the drums or only the held sounds (`sound_part`) | Implemented: per layer, best with a 2048 window (ADR-0024) |
 | A separately named overlap option | Dropped (fft-frequency-projection D-012) |
-| Per-bar noise floor curve and room calibration | Implemented: `floor_points`, Calibrate noise floor |
+| Per-bar noise floor curve and room calibration | Implemented: `floor_points`, Calibrate noise floor and Calibrate layer |
 
 Sections below that discuss overlap describe design options that were considered,
 not controls the program has.

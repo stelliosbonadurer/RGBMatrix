@@ -39,6 +39,8 @@ Preconditions:
 - **Help.** Help longer than about one line is behind the circled i beside its label (`About <name>`), on all three
   Evolvi Music pages. `journeys/fft-tips.mjs` opens and closes some, and looks for long help that isn't folded.
   The circled i at the top right, beside the three pages' links (`All help on this page`) opens or closes all of it.
+- **Noise floor.** `journeys/fft-noise-floor.mjs` (with `bin/rgbm-fft-standin`, in a simulated quiet room) presses `Calibrate noise floor`,
+  reads the floors back, adds layers that start with the room's floor, undoes it, and sends something while it listens.
 - **Clock layer.** `journeys/fft-clock-layer.mjs` adds one (named `clock 2`), changes its
   settings, moves it under the bars, and reads the saved scene back.
 - **Music automata layer.** `journeys/fft-music-automata.mjs` (with `bin/rgbm-fft-standin`) adds one, moves notes between

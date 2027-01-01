@@ -456,6 +456,10 @@ class SupervisorTests(unittest.TestCase):
         running = self.supervisor.start("fft")
         with self.assertRaises(RuntimeRunMismatch):
             self.supervisor.runtime_levels("bars", run_id=running.run_id + 1)
+        with self.assertRaises(RuntimeRunMismatch):
+            self.supervisor.runtime_noise(run_id=running.run_id + 1)
+        with self.assertRaises(RuntimeNotReady):  # at once, before the child connects
+            self.supervisor.runtime_noise(run_id=running.run_id)
 
     def test_runtime_levels_reaches_a_connected_child(self) -> None:
         running = self.supervisor.start("fft")
@@ -490,7 +494,8 @@ class SupervisorTests(unittest.TestCase):
                 except RuntimeNotReady:
                     time.sleep(0.01)
             self.assertEqual(result, {"layer_id": "bars", "frames": 2, "bars": [None]})
-            self.assertEqual(requests, [("levels", {"layer_id": "bars"})])
+            self.supervisor.runtime_noise(run_id=running.run_id)
+            self.assertEqual(requests, [("levels", {"layer_id": "bars"}), ("noise", {})])
         finally:
             stop.set()
             self.supervisor.stop()

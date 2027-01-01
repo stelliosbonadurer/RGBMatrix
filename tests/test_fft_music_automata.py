@@ -130,6 +130,7 @@ class _Runtime:
     def __init__(self) -> None:
         self.settings = Settings()
         self.settings.audio.max_hop_size = BLOCK
+        self.settings.audio.resolved_sample_rate = 44_100  # the page lays out bars with it
         self.settings.shadow.enabled = False
         self.settings.peak.enabled = False
         self.definition = current_bars_runtime_definition(

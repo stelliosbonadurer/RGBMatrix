@@ -420,6 +420,7 @@ class StructuralRuntimeCoordinator:
         bridge: FrameBoundaryRuntimeBridge,
         deadline_seconds: float = 4.0,
         song_finder: Any = None,
+        audio: Any = None,
     ) -> None:
         self._controller = controller
         self._active_plan = active_plan
@@ -428,6 +429,7 @@ class StructuralRuntimeCoordinator:
         self._compile_definition = compile_definition
         self._bridge = bridge
         self._song_finder = song_finder
+        self._audio = audio  # what hears the room (ADR-0030)
         self._deadline_seconds = float(deadline_seconds)
         if not self._deadline_seconds > 0:
             raise ValueError("structural deadline must be greater than zero")
@@ -576,6 +578,32 @@ class StructuralRuntimeCoordinator:
             raise RuntimeControlError("unavailable", str(exc)) from exc
         return {"layer_id": layer_id, **window}
 
+    def _noise(self) -> dict[str, object]:
+        """What the room and every active layer hear now, for calibrating them all (ADR-0030).
+
+        ``{"room": [[hz, level], ...], "layers": {layer_id: [mean or None, ...]}}``, each since
+        the last read, as with :meth:`_levels`. Layers that share a projection share its one
+        read, hidden layers are in it, and a layer without a level meter isn't.
+        """
+
+        room = getattr(self._audio, "read_room", None)
+        if not callable(room):
+            raise RuntimeControlError("unsupported", "this analyzer can't measure the room")
+        read: dict[int, list[object]] = {}
+        layers: dict[str, list[object]] = {}
+        try:
+            for layer in self._active_plan.active.layers:
+                reader = getattr(layer.analyzer, "read_levels", None)
+                if not callable(reader):
+                    continue
+                key = id(layer.analyzer)
+                if key not in read:
+                    read[key] = [None if bar is None else bar["mean"] for bar in reader()["bars"]]
+                layers[layer.layer_id] = read[key]
+            return {"room": room(), "layers": layers}
+        except RuntimeError as exc:
+            raise RuntimeControlError("unavailable", str(exc)) from exc
+
     def _song_recognition(self, payload: Any) -> dict[str, object]:
         """Take the saved switch and answer what the song finder is doing (ADR-0011).
 
@@ -615,6 +643,8 @@ class StructuralRuntimeCoordinator:
             # Read and reset one projection's meter here, off the render thread
             # (fft-frequency-projection D-016).
             return self._levels(payload)
+        if operation == "noise":
+            return self._noise()
         if operation == "song_recognition":
             return self._song_recognition(payload)
         if operation == "colors":

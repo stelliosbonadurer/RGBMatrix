@@ -35,6 +35,7 @@ what replaced it.
 | [0027](0027-automata-bursts.md) | Music automata can save up the music and let it out in bursts | Accepted 2027-01-01 |
 | [0028](0028-automata-on-the-beat.md) | The generations of Music automata can come with the beat | Accepted 2027-01-01 |
 | [0029](0029-automata-gravity.md) | Gravity can move the cells of Music automata down, like rain | Proposed 2027-01-01 |
+| [0030](0030-one-noise-floor-calibration.md) | One button measures the room and sets every layer's noise floor at once | Proposed 2027-01-01 |
 
 ## Conventions
 

@@ -119,6 +119,8 @@ MATRIX_PARAMETERS: tuple[ParameterSpec, ...] = (
 # Hann window. Capture blocks stay at 512 samples or fewer; the analysis method says whether longer
 # windows overlap or follow each other. Every choice fits the fixed 8192-point FFT.
 FFT_ANALYSIS_WINDOW_CHOICES: tuple[int, ...] = (512, 1024, 2048, 4096, 8192)
+AUDIO_SOURCES = ("usb-mic", "bluetooth")
+
 FFT_PARAMETERS: tuple[ParameterSpec, ...] = (
     *MATRIX_PARAMETERS,
     ParameterSpec(
@@ -127,7 +129,7 @@ FFT_PARAMETERS: tuple[ParameterSpec, ...] = (
         "enum",
         "usb-mic",
         "Audio input used by the FFT analyzer.",
-        choices=("usb-mic", "bluetooth"),
+        choices=AUDIO_SOURCES,
     ),
     ParameterSpec(
         "analysis_window",

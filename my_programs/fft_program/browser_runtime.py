@@ -261,6 +261,7 @@ class BrowserFftRuntime:
             capabilities=capabilities,
             compile_definition=compile_structural_definition,
             bridge=cast(Any, self._bridge),
+            audio=self.audio,
         )
         self._registry = analyzer_registry
 

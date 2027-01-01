@@ -1062,6 +1062,7 @@ class WebServiceTests(unittest.TestCase):
             [
                 "GET /api/v1/runtime",
                 "GET /api/v1/runtime/levels",
+                "GET /api/v1/runtime/noise",
                 "GET /api/v1/runtime/colors",
                 "POST /api/v1/runtime/actions",
                 "POST /api/v1/runtime/colors",

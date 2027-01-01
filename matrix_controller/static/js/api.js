@@ -77,6 +77,11 @@ export const api = {
   // D-016). Each call starts a new window; the floor graph polls it at about 4 Hz.
   runtimeLevels: (runId, layerId) =>
     request('GET', `/api/v1/runtime/levels?run_id=${encodeURIComponent(runId)}&layer_id=${encodeURIComponent(layerId)}`),
+  // What the room and every running layer hear now, each since the last call (ADR-0030).
+  runtimeNoise: runId => request('GET', `/api/v1/runtime/noise?run_id=${encodeURIComponent(runId)}`),
+  // The room's noise saved on the Pi, for each audio source; `bands` null forgets one.
+  roomNoise: () => request('GET', '/api/v1/room-noise'),
+  saveRoomNoise: (source, bands) => request('PUT', '/api/v1/room-noise', {source, bands}),
   runtimeAction: (runId, expectedRevision, action, args) =>
     request('POST', '/api/v1/runtime/actions', {run_id: runId, expected_revision: expectedRevision, action, args}),
   // The color map's points (ADR-0016): read them, or move them with one command.

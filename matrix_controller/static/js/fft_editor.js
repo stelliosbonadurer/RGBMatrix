@@ -11,6 +11,7 @@
 import {api} from './api.js';
 import {createBluetoothControls} from './fft_bluetooth_controls.js';
 import {createLayerGraph} from './fft_graph.js';
+import {createNoiseFloor} from './fft_noise_floor.js';
 import {createNotePicker} from './fft_note_picker.js';
 import {createRangePicker} from './fft_range_picker.js';
 import {createPresetControls} from './fft_preset_controls.js';
@@ -25,6 +26,7 @@ import * as colorRules from './programs/fft_colors.js';
 import * as fftLayout from './programs/fft_layout.js';
 import * as noteRules from './programs/fft_notes.js';
 import * as presetRules from './programs/fft_presets.js';
+import * as roomRules from './programs/fft_room.js';
 import * as songRules from './programs/fft_song.js';
 import * as fftThemes from './programs/fft_themes.js';
 import {createField, foldLongHelp, foldTip, h, withTip} from './ui.js';
@@ -249,6 +251,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       outputError),
     outputNote);
 
+  // ---- The room's noise (ADR-0030) --------------------------------------------
+
+  const noise = createNoiseFloor({
+    run: () => (runLive() && liveStructure ? {runId: snapshot.run_id, source: baseline.source} : null),
+    apply: applyRoom,
+    changed: () => refresh(),
+  });
+
   // ---- Quick Change, and the Mood Colors (ADR-0015) ------------------------------
 
   // The same box as on the Colors page. It's collapsed, and hidden when the controller has no Mood Colors.
@@ -387,7 +397,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     list,
     emptyNote);
 
-  const element = h('div', {className: 'fft-editor'}, presetControls.line, analyzerRow, outputPanel, colorsRow, layersPanel);
+  const element = h('div', {className: 'fft-editor'}, presetControls.line, analyzerRow, noise.element, outputPanel, colorsRow, layersPanel);
 
   // ---- Reading the draft --------------------------------------------------------
 
@@ -456,14 +466,16 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   function binContextNow() {
     const {structure} = analyzerStructure();
     const live = Boolean(liveStructure) && structure === liveStructure;
-    return fftLayout.binContext({
-      snapshotLayout: live ? liveStructure.bin_layout : null,
-      catalogLayout: catalog?.structure?.bin_layout,
-      assumedUntilLaunch: catalog?.assumed_until_launch,
-      matrixValues,
-      sourceChanged: live && analyzer.source !== baseline.source,
-    });
+    return binContextOf(live ? liveStructure.bin_layout : null, live && analyzer.source !== baseline.source);
   }
+
+  const binContextOf = (snapshotLayout, sourceChanged) => fftLayout.binContext({
+    snapshotLayout,
+    catalogLayout: catalog?.structure?.bin_layout,
+    assumedUntilLaunch: catalog?.assumed_until_launch,
+    matrixValues,
+    sourceChanged,
+  });
 
   const contextText = context => JSON.stringify([context.sampleRate, context.fftSize, context.numBars, [...context.assumed]]);
 
@@ -838,18 +850,15 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       if (section.fields.some(field => field.name === fftLayout.GRAPH_FIELDS.floorPoints)) {
         const button = h('button', {type: 'button', className: 'button secondary small',
           'aria-label': 'Calibrate this layer\'s noise floor'}, 'Calibrate layer');
-        const allButton = h('button', {type: 'button', className: 'button secondary small',
-          'aria-label': 'Calibrate every layer\'s noise floor'}, 'Calibrate all');
         const note = h('p', {className: 'field-help', role: 'status'},
           'Keep the room quiet: it listens for 10 seconds.');
         button.addEventListener('click', () => calibrateNoiseFloor(uid));
-        allButton.addEventListener('click', () => calibrateNoiseFloor(uid, {all: true}));
         // First in the Noise floor part: calibrate, then fine-tune below.
         const box = parts.get('floor')?.fieldsBox || container;
         const element = h('div', {className: 'noise-floor-calibration'},
-          h('div', {className: 'calibration-buttons'}, button, allButton), note);
+          h('div', {className: 'calibration-buttons'}, button), note);
         box.prepend(element);
-        calibrator = {element, button, allButton, note};
+        calibrator = {element, button, note};
       }
       const weighting = section.fields.find(field => field.name === fftLayout.GRAPH_FIELDS.points);
       if (weighting) {
@@ -1091,12 +1100,12 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   let meterGraph = null; // the graph showing marks or a note
   let meterTimer = 0;
   let meterInFlight = false;
-  let calibration = null; // {uid, state, remaining, message, ...}; only one at a time
+  let calibration = null; // {uid, state, remaining, message}, of one layer; only one at a time
 
   // What the meter should show now: null (nothing), or the open row with its
   // D-032 state and, when live, what to poll.
   function meterWanted(draft) {
-    if (calibration?.state === 'running' || !openUid ||
+    if (calibration?.state === 'running' || noise.listening() || !openUid ||
         document.visibilityState !== 'visible' || !runLive()) return null;
     const row = rows.get(openUid);
     const floorField = row?.fields.get(fftLayout.GRAPH_FIELDS.floor);
@@ -1190,69 +1199,40 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       !fft.samePoints(applied[names.floorPoints], draft[names.floorPoints], 'offset_db');
   }
 
-  // Rows with a Calibrate control, in page order (bars layers).
-  const calibratableUids = () => order.filter(uid => rows.get(uid)?.calibrator);
-
-  // A cancelled or failed calibration keeps naming the layers it was for.
   function stopCalibration(message, state = 'cancelled') {
     if (calibration?.state !== 'running') return;
-    calibration = {uid: calibration.uid, uids: calibration.uids, all: calibration.all, state, message};
+    calibration = {uid: calibration.uid, state, message};
   }
 
-  // One layer, or every bars layer that can be calibrated now (`all`). One
-  // 10-second listen serves them all: layers that share a projection share its
-  // level meter on the Pi, and each read starts that meter's window, so one layer
-  // per shared projection is read and its windows fit every layer in the group.
-  async function calibrateNoiseFloor(uid, {all = false} = {}) {
-    if (calibration?.state === 'running') return;
-    const draft = readDraft();
-    const wanted = all ? calibratableUids() : [uid];
-    const targets = wanted.map(id => ({uid: id, ...calibrationTarget(draft, id)}));
-    const ready = targets.filter(target => !target.error);
-    if (!ready.length) {
-      calibration = {uid, uids: wanted, all, state: 'error', message: targets[0]?.error || 'Nothing to calibrate.'};
+  // One layer, into the draft. The Noise floor box does all of them, on the Pi.
+  async function calibrateNoiseFloor(uid) {
+    if (calibration?.state === 'running' || noise.listening()) return;
+    const target = calibrationTarget(readDraft(), uid);
+    if (target.error) {
+      calibration = {uid, state: 'error', message: target.error};
       refresh();
       return;
     }
     // Calibration replaces the whole floor curve (auto-noise-floor D-006).
-    const replacing = ready.filter(floorEdited).length;
-    if (replacing && !window.confirm(all
-      ? `Replace the unsent noise floor and floor points of ${replacing} ${replacing === 1 ? 'layer' : 'layers'} with a new calibration?`
-      : 'Replace the unsent noise floor and floor points with a new calibration?')) return;
-    const groups = new Map(); // analyzer + running mapping -> {layerId, uids, windows}
-    for (const target of ready) {
-      const applied = baseline.layers.find(item => item.uid === target.uid);
-      const key = JSON.stringify([applied.analyzer_id, fft.mappingKey(applied.settings)]);
-      if (!groups.has(key)) groups.set(key, {layerId: target.layerId, uids: [], windows: []});
-      groups.get(key).uids.push(target.uid);
-    }
-    const task = {
-      uid,
-      uids: ready.map(target => target.uid),
-      all,
-      state: 'running',
-      remaining: fftLayout.NOISE_CALIBRATION_SECONDS,
-      message: '',
-      runId: ready[0].runId,
-    };
+    if (floorEdited(target) &&
+        !window.confirm('Replace the unsent noise floor and floor points with a new calibration?')) return;
+    const task = {uid, state: 'running', remaining: fftLayout.NOISE_CALIBRATION_SECONDS, message: ''};
     calibration = task;
     stopMeter();
     refresh();
-    const readAll = () => Promise.all([...groups.values()].map(group =>
-      api.runtimeLevels(task.runId, group.layerId).then(reply => ({group, reply}))));
+    const windows = [];
     try {
       // A meter request already in flight owns the current short window. Let it
-      // finish, then make one read per meter that arms a clean calibration window.
+      // finish, then make one read that arms a clean calibration window.
       while (meterInFlight && calibration === task) await sleep(25);
       if (calibration !== task) return;
-      await readAll();
+      await api.runtimeLevels(target.runId, target.layerId);
       const deadline = Date.now() + fftLayout.NOISE_CALIBRATION_SECONDS * 1000;
       while (calibration === task && Date.now() < deadline) {
         await sleep(Math.min(fftLayout.METER_POLL_MS, Math.max(0, deadline - Date.now())));
         if (calibration !== task) return;
-        for (const {group, reply} of await readAll()) {
-          if (reply?.frames > 0 && Array.isArray(reply.bars)) group.windows.push(reply.bars);
-        }
+        const reply = await api.runtimeLevels(target.runId, target.layerId);
+        if (reply?.frames > 0 && Array.isArray(reply.bars)) windows.push(reply.bars);
         const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
         if (remaining !== task.remaining) {
           task.remaining = remaining;
@@ -1260,46 +1240,102 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         }
       }
       if (calibration !== task) return;
-      const results = new Map(); // uid -> {state, message}
-      for (const target of targets.filter(item => item.error)) results.set(target.uid, {state: 'error', message: target.error});
-      const now = readDraft();
-      const context = binContextNow();
-      const names = fftLayout.GRAPH_FIELDS;
-      for (const group of groups.values()) {
-        for (const id of group.uids) {
-          const before = ready.find(item => item.uid === id);
-          const current = calibrationTarget(now, id);
-          if (current.error || String(current.runId) !== String(task.runId) || current.layerId !== before.layerId) {
-            results.set(id, {state: 'error', message: `Calibration failed: ${current.error || 'the running layer changed during calibration.'}`});
-            continue;
-          }
-          const settings = current.layer.settings;
-          const layout = fftLayout.projectionLayout(
-            settings.min_freq, settings.max_freq, settings.weight_points,
-            context.sampleRate, context.fftSize, context.numBars, settings.frequency_scale);
-          const fit = layout ? fftLayout.calibratedFloorCurve(group.windows, layout.positions) : null;
-          if (!fit) {
-            results.set(id, {state: 'error', message: `Calibration failed: ${layout ? 'no audio level readings were received.' : 'the layer\'s bars could not be laid out.'}`});
-            continue;
-          }
-          current.row.fields.get(names.floor).write(fit.base);
-          current.row.pointLists.get(names.floorPoints)?.write(fit.points);
-          const notes = [
-            `Calibrated an editable floor curve from ${fit.samples} samples. ` +
-              `Added ${fftLayout.NOISE_CALIBRATION_MARGIN_DB} dB headroom. Review the curve, then Send to apply.`,
-          ];
-          if (fit.clamped) notes.push('Some floor points were set higher than measured to stay inside the offset limits.');
-          if (fit.unstable) notes.push('Background changed significantly during calibration. Try again while the room is quiet.');
-          results.set(id, {state: fit.unstable ? 'warning' : 'complete', message: notes.join(' ')});
-        }
+      const current = calibrationTarget(readDraft(), uid);
+      if (current.error || String(current.runId) !== String(target.runId) || current.layerId !== target.layerId) {
+        throw new Error(current.error || 'the running layer changed during calibration.');
       }
-      calibration = {uid, uids: wanted, all, state: 'done', results};
+      const {settings} = current.layer;
+      const context = binContextNow();
+      const layout = fftLayout.projectionLayout(
+        settings.min_freq, settings.max_freq, settings.weight_points,
+        context.sampleRate, context.fftSize, context.numBars, settings.frequency_scale);
+      const fit = layout ? fftLayout.calibratedFloorCurve(windows, layout.positions) : null;
+      if (!fit) throw new Error(layout ? 'no audio level readings were received.' : 'the layer\'s bars could not be laid out.');
+      writeFloor(uid, {[fftLayout.GRAPH_FIELDS.floor]: fit.base, [fftLayout.GRAPH_FIELDS.floorPoints]: fit.points});
+      const notes = [
+        `Calibrated an editable floor curve from ${fit.samples} samples. ` +
+          `Added ${fftLayout.NOISE_CALIBRATION_MARGIN_DB} dB headroom. Review the curve, then Send to apply.`,
+      ];
+      if (fit.clamped) notes.push('Some floor points were set higher than measured to stay inside the offset limits.');
+      if (fit.unstable) notes.push('Background changed significantly during calibration. Try again while the room is quiet.');
+      calibration = {uid, state: fit.unstable ? 'warning' : 'complete', message: notes.join(' ')};
       edited();
     } catch (error) {
       if (calibration !== task) return;
       stopCalibration(`Calibration failed: ${error?.message || 'no answer'}`, 'error');
       refresh();
     }
+  }
+
+  // ---- Every floor from one reading of the room (ADR-0030) ------------------------
+
+  const FLOOR_FIELDS = [fftLayout.GRAPH_FIELDS.floor, fftLayout.GRAPH_FIELDS.floorPoints];
+  const floorOf = settings => Object.fromEntries(
+    FLOOR_FIELDS.filter(name => hasOwn(settings, name)).map(name => [name, settings[name]]));
+
+  function writeFloor(uid, floor) {
+    const row = rows.get(uid);
+    row.fields.get(fftLayout.GRAPH_FIELDS.floor)?.write(floor[fftLayout.GRAPH_FIELDS.floor]);
+    const points = floor[fftLayout.GRAPH_FIELDS.floorPoints];
+    if (points) row.pointLists.get(fftLayout.GRAPH_FIELDS.floorPoints)?.write(points);
+  }
+
+  // What the Pi runs, with other floors, and nothing of the draft. The rows stay as they are.
+  async function sendFloors(floors) {
+    const byId = new Map(baseline.layers.filter(layer => floors.has(layer.uid))
+      .map(layer => [layer.layer_id, floors.get(layer.uid)]));
+    const document = fft.structureDocument(liveStructure.output_backend, liveStructure.layers.map(layer =>
+      ({...layer, settings: {...layer.settings, ...byId.get(layer.layer_id)}})), liveStructure.colors);
+    let reply;
+    try {
+      reply = await api.runtimeAction(snapshot.run_id, snapshot.revision, 'structure.set', document);
+    } catch (error) {
+      throw error.status === 409 ? new Error(fft.STALE_MESSAGE) : error;
+    }
+    snapshot = {run_id: reply.run_id, revision: reply.revision};
+    liveStructure = reply.structure;
+    setInfo(reply.structure, true);
+    baseline = {...baseline, layers: baseline.layers.map(layer =>
+      ({...layer, settings: {...layer.settings, ...floors.get(layer.uid)}}))};
+  }
+
+  // The Noise floor box: the running layers' floors from what each heard. Here a layer that
+  // isn't sent yet, or hears something else than the one that runs, gets one from the room.
+  async function applyRoom(readings, bands) {
+    const running = binContextOf(liveStructure.bin_layout, false);
+    const floors = new Map();
+    const missed = [];
+    let unstable = false;
+    for (const layer of baseline.layers) {
+      const descriptor = descriptorOf(layer.layer_type);
+      const fit = roomRules.measuredFloor(readings, layer, descriptor, running);
+      if (fit) {
+        floors.set(layer.uid, fit.floor);
+        unstable ||= fit.unstable;
+      } else if (roomRules.floorKind(descriptor, layer.settings)) missed.push(layer.layer_id);
+    }
+    const before = new Map(baseline.layers.filter(layer => floors.has(layer.uid))
+      .map(layer => [layer.uid, floorOf(layer.settings)]));
+    if (floors.size) await sendFloors(floors);
+    const draft = readDraft();
+    const drawn = new Map(); // what each row had
+    for (const layer of draft.layers) {
+      const applied = baseline.layers.find(item => item.uid === layer.uid);
+      const floor = applied && roomRules.hearsTheSame(applied.settings, layer.settings) ? floors.get(layer.uid)
+        : roomRules.estimatedFloor(bands, layer, descriptorOf(layer.layer_type), draft.context, analyzer);
+      if (!floor) continue;
+      drawn.set(layer.uid, floorOf(layer.settings));
+      writeFloor(layer.uid, floor);
+    }
+    return {
+      changed: floors.size,
+      missed,
+      unstable,
+      async undo() {
+        if (before.size) await sendFloors(before);
+        for (const [uid, floor] of drawn) if (rows.has(uid)) writeFloor(uid, floor);
+      },
+    };
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -1348,7 +1384,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const descriptor = descriptorOf(layerType);
     if (!descriptor || order.length >= fft.maxLayers(info)) return;
     const names = readDraft().layers.map(layer => layer.layer_id);
-    const {settings, replaced} = fft.lockLayer(fft.defaultSettings(descriptor), descriptor, backend);
+    const settingsOfType = fft.defaultSettings(descriptor);
+    // It starts with the floor for this room, when one was measured (ADR-0030).
+    const floor = roomRules.estimatedFloor(noise.bands(analyzer.source), {settings: settingsOfType}, descriptor, binContextNow(), analyzer);
+    const {settings, replaced} = fft.lockLayer({...settingsOfType, ...floor}, descriptor, backend);
     insertLayer({
       layer_id: fft.freeName(layerType, names),
       layer_type: layerType,
@@ -1484,6 +1523,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
   // `live`: the structure is a running FFT's (a snapshot), not the catalog.
   function setBaselineFrom(structure, live) {
+    noise.forget();
     setInfo(structure, live);
     const reconciled = presetRules.reconcile(
       {backend: structure.output_backend, layers: structure.layers, colors: structure.colors}, structure);
@@ -1905,6 +1945,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       {edited: songMayAsk});
     songMayAsk = false;
     refreshAnalyzer();
+    noise.refresh();
     refreshPartBadges(draft);
     refreshColors(draft);
     refreshQuick(draft);
@@ -2030,23 +2071,16 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         }
       }
       if (row.calibrator) {
-        // This row's part of the current or last calibration, if any.
-        const mine = calibration?.uids?.includes(layer.uid) ? calibration : null;
-        const result = mine?.results?.get(layer.uid) || (mine && !mine.results ? mine : null);
+        // The current or last calibration, if it was this row's.
+        const mine = calibration?.uid === layer.uid ? calibration : null;
         const running = mine?.state === 'running';
         const target = calibrationTarget(draft, layer.uid);
-        const anyReady = calibratableUids().some(id => !calibrationTarget(draft, id).error);
-        row.calibrator.button.textContent = running && !mine.all ? `${mine.remaining} s left` : 'Calibrate layer';
-        row.calibrator.allButton.textContent = running && mine.all ? `${mine.remaining} s left` : 'Calibrate all';
-        row.calibrator.button.disabled = busy || calibration?.state === 'running' || Boolean(target.error);
-        row.calibrator.allButton.disabled = busy || calibration?.state === 'running' || !anyReady;
-        row.calibrator.allButton.hidden = calibratableUids().length < 2;
-        const text = running ? '' : result?.message;
-        row.calibrator.note.textContent = text || target.error ||
-          (mine?.all && running ? 'Keep the room quiet: every layer listens for 10 seconds.'
-            : 'Keep the room quiet: it listens for 10 seconds.');
-        row.calibrator.note.classList.toggle('field-error', !running && result?.state === 'error');
-        row.calibrator.note.classList.toggle('field-warning', !running && result?.state === 'warning');
+        row.calibrator.button.textContent = running ? `${mine.remaining} s left` : 'Calibrate layer';
+        row.calibrator.button.disabled = busy || calibration?.state === 'running' || noise.listening() || Boolean(target.error);
+        row.calibrator.note.textContent = (!running && mine?.message) || target.error ||
+          'Keep the room quiet: it listens for 10 seconds.';
+        row.calibrator.note.classList.toggle('field-error', mine?.state === 'error');
+        row.calibrator.note.classList.toggle('field-warning', mine?.state === 'warning');
       }
       row.saver.refresh({valid: Object.keys(errors).length === 0 && !rowMessage, draft});
     });
@@ -2064,6 +2098,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       lastStatus = status;
       const listing = presetControls.load(); // the preset list, alongside the catalog; never throws
       song.load();
+      noise.load();
       bluetooth.load(); // once on page open (D-065); redraws the analyzer row when it answers
       catalog = await api.fftCatalog();
       setInfo(catalog.structure, false);
@@ -2108,7 +2143,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       }
       // A run starting or stopping changes what the graph assumes (D-069).
       if (loaded && contextText(binContextNow()) !== contextKey) refresh();
-      else refreshAnalyzer();
+      else {
+        refreshAnalyzer();
+        noise.refresh();
+      }
       maybeLoadSnapshot(status);
       // A run that stopped or changed ends the meter (D-016).
       if (loaded) updateMeter();
@@ -2163,6 +2201,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         stopCalibration('Calibration cancelled.');
       }
       busy = next;
+      noise.setBusy(next);
       refresh();
       if (!busy && revealPending) {
         revealPending = false;

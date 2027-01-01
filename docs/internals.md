@@ -281,23 +281,33 @@ layer's startup range is zoom preset 0, 100–6300 Hz (`zoom_mode=True`; presets
 100–6300, 80–1950, and 60–14000 Hz). Zoom presets are startup configuration only;
 nothing cycles them at runtime.
 
-### Noise-floor calibration (page only)
+### Noise-floor calibration
 
-**Calibrate layer** and **Calibrate all** (Noise floor section of a bars layer) listen
-for `NOISE_CALIBRATION_SECONDS` (10 s) through the `levels` meter and write an
-**unsent draft**; Send stays the only runtime action (auto-noise-floor D-001). The
-pure estimator is `calibratedFloorCurve` in `static/js/programs/fft_layout.js`: per
+The pure estimator is `calibratedFloorCurve` in `static/js/programs/fft_layout.js`: per
 displayed bar, the 90th percentile of its window means plus
 `NOISE_CALIBRATION_MARGIN_DB` (5 dB, D-011), clamped to the floor axis; empty bars are
 interpolated and narrow dips lifted; then a greedy fit of at most 16 floor points
 (within 1 dB under, 1.5 dB over) and a base at the targets' median (D-004–D-007). It
-reads raw pre-floor levels (D-002), needs an exact running-layer mapping, and warns
-when the background was unstable. Layers that share a projection share one meter, so
-Calibrate all reads one layer per group (D-009). Because several new floor
-projections can make the next `structure.set` slow, that action alone gets the 5 s
-transport timeout and 4 s transaction deadline (D-010). The thresholds are estimates. With the Pi's
+reads raw pre-floor levels (D-002). The thresholds are estimates. With the Pi's
 microphone in one quiet room, 2 % of the peak readings were over the calibrated curve
-([measurement](benchmarks/pi-check-results.md#drums-and-held-sounds)).
+([measurement](benchmarks/pi-check-results.md#drums-and-held-sounds)). Two buttons use it,
+each for `NOISE_CALIBRATION_SECONDS` (10 s):
+
+- **Calibrate noise floor**, a box of its own on the Layers page
+  ([ADR-0030](decisions/0030-one-noise-floor-calibration.md); `static/js/fft_noise_floor.js`, rules in
+  `static/js/programs/fft_room.js`), does all running layers, hidden ones too, and sends their floors at once. It polls
+  `GET /api/v1/runtime/noise`, which reads each projection's meter once, however many layers
+  share it, and the room's level in 60 bands of its own (`AudioProcessor.read_room`), a `band_energy` projection
+  made at the first read and idle 2 s after the last. Then it sends one `structure.set` made from
+  the running snapshot with only the floors changed, so the draft's other changes stay unsent,
+  and saves the room (`matrix_controller/room_noise.py`). Frequency bars get a curve; notes layers and Music automata
+  one number, from the loudest of what they hear. `addLayer` gives a new layer
+  the floor that `estimatedFloor` works out from the saved room. A background that changed meanwhile gives a warning, as with Calibrate layer.
+- **Calibrate layer**, in a bars layer's Noise floor section, reads the `levels` meter and writes an
+  **unsent draft** to fine-tune (auto-noise-floor D-001). It needs an exact running-layer mapping.
+
+Because several new floor projections can make the next `structure.set` slow, that action
+alone gets the 5 s transport timeout and 4 s transaction deadline (D-010).
 
 ## Layers, projections, and structure changes
 

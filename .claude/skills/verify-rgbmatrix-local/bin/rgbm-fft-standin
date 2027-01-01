@@ -10,7 +10,8 @@ real one does; its parameters are left aside. It starts, drives, and stops its o
 an empty store; the evidence goes under artifacts/ like any other run's.
 
 The sound is noise, quiet and loud in turn. A journey that says ``sound: drums`` gets a kick and a
-hi-hat at 120 BPM instead, through the capture's own callback and in real time, for the beat.
+hi-hat at 120 BPM instead, through the capture's own callback and in real time, for the beat. One
+that says ``sound: room`` gets steady quiet noise, with more bass than treble, as a room has.
 """
 
 import json
@@ -43,6 +44,7 @@ from matrix_controller.pairing import PairingManager  # noqa: E402
 from matrix_controller.moods import MoodStore  # noqa: E402
 from matrix_controller.presets import PresetStore  # noqa: E402
 from matrix_controller.program_files import ProgramFileStore  # noqa: E402
+from matrix_controller.room_noise import RoomNoiseStore  # noqa: E402
 from matrix_controller.registry import build_default_registry  # noqa: E402
 from matrix_controller.runtime_transport import FrameBoundaryRuntimeBridge, RuntimeUnavailable  # noqa: E402
 from matrix_controller.web_service import build_handler, validate_launch_structure, validate_mood_colors  # noqa: E402
@@ -56,9 +58,9 @@ from structural_control import PreparedStructuralPlan, StructuralRuntimeCoordina
 class Standin:
     """The FFT and, for the web service, the supervisor that runs it."""
 
-    def __init__(self, files: ProgramFileStore, drums: bool = False) -> None:
+    def __init__(self, files: ProgramFileStore, drums: bool = False, room: bool = False) -> None:
         self.files = files
-        self.drums = drums
+        self.drums, self.room = drums, room
         self.builtins = dict(theme_registry._THEME_REGISTRY)
         self.run_id = 0
         self.running = True
@@ -85,7 +87,7 @@ class Standin:
             self.coordinator = StructuralRuntimeCoordinator(
                 controller=FftRuntimeController(run_id=str(self.run_id)), active_plan=self.active,
                 initial_definition=runtime.document(layers, **extra), capabilities=runtime.capabilities,
-                compile_definition=self.compile, bridge=FrameBoundaryRuntimeBridge())
+                compile_definition=self.compile, bridge=FrameBoundaryRuntimeBridge(), audio=runtime.processor)
         return SimpleNamespace(visualization_id="fft", parameters=self.parameters, pid=0, run_id=self.run_id)
 
     def compile(self, definition) -> PreparedStructuralPlan:
@@ -106,10 +108,10 @@ class Standin:
         dull = np.exp(-np.fft.rfftfreq(512, 1 / 44100) / 2000)
         began, blocks = time.monotonic(), 0
         while not self.done.wait(1 / 60):
-            if self.drums:
+            if self.drums or self.room:
                 with self.lock:
                     self.coordinator.process_pending()
-                    blocks = self.play_drums(blocks, time.monotonic() - began)
+                    blocks = self.play(blocks, time.monotonic() - began)
                     self.active.begin_frame().prepare_frame()
                 continue
             sound = random.standard_normal(512) * 0.1
@@ -120,7 +122,7 @@ class Standin:
                 self.runtime.feed(sound)
                 self.active.begin_frame().prepare_frame()
 
-    def play_drums(self, blocks: int, seconds: float) -> int:
+    def play(self, blocks: int, seconds: float) -> int:
         """Every block that is due by now, as the microphone would bring them."""
         owner = self.runtime.processor
         size = owner.audio_settings.callback_size
@@ -129,7 +131,11 @@ class Standin:
             beat, half = t % 0.5, t % 0.25
             kick = 0.3 * np.sin(2 * np.pi * (50 * beat + 3 * (1 - np.exp(-25 * beat)))) * np.exp(-9 * beat)
             hat = 0.04 * np.random.default_rng(blocks).standard_normal(size) * np.exp(-60 * half)
-            owner._audio_callback((kick + hat).astype(np.float32).reshape(-1, 1), size, None, None)
+            sound = kick + hat
+            if self.room:  # each sample partly the last ones, which takes treble away
+                noise = np.random.default_rng(blocks).standard_normal(size + 15) * 0.0005
+                sound = np.convolve(noise, 0.7 ** np.arange(16), "valid")
+            owner._audio_callback(sound.astype(np.float32).reshape(-1, 1), size, None, None)
             owner._process_latest_samples_once()
             blocks += 1
         return blocks
@@ -157,6 +163,12 @@ class Standin:
     def runtime_colors(self, command=None, *, run_id=None):
         return self.ask("colors", {"command": command}, run_id)
 
+    def runtime_levels(self, layer_id, *, run_id=None):
+        return self.ask("levels", {"layer_id": layer_id}, run_id)
+
+    def runtime_noise(self, *, run_id=None):
+        return self.ask("noise", {}, run_id)
+
 
 def main() -> int:
     if len(sys.argv) != 4 or sys.argv[2] != "--name":
@@ -166,11 +178,13 @@ def main() -> int:
     evidence = SKILL / "artifacts" / run_id
     with tempfile.TemporaryDirectory() as home:
         files = ProgramFileStore(build_default_registry(), Path(home) / "files")
-        standin = Standin(files, drums="sound: drums" in Path(sys.argv[1]).read_text(encoding="utf-8"))
+        journey = Path(sys.argv[1]).read_text(encoding="utf-8")
+        standin = Standin(files, drums="sound: drums" in journey, room="sound: room" in journey)
         server = ThreadingHTTPServer(("127.0.0.1", 0), build_handler(
             standin, api_token=None, pairing_manager=PairingManager("000000"), require_pairing=False,
             preset_store=PresetStore(Path(home) / "presets.json", validate_structure=validate_launch_structure),
-            program_files=files, moods=MoodStore(Path(home) / "moods.json", validate_colors=validate_mood_colors)))
+            program_files=files, moods=MoodStore(Path(home) / "moods.json", validate_colors=validate_mood_colors),
+            room_noise=RoomNoiseStore(Path(home) / "room-noise.json")))
         run_root = Path(home) / "runs" / run_id
         run_root.mkdir(parents=True)
         evidence.mkdir(parents=True)

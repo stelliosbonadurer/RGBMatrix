@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from collections import deque
 import math
 import numpy as np  # type: ignore
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import threading
 import time
 from typing import Any, Optional
@@ -18,6 +18,7 @@ from config.settings import AudioSettings, FrequencySettings, SensitivitySetting
 from core.analysis_plan import (
     AGGREGATION_BAND_ENERGY,
     AGGREGATION_MEAN,
+    FREQUENCY_SCALE_DEFAULT,
     StandardAnalysisCandidate,
     StandardAnalysisPlan,
     compile_standard_analysis_plan,
@@ -34,6 +35,10 @@ from core.sound_parts import SoundParts
 # float32 arrives scaled; int32 is the Bluetooth loopback's S32LE (see
 # core/audio_source.py), scaled by 2**-31 as PortAudio's own conversion does.
 _CAPTURE_SCALES = {"float32": None, "int32": 1.0 / 2_147_483_648}
+
+# What the room's noise is measured over (ADR-0030): about six bands to an octave.
+ROOM_HZ = (20.0, 20_000.0)
+ROOM_BANDS = 60
 
 
 def _capture_scale(capture_dtype: str) -> Optional[float]:
@@ -218,7 +223,6 @@ class _WorkerAnalysisState:
     signals: Optional[_WorkerSignalsState] = None
     # Set for a window per frequency, which replaces the one-window transform.
     frequency_windows: Optional[FrequencyWindows] = None
-    band_energy: bool = False  # whether any projection needs its energy spectrum
     # Analyses of layers' own, shortest window first.
     layer_analyses: tuple[_WorkerLayerAnalysis, ...] = ()
 
@@ -449,6 +453,8 @@ class AudioProcessor:
         self.beats: Optional[BeatTracker] = None
         # What tells drums from held sounds, made at the first need (ADR-0024).
         self._parts: Optional[SoundParts] = None
+        # The whole range's level, for measuring the room (ADR-0030); made at the first read.
+        self._room: Optional[AudioProjection] = None
         self._parts_spectrum: Optional[np.ndarray] = None
         if (
             audio_settings.analysis_method == "per_frequency"
@@ -758,10 +764,6 @@ class AudioProcessor:
             projections=tuple(projections),
             signals=signals,
             frequency_windows=self._frequency_windows,
-            band_energy=any(
-                projection.plan.aggregation == AGGREGATION_BAND_ENERGY
-                for projection in projections
-            ),
             layer_analyses=tuple(
                 _WorkerLayerAnalysis(
                     self._layer_runner(analysis),
@@ -1075,8 +1077,12 @@ class AudioProcessor:
             else:
                 spectra = None
             if state.frequency_windows is not None:
+                band_energy = any(
+                    projection.plan.aggregation == AGGREGATION_BAND_ENERGY
+                    for projection, _destination in claimed
+                )
                 spectrum, energy = state.frequency_windows.analyze(
-                    samples, state.band_energy, spectra
+                    samples, band_energy, spectra
                 )
                 self._project_all(spectrum, energy, claimed, signals, signals_slot, generation)
             elif spectra is not None:
@@ -1271,6 +1277,32 @@ class AudioProcessor:
         bar, and starts a new window. The read arms the meter for ``ARM_SECONDS``.
         """
         return self._read_levels(self._primary_projection_token)
+
+    def read_room(self) -> list[list[float]]:
+        """The room's level across the whole range: ``[hz, decibels in 1 Hz]`` for each band.
+
+        Control listener thread only, as :meth:`read_levels`, whose meter and window it uses.
+        The level in a band of some width is that much energy times the width. So it is the
+        same whatever the analysis window, and a layer's own can be worked out from it. A
+        band without a reading, or too narrow to hold an FFT bin, is left out.
+        """
+        if self._room is None:
+            self._room = self.create_projection(replace(
+                self.analysis_candidate,
+                min_freq=ROOM_HZ[0], max_freq=min(ROOM_HZ[1], self.sample_rate / 2.0),
+                num_bins=ROOM_BANDS, aggregation=AGGREGATION_BAND_ENERGY,
+                frequency_scale=FREQUENCY_SCALE_DEFAULT, bands=(),
+            ), idle=True)
+        plan = self._projection_record(self._room._token).plan
+        if plan is None:
+            raise RuntimeError("Call setup() before reading levels")
+        bin_hz = self.sample_rate / plan.fft_size
+        return [
+            [round(float(indices.mean()) * bin_hz, 1),
+             round(level["mean"] - 10.0 * math.log10(len(indices) * bin_hz), 1)]
+            for indices, level in zip(plan.bin_indices, self._room.read_levels()["bars"])
+            if level is not None
+        ]
 
     def _read_levels(self, token: object) -> dict:
         record = self._projection_record(token)

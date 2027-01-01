@@ -301,6 +301,7 @@ Paired live-control endpoints are also authenticated:
 ```text
 GET  /api/v1/runtime
 GET  /api/v1/runtime/levels?run_id=…&layer_id=…
+GET  /api/v1/runtime/noise?run_id=…
 GET  /api/v1/runtime/colors
 POST /api/v1/runtime/colors
 POST /api/v1/runtime/actions
@@ -334,6 +335,11 @@ otherwise). `supervisor.runtime_levels()` refuses at once with `not_ready` (503)
 while the child hasn't connected, like `runtime_stats()`; an unknown layer is
 `invalid_value` (400, `path: layer_id`). The FFT page polls it every 250 ms only
 while a layer's floor graph is open, the run is live, and the page is visible.
+
+`GET /api/v1/runtime/noise` ([ADR-0030](../decisions/0030-one-noise-floor-calibration.md)) returns what
+the room and every layer hear now: `{room: [[hz, dB in 1 Hz], …], layers: {layer_id: [mean | null, …]}}`, with the same
+pre-floor means as the route above, and hidden layers too. It arms the meters for 2 s as well, so the first read after
+a pause has nothing. `run_id` is required. The Layers page polls it every 250 ms while it calibrates.
 
 `/api/v1/runtime/colors` ([ADR-0016](../decisions/0016-color-map-steering.md)) reads where
 the color map's colors are (GET), or steers them with one command (POST `{run_id, command}`)
@@ -536,6 +542,20 @@ PUT /api/v1/moods   {expected_revision, moods}  -> the same document
 - Storage: `$RGBMATRIX_STATE_DIR/fft-moods.json` (`--mood-file`), `{version: 1, revision, moods}`, mode 0600,
   replaced atomically. A file that can't be used answers 503 `mood_store_unavailable` and is
   never rewritten; fix or move it by hand.
+
+### Room noise
+
+The noise of the room, as the last "Calibrate noise floor" heard it, for each audio source
+([ADR-0030](../decisions/0030-one-noise-floor-calibration.md)). Layers added later start with a floor made from it.
+
+```text
+GET /api/v1/room-noise                     -> {rooms: {usb-mic: {bands: [[hz, dB in 1 Hz], …], measured_at}}}
+PUT /api/v1/room-noise   {source, bands}   -> the same document; bands null forgets that room
+```
+
+- Both need control access. The last `PUT` wins; there is no revision.
+- Storage: `$RGBMATRIX_STATE_DIR/fft-room-noise.json` (`--room-noise-file`), mode 0600, replaced atomically.
+  A file that can't be used counts as none, and the next calibration replaces it. Levels only; no sound is saved.
 
 ### Program config files
 

@@ -46,12 +46,14 @@ STATS_OPERATION = "stats"
 # D-016). Each read starts a new window in the child.
 LEVELS_OPERATION = "levels"
 LEVELS_TIMEOUT_SECONDS = 0.5
+# The room's level and every layer's, in one reading (ADR-0030).
+NOISE_OPERATION = "noise"
 # The saved Song recognition switch, given to a running FFT (ADR-0011).
 SONG_RECOGNITION_OPERATION = "song_recognition"
 # Steers a running FFT's color map, or only reads where its points are (ADR-0016).
 COLORS_OPERATION = "colors"
 # A whole FFT structure can compile up to 16 distinct projection plans before
-# the child replies. Calibrate all commonly makes those projections distinct by
+# the child replies. Calibrate noise floor commonly makes those projections distinct by
 # giving every layer its own floor curve, so it needs more than the generic 1 s
 # runtime budget on the Pi. Keep the exception semantic and bounded; other runtime
 # actions still use the normal fast-failure timeout.
@@ -418,6 +420,23 @@ class VisualizationSupervisor:
                 {"layer_id": layer_id},
                 run_id=run_id,
                 timeout=LEVELS_TIMEOUT_SECONDS if timeout is None else timeout,
+            )
+
+    def runtime_noise(self, *, run_id: int | str | None = None) -> Any:
+        """Request what the room and every layer hear now, for calibrating (ADR-0030).
+
+        Raises :class:`RuntimeNotReady` at once while the child hasn't connected, like
+        :meth:`runtime_levels`: the page polls this too.
+        """
+
+        with self._lock:
+            self._reconcile_locked()
+            self._require_runtime_run_locked(run_id)
+            runtime_control = self._runtime_control
+            if runtime_control is None or not runtime_control.ready():
+                raise RuntimeNotReady("visualization runtime control is not ready")
+            return self._runtime_request(
+                NOISE_OPERATION, {}, run_id=run_id, timeout=LEVELS_TIMEOUT_SECONDS,
             )
 
     def runtime_song_recognition(

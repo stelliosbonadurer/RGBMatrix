@@ -51,6 +51,7 @@ from .matrix_settings import (
 from .pairing import PairingError, PairingManager
 from .program_files import DEFAULT_PROGRAM_FILES_DIRECTORY, ProgramFileError, ProgramFileStore
 from .moods import DEFAULT_MOOD_FILE, MoodError, MoodStore
+from .room_noise import DEFAULT_ROOM_NOISE_FILE, RoomNoiseStore
 from .presets import DEFAULT_PRESET_FILE, PresetError, PresetStore
 from .registry import Registry, build_default_registry
 from .runtime_transport import MAX_LAUNCH_STRUCTURE_BYTES, RuntimeRunMismatch
@@ -89,6 +90,9 @@ RUNTIME_LEVELS_PATH = "/api/v1/runtime/levels"
 SONG_RECOGNITION_PATH = "/api/v1/song-recognition"
 # The saved moods, the Mood Colors without layers (ADR-0019): read or replaced whole.
 MOODS_PATH = "/api/v1/moods"
+# The room's noise (ADR-0030): what a running FFT hears of it now, and the one saved last.
+RUNTIME_NOISE_PATH = "/api/v1/runtime/noise"
+ROOM_NOISE_PATH = "/api/v1/room-noise"
 # The color map's points: GET reads them, POST steers them (ADR-0016).
 RUNTIME_COLORS_PATH = "/api/v1/runtime/colors"
 COLOR_DRIVER_PAGE = "/color-driver"
@@ -162,6 +166,8 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/fft_saved_assets.js": ("js/fft_saved_assets.js", _JAVASCRIPT),
     "/static/js/programs/fft.js": ("js/programs/fft.js", _JAVASCRIPT),
     "/static/js/programs/fft_layout.js": ("js/programs/fft_layout.js", _JAVASCRIPT),
+    "/static/js/fft_noise_floor.js": ("js/fft_noise_floor.js", _JAVASCRIPT),
+    "/static/js/programs/fft_room.js": ("js/programs/fft_room.js", _JAVASCRIPT),
     "/static/js/programs/fft_moods.js": ("js/programs/fft_moods.js", _JAVASCRIPT),
     "/static/js/programs/fft_presets.js": ("js/programs/fft_presets.js", _JAVASCRIPT),
     "/static/js/programs/fft_bluetooth.js": ("js/programs/fft_bluetooth.js", _JAVASCRIPT),
@@ -250,6 +256,15 @@ def _levels_query(query: str) -> tuple[str, str]:
         if not values[name] or len(values[name]) > MAX_RUNTIME_PATH_LENGTH:
             raise ValueError(f"{name} must be a non-empty string")
     return values["run_id"], values["layer_id"]
+
+
+def _noise_query(query: str) -> str:
+    """Parse the one ``run_id``."""
+
+    pairs = parse_qsl(query, keep_blank_values=True)
+    if len(pairs) != 1 or pairs[0][0] != "run_id" or not 0 < len(pairs[0][1]) <= MAX_RUNTIME_PATH_LENGTH:
+        raise ValueError("query must contain exactly one run_id")
+    return pairs[0][1]
 
 
 def _unsupported_runtime_snapshot(supervisor: Any) -> dict[str, Any]:
@@ -468,6 +483,7 @@ def build_handler(
     network_watcher: NetworkWatchService | None = None,
     song_recognition: SongRecognitionStore | None = None,
     moods: MoodStore | None = None,
+    room_noise: RoomNoiseStore | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """Bind one supervisor and token policy to an HTTP handler class.
 
@@ -477,8 +493,8 @@ def build_handler(
     without ``program_files`` the program-file routes do. ``frame_rate`` supplies
     the status ``frame_rate`` field (fft-live-fps D-011); without it the field is
     null. ``frame_rate_history`` supplies the bounded read-only telemetry route;
-    without it that route answers 503. Without ``song_recognition`` or ``moods``
-    its route answers 503.
+    without it that route answers 503. Without ``song_recognition``, ``moods``,
+    or ``room_noise`` its route answers 503.
     ``require_pairing=False`` opens visualization control to every request
     (web-control-refactor D-036); network administration still needs the token.
     Every request's ``Host`` must be an IP literal, ``localhost``, or one of
@@ -625,6 +641,16 @@ def build_handler(
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
                 else:
                     self._handle_runtime_levels(request_target.query)
+            elif path == RUNTIME_NOISE_PATH:
+                if not self._is_control_authorized():
+                    self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
+                else:
+                    self._handle_runtime_noise(request_target.query)
+            elif path == ROOM_NOISE_PATH:
+                if not self._is_control_authorized():
+                    self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
+                else:
+                    self._handle_room_noise()
             elif path == RUNTIME_COLORS_PATH:
                 if not self._is_control_authorized():
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
@@ -701,6 +727,8 @@ def build_handler(
                             "GET /api/v1/programs/{visualization_id}/files/{name}",
                             "GET /api/v1/runtime",
                             "GET /api/v1/runtime/levels",
+                            f"GET {RUNTIME_NOISE_PATH}",
+                            f"GET {ROOM_NOISE_PATH}",
                             f"GET {RUNTIME_COLORS_PATH}",
                             "GET /api/v1/song-recognition",
                             f"GET {MOODS_PATH}",
@@ -723,6 +751,7 @@ def build_handler(
                             "PUT /api/v1/matrix-settings",
                             "PUT /api/v1/song-recognition",
                             f"PUT {MOODS_PATH}",
+                            f"PUT {ROOM_NOISE_PATH}",
                             "PUT /api/v1/programs/{visualization_id}/files/{name}",
                             "DELETE /api/v1/programs/{visualization_id}/files/{name}",
                             "POST /api/v1/bluetooth/actions",
@@ -951,8 +980,8 @@ def build_handler(
 
         def do_PUT(self) -> None:  # noqa: N802 - HTTP handler API name
             """Replace one whole preset (D-025), the matrix settings (D-035), or a
-            program file (D-044), or the moods (ADR-0019), or set the song recognition
-            switch (ADR-0011)."""
+            program file (D-044), or the moods (ADR-0019), or one source's room noise
+            (ADR-0030), or set the song recognition switch (ADR-0011)."""
 
             if self._refuse_cross_site_mutation():
                 return
@@ -977,7 +1006,7 @@ def build_handler(
                     return
                 self._handle_matrix_settings_request("replace", payload=payload)
                 return
-            if path == MOODS_PATH:
+            if path in (MOODS_PATH, ROOM_NOISE_PATH):
                 if not self._authorize_control_mutation():
                     return
                 try:
@@ -985,7 +1014,10 @@ def build_handler(
                 except ValueError as exc:
                     self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
                     return
-                self._handle_moods(payload)
+                if path == MOODS_PATH:
+                    self._handle_moods(payload)
+                else:
+                    self._handle_room_noise(payload)
                 return
             if path == SONG_RECOGNITION_PATH:
                 if not self._authorize_control_mutation():
@@ -1265,6 +1297,21 @@ def build_handler(
                 return
             self._send_json(HTTPStatus.OK, result)
 
+        def _handle_room_noise(self, payload: dict[str, Any] | None = None) -> None:
+            """Answer the saved room noise, or save one source's first."""
+
+            if room_noise is None:
+                self._send_error_json(HTTPStatus.SERVICE_UNAVAILABLE, "room noise can't be saved here")
+                return
+            try:
+                result = room_noise.snapshot() if payload is None else room_noise.save(payload)
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc), "code": "invalid_value"})
+            except OSError:
+                self._send_error_json(HTTPStatus.SERVICE_UNAVAILABLE, "the room noise couldn't be saved")
+            else:
+                self._send_json(HTTPStatus.OK, result)
+
         def _handle_song_recognition(self, enabled: bool | None = None) -> None:
             """Report the switch, saving it first when ``enabled`` is given."""
 
@@ -1300,7 +1347,20 @@ def build_handler(
             except ValueError as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc), "code": "invalid_value"})
                 return
-            method = getattr(supervisor, "runtime_levels", None)
+            self._send_runtime_reading("runtime_levels", layer_id, run_id=run_id)
+
+        def _handle_runtime_noise(self, query: str) -> None:
+            try:
+                run_id = _noise_query(query)
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc), "code": "invalid_value"})
+                return
+            self._send_runtime_reading("runtime_noise", run_id=run_id)
+
+        def _send_runtime_reading(self, name: str, *args: Any, run_id: str) -> None:
+            """Send what the supervisor's ``name`` reads from the running FFT's meters."""
+
+            method = getattr(supervisor, name, None)
             if method is None:
                 self._send_json(
                     HTTPStatus.NOT_IMPLEMENTED,
@@ -1308,7 +1368,7 @@ def build_handler(
                 )
                 return
             try:
-                result = method(layer_id, run_id=run_id)
+                result = method(*args, run_id=run_id)
                 if not isinstance(result, dict):
                     raise RuntimeError("runtime levels must be a JSON object")
                 self._send_json(HTTPStatus.OK, result)
@@ -1729,6 +1789,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="State file holding the moods saved from the Color Driver page",
     )
     parser.add_argument(
+        "--room-noise-file",
+        type=Path,
+        default=DEFAULT_ROOM_NOISE_FILE,
+        help="State file holding the room's noise, measured from the Evolvi Music page",
+    )
+    parser.add_argument(
         "--matrix-settings-file",
         type=Path,
         default=DEFAULT_MATRIX_SETTINGS_FILE,
@@ -1918,6 +1984,7 @@ def main() -> int:
             network_watcher=network_watcher,
             song_recognition=song_recognition,
             moods=MoodStore(args.mood_file, validate_colors=validate_mood_colors),
+            room_noise=RoomNoiseStore(args.room_noise_file),
         ),
     )
 

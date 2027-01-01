@@ -300,6 +300,7 @@ def main():
             compile_definition=compile_structural_definition,
             bridge=runtime_bridge,
             song_finder=song_finder,
+            audio=audio,
         )
         runtime_stop_event = threading.Event()
         runtime_thread = None
