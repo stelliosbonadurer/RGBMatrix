@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evolvi Studio</title>
+  <link rel="stylesheet" href="studio.css">
+  <script type="module" src="studio.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <span class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Evolvi Studio</span>
+    <nav aria-label="Views">
+      <a href="#screen" id="nav-screen">Screen</a>
+      <a href="#lab" id="nav-lab">Lab</a>
+    </nav>
+    <p id="status" role="status"></p>
+  </header>
+
+  <main id="screen" hidden>
+    <div class="screen-layout">
+      <section class="stage-side" aria-label="Screen">
+        <div id="stage">
+          <canvas id="picture" role="img" aria-label="What the panel shows"></canvas>
+          <p id="stage-away" hidden>The picture is in its own window. Drag it to the other display, then double-click it for full screen.</p>
+          <div id="stage-start">
+            <p>Choose what it listens to.</p>
+            <div class="row">
+              <button type="button" class="primary" data-source="demo">Play the demo track</button>
+              <button type="button" data-source="mic">Use the microphone</button>
+            </div>
+          </div>
+        </div>
+        <div class="toolbar">
+          <div class="field">
+            <label for="source">Sound</label>
+            <select id="source">
+              <option value="off">None</option>
+              <option value="demo">Demo track</option>
+              <option value="mic">Microphone or input</option>
+              <option value="file">Audio file…</option>
+              <option value="computer" id="source-computer">Tab or computer sound…</option>
+            </select>
+          </div>
+          <div class="field" id="input-field" hidden>
+            <label for="input">Input</label>
+            <select id="input"></select>
+          </div>
+          <div class="field">
+            <label for="grid">Mixels</label>
+            <select id="grid">
+              <option value="32">32 × 32</option>
+              <option value="64">64 × 64, like the panel</option>
+              <option value="128">128 × 128</option>
+              <option value="256">256 × 256</option>
+              <option value="square">Square, my number…</option>
+              <option value="fill">Fill the screen…</option>
+            </select>
+          </div>
+          <div class="field" id="square-field" hidden>
+            <label for="square">Across and down</label>
+            <input id="square" type="number" min="16" max="512" step="1">
+          </div>
+          <div class="field" id="fill-field" hidden>
+            <label for="fill">Screen pixels per mixel</label>
+            <input id="fill" type="number" min="2" max="128" step="1">
+          </div>
+          <div class="field">
+            <label for="shape">Shape</label>
+            <select id="shape">
+              <option value="round">Circles, like LEDs</option>
+              <option value="gap">Squares with gaps</option>
+              <option value="solid">Flush squares</option>
+            </select>
+          </div>
+          <button type="button" id="fullscreen">Full screen</button>
+          <button type="button" id="detach">Detach picture</button>
+          <button type="button" id="phone-toggle" aria-expanded="true" aria-controls="phone">Hide controls</button>
+        </div>
+        <p class="note" id="screen-stats"></p>
+        <p class="note" id="grid-note"></p>
+        <input id="file" type="file" accept="audio/*,video/*" hidden>
+      </section>
+      <iframe id="phone" title="Controls, the same pages as on the phone"></iframe>
+    </div>
+  </main>
+
+  <main id="lab" hidden>
+    <section class="clip">
+      <div class="toolbar">
+        <button type="button" id="clip-test">Test track</button>
+        <button type="button" id="clip-open">Open audio…</button>
+        <button type="button" id="clip-record">Record</button>
+        <input id="clip-file" type="file" accept="audio/*,video/*" hidden>
+        <p class="note" id="clip-name">Loading the test track…</p>
+      </div>
+      <div class="transport toolbar">
+        <button type="button" id="play" class="primary">Play</button>
+        <button type="button" id="back" aria-label="One analysis back" title="One analysis back (left arrow)">‹</button>
+        <button type="button" id="forward" aria-label="One analysis on" title="One analysis on (right arrow)">›</button>
+        <output id="time">0:00.000</output>
+        <div class="field inline"><label for="speed">Speed</label>
+          <select id="speed"><option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div>
+        <button type="button" id="loop" aria-pressed="false" title="Repeat the part you marked, or what is in view (L)">Loop</button>
+        <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+        <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+        <button type="button" id="zoom-all">All</button>
+        <span class="note">Click to seek, drag to scrub, Shift-drag to mark a loop, Ctrl-scroll to zoom.</span>
+      </div>
+      <canvas id="overview" class="wide" role="slider" tabindex="0" aria-label="Position in the clip" aria-valuemin="0"></canvas>
+      <div class="stacked wide" id="timeline-box">
+        <canvas id="timeline"></canvas>
+        <canvas id="timeline-top"></canvas>
+        <div id="tip" role="status" hidden></div>
+      </div>
+      <div class="legend" id="timeline-legend"></div>
+    </section>
+    <div class="pipelines">
+      <section class="pipeline" id="pipeline-a" data-key="a" aria-label="Pipeline A"></section>
+      <section class="pipeline" id="pipeline-b" data-key="b" aria-label="Pipeline B"></section>
+    </div>
+    <section class="compare">
+      <h2>A against B</h2>
+      <div class="table-box"><table id="compare"></table></div>
+      <p class="note" id="compare-note"></p>
+    </section>
+  </main>
+
+  <template id="pipeline-template">
+    <header>
+      <h2><b class="badge"></b> <span class="title"></span></h2>
+      <p class="note state" role="status"></p>
+    </header>
+    <div class="fields version-row">
+      <div class="field grow"><label>Version of the code</label><select class="version"></select></div>
+      <button type="button" class="again" title="Read the code again and analyze">Run again</button>
+      <button type="button" class="copy"></button>
+    </div>
+    <div class="fields analyzer"></div>
+    <div class="fields range"></div>
+    <details class="more">
+      <summary>Other layer settings</summary>
+      <div class="more-fields"></div>
+      <div class="row">
+        <button type="button" class="take" title="Use the layers that the Screen shows now">Take the Screen's layers</button>
+        <button type="button" class="reset">Restore defaults</button>
+        <span class="note structure"></span>
+      </div>
+    </details>
+    <div class="views">
+      <figure class="panel-view"><figcaption>Panel</figcaption><canvas class="panel" role="img" aria-label="The panel's picture at this point"></canvas></figure>
+      <div class="content-views">
+        <figure><figcaption>Sound in the analyzer's buffer <span class="note buffer-note"></span></figcaption><canvas class="buffer"></canvas></figure>
+        <figure><figcaption>Spectrum <span class="note spectrum-note"></span></figcaption><canvas class="spectrum"></canvas></figure>
+        <figure><figcaption>Bars before the noise floor is taken off <span class="note bars-note"></span></figcaption><canvas class="bars"></canvas></figure>
+        <figure><figcaption>Levels and hits</figcaption><canvas class="signals"></canvas></figure>
+      </div>
+    </div>
+  </template>
+</body>
+</html>
