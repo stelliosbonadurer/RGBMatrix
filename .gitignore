@@ -20,3 +20,7 @@ __pycache__/
 
 # Local scratch image, not project documentation.
 /docs_external/image.png
+
+# Local experiments and photos.
+/experiments/
+/pics/
