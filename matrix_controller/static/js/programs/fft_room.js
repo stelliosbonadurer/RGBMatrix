@@ -17,6 +17,16 @@ const NOTES_DB = -1; // the peaks that the notes read, against all of the noise
 const OVERTONES_FROM_HZ = 1000; // core/notes.py: above it notes count less
 const STEPS = 48; // parts a range is added up in
 
+// How much of a tone a Hann window hears this many of its bins away: [bins, part], adding up to 1.
+// A short window spreads a hum over the frequencies beside it.
+const SPREAD = (() => {
+  const offsets = Array.from({length: 33}, (_item, index) => (index - 16) / 8);
+  const heard = offsets.map(at => (at === 0 ? 1 : Math.abs(at) === 1 ? 0.25
+    : (Math.sin(Math.PI * at) / (Math.PI * at * (1 - at * at))) ** 2));
+  const all = heard.reduce((sum, part) => sum + part, 0);
+  return offsets.map((at, index) => [at, heard[index] / all]);
+})();
+
 const decibels = power => 10 * Math.log10(power);
 const power = level => 10 ** (level / 10);
 const has = (descriptor, name) => Boolean(descriptor?.fields?.some(field => field.name === name));
@@ -120,9 +130,11 @@ export function estimatedFloor(bands, layer, descriptor, context, analyzer) {
     levels = layout.centers.map((hz, bar) => {
       const width = layout.binCounts[bar] * layout.binHz;
       if (!width) return null;
-      const heard = HANN_BINS * context.sampleRate / windowAt(hz, settings, analyzer, context.sampleRate);
-      if (settings.aggregation === 'band_energy') return density(hz) + decibels(width);
-      return density(hz) + decibels(heard) +
+      const bin = context.sampleRate / windowAt(hz, settings, analyzer, context.sampleRate);
+      const heard = HANN_BINS * bin;
+      const level = decibels(SPREAD.reduce((sum, [at, part]) => sum + part * power(density(Math.max(1, Math.abs(hz + at * bin)))), 0));
+      if (settings.aggregation === 'band_energy') return level + decibels(width);
+      return level + decibels(heard) +
         (settings.aggregation === 'max' ? decibels(Math.log(Math.max(1, width / heard)) + 1) : MEAN_DB);
     });
   }

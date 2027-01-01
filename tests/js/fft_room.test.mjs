@@ -86,6 +86,19 @@ test('a floor made from the room follows the bars\' kind and the window', () => 
   assert.ok(floorsOf(estimate(layer('current-bars', {aggregation: 'max'}), 'current-bars', flatRoom(-110)), bars.settings)[60] > mean[60] + 4);
 });
 
+test('a short window hears a hum in the bars beside it too', () => {
+  const room = [[20, -110], [55, -110], [60, -80], [65, -110], [20000, -110]];
+  const at = (window, hz) => {
+    const bars = layer('current-bars', {min_freq: 50, max_freq: 1000, aggregation: 'band_energy',
+      analysis_method: 'overlapping', analysis_window: window});
+    const {centers} = layoutRules.projectionLayout(50, 1000, bars.settings.weight_points, 44100, 8192, 64);
+    const near80 = centers.reduce((best, center, bar) => (Math.abs(center - hz) < Math.abs(centers[best] - hz) ? bar : best), 0);
+    return floorsOf(estimate(bars, 'current-bars', room), bars.settings)[near80];
+  };
+  assert.ok(at('2048', 81) > at('8192', 81) + 6, `${at('2048', 81)} against ${at('8192', 81)}`);
+  near(at('2048', 500), at('8192', 500), 1.5);
+});
+
 test('Music automata takes the loudest of its ranges, and only of the factions it has', () => {
   const room = [[20, -80], [250, -80], [260, -110], [20000, -110]];
   const ranges = [{low: 2000, high: 10000}, {low: 300, high: 600}, {low: 50, high: 200}];

@@ -23,7 +23,12 @@ Source: library-refactor D-004 and D-008 (M2); adds to [ADR-0030](0030-one-noise
 
 ## Evidence
 
-On the Mac, 2027-01-01; not yet on the Pi.
+On the Mac and the Pi, 2027-01-01.
 
 - In steady simulated noise, floors worked out from the room were up to 2 dB under what the same layers then measured. The margin above the noise is 5 dB.
+- **On the Pi**, USB mic, in a room with a furnace running and 60 Hz hum; layers of 50 to 10,000 Hz with a 2048-sample window, Analyzer at 8192. Six readings of
+  10 seconds. At first the worked-out floor was up to 9 dB too low from 70 to 90 Hz: a short window hears the hum there too, and the room is measured with the
+  Analyzer's longer one. `estimatedFloor` now spreads the room's noise as the layer's window does. Checked on three new readings: a median of 0 dB from the
+  measured floor, at most 3.5 dB under and 4.1 dB over. Music automata: 0 to 3 dB under. Other windows weren't measured.
+- The room itself changed more than that: 50 Hz by 12 dB within a minute, and a floor from one reading was up to 6.6 dB under what another needed.
 - The rules: `tests/js/fft_room.test.mjs`. The page, with a scene that is loaded in a room 20 dB louder: the page check `fft-noise-floor`.
