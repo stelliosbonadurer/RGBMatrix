@@ -461,6 +461,65 @@ test('linear detail ticks are multiples of one 1-2-5 step (D-027)', () => {
   assert.deepEqual(rules.linearTicks(1000, 1001, 30), []);
 });
 
+const weightsOf = points => points.map(point => point.weight);
+
+test('the flat shape is every bar at 1, on any range', () => {
+  for (const given of [['log', [100, 6300]], ['linear', null]]) {
+    assert.deepEqual(new Set(weightsOf(rules.weightShape('flat', ...given, 'mean'))), new Set([1]));
+  }
+});
+
+test('the balanced shape makes up for how loud music is along the range', () => {
+  const of = (...given) => weightsOf(rules.weightShape('balanced', ...given));
+  // Energy in equal parts of an octave: 4 dB at 100 Hz, 2 at 800, -8 at 6400.
+  const energy = of('log', [100, 6400], 'band_energy');
+  assert.deepEqual([energy[0], energy[2], energy[4]], [0.794, 1, 3.16]);
+  // The mean loses 3 dB more an octave, and the maximum 2, over 3 octaves each way.
+  const mean = of('log', [100, 6400], 'mean');
+  assert.deepEqual([mean[0], mean[2], mean[4]], [0.282, 1, 8.91]);
+  const max = of('log', [100, 6400], 'max');
+  assert.ok(energy[4] < max[4] && max[4] < mean[4]);
+  // Every bar of a linear layer holds as many bins, so there they are alike.
+  assert.deepEqual(of('linear', [100, 6400], 'band_energy'), of('linear', [100, 6400], 'mean'));
+  for (const weights of [energy, mean, max, of('log', [555, 6300], 'band_energy')]) {
+    assert.deepEqual(weights, [...weights].sort((a, b) => a - b));
+  }
+});
+
+test('on a linear layer the balanced points keep their Hz, and it needs a range', () => {
+  const places = rules.weightShape('balanced', 'linear', [100, 1600], 'mean').map(point => point.position);
+  assert.deepEqual(places.map(place => Math.round(100 + 1500 * place)), [100, 200, 400, 800, 1600]);
+  assert.equal(rules.weightShape('balanced', 'log', null, 'mean'), null);
+  assert.equal(rules.weightShape('balanced', 'linear', [500, 100], 'mean'), null);
+});
+
+test('the arrows move the curve up and to the left, or down and to the right', () => {
+  const rising = [{position: 0, weight: 1}, {position: 0.5, weight: 2}, {position: 1, weight: 10}];
+  // 3 dB is 1.41 times. The first place is now the curve at 0.05, and the last stays level.
+  assert.deepEqual(rules.shiftWeights(rising, 1),
+    [{position: 0, weight: 1.55}, {position: 0.45, weight: 2.83}, {position: 0.95, weight: 14.1}]);
+  assert.deepEqual(rules.shiftWeights(rising, -1),
+    [{position: 0.05, weight: 0.708}, {position: 0.55, weight: 1.42}, {position: 1, weight: 6.51}]);
+});
+
+test('a moved curve stays on the graph, with places of its own, and off stays off', () => {
+  const given = rules.weightShape('balanced', 'log', [100, 6300], 'mean');
+  for (let steps = -40; steps <= 40; steps += 1) {
+    const moved = rules.shiftWeights(given, steps);
+    assert.ok(moved.length >= 1 && moved.length <= given.length, `${steps}`);
+    assert.equal(new Set(moved.map(point => point.position)).size, moved.length);
+    for (const {position, weight} of moved) {
+      assert.ok(position >= 0 && position <= 1 && weight >= rules.WEIGHT_AXIS[0] && weight <= rules.WEIGHT_AXIS[1], `${steps}`);
+    }
+  }
+  assert.deepEqual(rules.shiftWeights([{position: 0.2, weight: 0}], 3), [{position: 0.05, weight: 0}]);
+});
+
+test('the widest range keeps the balanced weights on the graph', () => {
+  const weights = weightsOf(rules.weightShape('balanced', 'log', [20, 22050], 'mean'));
+  assert.ok(weights.every(weight => weight >= rules.WEIGHT_AXIS[0] && weight <= rules.WEIGHT_AXIS[1]), String(weights));
+});
+
 test('the hatching caption follows D-020', () => {
   assert.equal(rules.hatchCaption(0, 64, 5.383), '');
   const text = '45 of 64 bars are hatched: each is narrower than the 5.4 Hz spacing between FFT bins, ' +

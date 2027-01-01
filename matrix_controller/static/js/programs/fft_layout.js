@@ -645,3 +645,60 @@ export const NICE_HZ = Object.freeze([0, 1, 2, 3, 4].flatMap(exponent =>
   [1, 2, 5].map(mantissa => mantissa * 10 ** exponent)));
 
 export const hzTick = frequency => (frequency >= 1000 ? `${frequency / 1000}k` : `${frequency}`);
+
+// ---- Weighting shapes ------------------------------------------------------
+
+// The shapes that the Weighting part has a button for. Each replaces all the points.
+export const WEIGHT_SHAPES = Object.freeze([
+  {id: 'default', label: 'Default', help: 'the one a new layer has. It lifts the treble a lot, by about 27 dB from one end to the other.'},
+  {id: 'flat', label: 'Flat', help: 'every bar at 1, so the bars show the sound as it is measured.'},
+  {id: 'balanced', label: 'Balanced', help: 'lifts the treble by as much as music usually has less of it, so bass and treble get about as tall. ' +
+    'It fits the range and the Bar aggregation that are set; press it again after you change them.'},
+]);
+
+// How loud music is along the range, in dB: [Hz, energy in an equal part of an octave]. Means
+// of 200 songs, smoothed; above 6.4 kHz estimated (docs/benchmarks/2026-12-31-music-slope.md).
+const MUSIC_LEVEL = Object.freeze([[100, 4], [400, 3], [800, 2], [1600, 0], [3200, -3], [6400, -8], [12800, -13], [25600, -18]]);
+// What a bar reads less of it each octave, as a wider bar averages over more FFT bins. On a
+// linear scale every bar holds as many, so all three ways are like the mean.
+const WIDTH_LOSS = Object.freeze({mean: 3, max: 2, band_energy: 0});
+
+function musicLevel(frequency, lossPerOctave) {
+  const octaves = MUSIC_LEVEL.map(([hz]) => Math.log2(hz));
+  return interp(Math.log2(frequency), octaves, MUSIC_LEVEL.map(([, db]) => db)) - lossPerOctave * Math.log2(frequency);
+}
+
+const SHAPE_POSITIONS = [0, 0.25, 0.5, 0.75, 1];
+
+// The points of shape `id`, in the layer's `scale`, or null when the range isn't usable.
+// The default is the field's own and comes from restoredPoints.
+export function weightShape(id, scale, range, aggregation) {
+  if (id === 'flat') return SHAPE_POSITIONS.map(position => ({position, weight: 1}));
+  if (id !== 'balanced' || !(range?.[0] > 0 && range[1] > range[0])) return null;
+  const loss = scale === 'linear' ? WIDTH_LOSS.mean : WIDTH_LOSS[aggregation] ?? WIDTH_LOSS.mean;
+  const level = position => musicLevel(hzAt(position, ...range), loss);
+  const points = SHAPE_POSITIONS.map(position =>
+    ({position, weight: dragWeight(10 ** ((level(0.5) - level(position)) / 20))}));
+  return convertPoints(points, range[0], range[1], 'log', scale);
+}
+
+// One press of the arrows: this much of the range, and this much weight.
+const SHIFT_POSITION = 0.05;
+const SHIFT_DB = 3;
+
+// The weighting curve moved `steps` up and to the left, or below 0 down and to the right.
+// What leaves the range is cut at its end, and the other end stays level. Weights stop at
+// the graph's, and bars that are off stay off.
+export function shiftWeights(points, steps) {
+  const sorted = byPosition(points);
+  const [places, weights] = [sorted.map(point => point.position), sorted.map(point => point.weight)];
+  const by = steps * SHIFT_POSITION;
+  const raise = 10 ** (steps * SHIFT_DB / 20);
+  const moved = sorted.map(({position, weight}) => ({position: round3(position - by), weight}));
+  const inside = moved.filter(({position}) => position > 0 && position < 1);
+  for (const end of [0, 1]) {
+    const beyond = end ? moved.some(({position}) => position >= 1) : moved.some(({position}) => position <= 0);
+    if (beyond) inside.push({position: end, weight: interp(end + by, places, weights)});
+  }
+  return byPosition(inside).map(({position, weight}) => ({position, weight: dragWeight(weight * raise)}));
+}

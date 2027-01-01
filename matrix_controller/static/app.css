@@ -853,6 +853,11 @@ details.panel[open] > summary { margin-bottom: 12px; }
 
 .layer-part:first-child > .subsection-title { margin-top: 4px; padding-top: 0; border-top: 0; }
 .calibration-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.weight-shapes { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 4px 0 10px; }
+.weight-shifts { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+.weight-shifts .field-label { margin-right: auto; }
+.weight-shifts .button { min-width: 56px; }
+.weight-shapes .button[aria-pressed="true"] { border-color: var(--cyan); background: rgb(77 231 255 / 18%); }
 .noise-floor-calibration {
   display: grid;
   justify-items: start;

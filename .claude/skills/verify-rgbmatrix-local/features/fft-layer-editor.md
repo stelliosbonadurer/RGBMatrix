@@ -47,6 +47,8 @@ Preconditions:
   group, picks `album_skyline`, and reads the saved scene back.
 - **Rolling average.** `journeys/fft-rolling-average.mjs` sets `Rolling average (columns)` and the strength
   that shows with it, and reads the saved scene back.
+- **Weighting shapes.** `journeys/fft-weight-shapes.mjs` presses Default, Flat, Balanced, and the
+  arrows over the weighting graph.
 - **Note themes.** `journeys/fft-note-themes.mjs` does the same for the Notes group and
   `notes_chord`, which must not ask for Song recognition.
 - **Theme rotation.** `journeys/fft-theme-rotation.mjs` turns Rotate themes on, picks, orders,

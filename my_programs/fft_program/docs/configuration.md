@@ -330,10 +330,23 @@ layer's range, scale, and aggregation in the draft match the running layer;
 otherwise a note says why. It polls only while a layer's floor graph is open, the
 run is live, and the page is visible.
 
-Each curve (weighting points and floor points) has a Restore default button. It
-puts back that one curve's default, the same as a new layer gets, on the layer's
-current scale, and leaves every other setting alone. It is greyed out when the curve
-already equals the default, and Discard undoes it like any other draft edit.
+Three buttons above the weighting graph replace all of its points; the one that the
+curve equals is lit:
+
+- **Default:** the same as a new layer gets, on the layer's current scale.
+- **Flat:** every bar at 1.
+- **Balanced:** lifts the treble by as much as music usually falls there, which is little
+  up to 1.6 kHz and more above, and more for `mean` and `max` than for `band_energy`
+  ([measured](../../../docs/benchmarks/2026-12-31-music-slope.md)). The middle of the range
+  is at 1. It fits the range, scale, and aggregation at that moment.
+
+Under them, ▲ moves the curve up 3 dB and a twentieth of the range to the left, and ▼ down
+and to the right. What leaves the range is cut off, and the other end stays level. ▼ after
+▲ gives exactly the same curve again, until another edit.
+
+The floor points have a Restore default button, which is greyed out when the curve
+already equals the default. All of them leave every other setting alone, and Discard
+undoes them like any other draft edit.
 
 **Tips:**
 

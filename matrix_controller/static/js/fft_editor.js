@@ -638,7 +638,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       if (selectedId !== null) removeEntry(selectedId);
     });
     restore.addEventListener('click', () => {
-      if (!disabledNow && !locked) restoreDefault(uid, field.name);
+      if (!disabledNow && !locked) writePoints(uid, field.name, restoreTarget(rows.get(uid), field));
     });
 
     const help = h('p', {className: 'field-help'}, field.help || '');
@@ -646,7 +646,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       h('div', {className: 'field-head'}, h('span', {className: 'field-label'}, field.label || field.name),
         foldTip(field.label || field.name, help), marker),
       table,
-      h('div', {className: 'point-actions'}, removeSelected, add, restore),
+      // The weighting's shape buttons have the default.
+      h('div', {className: 'point-actions'}, removeSelected, add, field.name === fftLayout.GRAPH_FIELDS.points ? null : restore),
       help,
       error);
 
@@ -765,6 +766,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const pointLists = new Map(); // points field name -> its list editor
     const partElements = new Map(); // the Range section's labelled parts
     const sections = [];
+    const shapes = new Map(); // a weighting shape's id -> its button
+    const shifts = new Map(); // 1 up and left, -1 down and right -> its button
     let calibrator = null;
     const body = h('div', {className: 'layer-body', id: bodyId, hidden: true},
       h('div', {className: 'fields'}, nameField.element), layerError);
@@ -780,10 +783,16 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       if (section.id === 'range' && section.fields.some(field => field.name === fftLayout.GRAPH_FIELDS.floor)) {
         for (const part of fft.BARS_RANGE_PARTS) {
           const fieldsBox = h('div', {className: 'fields'});
-          const help = h('p', {className: 'field-help'}, part.help);
+          const help = [h('p', {className: 'field-help'}, part.help)];
+          if (part.id === 'weighting') {
+            help.push(h('ul', {className: 'field-help help-list'}, ...fftLayout.WEIGHT_SHAPES.map(shape =>
+              h('li', {}, h('strong', {}, `${shape.label}: `), shape.help)),
+            h('li', {}, h('strong', {}, '▲ and ▼: '), 'move the curve up and to the left, so a lift starts at lower notes, or down and to the right. ' +
+              'With auto level on, the height alone makes little difference.')));
+          }
           const element = h('div', {className: 'layer-part', 'data-part': part.id},
-            withTip(h('h4', {className: 'subsection-title'}, part.label), foldTip(part.label, help)),
-            help,
+            withTip(h('h4', {className: 'subsection-title'}, part.label), foldTip(part.label, ...help)),
+            ...help,
             fieldsBox);
           parts.set(part.id, {element, fieldsBox});
           partElements.set(part.id, element);
@@ -834,6 +843,22 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         box.prepend(element);
         calibrator = {element, button, allButton, note};
       }
+      const weighting = section.fields.find(field => field.name === fftLayout.GRAPH_FIELDS.points);
+      if (weighting) {
+        for (const {id, label} of fftLayout.WEIGHT_SHAPES) {
+          const button = h('button', {type: 'button', className: 'button secondary small', 'aria-pressed': 'false'}, label);
+          button.addEventListener('click', () => writePoints(uid, weighting.name, shapeTarget(rows.get(uid), weighting, id)));
+          shapes.set(id, button);
+        }
+        for (const [step, arrow, label] of [[1, '▲', 'Move the curve up and left'], [-1, '▼', 'Move the curve down and right']]) {
+          const button = h('button', {type: 'button', className: 'button secondary small', 'aria-label': label}, arrow);
+          button.addEventListener('click', () => shiftCurve(rows.get(uid), weighting.name, step));
+          shifts.set(step, button);
+        }
+        boxFor(weighting).prepend(
+          h('div', {className: 'weight-shapes', role: 'group', 'aria-label': 'Weighting shape'}, ...shapes.values()),
+          h('div', {className: 'weight-shifts'}, h('span', {className: 'field-label'}, 'Move the curve'), ...shifts.values()));
+      }
       sections.push({id: section.id, element: disclosure, fields: section.fields.map(field => field.name)});
       body.append(disclosure);
     }
@@ -849,7 +874,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const row = {
       uid, layer_type: layer.layer_type, analyzer_id: layer.analyzer_id, descriptor, extraSettings,
       element, handle, title, unsent, visibleInput, chevron, swatch, summary, up, down, remove, body, layerError,
-      nameField, fields, pointLists, partElements, sections, graph, saver, calibrator, graphGood: null,
+      nameField, fields, pointLists, partElements, sections, graph, saver, calibrator, shapes, shifts, shifted: null, graphGood: null,
       memoryName: String(layer.layer_id ?? '').trim(),
       // The scale at the last refresh: what a scale switch converts from (D-014).
       scaleShown: layer.settings?.[fftLayout.GRAPH_FIELDS.scale],
@@ -1683,13 +1708,34 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     return fft.restoredPoints(field, scale, conversionRange(row));
   }
 
+  // The points a weighting shape's button gives this row now, or null while the range isn't usable.
+  function shapeTarget(row, field, id) {
+    if (id === 'default') return restoreTarget(row, field);
+    const names = fftLayout.GRAPH_FIELDS;
+    return fftLayout.weightShape(id, fftLayout.axisScale(row.fields.get(names.scale)?.read().value ?? 'log'),
+      conversionRange(row), row.fields.get('aggregation')?.read().value);
+  }
+
+  // The curve `step` further than it is. It always goes from where the arrows began, so the
+  // way back is exact; any other edit begins again from there.
+  function shiftTarget(row, points, step) {
+    const last = row.shifted;
+    const from = last && fft.samePoints(points, last.points) ? last : {base: points, steps: 0};
+    const steps = from.steps + step;
+    return {base: from.base, steps, points: steps ? fftLayout.shiftWeights(from.base, steps) : from.base};
+  }
+
+  function shiftCurve(row, name, step) {
+    const {value, errors} = row.pointLists.get(name).read();
+    if (Object.keys(errors).length) return;
+    row.shifted = shiftTarget(row, value, step);
+    writePoints(row.uid, name, row.shifted.points);
+  }
+
   // A draft edit of that one curve only; Discard undoes it.
-  function restoreDefault(uid, name) {
-    const row = rows.get(uid);
-    const field = (row?.descriptor?.fields || []).find(item => item.name === name);
-    const list = row?.pointLists.get(name);
-    const points = field && list ? restoreTarget(row, field) : null;
-    if (!points) return;
+  function writePoints(uid, name, points) {
+    const list = rows.get(uid)?.pointLists.get(name);
+    if (!points || !list) return;
     list.write(points);
     edited();
   }
@@ -1950,6 +1996,16 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         const hasErrors = Object.keys(errors).some(key => key === fieldName || key.startsWith(`${fieldName}[`));
         list.setRestorable(Boolean(target) &&
           (hasErrors || !fft.samePoints(layer.settings[fieldName], target, list.valueName)));
+        if (fieldName !== fftLayout.GRAPH_FIELDS.points) continue;
+        for (const [id, button] of row.shapes) {
+          const shape = shapeTarget(row, field, id);
+          button.disabled = busy || locked.has(fieldName) || !shape;
+          button.setAttribute('aria-pressed', String(Boolean(shape) && !hasErrors && fft.samePoints(layer.settings[fieldName], shape)));
+        }
+        for (const [step, button] of row.shifts) {
+          button.disabled = busy || locked.has(fieldName) || hasErrors ||
+            layer.settings[fieldName].every(({weight}) => weight === 0 || weight === fftLayout.WEIGHT_AXIS[step > 0 ? 1 : 0]);
+        }
       }
       if (row.calibrator) {
         // This row's part of the current or last calibration, if any.
