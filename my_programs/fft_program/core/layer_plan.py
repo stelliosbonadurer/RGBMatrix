@@ -96,14 +96,10 @@ from core.shared_colors import (
     rotation_names,
     shared_colors_descriptor,
 )
-from core.color_motion import ColorMotion
-from core.note_colors import NoteColors, note_colors_for
-from core.song_finder import finder_for
+from core.theme_feed import ThemeFeed, ThemeFeeds
 from themes import get_theme, get_theme_metadata, list_themes
-from themes.album import ALBUM_THEMES, AlbumTheme
-from themes.notes import LIVE_NOTE_THEMES, NotesTheme
-from themes.parts import PART_NAMES, PartTheme
-from themes.rotation import WITH_MOMENT, WITH_SONG, RotatingTheme, Rotation
+from themes.parts import PART_NAMES
+from themes.rotation import RotatingTheme, Rotation
 from visualizers.bars_unified import BarsUnifiedVisualizer
 from visualizers.peaks import draw_peaks
 
@@ -111,8 +107,6 @@ from visualizers.peaks import draw_peaks
 CURRENT_BARS_LAYER_ID = "current-bars"
 CURRENT_BARS_LAYER_TYPE = "current-bars"
 _ORDERED_PLAN_CONSTRUCTION_TOKEN = object()
-_ALBUM_THEME_NAMES = frozenset(theme.name for theme in ALBUM_THEMES)
-_NOTE_THEME_NAMES = frozenset(theme.name for theme in LIVE_NOTE_THEMES)
 # Gain bounds and default (fft-level-controls D-001, D-021, D-022). The default
 # matches the retired overflow multiplier 1.5 over sensitivity scalar 1.0.
 GAIN_MIN = 0.1
@@ -541,23 +535,16 @@ class _CurrentBarsPresentation:
     """Mutable scaling, peak, particle, and visual state owned by a bars layer."""
 
     __slots__ = (
-        "album_themes",
         "clock",
-        "motion",
-        "note_colors",
-        "note_themes",
+        "feed",
         "particle_color",
-        "particle_rotation",
         "particle_theme",
         "particles",
-        "parts",
         "peaks",
         "rotation",
         "scaler",
         "settings",
-        "shared_colors",
         "smoothed",
-        "song_finder",
         "visualizer",
     )
 
@@ -570,10 +557,7 @@ class _CurrentBarsPresentation:
         particles: ParticleField | None = None,
         particle_color: str = "white",
         particle_theme: Any | None = None,
-        song_finder: Any | None = None,
-        note_colors: NoteColors | None = None,
-        shared_colors: SharedColors | None = None,
-        motion: ColorMotion | None = None,
+        feed: ThemeFeed | None = None,
     ) -> None:
         self.scaler = scaler
         self.visualizer = visualizer
@@ -583,27 +567,9 @@ class _CurrentBarsPresentation:
         self.particle_color = particle_color
         # The particles' own theme, or the layer's.
         self.particle_theme = particle_theme or visualizer.theme
-        shown = visualizer.theme
-        self.rotation = shown if isinstance(shown, RotatingTheme) else None
-        # Only a part of the display's colors rotates there.
-        self.particle_rotation = particle_theme if isinstance(particle_theme, RotatingTheme) else None
-        used = tuple(
-            (one, rotation)
-            for theme, rotation in ((shown, self.rotation), (particle_theme, self.particle_rotation))
-            if theme is not None
-            for one in (theme.themes if rotation is not None else (theme,))
-        )
-        # The display's colors, when a theme here is one of its parts, and those parts.
-        self.shared_colors = shared_colors
-        self.parts = tuple(item for item in used if isinstance(item[0], PartTheme))
-        # Themes that follow the playing song, and what finds it: both empty without one.
-        self.album_themes = tuple(theme for theme, _rotation in used if isinstance(theme, AlbumTheme))
-        self.song_finder = song_finder
-        # The same for the notes; a hidden layer has the themes but not their colors.
-        self.note_themes = tuple(theme for theme, _rotation in used if isinstance(theme, NotesTheme))
-        self.note_colors = note_colors
-        # What finds the big moments, when a rotation here goes by them.
-        self.motion = motion
+        # The layer's theme, then the particles' own.
+        self.feed = feed or ThemeFeed((visualizer.theme, particle_theme))
+        self.rotation = self.feed.rotations[0]
         # The scaler's own arrays: stable identities for every frame (D-028).
         self.smoothed = scaler.smoothed_bars
         self.peaks = scaler.peak_heights
@@ -613,32 +579,7 @@ class _CurrentBarsPresentation:
         self.scaler.process(magnitudes, now)
         if self.particles is not None:
             self.particles.step(self.smoothed, now)
-        finder = self.song_finder
-        if finder is not None:
-            finder.want()
-            for theme in self.album_themes:
-                theme.update(finder.colors, now)
-        colors = None
-        if self.note_colors is not None:
-            colors = self.note_colors.update(now)
-            for theme in self.note_themes:
-                theme.update(colors, now)
-        cover = None if finder is None else finder.cover
-        moments = 0
-        if self.motion is not None:
-            self.motion.update(now)
-            moments = self.motion.moments
-        if self.rotation is not None:
-            self.rotation.update(now, cover, moments)
-        if self.particle_rotation is not None:
-            self.particle_rotation.update(now, cover, moments)
-        if self.shared_colors is not None:
-            covers = None if finder is None else finder.colors
-            self.shared_colors.update(covers, colors, now)
-            for part, rotation in self.parts:
-                if rotation is None or rotation.shows(part):
-                    part.source.look(now)
-                    part.follow()
+        self.feed.update(now)
 
     def adopt_state(self, previous: object) -> None:
         """Keep a surviving layer's level, bars, peaks, particles, and rotation (D-007)."""
@@ -646,12 +587,7 @@ class _CurrentBarsPresentation:
             self.scaler.adopt_state(previous.scaler)
             if self.particles is not None and previous.particles is not None:
                 self.particles.adopt(previous.particles)
-            if self.note_colors is not None and previous.note_colors is not None:
-                self.note_colors.adopt(previous.note_colors)
-            if self.rotation is not None and previous.rotation is not None:
-                self.rotation.adopt(previous.rotation)
-            if self.particle_rotation is not None and previous.particle_rotation is not None:
-                self.particle_rotation.adopt(previous.particle_rotation)
+            self.feed.adopt(previous.feed)
 
     def smoothed_bars(self) -> np.ndarray:
         return self.smoothed
@@ -1135,6 +1071,7 @@ class LayerBuildContext:
     height: int
     clock: Callable[[], float]
     shared_colors: SharedColors  # for the layers that take a part in them
+    theme_feeds: ThemeFeeds  # makes the themes, and what feeds those that change
 
 
 @dataclass(frozen=True, slots=True)
@@ -1354,9 +1291,8 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
     analyzer_registry = context.analyzer_registry
 
     particle_pool = ParticlePool()  # this plan's interacting particles
-    note_colors: NoteColors | None = None  # one for all of this plan's layers
-
     shared_colors = context.shared_colors
+    feeds = context.theme_feeds
 
     shared_output = None
     if graph.output_backend == PILLOW_BULK_OUTPUT_PATH:
@@ -1390,7 +1326,6 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
         _analyzer: Any,
         output_backend: str,
     ) -> LayerRuntimeComponents:
-        nonlocal note_colors
         normalized = normalize_current_bars_settings(
             thaw_settings(definition.settings),
             output_backend,
@@ -1407,37 +1342,21 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
         if particles is not None and definition.visible and normalized["particle_interact"]:
             particle_pool.add(particles)
         shown_themes = set(rotation_names(normalized))
-        needs_song = len(shown_themes) > 1 and normalized["rotation_change"] in WITH_SONG
-        needs_moments = len(shown_themes) > 1 and normalized["rotation_change"] in WITH_MOMENT
+        rotates = len(shown_themes) > 1
         particle_theme = None
         if particles is not None and normalized["particle_color"] == "theme":
-            name, brightness = str(normalized["particle_theme"]), normalized["brightness"]
+            name = str(normalized["particle_theme"])
             shown_themes.add(name)
-            particle_theme = (
-                shared_colors.theme(name, brightness) if name in PART_NAMES  # type: ignore[arg-type]
-                else get_theme(name, brightness_boost=brightness)
+            particle_theme = feeds.theme(name, float(normalized["brightness"]))  # type: ignore[arg-type]
+        try:
+            feed = feeds.feed(
+                definition,
+                (layer_visualizer.theme, particle_theme),
+                shown_themes,
+                str(normalized["rotation_change"]) if rotates else None,
             )
-        takes_part = bool(shown_themes & set(PART_NAMES))
-        if takes_part:
-            shown_themes.update(shared_colors.names)
-            needs_song = needs_song or shared_colors.by_song
-            needs_moments = needs_moments or shared_colors.by_moment
-        # A hidden layer isn't prepared, so it doesn't make the notes be read.
-        follows_notes = definition.visible and bool(shown_themes & _NOTE_THEME_NAMES)
-        motion = shared_colors.motion
-        moves = definition.visible and takes_part and motion.wanted
-        if (follows_notes or moves and motion.by_notes) and note_colors is None:
-            try:
-                note_colors = note_colors_for(analyzer_registry, definition.analyzer, settings.audio)
-            except ValueError as exc:
-                raise LayerPlanCompilationError(str(exc), layer_id=definition.layer_id) from exc
-        if moves and motion.by_notes:
-            motion.notes = note_colors
-        if moves or definition.visible and needs_moments:
-            try:
-                motion.listen(analyzer_registry, definition.analyzer, moments=needs_moments)
-            except ValueError as exc:
-                raise LayerPlanCompilationError(str(exc), layer_id=definition.layer_id) from exc
+        except ValueError as exc:
+            raise LayerPlanCompilationError(str(exc), layer_id=definition.layer_id) from exc
         presentation = _CurrentBarsPresentation(
             ScalingProcessor(
                 scaling_settings=layer_settings.scaling,
@@ -1451,13 +1370,7 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
             particles,
             str(normalized["particle_color"]),
             particle_theme,
-            # The capture's owner, whatever projection this layer reads.
-            finder_for(analyzer_registry.resolve(definition.analyzer))
-            if needs_song or shown_themes & _ALBUM_THEME_NAMES
-            else None,
-            note_colors if follows_notes else None,
-            shared_colors if takes_part else None,
-            motion if needs_moments else None,
+            feed,
         )
         if output_backend == DIRECT_OUTPUT_PATH:
             executor = _DirectBarsExecutor(presentation, height)
@@ -1571,6 +1484,7 @@ def compile_layer_plan(
         height=height,
         clock=clock,
         shared_colors=shared_colors,
+        theme_feeds=ThemeFeeds(analyzer_registry, settings.audio, shared_colors),
     )
     runtimes = {
         name: entry.build(context)

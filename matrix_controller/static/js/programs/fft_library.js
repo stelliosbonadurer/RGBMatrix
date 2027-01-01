@@ -7,6 +7,7 @@
 // and the Default itself (D-031).
 
 import * as fft from './fft.js';
+import {noteLines} from './fft_notes.js';
 import * as presets from './fft_presets.js';
 import * as themes from './fft_themes.js';
 
@@ -199,7 +200,9 @@ export function layerDetail(layer, structure, labelOf = id => id) {
         return {
           name: field.name,
           label,
-          text: field.type === 'themes' && Array.isArray(value)
+          text: field.type === 'notes' && Array.isArray(value)
+            ? noteLines(value, field.notes, settings[field.count_field] ?? defaults(descriptor)[field.count_field])
+            : field.type === 'themes' && Array.isArray(value)
             ? (value.length ? value.map(name => labelOf(rawText(name))) : 'None')
             : themes.THEME_FIELDS.includes(field.name) && typeof value === 'string' ? labelOf(value) : settingText(field, value),
           changed: !missing && !sameSetting(field, value, field.default),

@@ -445,7 +445,7 @@ class JumpTests(_Playing):
                 self.assertEqual(driver.index, 0)
                 self.play(plan, music(5, 1.0, start=8))
                 self.assertEqual(driver.index, 1)
-                self.assertIsNone(plan.layers[0].presentation_state.song_finder)
+                self.assertIsNone(plan.layers[0].presentation_state.feed.song_finder)
                 self.assertEqual(plan.colors.map.shift, color_map.STILL)
 
 

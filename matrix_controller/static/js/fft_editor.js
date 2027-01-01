@@ -11,6 +11,7 @@
 import {api} from './api.js';
 import {createBluetoothControls} from './fft_bluetooth_controls.js';
 import {createLayerGraph} from './fft_graph.js';
+import {createNotePicker} from './fft_note_picker.js';
 import {createPresetControls} from './fft_preset_controls.js';
 import {createQuickChange} from './fft_quick_change.js';
 import {createSongControls} from './fft_song_controls.js';
@@ -21,6 +22,7 @@ import * as fft from './programs/fft.js';
 import * as bluetoothRules from './programs/fft_bluetooth.js';
 import * as colorRules from './programs/fft_colors.js';
 import * as fftLayout from './programs/fft_layout.js';
+import * as noteRules from './programs/fft_notes.js';
 import * as presetRules from './programs/fft_presets.js';
 import * as songRules from './programs/fft_song.js';
 import * as fftThemes from './programs/fft_themes.js';
@@ -486,6 +488,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   function createSetting(field, value, {onInput, choices, metadata}) {
     if (field.display) return createDisplayField(field, value, {onInput});
     const parameter = fft.settingParameter(field);
+    if (field.type === 'notes') return createNotePicker(parameter, value, {onInput, notes: field.notes});
     if (field.type === 'themes') {
       return createThemeList({...parameter, maxItems: field.max_items, choices}, value, {onInput, metadata});
     }
@@ -818,7 +821,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           boxFor(field).append(points.element);
           pointLists.set(field.name, points);
         } else {
-          const onInput = field.name === fftLayout.GRAPH_FIELDS.scale ? () => scaleEdited(uid) : edited;
+          const shared = descriptor.fields.find(other => other.type === 'notes' && other.count_field === field.name);
+          const onInput = field.name === fftLayout.GRAPH_FIELDS.scale ? () => scaleEdited(uid)
+            : shared ? () => factionsEdited(uid, field.name, shared.name) : edited;
           const control = createSetting(field, layer.settings?.[field.name], {
             onInput, choices: colorRules.plainChoices(info),
             metadata: () => labelled(fftThemes.themeMetadata(info, layer.layer_type)),
@@ -827,7 +832,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           boxFor(field).append(control.element);
         }
       }
-      if (section.fields.some(field => field.name === fftLayout.GRAPH_FIELDS.floor)) {
+      // A calibration sets the floor's curve too, which only the bars have.
+      if (section.fields.some(field => field.name === fftLayout.GRAPH_FIELDS.floorPoints)) {
         const button = h('button', {type: 'button', className: 'button secondary small',
           'aria-label': 'Calibrate this layer\'s noise floor'}, 'Calibrate layer');
         const allButton = h('button', {type: 'button', className: 'button secondary small',
@@ -1748,6 +1754,17 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     edited();
   }
 
+  // Another number of factions: notes that were shared out evenly still are.
+  function factionsEdited(uid, countName, notesName) {
+    const fields = rows.get(uid)?.fields;
+    fields?.get(notesName)?.followCount(fields.get(countName).read().value);
+    edited();
+  }
+
+  // The colors a layer's factions have on this page, for its swatch and its notes.
+  const factionColors = settings => Array.from({length: noteRules.MAX_FACTIONS}, (_, index) =>
+    noteRules.factionColor(badgeOf(settings[noteRules.factionThemeField(index + 1)])));
+
   // The run whose snapshot this page holds is the one the last status shows running.
   function runLive() {
     return Boolean(snapshot) && lastStatus?.visualization_id === fft.id &&
@@ -1765,12 +1782,12 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       const row = rows.get(uid);
       const choices = fftThemes.themeChoices(info, row.layer_type);
       if (!choices) continue;
-      const fallback = fftThemes.themeDefault(info, row.layer_type);
       const layerId = row.nameField.read().value;
       for (const name of fftThemes.THEME_FIELDS) {
         const control = row.fields.get(name);
         if (!control) continue;
         const before = control.input.value;
+        const fallback = fftThemes.themeDefault(info, row.layer_type, name);
         control.setChoices(choices);
         if (!choices.includes(before)) {
           control.write(fallback);
@@ -1927,8 +1944,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       row.down.setAttribute('aria-label', `Move ${name || 'layer'} down`);
       row.remove.setAttribute('aria-label', `Remove ${name || 'layer'}`);
       const {theme} = layer.settings;
-      row.swatch.hidden = !theme;
+      const factions = Number.isInteger(layer.settings.factions) ? factionColors(layer.settings) : null;
+      row.swatch.hidden = !theme && !factions;
       if (theme) row.swatch.style.background = fftThemes.gradientCss(badgeOf(theme));
+      else if (factions) row.swatch.style.background = noteRules.factionsCss(factions.slice(0, Math.max(1, layer.settings.factions)));
       row.summary.replaceChildren(...fft.layerSummary(layer, themeLabel)
         .map(line => h('span', {className: 'layer-summary-line'}, line)));
       const rowChanges = changes.rows[layer.uid];
@@ -1970,6 +1989,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         control.setError(fieldErrors[field.name] || null);
         control.setWarning(fieldErrors[field.name] ? null : draft.warnings.get(layer.uid)?.[field.name] || null);
         control.setHidden(!shown);
+        if (field.type === 'notes') control.setFactions(layer.settings[field.count_field], factions);
         if (locked.has(field.name)) {
           control.setDisabled(true);
           control.setHelp(`Fixed by ${backend}.`);
@@ -1983,10 +2003,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       }
       row.scaleShown = layer.settings[fftLayout.GRAPH_FIELDS.scale];
       // Notes have no curves along the range: no weighting, floor graph, or calibration.
-      const notes = row.scaleShown === fftLayout.NOTES;
-      if (row.partElements.has('weighting')) row.partElements.get('weighting').hidden = notes;
-      if (row.graph) row.graph.floor.hidden = notes;
-      if (row.calibrator) row.calibrator.element.hidden = notes;
+      const asNotes = row.scaleShown === fftLayout.NOTES;
+      if (row.partElements.has('weighting')) row.partElements.get('weighting').hidden = asNotes;
+      if (row.graph) row.graph.floor.hidden = asNotes;
+      if (row.calibrator) row.calibrator.element.hidden = asNotes;
       if (row.graph) row.graph.render(graphModel(row, layer, locked, draft.context));
       // After the graph, so the range it converts over is this refresh's (D-035):
       // enabled unless the curve is already the default; a list with errors isn't.

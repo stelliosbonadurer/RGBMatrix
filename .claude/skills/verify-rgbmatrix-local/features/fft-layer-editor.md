@@ -41,6 +41,8 @@ Preconditions:
   The circled i at the top right, beside the three pages' links (`All help on this page`) opens or closes all of it.
 - **Clock layer.** `journeys/fft-clock-layer.mjs` adds one (named `clock 2`), changes its
   settings, moves it under the bars, and reads the saved scene back.
+- **Music automata layer.** `journeys/fft-music-automata.mjs` (with `bin/rgbm-fft-standin`) adds one, moves notes between
+  factions, changes how many there are and their themes, sends it, and loads it again.
 - **Album art layer.** `journeys/fft-album-art-layer.mjs` does the same for `album-art`
   (named `art 2`; Placement shows only for a smaller size). Finding a song needs audio.
 - **Album themes.** `journeys/fft-album-themes.mjs` opens the theme picker's Album Cover

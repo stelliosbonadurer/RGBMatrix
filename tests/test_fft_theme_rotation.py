@@ -194,10 +194,10 @@ class LayerTests(unittest.TestCase):
         self.commit(rotation_themes=["warm"])
         self.assertIsNone(self.runtime.processor.song_finder)  # nothing here needs songs
         _plan, state = self.commit(rotation_themes=["album", "notes"])
-        self.assertEqual([t.name for t in state.album_themes], ["album"])
-        self.assertEqual([t.name for t in state.note_themes], ["notes"])
-        self.assertIsNotNone(state.note_colors)
-        self.assertIsNotNone(state.song_finder)
+        self.assertEqual([t.name for t in state.feed.album_themes], ["album"])
+        self.assertEqual([t.name for t in state.feed.note_themes], ["notes"])
+        self.assertIsNotNone(state.feed.note_colors)
+        self.assertIsNotNone(state.feed.song_finder)
 
     def test_a_rotation_by_song_asks_for_songs(self) -> None:
         plan, state = self.commit(rotation_themes=["warm"], rotation_change="song", rotation_fade_seconds=0.0)

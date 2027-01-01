@@ -4,8 +4,7 @@ One folder for each active project, and nothing else. What is done: [history.md]
 
 ## Active
 
-None. Next is [Music automata from the ground up](../roadmap.md#music-automata-from-the-ground-up), chosen by the user on 2026-12-31. It gets a
-folder here once its scope is agreed.
+None. What may come next is in the [roadmap](../roadmap.md).
 
 Finished projects have no folder. [history.md](../history.md) lists what each did, and where its records are in git history.
 

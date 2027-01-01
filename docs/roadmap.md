@@ -1,7 +1,7 @@
 # Roadmap and deferred work
 
 Everything that is left, in one place. What is done is in [history.md](history.md). **Nothing here is approved
-work, and this is not a queue.** The user's next project is the [new Music automata](#music-automata-from-the-ground-up).
+work, and this is not a queue.** What the user will do next isn't decided.
 
 ## Lifecycle
 
@@ -24,7 +24,7 @@ Kept by the user (2026-12-02). Profile a multi-layer setup on the Pi first to se
 which item dominates.
 
 - **`pillow-bulk` accepts only `ocean`.** Worth extending only if bulk output still
-  matters after the deprecation below. How Music automata draws is [its own item](#music-automata-from-the-ground-up).
+  matters after the deprecation below.
 
 Cheaper bar mappings and frame pacing were done on 2026-12-30
 ([measurements](benchmarks/2026-12-30-multi-layer-frame-rate.md)). Evidence for the rest:
@@ -40,25 +40,19 @@ and saved scenes can name it. Next: decide between hiding the choice and removin
 and what saved records and Pi checks that name it should do. Removal leaves the
 output lock (web-control-refactor D-061) and quick-items D-008 with nothing to do.
 
-## Music automata from the ground up
+## Music automata, next steps
 
-The user's next project (2026-12-31), not designed yet: a new music automata, not a repair of the present one, which was an
-exploratory step and may serve as inspiration. It can build on [what Evolvi Music hears](analyzers.md).
+The new layer is built ([ADR-0025](decisions/0025-music-automata-factions.md)). Ideas that came up with it, none asked for yet:
 
-What is known of the present layer (`core/music_automata.py`):
+- **Generations on the beat**, so the whole board steps with the music. `BeatClock` has what it needs.
+- **Big moments shake the board:** a wave of new cells for all factions, or a clean start.
+- **[Drum hits](#more-to-hear-in-the-sound)** as a faction of their own.
 
-- Three Brian's Brain colonies, for bass, mid, and treble. A band's level sets the colony's speed and a trickle of new cells, and a hit
-  spawns a burst. Cells die out a while after the sound stops.
-- Its hits are its own, tuned on made sound with a 512 window; long windows lose the treble ones
-  ([known issues](known-issues.md#fft-runtime-limits-by-design)). A bass note counts like a kick. It knows nothing of the
-  beat, the notes, big moments, or the drums apart from the rest, which all came later.
-- **Drawing is slow:** one Python `SetPixel` for each lit pixel. Bars alone 117.6 swap FPS, automata alone 93.9, both 64.8
-  ([measurement](benchmarks/pi-check-results.md)). One bulk write, or a reusable image as the album art has, are the candidates.
-- The page doesn't check a speed, life, or burst minimum above its maximum; only the runtime refuses it. Its colors are a named
-  list, and it has no part in the Mood Colors.
+## Remove the music-signals analyzer
 
-To settle first: what should drive it, and so whether [drum hits](#more-to-hear-in-the-sound) come before it; and whether the present layer
-goes or stays beside it, as saved scenes may have one.
+Since the new Music automata no layer uses it: `core/music_signals.py`, its parts of `core/audio.py`, `core/analyzer_registry.py`, and
+`core/layer_plan.py`, and its tests. It costs nothing while nothing reads it. Saved scenes with an old automata layer name it, and the page moves those to
+`main-audio` by itself. Drum hits would take its running count and strength sum as a model.
 
 ## More to hear in the sound
 

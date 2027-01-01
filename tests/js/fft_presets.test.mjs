@@ -534,6 +534,16 @@ test('a reconciled layer moves to an analyzer its type accepts (music-automata D
   assert.equal(kept.analyzer, null);
 });
 
+test('a saved layer of the old Music automata becomes a new one with the defaults (ADR-0025)', () => {
+  const structure = catalog.structure;
+  const old = {layer_id: 'swarm', layer_type: 'music-automata', analyzer_id: 'music-signals', visible: false,
+    settings: {bass_color: 'orange', bass_speed_min: 8}};
+  const {layer, dropped} = presets.reconcileLayer(old, structure, structure.output_backend);
+  assert.deepEqual([layer.layer_id, layer.analyzer_id, layer.visible], ['swarm', 'main-audio', false]);
+  assert.deepEqual(layer.settings, fft.defaultSettings(fft.descriptorFor(structure, 'music-automata')));
+  assert.deepEqual(dropped, ['bass_color', 'bass_speed_min']);
+});
+
 test('a rotation keeps its order and leaves out a theme that is gone', () => {
   const real = catalog.structure;
   const layer = {...real.layers[0], settings: {...real.layers[0].settings, rotation_themes: ['warm', 'my_gone', 'ocean']}};

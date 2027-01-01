@@ -83,7 +83,7 @@ export function withSteered(colors, running, report) {
   return chosen ? colors : {...colors, ...copy(report.look)};
 }
 
-// Whether a layer shows a part, in its Theme or, when they are on, its particles'.
+// Whether a layer shows a part, in its Theme or another theme setting that is in use.
 export function takesPart(layer, info) {
   const parts = partThemes(info);
   const fields = fft.descriptorFor(info, layer.layer_type)?.fields || [];
@@ -92,21 +92,23 @@ export function takesPart(layer, info) {
 }
 
 // What Quick Change lists, the top layer first: each visible layer's Theme, and its
-// particles' when they have their own. Album Art and others without a Theme have no entry.
+// particles' when they have their own, or those of its factions. Album Art and others without
+// a theme have no entry.
 export function layerThemes(layers, info) {
   return layers.filter(layer => layer.visible).reverse().flatMap(layer => {
     const {uid, layer_id: layerId, layer_type: layerType, settings} = layer;
     const fields = fft.descriptorFor(info, layerType)?.fields || [];
     return fields
       .filter(field => themes.THEME_FIELDS.includes(field.name) && fft.isShown(field, settings, fields))
-      .map(({name}) => {
+      .map(({name, label}) => {
         const own = name === 'theme';
+        const use = name === 'particle_theme' ? 'particles' : String(label || name).toLowerCase();
         // A part follows the display's rotation, never the layer's.
         const rotates = own && settings.rotation_enabled && !partThemes(info).includes(settings.theme);
         const others = rotates ? settings.rotation_themes.filter(theme => theme !== settings.theme).length : 0;
         return {
           uid, field: name, layerType, theme: settings[name],
-          label: `${String(layerId).trim() || '(no name)'}${own ? '' : ' (particles)'}`,
+          label: `${String(layerId).trim() || '(no name)'}${own ? '' : ` (${use})`}`,
           note: others ? `Rotates with ${plural(others, 'more theme')}` : '',
         };
       });

@@ -869,6 +869,7 @@ export function layerSummary(layer, labelOf = id => id) {
     lines.push(settings.frequency_scale === NOTES ? `Notes, ${range}` : range);
   }
   if (typeof settings.theme === 'string') lines.push(labelOf(settings.theme));
+  if (Number.isInteger(settings.factions)) lines.push(`${settings.factions} faction${settings.factions === 1 ? '' : 's'}`);
   if (!layer.visible) {
     if (lines.length) lines[lines.length - 1] += ' · hidden';
     else lines.push('hidden');

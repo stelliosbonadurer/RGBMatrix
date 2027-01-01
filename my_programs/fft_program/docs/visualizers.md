@@ -62,12 +62,19 @@ They work with `direct` output only.
 
 ## Music automata layer
 
-Add a layer of type `music-automata` for three colonies of cells, for the bass, the mid, and the treble, each in its own color. A louder
-band makes its colony faster, and a hit spawns clusters of cells that spread and die out. In silence the board clears. Each colony has
-settings for its color, its speed when quiet and loud, and the life and number of the cells that a weak and a strong hit spawn.
+Add a layer of type `music-automata` for a board of living cells in up to six factions, each with a theme of its own. When a note gets
+suddenly louder, the faction that has it gets a patch of new cells. Where factions meet, a new cell takes after one of its parents, by chance.
 
-Keep the Analyzer's window at 512 or 1024 for it: with long windows it misses most of the treble hits. It works with `direct` output only, and
-a new version made from the ground up is planned.
+- **Factions:** how many there are, which notes each one gets, and their themes. Choose a faction, then tap its notes; tap one again to take it
+  out. A note without a faction does nothing. At first the notes are shared out in order, so in any major key each of three factions has two or three of the seven notes.
+- **Automaton:** the Game of Life, where cells settle into small still and blinking shapes, or Brian's Brain, where everything keeps moving. Also the
+  speed, how long cells last, and their size. Cells fade over their time, so the panel is dark that long after the music stops.
+- **New cells:** how much louder than usual a note must get, how big a patch is, and where it lands: each note at its own place, from C at the top left
+  to B at the bottom right, or anywhere.
+- **Listening:** a drum is every note at once, so it gives most factions new cells. Set "Listen to" to the held sounds for less of that. A shorter window hears notes
+  sooner but mixes up neighbors, and the noise floor keeps a quiet room dark.
+
+It works with `direct` output only.
 
 ## Clock layer
 

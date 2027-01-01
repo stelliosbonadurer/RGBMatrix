@@ -159,20 +159,20 @@ test('another layer type shows its own groups as sections, never an empty one (D
   assert.deepEqual(fft.layerSections(madeUp).map(section => [section.id, section.label, section.fields.map(field => field.name)]),
     [['shape', 'Shape', ['width', 'glow']], ['color', 'Color', ['tint', 'cycle_rate']], ['other', 'Other', ['loose']]]);
   const automata = fft.layerSections(fft.descriptorFor(catalog.structure, 'music-automata'));
-  assert.deepEqual(automata.map(section => section.label), ['Bass', 'Mid', 'Treble']);
-  assert.deepEqual(automata.map(section => section.fields.length), [7, 7, 7]);
-  assert.deepEqual(fft.defaultLayerSectionState(automata), {bass: true, mid: false, treble: false});
+  assert.deepEqual(automata.map(section => section.label), ['Factions', 'Automaton', 'New cells', 'Listening']);
+  assert.deepEqual(fft.defaultLayerSectionState(automata), {factions: true, automaton: false, spawns: false, listening: false});
   // The clock's Look group must not reuse a bars group id, or it would get bars sections.
   assert.deepEqual(fft.layerSections(fft.descriptorFor(catalog.structure, 'clock')).map(section => section.label),
     ['Time', 'Look', 'Placement']);
   assert.deepEqual(fft.layerSections(fft.descriptorFor(catalog.structure, 'album-art')).map(section => section.label),
     ['Look', 'Placement']);
   // Memory keeps these ids; a name that was a bars layer falls back to the default.
-  const states = {swarm: {bass: false, mid: true, treble: false}, bars: {range: true, level: false, appearance: true}};
-  assert.deepEqual(fft.layerSectionState(states, 'swarm', automata), {bass: false, mid: true, treble: false});
-  assert.deepEqual(fft.layerSectionState(states, 'bars', automata), {bass: true, mid: false, treble: false});
+  const open = {factions: false, automaton: true, spawns: false, listening: false};
+  const states = {swarm: open, bars: {range: true, level: false, appearance: true}};
+  assert.deepEqual(fft.layerSectionState(states, 'swarm', automata), open);
+  assert.deepEqual(fft.layerSectionState(states, 'bars', automata), {...open, factions: true, automaton: false});
   assert.deepEqual(fft.reconcileLayerSectionStates(states, [{name: 'swarm 2', previousName: 'swarm'}]),
-    {'swarm 2': {bass: false, mid: true, treble: false}});
+    {'swarm 2': open});
 });
 
 test('layer disclosure memory defaults, migrates names, prunes removed layers, and stays bounded', () => {

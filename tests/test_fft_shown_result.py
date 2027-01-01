@@ -23,12 +23,20 @@ class ShownResultTests(unittest.TestCase):
         layer["settings"] = {**layer["settings"], **settings}
         return layer
 
-    def fresh_frames(self, layers) -> int:
+    def capture(self, samples) -> None:
+        """As the microphone brings them, which an analysis of a layer's own needs."""
+        size = self.runtime.settings.audio.callback_size
+        for start in range(0, len(samples), size):
+            block = samples[start:start + size].astype(np.float32).reshape(-1, 1)
+            self.runtime.processor._audio_callback(block, size, None, None)
+            self.runtime.processor._process_latest_samples_once()
+
+    def fresh_frames(self, layers, feed=None) -> int:
         """Two frames per block over ten blocks: ten of the twenty are fresh."""
         plan = self.runtime.commit(layers)
         counter = FrameRateCounter()
         for _ in range(10):
-            self.runtime.feed(self.noise)
+            (feed or self.runtime.feed)(self.noise)
             for _ in range(2):
                 self.assertIsNotNone(plan.prepare_frame())
                 counter.record_swap(plan.shown_analysis_sequence)
@@ -43,10 +51,17 @@ class ShownResultTests(unittest.TestCase):
             ("own range", [self.bars("a", **own)]),
             ("two own ranges", [self.bars("a", **own), self.bars("b", **other)]),
             ("automata under own range", [automata_layer("m"), self.bars("a", **own)]),
-            ("automata alone", [automata_layer("m")]),
         ):
             with self.subTest(name):
                 self.assertEqual(self.fresh_frames(layers), 10)
+
+    def test_fresh_frames_are_counted_for_a_layer_with_its_own_window(self) -> None:
+        for name, layer in (
+            ("bars", self.bars("a", analysis_method="overlapping", analysis_window="4096")),
+            ("automata", automata_layer("m")),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self.fresh_frames([layer], self.capture), 10)
 
     def test_the_result_age_is_the_shown_ranges_not_the_default_ones(self) -> None:
         plan = self.runtime.commit([self.bars("a", noise_floor_dbfs=-61.0)])

@@ -86,7 +86,7 @@ test('built-ins drawn by code have a badge but no color list', () => {
 });
 
 test('the delete warning names a fallback only when all layer types share it', () => {
-  // music-automata has no theme, so it doesn't count.
+  // music-automata has themes for its factions but no Theme, so it doesn't count.
   assert.ok(fft.layerTypes(structure).some(type => type.layer_type === 'music-automata'));
   assert.equal(library.sharedFallbackTheme(structure), 'ocean');
   const mixed = copy(structure);

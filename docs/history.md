@@ -74,7 +74,7 @@ that hold them are only in git history:
 - **auto-noise-floor** (12-22, `52464d1`): one button measures the room and fits a floor curve for a layer, or for all. D-004 to D-010: it edits only the
   draft, and Send applies it. D-008: floor points reach ±100 dB. D-011: 5 dB of headroom.
 - **music-automata** (12-22, `1d1376b`): three Brian's Brain colonies as a layer, which brought the pluggable layer types. An exploratory step
-  ([what comes next](roadmap.md#music-automata-from-the-ground-up)).
+  that gave way to the factions of 2027-01-01 ([ADR-0025](decisions/0025-music-automata-factions.md)).
 - **network-watcher** (12-19 to 12-20, `3f8865d`): device count, arrival cards, iPhones, and history on the panel.
 - **cellular-automata** (12-16 to 12-18, `c1111f5`): six automata with live pause, step, and editing. Its speed was never measured.
 - **agent-doc-checks** (12-16): rules in the docs became tests, for import boundaries, forbidden calls, generated files, and paths, and a hook refuses

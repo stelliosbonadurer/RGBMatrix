@@ -1249,6 +1249,25 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .quick-colors .field-label { overflow-wrap: anywhere; }
 .quick-colors .theme-picker-name { font-size: 14px; }
 .quick-colors .field-help:has(> span:empty) { display: none; }
+/* The notes of a Music automata layer and the factions they feed. */
+.note-factions { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin: 4px 0 10px; }
+.note-faction-choice, .note-key {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.note-faction-choice { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 6px; font-size: 14px; white-space: nowrap; }
+.note-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--faction, transparent); }
+.note-faction-choice[aria-pressed="true"] { border-color: var(--cyan); background: rgb(77 231 255 / 18%); }
+.note-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+.note-key { display: grid; justify-items: center; align-content: center; min-height: 52px; border-width: 2px; border-color: var(--faction); background: color-mix(in srgb, var(--faction) 28%, transparent); }
+.note-key.nobody { border-color: var(--line); border-style: dashed; background: transparent; color: var(--muted); }
+.note-name { font-size: 16px; font-weight: 650; }
+.note-faction { color: var(--muted); font-size: 12px; }
+.note-key:disabled, .note-faction-choice:disabled { opacity: .5; cursor: not-allowed; }
 /* The themes a rotation goes through, in order. */
 .theme-list-rows { display: grid; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; }
 .theme-list-row { display: flex; align-items: center; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-small); }

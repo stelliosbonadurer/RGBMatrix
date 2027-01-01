@@ -23,6 +23,12 @@ test('album art and album themes need the song; other layers do not', () => {
   assert.equal(song.needsSong({layer_type: 'gone', settings: {}}, info), false);
 });
 
+test('a faction\'s theme counts only while there is such a faction', () => {
+  const themed = {faction_4_theme: 'album'};
+  assert.equal(song.needsSong(layer('music-automata', {...themed, factions: 3}), info), false);
+  assert.equal(song.needsSong(layer('music-automata', {...themed, factions: 4}), info), true);
+});
+
 test('a particle theme counts only while it is in use', () => {
   const themed = {particle_theme: 'album', particle_color: 'theme'};
   assert.equal(song.needsSong(layer('current-bars', {...themed, particles_enabled: true}), info), true);

@@ -30,7 +30,6 @@ from core.layer_plan import (
     LayerType,
     LayerTypeRuntime,
 )
-from core.music_automata import COLORS
 from core.output import DIRECT_OUTPUT_PATH
 from core.runtime_graph import thaw_settings
 
@@ -52,6 +51,18 @@ TIME_ZONES = (
     "Europe/London",
     "UTC",
 )
+COLORS: dict[str, tuple[int, int, int]] = {
+    "orange": (255, 70, 0),
+    "green": (40, 255, 90),
+    "blue": (60, 140, 255),
+    "red": (255, 20, 20),
+    "yellow": (255, 200, 0),
+    "lime": (150, 255, 0),
+    "cyan": (0, 220, 255),
+    "purple": (150, 60, 255),
+    "pink": (255, 60, 160),
+    "white": (255, 255, 255),
+}
 SIZES = {"small": 1, "medium": 2, "large": 3}  # panel pixels per glyph pixel
 BACKDROPS = ("outline", "box", "none")
 HORIZONTALS = ("left", "center", "right")

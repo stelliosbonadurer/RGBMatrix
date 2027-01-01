@@ -72,8 +72,11 @@ my_programs/fft_program/
 │   ├── beat_tracker.py     the tempo and the beat of the sound, and the clock that counts them for the colors
 │   ├── beat_table.py       generated: what sound does at each place in a beat (`tools/beats.py learn`)
 │   ├── layer_analysis.py   a bars layer's own analysis: its settings, and FFTs shared by size
-│   ├── music_signals.py    music-signals analyzer: detector, signal catalog, SIGNAL_LAYOUT
-│   ├── music_automata.py   music-automata layer type: three Brian's Brain colonies driven by signals
+│   ├── music_signals.py    music-signals analyzer, which no layer uses now: detector, signal catalog, SIGNAL_LAYOUT
+│   ├── music_automata.py   music-automata layer type: factions of cells that the notes feed
+│   ├── faction_board.py    its board: Game of Life or Brian's Brain, with factions and a time to live
+│   ├── note_hits.py        when a note gets suddenly louder
+│   ├── theme_feed.py       gives a layer's themes the song, the notes, and the Mood Colors
 │   ├── clock_layer.py      clock layer type: time of day with format, zone, size, and placement
 │   ├── album_art_layer.py  album-art layer type: the playing song's cover, one SetImage per frame
 │   ├── album_palette.py    the album themes' colors, from one cover (OKLab clusters)

@@ -15,12 +15,13 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
   own analysis reads the same capture, at the same step
   ([ADR-0012](decisions/0012-analysis-per-layer.md)). The launch's analysis
   stops while nothing reads it.
-- Music automata's hit detection was tuned at a 512-sample window. Overlapping windows
+- The hits of the `music-signals` analyzer, which no layer uses now, were tuned at a 512-sample window. Overlapping windows
   change less from one to the next, so long windows hide short hits. On the synthetic
   track (Mac), treble hits found of 149: 127 at 512, 110 at 1024, 104 at 2048, 9 at
   4096, 0 at 8192; the `separate` analysis method found 34 and 8 at the last two. Bass stays at 57–58
-  of 58. Those runs and its tests use a 512-sample step, not the default 256. Not fixed: that layer will be
-  [made anew](roadmap.md#music-automata-from-the-ground-up).
+  of 58. Those runs and its tests use a 512-sample step, not the default 256.
+- About a fifth to a third of the hits that feed Music automata are wrong notes: an overtone, a neighbor, or a drum
+  ([ADR-0025](decisions/0025-music-automata-factions.md#evidence)).
 - Four layer types: `current-bars`, `music-automata`, `clock`, and `album-art` (the
   last three `direct` only). Ranges are
   per-layer projection settings, not separate analyzers
@@ -57,7 +58,7 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
   the 53 `current-bars` settings count toward it. The 64 KiB launch structure
   (32 until 2026-12-30) is about as near: 16 layers at their longest use 62 KB, and each new
   setting adds up to about 0.5 KB. A running FFT's snapshot must fit a 128 KiB frame (64 KiB until
-  2026-12-30): descriptions of the settings take about 40 KB of it, those layers 62 KB, and
+  2026-12-30): descriptions of the settings take about 52 KB of it, those layers 62 KB, and
   custom themes the rest ([roadmap](roadmap.md#send-descriptions-once-not-with-every-status)).
   `test_web_service`'s largest-structure test builds from the catalog and fails first
   when a new setting would cross the field cap or the 64 KiB launch structure.

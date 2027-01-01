@@ -5,6 +5,7 @@
 // is wrong before sending.
 
 import {colorToHex, hexToColor} from '../model.js';
+import {FACTION_THEME_FIELDS} from './fft_notes.js';
 
 export const FILE_NAME = 'themes';
 export const MAKER_PAGE = '/color-driver'; // with #<name>, opens on that theme; with #themes, on a new one
@@ -81,8 +82,9 @@ export function savedThemeMetadata(snapshot) {
 
 export const savedThemeNames = snapshot => savedThemeMetadata(snapshot).map(theme => theme.name);
 
-// The settings that name a theme: the layer's, and its particles' own.
-export const THEME_FIELDS = Object.freeze(['theme', 'particle_theme']);
+// The settings that name a theme: the layer's, its particles' own, and a Music automata
+// layer's factions'.
+export const THEME_FIELDS = Object.freeze(['theme', 'particle_theme', ...FACTION_THEME_FIELDS]);
 // The setting that lists themes, in order: a layer's rotation. Its choices are the
 // Theme field's.
 export const THEME_LIST_FIELD = 'rotation_themes';
@@ -110,6 +112,9 @@ function themeField(descriptor) {
   return (descriptor?.fields || []).find(field => field.name === 'theme' && field.type === 'choice') || null;
 }
 
+// That one, or the first theme field of a type without a Theme, such as Music automata.
+const anyThemeField = descriptor => themeField(descriptor) || (descriptor?.fields || []).find(isThemeField) || null;
+
 // The structure with every layer type's Theme choices extended by custom metadata,
 // so fields, reconcile (D-064), presets, and later badges see one list. The
 // structure's names come first. Saved metadata replaces a same-named live record,
@@ -124,8 +129,9 @@ export function withThemeChoices(structure, themes) {
     capabilities: {
       ...structure.capabilities,
       layer_types: types.map(type => {
-        const field = themeField(type?.settings);
+        const field = anyThemeField(type?.settings);
         if (!field) return type;
+        const own = themeField(type.settings);
         const choices = [...field.choices, ...names.filter(name => !field.choices.includes(name))];
         const incoming = new Map(metadata.map(theme => [theme.name, theme]));
         const known = new Set((field.choice_metadata || []).map(theme => theme.name));
@@ -140,7 +146,7 @@ export function withThemeChoices(structure, themes) {
           settings: {
             ...type.settings,
             fields: type.settings.fields.map(other => (
-              other === field ? {...field, choices, choice_metadata}
+              other === own ? {...own, choices, choice_metadata}
                 : isThemeField(other) ? {...other, choices} : other
             )),
           },
@@ -160,8 +166,9 @@ function withoutCustomThemes(structure) {
     capabilities: {
       ...structure.capabilities,
       layer_types: types.map(type => {
-        const field = themeField(type?.settings);
+        const field = anyThemeField(type?.settings);
         if (!field || !field.choices.some(isCustomName)) return type;
+        const own = themeField(type.settings);
         const choices = field.choices.filter(name => !isCustomName(name));
         const choice_metadata = (field.choice_metadata || []).filter(theme => !isCustomName(theme.name));
         return {
@@ -169,7 +176,7 @@ function withoutCustomThemes(structure) {
           settings: {
             ...type.settings,
             fields: type.settings.fields.map(other => (
-              other === field ? {...field, choices, choice_metadata}
+              other === own ? {...own, choices, choice_metadata}
                 : isThemeField(other) ? {...other, choices} : other
             )),
           },
@@ -189,19 +196,23 @@ export function themeInfo(structure, saved, live) {
 export function themeChoices(structure, layerType) {
   const types = structure?.capabilities?.layer_types || [];
   const type = types.find(item => item.layer_type === layerType);
-  return themeField(type?.settings)?.choices || null;
+  return anyThemeField(type?.settings)?.choices || null;
 }
 
+// What describes those themes. It is sent once: a type without a Theme reads another's.
 export function themeMetadata(structure, layerType) {
   const types = structure?.capabilities?.layer_types || [];
   const type = types.find(item => item.layer_type === layerType);
-  return themeField(type?.settings)?.choice_metadata || null;
+  if (!anyThemeField(type?.settings)) return null;
+  const own = themeField(type.settings);
+  return (own || types.map(item => themeField(item?.settings)).find(field => field?.choice_metadata))
+    ?.choice_metadata || null;
 }
 
-export function themeDefault(structure, layerType) {
+export function themeDefault(structure, layerType, name = 'theme') {
   const types = structure?.capabilities?.layer_types || [];
   const type = types.find(item => item.layer_type === layerType);
-  return themeField(type?.settings)?.default ?? null;
+  return (type?.settings?.fields || []).find(field => field.name === name && isThemeField(field))?.default ?? null;
 }
 
 // ---- The categorized picker (fft-authoring-workflow M4, D-020–D-023) -------------

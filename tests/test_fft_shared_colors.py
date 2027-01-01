@@ -203,10 +203,10 @@ class LayerTests(unittest.TestCase):
     def test_only_layers_with_a_part_ask_for_songs_and_notes(self) -> None:
         plan = self.commit(self.layer("a", "warm"), theme="album")
         self.assertIsNone(self.runtime.processor.song_finder)
-        self.assertIsNone(plan.layers[0].presentation_state.shared_colors)
+        self.assertIsNone(plan.layers[0].presentation_state.feed.shared_colors)
         plan = self.commit(self.layer("a", COLOR2), self.layer("b", COLOR2, visible=False), theme="notes")
-        self.assertIsNotNone(plan.layers[0].presentation_state.note_colors)
-        self.assertIsNone(plan.layers[1].presentation_state.note_colors)
+        self.assertIsNotNone(plan.layers[0].presentation_state.feed.note_colors)
+        self.assertIsNone(plan.layers[1].presentation_state.feed.note_colors)
 
     def test_still_colors_are_never_worked_out_again(self) -> None:
         plan = self.commit(self.layer("a", COLOR2))

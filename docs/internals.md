@@ -304,8 +304,8 @@ microphone in one quiet room, 2 % of the peak readings were over the calibrated 
 A layer is a `LayerDefinition(layer_id, layer_type, analyzer_id, visible, settings)`.
 What a layer can read from the sound is listed in [analyzers.md](analyzers.md).
 Four layer types are registered (`core/layer_types.py`): `current-bars`, described
-here; `music-automata` (three Brian's Brain colonies reading the `music-signals`
-analyzer's vector, `direct` only); `clock` (the time of day, `direct` only; it
+here; `music-automata` (factions of cells on one board that the 12 notes feed, `direct` only;
+[ADR-0025](decisions/0025-music-automata-factions.md)); `clock` (the time of day, `direct` only; it
 leases `main-audio` because a layer must name an analyzer, and ignores the result); and
 `album-art` (the playing song's cover, `direct` only, below). `current-bars` settings (see
 `current_bars_settings_descriptor()`) cover presentation (theme, gradient, overflow,

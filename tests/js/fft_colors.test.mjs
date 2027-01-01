@@ -96,6 +96,17 @@ test('Quick Change lists the themes of the visible layers, the top layer first',
   ]);
 });
 
+test('Quick Change lists an automata layer\'s factions, as many as it has', () => {
+  const settings = {...fft.defaultSettings(descriptorOf('music-automata')), factions: 2, faction_2_theme: 'warm'};
+  const layer = {uid: 'cells', layer_id: 'cells', layer_type: 'music-automata', visible: true, settings};
+  assert.deepEqual(colors.layerThemes([layer], info).map(({field, theme, label}) => [field, theme, label]), [
+    ['faction_1_theme', 'display_color_1', 'cells (faction 1)'],
+    ['faction_2_theme', 'warm', 'cells (faction 2)'],
+  ]);
+  assert.equal(colors.takesPart(layer, info), true);
+  assert.equal(colors.takesPart({...layer, settings: {...settings, factions: 1, faction_1_theme: 'warm'}}, info), false);
+});
+
 test('a part hides the layer\'s own rotation', () => {
   const fields = descriptorOf('current-bars').fields;
   const shown = (name, settings) => fft.isShown(fields.find(field => field.name === name), bars(settings).settings, fields);

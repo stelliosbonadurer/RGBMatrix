@@ -3202,7 +3202,7 @@
     {
      "layer_type": "music-automata",
      "analyzer_types": [
-      "music-signals"
+      "standard-fft-magnitudes"
      ],
      "output_backends": [
       "direct"
@@ -3210,258 +3210,513 @@
      "settings": {
       "groups": [
        {
-        "id": "bass",
-        "label": "Bass"
+        "id": "factions",
+        "label": "Factions"
        },
        {
-        "id": "mid",
-        "label": "Mid"
+        "id": "automaton",
+        "label": "Automaton"
        },
        {
-        "id": "treble",
-        "label": "Treble"
+        "id": "spawns",
+        "label": "New cells"
+       },
+       {
+        "id": "listening",
+        "label": "Listening"
        }
       ],
       "fields": [
        {
-        "name": "bass_color",
-        "label": "Color",
-        "group": "bass",
+        "name": "factions",
+        "label": "Number of factions",
+        "group": "factions",
+        "type": "integer",
+        "min": 1,
+        "max": 6,
+        "default": 3,
+        "help": "All of them live on one board. Where they meet, a new cell takes the color of one of its parents, by chance."
+       },
+       {
+        "name": "note_factions",
+        "label": "Notes",
+        "group": "factions",
+        "type": "notes",
+        "notes": [
+         "C",
+         "C#",
+         "D",
+         "D#",
+         "E",
+         "F",
+         "F#",
+         "G",
+         "G#",
+         "A",
+         "A#",
+         "B"
+        ],
+        "count_field": "factions",
+        "default": [
+         1,
+         1,
+         1,
+         1,
+         2,
+         2,
+         2,
+         2,
+         3,
+         3,
+         3,
+         3
+        ],
+        "help": "Choose a faction, then tap its notes. Tap one again to take it out. When a note gets suddenly louder, its faction gets new cells."
+       },
+       {
+        "name": "faction_1_theme",
+        "label": "Faction 1",
+        "group": "factions",
         "type": "choice",
         "choices": [
-         "orange",
-         "green",
-         "blue",
-         "red",
-         "yellow",
-         "lime",
-         "cyan",
-         "purple",
-         "pink",
-         "white"
+         "album",
+         "album_contrast",
+         "album_skyline",
+         "album_vivid",
+         "amethyst",
+         "aurora",
+         "autumn",
+         "blossom",
+         "display_color_1",
+         "display_color_2",
+         "display_color_3",
+         "display_color_4",
+         "dynamic",
+         "dynamic_lateral_gradient",
+         "forest",
+         "moonlight",
+         "notes",
+         "notes_chord",
+         "notes_each",
+         "ocean",
+         "rainbow",
+         "vice_city",
+         "vice_orange",
+         "vice_pink",
+         "vice_purple",
+         "vice_skyline",
+         "vice_teal",
+         "vu_meter",
+         "warm"
         ],
-        "default": "orange",
-        "help": "Color of the bass colony. Where colonies overlap their colors add."
+        "default": "display_color_1",
+        "help": "Its theme. New cells flash in the color at the top of it, and go down through it as they age."
        },
        {
-        "name": "bass_speed_min",
-        "label": "Speed when quiet (gen/s)",
-        "group": "bass",
-        "type": "number",
-        "min": 1.0,
-        "max": 60.0,
-        "default": 8.0,
-        "help": "Generations per second while the bass level is zero. Above zero, so silence clears the colony."
-       },
-       {
-        "name": "bass_speed_max",
-        "label": "Speed when loud (gen/s)",
-        "group": "bass",
-        "type": "number",
-        "min": 1.0,
-        "max": 60.0,
-        "default": 30.0,
-        "help": "Generations per second at full bass level. At least the quiet speed."
-       },
-       {
-        "name": "bass_life_min",
-        "label": "Life of a weak spawn",
-        "group": "bass",
-        "type": "integer",
-        "min": 2,
-        "max": 100,
-        "default": 8,
-        "help": "Generations a spawn from the weakest hit can spread for; each generation of children lives one less."
-       },
-       {
-        "name": "bass_life_max",
-        "label": "Life of a strong spawn",
-        "group": "bass",
-        "type": "integer",
-        "min": 2,
-        "max": 100,
-        "default": 36,
-        "help": "Generations a spawn from the strongest hit can spread for. At least the weak spawn's life."
-       },
-       {
-        "name": "bass_burst_min",
-        "label": "Clusters per weak hit",
-        "group": "bass",
-        "type": "integer",
-        "min": 1,
-        "max": 20,
-        "default": 2,
-        "help": "How many 4x4 clusters the weakest bass hit spawns."
-       },
-       {
-        "name": "bass_burst_max",
-        "label": "Clusters per strong hit",
-        "group": "bass",
-        "type": "integer",
-        "min": 1,
-        "max": 20,
-        "default": 8,
-        "help": "How many 4x4 clusters the strongest bass hit spawns. At least the weak hit's count."
-       },
-       {
-        "name": "mid_color",
-        "label": "Color",
-        "group": "mid",
+        "name": "faction_2_theme",
+        "label": "Faction 2",
+        "group": "factions",
         "type": "choice",
         "choices": [
-         "orange",
-         "green",
-         "blue",
-         "red",
-         "yellow",
-         "lime",
-         "cyan",
-         "purple",
-         "pink",
-         "white"
+         "album",
+         "album_contrast",
+         "album_skyline",
+         "album_vivid",
+         "amethyst",
+         "aurora",
+         "autumn",
+         "blossom",
+         "display_color_1",
+         "display_color_2",
+         "display_color_3",
+         "display_color_4",
+         "dynamic",
+         "dynamic_lateral_gradient",
+         "forest",
+         "moonlight",
+         "notes",
+         "notes_chord",
+         "notes_each",
+         "ocean",
+         "rainbow",
+         "vice_city",
+         "vice_orange",
+         "vice_pink",
+         "vice_purple",
+         "vice_skyline",
+         "vice_teal",
+         "vu_meter",
+         "warm"
         ],
-        "default": "green",
-        "help": "Color of the mid colony. Where colonies overlap their colors add."
+        "default": "display_color_2",
+        "shown_when": {
+         "field": "factions",
+         "values": [
+          2,
+          3,
+          4,
+          5,
+          6
+         ]
+        },
+        "help": "Its theme. New cells flash in the color at the top of it, and go down through it as they age."
        },
        {
-        "name": "mid_speed_min",
-        "label": "Speed when quiet (gen/s)",
-        "group": "mid",
-        "type": "number",
-        "min": 1.0,
-        "max": 60.0,
-        "default": 8.0,
-        "help": "Generations per second while the mid level is zero. Above zero, so silence clears the colony."
-       },
-       {
-        "name": "mid_speed_max",
-        "label": "Speed when loud (gen/s)",
-        "group": "mid",
-        "type": "number",
-        "min": 1.0,
-        "max": 60.0,
-        "default": 30.0,
-        "help": "Generations per second at full mid level. At least the quiet speed."
-       },
-       {
-        "name": "mid_life_min",
-        "label": "Life of a weak spawn",
-        "group": "mid",
-        "type": "integer",
-        "min": 2,
-        "max": 100,
-        "default": 8,
-        "help": "Generations a spawn from the weakest hit can spread for; each generation of children lives one less."
-       },
-       {
-        "name": "mid_life_max",
-        "label": "Life of a strong spawn",
-        "group": "mid",
-        "type": "integer",
-        "min": 2,
-        "max": 100,
-        "default": 36,
-        "help": "Generations a spawn from the strongest hit can spread for. At least the weak spawn's life."
-       },
-       {
-        "name": "mid_burst_min",
-        "label": "Clusters per weak hit",
-        "group": "mid",
-        "type": "integer",
-        "min": 1,
-        "max": 20,
-        "default": 2,
-        "help": "How many 4x4 clusters the weakest mid hit spawns."
-       },
-       {
-        "name": "mid_burst_max",
-        "label": "Clusters per strong hit",
-        "group": "mid",
-        "type": "integer",
-        "min": 1,
-        "max": 20,
-        "default": 8,
-        "help": "How many 4x4 clusters the strongest mid hit spawns. At least the weak hit's count."
-       },
-       {
-        "name": "treble_color",
-        "label": "Color",
-        "group": "treble",
+        "name": "faction_3_theme",
+        "label": "Faction 3",
+        "group": "factions",
         "type": "choice",
         "choices": [
-         "orange",
-         "green",
-         "blue",
-         "red",
-         "yellow",
-         "lime",
-         "cyan",
-         "purple",
-         "pink",
-         "white"
+         "album",
+         "album_contrast",
+         "album_skyline",
+         "album_vivid",
+         "amethyst",
+         "aurora",
+         "autumn",
+         "blossom",
+         "display_color_1",
+         "display_color_2",
+         "display_color_3",
+         "display_color_4",
+         "dynamic",
+         "dynamic_lateral_gradient",
+         "forest",
+         "moonlight",
+         "notes",
+         "notes_chord",
+         "notes_each",
+         "ocean",
+         "rainbow",
+         "vice_city",
+         "vice_orange",
+         "vice_pink",
+         "vice_purple",
+         "vice_skyline",
+         "vice_teal",
+         "vu_meter",
+         "warm"
         ],
-        "default": "blue",
-        "help": "Color of the treble colony. Where colonies overlap their colors add."
+        "default": "display_color_3",
+        "shown_when": {
+         "field": "factions",
+         "values": [
+          3,
+          4,
+          5,
+          6
+         ]
+        },
+        "help": "Its theme. New cells flash in the color at the top of it, and go down through it as they age."
        },
        {
-        "name": "treble_speed_min",
-        "label": "Speed when quiet (gen/s)",
-        "group": "treble",
+        "name": "faction_4_theme",
+        "label": "Faction 4",
+        "group": "factions",
+        "type": "choice",
+        "choices": [
+         "album",
+         "album_contrast",
+         "album_skyline",
+         "album_vivid",
+         "amethyst",
+         "aurora",
+         "autumn",
+         "blossom",
+         "display_color_1",
+         "display_color_2",
+         "display_color_3",
+         "display_color_4",
+         "dynamic",
+         "dynamic_lateral_gradient",
+         "forest",
+         "moonlight",
+         "notes",
+         "notes_chord",
+         "notes_each",
+         "ocean",
+         "rainbow",
+         "vice_city",
+         "vice_orange",
+         "vice_pink",
+         "vice_purple",
+         "vice_skyline",
+         "vice_teal",
+         "vu_meter",
+         "warm"
+        ],
+        "default": "warm",
+        "shown_when": {
+         "field": "factions",
+         "values": [
+          4,
+          5,
+          6
+         ]
+        },
+        "help": "Its theme. New cells flash in the color at the top of it, and go down through it as they age."
+       },
+       {
+        "name": "faction_5_theme",
+        "label": "Faction 5",
+        "group": "factions",
+        "type": "choice",
+        "choices": [
+         "album",
+         "album_contrast",
+         "album_skyline",
+         "album_vivid",
+         "amethyst",
+         "aurora",
+         "autumn",
+         "blossom",
+         "display_color_1",
+         "display_color_2",
+         "display_color_3",
+         "display_color_4",
+         "dynamic",
+         "dynamic_lateral_gradient",
+         "forest",
+         "moonlight",
+         "notes",
+         "notes_chord",
+         "notes_each",
+         "ocean",
+         "rainbow",
+         "vice_city",
+         "vice_orange",
+         "vice_pink",
+         "vice_purple",
+         "vice_skyline",
+         "vice_teal",
+         "vu_meter",
+         "warm"
+        ],
+        "default": "forest",
+        "shown_when": {
+         "field": "factions",
+         "values": [
+          5,
+          6
+         ]
+        },
+        "help": "Its theme. New cells flash in the color at the top of it, and go down through it as they age."
+       },
+       {
+        "name": "faction_6_theme",
+        "label": "Faction 6",
+        "group": "factions",
+        "type": "choice",
+        "choices": [
+         "album",
+         "album_contrast",
+         "album_skyline",
+         "album_vivid",
+         "amethyst",
+         "aurora",
+         "autumn",
+         "blossom",
+         "display_color_1",
+         "display_color_2",
+         "display_color_3",
+         "display_color_4",
+         "dynamic",
+         "dynamic_lateral_gradient",
+         "forest",
+         "moonlight",
+         "notes",
+         "notes_chord",
+         "notes_each",
+         "ocean",
+         "rainbow",
+         "vice_city",
+         "vice_orange",
+         "vice_pink",
+         "vice_purple",
+         "vice_skyline",
+         "vice_teal",
+         "vu_meter",
+         "warm"
+        ],
+        "default": "blossom",
+        "shown_when": {
+         "field": "factions",
+         "values": [
+          6
+         ]
+        },
+        "help": "Its theme. New cells flash in the color at the top of it, and go down through it as they age."
+       },
+       {
+        "name": "rule",
+        "label": "Rule",
+        "group": "automaton",
+        "type": "choice",
+        "choices": [
+         "life",
+         "brain"
+        ],
+        "default": "life",
+        "choice_labels": {
+         "life": "Game of Life",
+         "brain": "Brian's Brain"
+        },
+        "choice_help": {
+         "life": "a cell is born with three neighbors and lives on with two or three. It settles into small still and blinking shapes.",
+         "brain": "a cell is born with two neighbors, lives for one generation, and glows for one more. Always on the move."
+        },
+        "help": "How the cells live."
+       },
+       {
+        "name": "speed",
+        "label": "Speed (generations/s)",
+        "group": "automaton",
         "type": "number",
         "min": 1.0,
         "max": 60.0,
-        "default": 8.0,
-        "help": "Generations per second while the treble level is zero. Above zero, so silence clears the colony."
+        "default": 12.0,
+        "help": "How many generations pass in a second."
        },
        {
-        "name": "treble_speed_max",
-        "label": "Speed when loud (gen/s)",
-        "group": "treble",
+        "name": "life_seconds",
+        "label": "Cells last (s)",
+        "group": "automaton",
+        "type": "number",
+        "min": 0.5,
+        "max": 60.0,
+        "default": 6.0,
+        "help": "How long new cells and their children last. They fade over this time, so the panel is dark this long after the music stops."
+       },
+       {
+        "name": "cell_size",
+        "label": "Cell size (pixels)",
+        "group": "automaton",
+        "type": "choice",
+        "choices": [
+         "1",
+         "2",
+         "4"
+        ],
+        "default": "1",
+        "help": "Smaller cells make a finer and busier board. Changing it starts an empty one."
+       },
+       {
+        "name": "brightness",
+        "label": "Layer brightness",
+        "group": "automaton",
+        "type": "number",
+        "min": 0.1,
+        "max": 1.0,
+        "default": 1.0,
+        "display": {
+         "scale": 100,
+         "unit": "%",
+         "step": 5
+        },
+        "help": "Dims the cells. The panel's LED brightness still applies on top."
+       },
+       {
+        "name": "jump_db",
+        "label": "Jump needed (dB)",
+        "group": "spawns",
         "type": "number",
         "min": 1.0,
-        "max": 60.0,
-        "default": 30.0,
-        "help": "Generations per second at full treble level. At least the quiet speed."
+        "max": 24.0,
+        "default": 6.0,
+        "help": "How much louder than it usually is a note must get. Lower gives more new cells."
        },
        {
-        "name": "treble_life_min",
-        "label": "Life of a weak spawn",
-        "group": "treble",
-        "type": "integer",
-        "min": 2,
-        "max": 100,
-        "default": 8,
-        "help": "Generations a spawn from the weakest hit can spread for; each generation of children lives one less."
+        "name": "spawn_size",
+        "label": "Size (pixels)",
+        "group": "spawns",
+        "type": "number",
+        "min": 3.0,
+        "max": 32.0,
+        "default": 14.0,
+        "help": "How wide the patch of new cells of the biggest jump is. A small jump's is half as wide."
        },
        {
-        "name": "treble_life_max",
-        "label": "Life of a strong spawn",
-        "group": "treble",
-        "type": "integer",
-        "min": 2,
-        "max": 100,
-        "default": 36,
-        "help": "Generations a spawn from the strongest hit can spread for. At least the weak spawn's life."
+        "name": "place",
+        "label": "Where",
+        "group": "spawns",
+        "type": "choice",
+        "choices": [
+         "notes",
+         "random"
+        ],
+        "default": "notes",
+        "choice_labels": {
+         "notes": "Each note has its place",
+         "random": "Anywhere"
+        },
+        "help": "The notes' places go across the panel in rows of four, from C at the top left to B at the bottom right."
        },
        {
-        "name": "treble_burst_min",
-        "label": "Clusters per weak hit",
-        "group": "treble",
-        "type": "integer",
-        "min": 1,
-        "max": 20,
-        "default": 2,
-        "help": "How many 4x4 clusters the weakest treble hit spawns."
+        "name": "sound_part",
+        "label": "Listen to",
+        "group": "listening",
+        "type": "choice",
+        "choices": [
+         "everything",
+         "drums",
+         "held"
+        ],
+        "default": "everything",
+        "choice_labels": {
+         "everything": "Everything",
+         "drums": "Drums",
+         "held": "Held sounds"
+        },
+        "choice_help": {
+         "everything": "the notes and the drums.",
+         "drums": "kick, snare, cymbals, and other short hits. All factions grow together.",
+         "held": "voices, bass, chords, and melodies. The drums hardly count."
+        },
+        "help": "Which part of the music feeds the factions. A drum is every note at once, so it gives most of them new cells. The split is a good guess: some of the other part always gets through."
        },
        {
-        "name": "treble_burst_max",
-        "label": "Clusters per strong hit",
-        "group": "treble",
-        "type": "integer",
-        "min": 1,
-        "max": 20,
-        "default": 8,
-        "help": "How many 4x4 clusters the strongest treble hit spawns. At least the weak hit's count."
+        "name": "sound_part_strength",
+        "label": "Split strength",
+        "group": "listening",
+        "type": "number",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5,
+        "display": {
+         "scale": 100,
+         "unit": "%",
+         "step": 5
+        },
+        "shown_when": {
+         "field": "sound_part",
+         "except": [
+          "everything"
+         ]
+        },
+        "help": "More keeps the other part out better, but also takes more from the part you want. 0 % is the whole sound."
+       },
+       {
+        "name": "note_window",
+        "label": "Window (samples)",
+        "group": "listening",
+        "type": "choice",
+        "choices": [
+         "2048",
+         "4096",
+         "8192"
+        ],
+        "default": "4096",
+        "help": "Longer tells neighboring notes apart better, but hears a new one later: 2048 is the fastest, and mixes up low notes."
+       },
+       {
+        "name": "noise_floor_dbfs",
+        "label": "Noise floor (dBFS)",
+        "group": "listening",
+        "type": "number",
+        "min": -120.0,
+        "max": -20.0,
+        "default": -65.0,
+        "help": "Sound below this counts as silence. Raise it if cells appear in a quiet room."
        }
       ]
      }

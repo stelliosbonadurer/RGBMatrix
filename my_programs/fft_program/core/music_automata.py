@@ -1,531 +1,430 @@
-"""The ``music-automata`` layer type (music-automata M3).
+"""The ``music-automata`` layer type: factions of cells that the notes feed (ADR-0025).
 
-Three Brian's Brain colonies, bass, mid, and treble, each its own wrapping board and
-clock, drawn in its own color (D-001, D-002). The layer reads the ``music-signals``
-vector through :data:`SIGNAL_LAYOUT` with fixed routes from the prototype's
-``run.py``: a band's level sets its colony's speed and a gentle trickle of spawns,
-and each new onset of the band spawns a burst (D-005).
+The 12 notes are shared out among one to six factions, each with a theme. When a note gets
+suddenly louder (``core/note_hits.py``), its faction gets a patch of new cells. They live by
+the Game of Life or Brian's Brain on one board (``core/faction_board.py``), where a child
+takes the color of one of its parents by chance. A cell shows its faction's theme: the top of
+it when new, down to the foot of it as it runs out of time.
 
-A birth (off with exactly two firing neighbors) inherits its largest firing parent's
-life minus one, and happens only while that is above zero, so a colony dies out a
-known number of generations after spawning stops (D-004). Speed is generations per
-second of real elapsed time with a floor of the speed minimum, so silence clears the
-board instead of freezing it.
-
-The step and the compose into the RGB buffer reuse buffers made once (as the
-Cellular Automata engine). Named allocations: each spawn's 16 random pattern values,
-and per drawn frame the lit pixels' index arrays and their Python lists.
+Each frame ``prepare`` feeds the themes, reads 12 numbers, and adds up the time; only a
+generation or a change of colors makes the picture again. Named allocations: those of the
+board's step, and for each new picture its colors and its Pillow image, or its list of pixels
+when other layers show below this one.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-import math
 from typing import Any, Callable
 
 import numpy as np  # type: ignore
 
+try:
+    from PIL import Image
+except ModuleNotFoundError:  # the browser demo has none
+    Image = None  # type: ignore[assignment]
+
+from core.analysis_plan import (
+    FREQUENCY_SCALE_NOTES,
+    NOISE_FLOOR_DBFS_DEFAULT,
+    NOISE_FLOOR_DBFS_MAX,
+    NOISE_FLOOR_DBFS_MIN,
+)
+from core.analyzer_registry import STANDARD_ANALYZER_TYPE
+from core.faction_board import (
+    BRAIN,
+    LIFE,
+    MAX_FACTIONS,
+    MAX_GENERATIONS,
+    RULES,
+    FactionBoard,
+)
+from core.layer_analysis import LAYER_ANALYSIS_FIELDS, LAYER_ANALYSIS_WINDOWS, layer_analysis
 from core.layer_plan import (
+    BRIGHTNESS_DEFAULT,
+    BRIGHTNESS_MAX,
+    BRIGHTNESS_MIN,
     LayerBuildContext,
+    LayerPlanCompilationError,
     LayerRuntimeComponents,
     LayerSettingsError,
     LayerType,
     LayerTypeRuntime,
 )
-from core.music_signals import (
-    MUSIC_SIGNALS_ANALYZER_TYPE,
-    SIGNAL_LAYOUT,
-)
+from core.note_hits import NoteHits
+from core.notes import NOTE_COUNT, NOTE_NAMES
 from core.output import DIRECT_OUTPUT_PATH
 from core.runtime_graph import thaw_settings
+from core.setting_checks import exact_fields, number_setting
+from core.theme_feed import ThemeFeed
+from themes import list_themes
+from themes.parts import COLOR1, COLOR2, COLOR3
 
 
 MUSIC_AUTOMATA_LAYER_TYPE = "music-automata"
-COLONY_NAMES: tuple[str, ...] = ("bass", "mid", "treble")
 
-# Named colors (D-017). The first three defaults are the prototype's.
-COLORS: dict[str, tuple[int, int, int]] = {
-    "orange": (255, 70, 0),
-    "green": (40, 255, 90),
-    "blue": (60, 140, 255),
-    "red": (255, 20, 20),
-    "yellow": (255, 200, 0),
-    "lime": (150, 255, 0),
-    "cyan": (0, 220, 255),
-    "purple": (150, 60, 255),
-    "pink": (255, 60, 160),
-    "white": (255, 255, 255),
-}
-DEFAULT_COLORS = {"bass": "orange", "mid": "green", "treble": "blue"}
+DEFAULT_FACTIONS = 3
+# Not Mood 4: it is Mood 3 until it is enabled.
+DEFAULT_THEMES = (COLOR1, COLOR2, COLOR3, "warm", "forest", "blossom")
+NOBODY = 0  # in note_factions: a note that feeds no faction
+CELL_SIZES = ("1", "2", "4")  # panel pixels; all divide the panel
+OWN_PLACE, ANYWHERE = "notes", "random"
 
-SPEED_LIMITS = (1.0, 60.0)  # generations per second
-LIFE_LIMITS = (2, 100)  # generations; at most 255 so a life fits one byte
-BURST_LIMITS = (1, 20)  # clusters per onset
-DEFAULT_SPEED = (8.0, 30.0)
-DEFAULT_LIFE = (8, 36)
-DEFAULT_BURST = (2, 8)
-
-# Fixed routes (prototype run.py): trickle = 0.6 * level ** 2 clusters/s per unit
-# of TRICKLE_RATE, bursts from at most 3 new onsets per frame.
-TRICKLE_RATE = 6.0  # clusters per second at trickle input 1
-TRICKLE_AMOUNT = 0.6
-TRICKLE_CURVE = 2.0
-MAX_BURSTS_PER_FRAME = 3
 MAX_STEPS_PER_FRAME = 8
 # A longer gap (a hidden layer shown again, a stall) counts as this much time.
 MAX_FRAME_SECONDS = 0.25
-CLUSTER = 4  # a spawn is a random 4x4 patch of firing and dying cells
+SMALLEST_SPAWN = 0.5  # the weakest hit's patch, as a part of the strongest one's
+# The notes' own places: four across and three down, C at the top left.
+_ACROSS, _DOWN = 4, 3
+SCATTER = 0.3  # how far off its place a patch may land, as a part of the distance between two
 
-# Drawing (D-019, the prototype's compose): firing cells at 0.35-1.0 of the color
-# by remaining life, dying cells at 0.3 of that.
-BRIGHT_FLOOR = 0.35
-DYING_SCALE = 0.3
-
-_ZERO = np.uint8(0)
-_ONE = np.uint8(1)
-_TWO = np.uint8(2)
-_STATES = 3
-_CAP = np.uint16(255)
-_LIFE_SLOTS = 256
+SHADES = 32  # the colors of a cell from its last generation to new, without the flash
+# Where in its theme a cell is: from the first height to the second over its time. A new one
+# flashes at the top, no longer, as that is white in many themes: there all factions look alike.
+OLD_HEIGHT, YOUNG_HEIGHT = 0.15, 0.75
+FLASH_SECONDS = 0.15
+DARKEST = 0.35  # how bright the last one is; the theme gets darker by itself too
+DYING_BRIGHTNESS = 0.3
+COLOR_SECONDS = 0.05  # moving themes are looked at this often
+_BRIGHT_BY_STATE = np.array((0.0, 1.0, DYING_BRIGHTNESS))
 
 
-def _field_names(colony: str) -> tuple[str, ...]:
-    return tuple(
-        f"{colony}_{name}"
-        for name in (
-            "color", "speed_min", "speed_max", "life_min", "life_max",
-            "burst_min", "burst_max",
-        )
+# The place in the theme and the brightness of each shade, then those of the flash.
+_AGES = tuple(
+    (OLD_HEIGHT + (YOUNG_HEIGHT - OLD_HEIGHT) * part, DARKEST + (1.0 - DARKEST) * part)
+    for part in np.linspace(0.0, 1.0, SHADES).tolist()
+) + ((1.0, 1.0),)
+# What the reading hears; the layer chooses its window and floor.
+_READING = {
+    "min_freq": 80.0, "max_freq": 2000.0, "aggregation": "mean",
+    "weight_points": [{"position": 0.0, "weight": 1.0}],
+    "frequency_scale": FREQUENCY_SCALE_NOTES,
+    "floor_points": [{"position": 0.0, "offset_db": 0.0}],
+}
+
+
+def even_notes(factions: int) -> list[int]:
+    """The notes shared out in order, as evenly as they go: with three, C to D#, E to G, and
+    G# to B. Every major key then has two or three of its seven notes in each."""
+    return [1 + note * factions // NOTE_COUNT for note in range(NOTE_COUNT)]
+
+
+def _theme_fields() -> list[dict[str, object]]:
+    return [
+        # No choice_metadata: the page reads the bars' Theme field's (docs/known-issues.md).
+        {"name": f"faction_{number}_theme", "label": f"Faction {number}", "group": "factions",
+         "type": "choice", "choices": list_themes(), "default": theme,
+         **({} if number == 1 else
+            {"shown_when": {"field": "factions", "values": list(range(number, MAX_FACTIONS + 1))}}),
+         "help": "Its theme. New cells flash in the color at the top of it, and go down through it as they age."}
+        for number, theme in enumerate(DEFAULT_THEMES, 1)
+    ]
+
+
+def _listening_fields() -> list[dict[str, object]]:
+    part, strength = (dict(field, group="listening") for field in LAYER_ANALYSIS_FIELDS[:2])
+    part["help"] = (
+        "Which part of the music feeds the factions. A drum is every note at once, so it gives "
+        "most of them new cells. The split is a good guess: some of the other part always gets "
+        "through."
     )
-
-
-MUSIC_AUTOMATA_SETTING_NAMES = frozenset(
-    name for colony in COLONY_NAMES for name in _field_names(colony)
-)
+    part["choice_help"] = {
+        "everything": "the notes and the drums.",
+        "drums": "kick, snare, cymbals, and other short hits. All factions grow together.",
+        "held": "voices, bass, chords, and melodies. The drums hardly count.",
+    }
+    return [part, strength]
 
 
 def music_automata_settings_descriptor() -> dict[str, object]:
-    """One group per colony, seven fields each (D-017, D-018)."""
+    """The fields the page draws; a ``notes`` field shares out the notes."""
 
-    groups = [{"id": colony, "label": colony.capitalize()} for colony in COLONY_NAMES]
-    fields: list[dict[str, object]] = []
-    for colony in COLONY_NAMES:
-        label = colony.capitalize()
-        fields.extend([
-            {"name": f"{colony}_color", "label": "Color", "group": colony,
-             "type": "choice", "choices": list(COLORS), "default": DEFAULT_COLORS[colony],
-             "help": f"Color of the {colony} colony. Where colonies overlap their colors add."},
-            {"name": f"{colony}_speed_min", "label": "Speed when quiet (gen/s)",
-             "group": colony, "type": "number",
-             "min": SPEED_LIMITS[0], "max": SPEED_LIMITS[1], "default": DEFAULT_SPEED[0],
-             "help": f"Generations per second while the {colony} level is zero. Above zero, so silence clears the colony."},
-            {"name": f"{colony}_speed_max", "label": "Speed when loud (gen/s)",
-             "group": colony, "type": "number",
-             "min": SPEED_LIMITS[0], "max": SPEED_LIMITS[1], "default": DEFAULT_SPEED[1],
-             "help": f"Generations per second at full {colony} level. At least the quiet speed."},
-            {"name": f"{colony}_life_min", "label": "Life of a weak spawn",
-             "group": colony, "type": "integer",
-             "min": LIFE_LIMITS[0], "max": LIFE_LIMITS[1], "default": DEFAULT_LIFE[0],
-             "help": "Generations a spawn from the weakest hit can spread for; each generation of children lives one less."},
-            {"name": f"{colony}_life_max", "label": "Life of a strong spawn",
-             "group": colony, "type": "integer",
-             "min": LIFE_LIMITS[0], "max": LIFE_LIMITS[1], "default": DEFAULT_LIFE[1],
-             "help": "Generations a spawn from the strongest hit can spread for. At least the weak spawn's life."},
-            {"name": f"{colony}_burst_min", "label": "Clusters per weak hit",
-             "group": colony, "type": "integer",
-             "min": BURST_LIMITS[0], "max": BURST_LIMITS[1], "default": DEFAULT_BURST[0],
-             "help": f"How many 4x4 clusters the weakest {label.lower()} hit spawns."},
-            {"name": f"{colony}_burst_max", "label": "Clusters per strong hit",
-             "group": colony, "type": "integer",
-             "min": BURST_LIMITS[0], "max": BURST_LIMITS[1], "default": DEFAULT_BURST[1],
-             "help": f"How many 4x4 clusters the strongest {label.lower()} hit spawns. At least the weak hit's count."},
-        ])
-    return {"groups": groups, "fields": fields}
+    return {
+        "groups": [
+            {"id": "factions", "label": "Factions"},
+            {"id": "automaton", "label": "Automaton"},
+            {"id": "spawns", "label": "New cells"},
+            # Not "analysis": the page would take the bars' sections for it.
+            {"id": "listening", "label": "Listening"},
+        ],
+        "fields": [
+            {"name": "factions", "label": "Number of factions", "group": "factions",
+             "type": "integer", "min": 1, "max": MAX_FACTIONS, "default": DEFAULT_FACTIONS,
+             "help": "All of them live on one board. Where they meet, a new cell takes the color of one of its parents, by chance."},
+            {"name": "note_factions", "label": "Notes", "group": "factions",
+             "type": "notes", "notes": list(NOTE_NAMES), "count_field": "factions",
+             "default": even_notes(DEFAULT_FACTIONS),
+             "help": "Choose a faction, then tap its notes. Tap one again to take it out. When a note gets suddenly louder, its faction gets new cells."},
+            *_theme_fields(),
+            {"name": "rule", "label": "Rule", "group": "automaton",
+             "type": "choice", "choices": list(RULES), "default": LIFE,
+             "choice_labels": {LIFE: "Game of Life", BRAIN: "Brian's Brain"},
+             "choice_help": {
+                 LIFE: "a cell is born with three neighbors and lives on with two or three. It settles into small still and blinking shapes.",
+                 BRAIN: "a cell is born with two neighbors, lives for one generation, and glows for one more. Always on the move.",
+             },
+             "help": "How the cells live."},
+            {"name": "speed", "label": "Speed (generations/s)", "group": "automaton",
+             "type": "number", "min": 1.0, "max": 60.0, "default": 12.0,
+             "help": "How many generations pass in a second."},
+            {"name": "life_seconds", "label": "Cells last (s)", "group": "automaton",
+             "type": "number", "min": 0.5, "max": 60.0, "default": 6.0,
+             "help": "How long new cells and their children last. They fade over this time, so the panel is dark this long after the music stops."},
+            {"name": "cell_size", "label": "Cell size (pixels)", "group": "automaton",
+             "type": "choice", "choices": list(CELL_SIZES), "default": "1",
+             "help": "Smaller cells make a finer and busier board. Changing it starts an empty one."},
+            {"name": "brightness", "label": "Layer brightness", "group": "automaton",
+             "type": "number", "min": BRIGHTNESS_MIN, "max": BRIGHTNESS_MAX,
+             "default": BRIGHTNESS_DEFAULT,
+             "display": {"scale": 100, "unit": "%", "step": 5},
+             "help": "Dims the cells. The panel's LED brightness still applies on top."},
+            {"name": "jump_db", "label": "Jump needed (dB)", "group": "spawns",
+             "type": "number", "min": 1.0, "max": 24.0, "default": 6.0,
+             "help": "How much louder than it usually is a note must get. Lower gives more new cells."},
+            {"name": "spawn_size", "label": "Size (pixels)", "group": "spawns",
+             "type": "number", "min": 3.0, "max": 32.0, "default": 14.0,
+             "help": "How wide the patch of new cells of the biggest jump is. A small jump's is half as wide."},
+            {"name": "place", "label": "Where", "group": "spawns",
+             "type": "choice", "choices": [OWN_PLACE, ANYWHERE], "default": OWN_PLACE,
+             "choice_labels": {OWN_PLACE: "Each note has its place", ANYWHERE: "Anywhere"},
+             "help": "The notes' places go across the panel in rows of four, from C at the top left to B at the bottom right."},
+            *_listening_fields(),
+            {"name": "note_window", "label": "Window (samples)", "group": "listening",
+             "type": "choice", "choices": list(LAYER_ANALYSIS_WINDOWS[-3:]), "default": "4096",
+             "help": "Longer tells neighboring notes apart better, but hears a new one later: 2048 is the fastest, and mixes up low notes."},
+            {"name": "noise_floor_dbfs", "label": "Noise floor (dBFS)", "group": "listening",
+             "type": "number", "min": NOISE_FLOOR_DBFS_MIN, "max": NOISE_FLOOR_DBFS_MAX,
+             "default": NOISE_FLOOR_DBFS_DEFAULT,
+             "help": "Sound below this counts as silence. Raise it if cells appear in a quiet room."},
+        ],
+    }
 
 
-def _number(value: object, name: str, limits: tuple[float, float], integer: bool) -> Any:
-    valid = isinstance(value, int) if integer else isinstance(value, (int, float))
-    number = math.nan
-    if valid and not isinstance(value, bool):
-        try:
-            number = float(value)  # type: ignore[arg-type]
-        except OverflowError:
-            number = math.nan
-    if not math.isfinite(number) or not limits[0] <= number <= limits[1]:
-        kind = "an integer" if integer else "a number"
+_FIELDS: tuple[Mapping[str, Any], ...] = tuple(
+    music_automata_settings_descriptor()["fields"]  # type: ignore[arg-type]
+)
+MUSIC_AUTOMATA_SETTING_NAMES = frozenset(field["name"] for field in _FIELDS)
+
+
+def _notes_setting(value: object, name: str) -> list[int]:
+    if (
+        not isinstance(value, (list, tuple))
+        or len(value) != NOTE_COUNT
+        or any(
+            isinstance(item, bool) or not isinstance(item, int)
+            or not NOBODY <= item <= MAX_FACTIONS
+            for item in value
+        )
+    ):
         raise LayerSettingsError(
-            f"{name} must be {kind} between {limits[0]:g} and {limits[1]:g}",
+            f"{name} must be {NOTE_COUNT} integers between {NOBODY} and {MAX_FACTIONS}",
             field=name,
         )
-    return int(value) if integer else number  # type: ignore[arg-type]
+    return list(value)
 
 
 def normalize_music_automata_settings(
     value: Mapping[str, object],
     output_backend: str,
 ) -> dict[str, object]:
-    """Validate one complete music-automata settings object."""
+    """Validate one complete music-automata settings object against the descriptor."""
 
-    del output_backend  # the type lists only direct (D-008)
+    del output_backend  # the type lists only direct
     if not isinstance(value, Mapping):
         raise LayerSettingsError("settings must be an object")
-    fields = set(value)
-    missing = MUSIC_AUTOMATA_SETTING_NAMES - fields
-    extra = fields - MUSIC_AUTOMATA_SETTING_NAMES
-    if missing or extra:
-        detail = []
-        if missing:
-            detail.append(f"missing {sorted(missing)!r}")
-        if extra:
-            detail.append(f"unknown {sorted(extra)!r}")
-        raise LayerSettingsError("settings fields are invalid: " + "; ".join(detail))
-
+    exact_fields(value, MUSIC_AUTOMATA_SETTING_NAMES)
     normalized: dict[str, object] = {}
-    for colony in COLONY_NAMES:
-        color_name = f"{colony}_color"
-        color = value[color_name]
-        if not isinstance(color, str) or color not in COLORS:
-            raise LayerSettingsError(f"{color_name} is not a known color", field=color_name)
-        normalized[color_name] = color
-        for kind, limits, integer in (
-            ("speed", SPEED_LIMITS, False),
-            ("life", LIFE_LIMITS, True),
-            ("burst", BURST_LIMITS, True),
-        ):
-            low_name, high_name = f"{colony}_{kind}_min", f"{colony}_{kind}_max"
-            low = _number(value[low_name], low_name, limits, integer)
-            high = _number(value[high_name], high_name, limits, integer)
-            if high < low:
-                raise LayerSettingsError(
-                    f"{high_name} must be at least {low_name}", field=high_name
-                )
-            normalized[low_name] = low
-            normalized[high_name] = high
+    for field in _FIELDS:
+        name, kind = field["name"], field["type"]
+        item = value[name]
+        if kind == "notes":
+            item = _notes_setting(item, name)
+        elif kind == "choice":
+            # Custom themes join the list after this module is loaded.
+            choices = list_themes() if name.endswith("_theme") else field["choices"]
+            if not isinstance(item, str) or item not in choices:
+                raise LayerSettingsError(f"{name} is not one of its choices", field=name)
+        else:
+            item = number_setting(
+                value, name, field["min"], field["max"], integer=kind == "integer")
+        normalized[name] = item
     return normalized
 
 
-def _unit(value: object) -> float:
-    """A signal value clamped to 0-1; anything non-finite reads as 0."""
-    number = float(value)  # type: ignore[arg-type]
-    return min(max(number, 0.0), 1.0) if math.isfinite(number) else 0.0
-
-
-def _lerp(low: float, high: float, x: float) -> float:
-    return low + (high - low) * x
-
-
-class Colony:
-    """One wrapping Brian's Brain board with lifetimes and its own clock.
-
-    States: 0 off, 1 firing, 2 dying; a cell's life (uint8) is what remains, and a
-    dying cell keeps it for drawing. As the Cellular Automata engine, every array
-    the step touches is a contiguous run over rows of ``width + 2`` cells: the board
-    plus two spare columns that stay off, so neighbors are flat slices of one padded
-    buffer and NumPy needs no iteration buffers. ``state`` and ``life`` are the
-    (height, width) board views.
-    """
-
-    __slots__ = (
-        "burst_span", "color", "credit", "height", "life", "life_span", "rng",
-        "speed", "speed_input", "state", "steps", "table", "trickle_input", "width",
-        "_birth", "_birth_flags", "_count", "_fire", "_fire_center", "_fire_flags",
-        "_fire_padded", "_fire_views", "_index", "_life_cells", "_life_center",
-        "_life_index", "_life_padded", "_life_rows", "_life_views", "_off", "_parent",
-        "_ready", "_row", "_state_cells", "_state_rows",
-    )
-
-    def __init__(
-        self,
-        color: tuple[int, int, int],
-        *,
-        width: int = 64,
-        height: int = 64,
-        speed: tuple[float, float] = DEFAULT_SPEED,
-        life: tuple[int, int] = DEFAULT_LIFE,
-        burst: tuple[int, int] = DEFAULT_BURST,
-        rng: np.random.Generator | None = None,
-    ) -> None:
-        self.width, self.height = width, height
-        self.color = color
-        self.speed, self.life_span, self.burst_span = speed, life, burst
-        self.rng = rng if rng is not None else np.random.default_rng()
-        self.speed_input = 0.0
-        self.trickle_input = 0.0
-        self.credit = 0.0
-        self.steps = 0
-        row = width + 2
-        cells = height * row
-        first = row + 1  # flat position of cell (0, 0) in a padded buffer
-        self._row = row
-        self._state_cells = np.zeros(cells, np.uint8)
-        self._life_cells = np.zeros(cells, np.uint8)
-        self._state_rows = self._state_cells.reshape(height, row)
-        self._life_rows = self._life_cells.reshape(height, row)
-        self.state = self._state_rows[:, :width]
-        self.life = self._life_rows[:, :width]
-        # Padded firing mask and firing lives with a wrapped one-cell border; two
-        # spare cells keep the last neighbor slice in bounds.
-        size = (height + 2) * row + 2
-        self._fire = np.zeros(size, np.uint8)
-        life_pad = np.zeros(size, np.uint8)
-        self._fire_padded = self._fire[: (height + 2) * row].reshape(height + 2, row)
-        self._life_padded = life_pad[: (height + 2) * row].reshape(height + 2, row)
-        self._fire_center = self._fire[first:first + cells]
-        self._fire_flags = self._fire_center.view(np.bool_)
-        self._life_center = life_pad[first:first + cells]
-        offsets = [dy * row + dx for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx]
-        self._fire_views = tuple(self._fire[first + o:first + o + cells] for o in offsets)
-        self._life_views = tuple(life_pad[first + o:first + o + cells] for o in offsets)
-        self._count = np.zeros(cells, np.uint8)
-        self._parent = np.zeros(cells, np.uint8)
-        self._off = np.zeros(cells, np.bool_)
-        self._ready = np.zeros(cells, np.bool_)
-        self._birth = np.zeros(cells, np.uint8)
-        self._birth_flags = self._birth.view(np.bool_)
-        self._index = np.zeros(cells, np.intp)
-        self._life_index = np.zeros(cells, np.intp)
-        self.table = self._color_table()
-
-    @property
-    def cells(self) -> int:
-        """Length of the flat buffers: ``height * (width + 2)``."""
-        return self._state_cells.size
-
-    @property
-    def row(self) -> int:
-        return self._row
-
-    def _color_table(self) -> np.ndarray:
-        """RGB (uint16) by ``state * 256 + life``: the prototype's compose weights."""
-        life = np.arange(_LIFE_SLOTS, dtype=np.float64)
-        bright = BRIGHT_FLOOR + (1.0 - BRIGHT_FLOOR) * np.clip(life / self.life_span[1], 0.0, 1.0)
-        weight = np.zeros((_STATES, _LIFE_SLOTS))
-        weight[1] = bright
-        weight[2] = DYING_SCALE * bright
-        rgb = np.rint(weight.reshape(-1, 1) * np.array(self.color, np.float64))
-        return np.clip(rgb, 0, 255).astype(np.uint16)
-
-    def rate(self) -> float:
-        return _lerp(self.speed[0], self.speed[1], self.speed_input)
-
-    def advance(self, seconds: float) -> int:
-        """Trickle spawns, then the generations ``seconds`` of real time earned."""
-        self.credit += seconds * self.rate()
-        steps = min(int(self.credit), MAX_STEPS_PER_FRAME)
-        self.credit = min(self.credit - steps, 1.0)
-        if self.trickle_input > 0.0:
-            for _ in range(int(self.rng.poisson(TRICKLE_RATE * self.trickle_input * seconds))):
-                self.cluster(0.5 * self.trickle_input)
-        for _ in range(steps):
-            self.step()
-        return steps
-
-    @staticmethod
-    def _wrap(padded: np.ndarray) -> None:
-        padded[0, 1:-1] = padded[-2, 1:-1]
-        padded[-1, 1:-1] = padded[1, 1:-1]
-        padded[:, 0] = padded[:, -2]
-        padded[:, -1] = padded[:, 1]
-
-    def step(self) -> None:
-        """One generation, in the buffers made at construction."""
-        state, life = self._state_cells, self._life_cells
-        # Firing mask and firing cells' lives, then the wrapped border (the spare
-        # columns land on border cells, which the wrap overwrites).
-        np.equal(state, _ONE, out=self._fire_flags)
-        np.multiply(life, self._fire_center, out=self._life_center)
-        self._wrap(self._fire_padded)
-        self._wrap(self._life_padded)
-        count, parent = self._count, self._parent
-        views = self._fire_views
-        np.add(views[0], views[1], out=count)
-        for view in views[2:]:
-            np.add(count, view, out=count)
-        lives = self._life_views
-        np.maximum(lives[0], lives[1], out=parent)
-        for view in lives[2:]:
-            np.maximum(parent, view, out=parent)
-        # Birth: off, exactly two firing neighbors, and the parent's life above 1.
-        np.equal(state, _ZERO, out=self._off)
-        np.equal(count, _TWO, out=self._ready)
-        np.logical_and(self._off, self._ready, out=self._off)
-        np.greater(parent, _ONE, out=self._ready)
-        np.logical_and(self._off, self._ready, out=self._birth_flags)
-        # Firing cells now die and keep their life; dying cells go off.
-        np.multiply(life, self._fire_center, out=life)
-        np.subtract(parent, _ONE, out=parent)
-        np.copyto(life, parent, where=self._birth_flags)
-        np.multiply(self._fire_center, _TWO, out=state)
-        np.add(state, self._birth, out=state)
-        # The spare columns stay off.
-        self._state_rows[:, self.width:] = 0
-        self._life_rows[:, self.width:] = 0
-        self.steps += 1
-
-    def burst(self, strength: float) -> None:
-        for _ in range(max(1, round(_lerp(self.burst_span[0], self.burst_span[1], strength)))):
-            self.cluster(strength)
-
-    def cluster(self, strength: float) -> None:
-        """A random 4x4 patch of firing and dying cells at a random place."""
-        life = round(_lerp(self.life_span[0], self.life_span[1], min(max(strength, 0.0), 1.0)))
-        y0 = int(self.rng.integers(self.height))
-        x0 = int(self.rng.integers(self.width))
-        pattern = self.rng.integers(0, _STATES, CLUSTER * CLUSTER).tolist()
-        state, cells = self.state, self.life
-        for k, value in enumerate(pattern):
-            if value:
-                y = (y0 + k // CLUSTER) % self.height
-                x = (x0 + k % CLUSTER) % self.width
-                state[y, x] = value
-                cells[y, x] = life
-
-    def add_colors(self, out: np.ndarray, scratch: np.ndarray) -> None:
-        """Add this colony's colors into ``out`` (``cells`` x 3, uint16)."""
-        index = self._index
-        np.copyto(index, self._state_cells)
-        np.multiply(index, _LIFE_SLOTS, out=index)
-        np.copyto(self._life_index, self._life_cells)
-        np.add(index, self._life_index, out=index)
-        np.take(self.table, index, axis=0, out=scratch, mode="clip")
-        np.add(out, scratch, out=out)
-
-    def lit(self) -> int:
-        return int(np.count_nonzero(self._state_cells))
-
-    def adopt(self, previous: "Colony") -> None:
-        """Keep a surviving layer's board, clock, and inputs (same size only)."""
-        if previous.state.shape != self.state.shape:
-            return
-        np.copyto(self._state_cells, previous._state_cells)
-        np.copyto(self._life_cells, previous._life_cells)
-        self.credit = previous.credit
-        self.steps = previous.steps
-        self.speed_input = previous.speed_input
-        self.trickle_input = previous.trickle_input
-
-
 class MusicAutomataPresentation:
-    """One layer's colonies, signal readers, and RGB buffer.
-
-    ``prepare`` (render thread, under the analyzer lease) applies the routes from
-    the newest vector and advances each colony by real elapsed time; ``draw`` sets
-    the lit pixels of the composed colors (D-019).
-    """
-
-    __slots__ = (
-        "clock", "colonies", "height", "last_time", "rgb", "scratch", "seen",
-        "width", "_events", "_levels", "_lit",
-    )
+    """One layer's board, its hearing, its colors, and the picture it last made."""
 
     def __init__(
         self,
-        settings: Mapping[str, object],
+        settings: Mapping[str, Any],
+        themes: tuple[Any, ...],
+        feed: ThemeFeed,
         *,
-        width: int = 64,
-        height: int = 64,
+        width: int,
+        height: int,
         clock: Callable[[], float],
+        sample_rate: int,
+        at_bottom: bool = False,
         seed: int | None = None,
     ) -> None:
-        self.width, self.height = width, height
-        self.clock = clock
-        rng = np.random.default_rng(seed)
-        self.colonies = tuple(
-            Colony(
-                COLORS[settings[f"{name}_color"]],  # type: ignore[index]
-                width=width,
-                height=height,
-                speed=(settings[f"{name}_speed_min"], settings[f"{name}_speed_max"]),  # type: ignore[arg-type]
-                life=(settings[f"{name}_life_min"], settings[f"{name}_life_max"]),  # type: ignore[arg-type]
-                burst=(settings[f"{name}_burst_min"], settings[f"{name}_burst_max"]),  # type: ignore[arg-type]
-                rng=np.random.default_rng(rng.integers(2**63)),
-            )
-            for name in COLONY_NAMES
+        self.factions = len(themes)
+        self.feed = feed
+        self._themes = themes
+        self._clock = clock
+        self._cell = cell = int(settings["cell_size"])
+        self._at_bottom = at_bottom and Image is not None
+        self.board = FactionBoard(
+            width // cell, height // cell, settings["rule"], np.random.default_rng(seed))
+        self._speed = settings["speed"]
+        self._generations = min(
+            MAX_GENERATIONS, max(2, round(settings["speed"] * settings["life_seconds"])))
+        # A cell with more left than this is in its flash.
+        self._flash_over = self._generations - max(1, round(settings["speed"] * FLASH_SECONDS))
+        # Whose each note is, or None.
+        self._faction_of = [
+            number - 1 if NOBODY < number <= self.factions else None
+            for number in settings["note_factions"]
+        ]
+        self.hits = NoteHits(
+            settings["jump_db"], settings["noise_floor_dbfs"],
+            int(settings["note_window"]) / sample_rate,
         )
-        self._levels = tuple(SIGNAL_LAYOUT[f"{name}.level"][0] for name in COLONY_NAMES)
-        self._events = tuple(SIGNAL_LAYOUT[f"{name}.onset"] for name in COLONY_NAMES)
-        # Each band's (count, strength sum) at the last read; None until the first.
-        self.seen: list[tuple[float, float] | None] = [None] * len(COLONY_NAMES)
-        self.last_time: float | None = None
-        # Composed colors in the colonies' row layout (``width + 2`` per row; the
-        # spare columns stay black).
-        cells = self.colonies[0].cells
-        self.rgb = np.zeros((cells, 3), np.uint16)
-        self.scratch = np.zeros((cells, 3), np.uint16)
-        self._lit = np.zeros(cells, np.bool_)
+        self._spawn_size = settings["spawn_size"] / cell
+        self._own_places = settings["place"] == OWN_PLACE
+        self._credit = 0.0  # part of the next generation
+        self._last: float | None = None
+        self._colors = np.zeros((MAX_FACTIONS, len(_AGES), 3))
+        self._colors_due = -np.inf
+        self._changed = True
+        self._image: Any = None
+        self._pixels: list[tuple[int, int, int, int, int]] = []
 
-    def prepare(self, result: Any) -> None:
-        now = self.clock()
-        gap = None if self.last_time is None else now - self.last_time
-        self.last_time = now
-        seconds = 0.0 if gap is None else min(max(gap, 0.0), MAX_FRAME_SECONDS)
-        # After a longer gap (a hidden layer shown again, a stall) the onsets since
-        # the last read are old: take the totals without bursting.
-        stale = gap is None or gap > MAX_FRAME_SECONDS
-        for slot, colony in enumerate(self.colonies):
-            level = _unit(result[self._levels[slot]])
-            colony.speed_input = level
-            colony.trickle_input = min(TRICKLE_AMOUNT * level ** TRICKLE_CURVE, 1.0)
-            count_index, strength_index = self._events[slot]
-            count = float(result[count_index])
-            total = float(result[strength_index])
-            if math.isfinite(count) and math.isfinite(total):
-                before = self.seen[slot]
-                self.seen[slot] = (count, total)
-                new = 0 if before is None or stale else int(round(count - before[0]))
-                if new > 0:
-                    strength = _unit((total - before[1]) / new)  # type: ignore[index]
-                    for _ in range(min(new, MAX_BURSTS_PER_FRAME)):
-                        colony.burst(strength)
-            colony.advance(seconds)
+    # ---- Each frame --------------------------------------------------------------
 
-    def compose(self) -> np.ndarray:
-        """The colonies' summed colors, capped at 255, in the fixed buffer; returns
-        the (height, width, 3) view."""
-        rgb = self.rgb
-        rgb.fill(0)
-        for colony in self.colonies:
-            colony.add_colors(rgb, self.scratch)
-        np.minimum(rgb, _CAP, out=rgb)
-        return rgb.reshape(self.height, -1, 3)[:, : self.width]
+    def prepare(self, result: np.ndarray) -> None:
+        # Behind a part of the sound comes the whole one, for the bars' auto level (ADR-0024).
+        levels = result[:NOTE_COUNT].tolist()
+        now = self._clock()
+        gap = None if self._last is None else now - self._last
+        self._last = now
+        self.feed.update(now)
+        if now >= self._colors_due:
+            self._colors_due = now + COLOR_SECONDS
+            self._take_colors()
+        if gap is None or not 0.0 <= gap <= MAX_FRAME_SECONDS:
+            # Hidden till now, or held up: what sounds already isn't a hit.
+            self.hits.settle(levels)
+            seconds = 0.0 if gap is None else min(max(gap, 0.0), MAX_FRAME_SECONDS)
+        else:
+            seconds = gap
+            for note, strength in self.hits.hear(levels, seconds):
+                self.spawn(note, strength)
+        self._credit += seconds * self._speed
+        steps = min(int(self._credit), MAX_STEPS_PER_FRAME)
+        self._credit = min(self._credit - steps, 1.0)
+        for _ in range(steps):
+            self.board.step()
+        if steps:
+            self._changed = True
+
+    def spawn(self, note: int, strength: float) -> None:
+        """New cells for the faction of ``note``, if it has one."""
+        faction = self._faction_of[note]
+        if faction is None:
+            return
+        board = self.board
+        x, y = board.rng.random(2).tolist()
+        if self._own_places:
+            x = (note % _ACROSS + 0.5 + SCATTER * (2.0 * x - 1.0)) / _ACROSS
+            y = (note // _ACROSS + 0.5 + SCATTER * (2.0 * y - 1.0)) / _DOWN
+        size = self._spawn_size * (SMALLEST_SPAWN + (1.0 - SMALLEST_SPAWN) * strength)
+        board.spawn(faction, x * board.width, y * board.height, size, self._generations)
+        self._changed = True
+
+    def _take_colors(self) -> None:
+        """Each faction's shades, from its theme as it is now."""
+        colors = np.zeros_like(self._colors)
+        for faction, theme in enumerate(self._themes):
+            across = theme.gradient_axis == "column"
+            for index, (height, bright) in enumerate(_AGES):
+                # A theme that goes across the panel ages along its width instead.
+                color = theme.get_color(1.0, height) if across else theme.get_color(height, 0.5)
+                colors[faction, index] = [part * bright for part in color]
+        if not np.array_equal(colors, self._colors):
+            self._colors = colors
+            self._changed = True
+
+    # ---- Drawing -----------------------------------------------------------------
+
+    def picture(self) -> np.ndarray:
+        """The board's colors, (height, width, 3) in cells."""
+        board = self.board
+        shade = board.left.astype(np.intp) * SHADES // (self._generations + 1)
+        shade[board.left > self._flash_over] = SHADES
+        colors = self._colors[board.faction, shade] * _BRIGHT_BY_STATE[board.state][:, :, None]
+        return np.minimum(colors, 255.0).astype(np.uint8)
 
     def draw(self, canvas: Any) -> None:
-        self.compose()
-        rgb = self.rgb
-        np.any(rgb, axis=1, out=self._lit)
-        # Named per-frame allocations: the lit positions, their colors, and lists.
-        flat = np.flatnonzero(self._lit)
-        row = self.width + 2
+        if self._changed:
+            self._changed = False
+            self._make_picture()
+        if self._at_bottom:
+            canvas.SetImage(self._image, 0, 0)
+            return
         set_pixel = canvas.SetPixel
-        for position, (red, green, blue) in zip(flat.tolist(), rgb[flat].tolist()):
-            y, x = divmod(position, row)
-            set_pixel(x, y, red, green, blue)
+        for pixel in self._pixels:
+            set_pixel(*pixel)
 
-    def lit(self) -> int:
-        """Lit panel pixels (any colony)."""
-        self.compose()
-        return int(np.count_nonzero(np.any(self.rgb, axis=1)))
+    def _make_picture(self) -> None:
+        picture = self.picture()
+        if self._cell > 1:
+            picture = picture.repeat(self._cell, axis=0).repeat(self._cell, axis=1)
+        if self._at_bottom:
+            self._image = Image.fromarray(picture, "RGB")
+            return
+        # Only the lit ones, so the layers below show around them.
+        rows, columns = np.nonzero(picture.any(axis=2))
+        self._pixels = np.column_stack((columns, rows, picture[rows, columns])).tolist()
 
     def adopt_state(self, previous: object) -> None:
-        """Keep a surviving layer's boards, clocks, and event counts (D-007)."""
+        """Keep a surviving layer's cells and its sense of the music (D-007)."""
         if not isinstance(previous, MusicAutomataPresentation):
             return
-        for colony, old in zip(self.colonies, previous.colonies):
-            colony.adopt(old)
-        self.seen = list(previous.seen)
-        self.last_time = previous.last_time
+        self.feed.adopt(previous.feed)
+        self.board.adopt(previous.board, self.factions)
+        np.minimum(self.board.left, self._generations, out=self.board.left)
+        self.hits.adopt(previous.hits)
+        self._credit = previous._credit
+        self._last = previous._last
 
 
 def _build_music_automata(context: LayerBuildContext) -> LayerTypeRuntime:
-    registry = context.analyzer_registry
-    width, height, clock = context.width, context.height, context.clock
+    registry, feeds, audio = context.analyzer_registry, context.theme_feeds, context.settings.audio
+    visible = [layer.layer_id for layer in context.graph.layers if layer.visible]
 
-    def factory(definition, _analyzer, output_backend):
-        normalized = normalize_music_automata_settings(
-            thaw_settings(definition.settings), output_backend
-        )
+    def settings_of(definition: Any) -> dict[str, Any]:
+        return normalize_music_automata_settings(
+            thaw_settings(definition.settings), context.graph.output_backend)
+
+    def factory(definition: Any, _analyzer: Any, _output_backend: str) -> LayerRuntimeComponents:
+        settings = settings_of(definition)
+        names = [settings[f"faction_{number + 1}_theme"] for number in range(settings["factions"])]
+        themes = tuple(feeds.theme(name, settings["brightness"]) for name in names)
+        # One entry for each faction there can be, so an edit finds the same ones.
+        uses = (*themes, *(None,) * (MAX_FACTIONS - len(themes)))
+        try:
+            feed = feeds.feed(definition, uses, names)
+        except ValueError as exc:
+            raise LayerPlanCompilationError(str(exc), layer_id=definition.layer_id) from exc
         presentation = MusicAutomataPresentation(
-            normalized, width=width, height=height, clock=clock
+            settings,
+            themes,
+            feed,
+            width=context.width,
+            height=context.height,
+            clock=context.clock,
+            sample_rate=registry.resolve(definition.analyzer).sample_rate,
+            at_bottom=visible[:1] == [definition.layer_id],
         )
         return LayerRuntimeComponents(
             presentation_state=presentation,
@@ -534,15 +433,31 @@ def _build_music_automata(context: LayerBuildContext) -> LayerTypeRuntime:
             smoothed_bars=None,
         )
 
-    return LayerTypeRuntime(
-        factory=factory,
-        resolve_analyzer=lambda definition: registry.resolve(definition.analyzer),
-    )
+    def notes_reading(definition: Any) -> Any:
+        settings = settings_of(definition)
+        try:
+            analysis = layer_analysis({
+                "analysis_method": "overlapping",
+                "analysis_window": settings["note_window"],
+                "sound_part": settings["sound_part"],
+                "sound_part_strength": settings["sound_part_strength"],
+            }, audio)
+            return registry.resolve_projection(
+                definition.analyzer,
+                {**_READING, "noise_floor_dbfs": settings["noise_floor_dbfs"]},
+                analysis,
+                visible=definition.visible,
+                columns=NOTE_COUNT,
+            )
+        except ValueError as exc:
+            raise LayerPlanCompilationError(str(exc), layer_id=definition.layer_id) from exc
+
+    return LayerTypeRuntime(factory=factory, resolve_analyzer=notes_reading)
 
 
 MUSIC_AUTOMATA = LayerType(
     layer_type=MUSIC_AUTOMATA_LAYER_TYPE,
-    analyzer_types=frozenset({MUSIC_SIGNALS_ANALYZER_TYPE}),
+    analyzer_types=frozenset({STANDARD_ANALYZER_TYPE}),
     output_backends=frozenset({DIRECT_OUTPUT_PATH}),
     descriptor=music_automata_settings_descriptor,
     normalize=normalize_music_automata_settings,
@@ -552,20 +467,18 @@ MUSIC_AUTOMATA = LayerType(
 
 def default_music_automata_settings() -> dict[str, object]:
     return {
-        field["name"]: field["default"]  # type: ignore[index]
-        for field in music_automata_settings_descriptor()["fields"]  # type: ignore[union-attr]
+        field["name"]: list(field["default"]) if field["type"] == "notes" else field["default"]
+        for field in _FIELDS
     }
 
 
 __all__ = [
-    "COLONY_NAMES",
-    "COLORS",
-    "Colony",
     "MUSIC_AUTOMATA",
     "MUSIC_AUTOMATA_LAYER_TYPE",
     "MUSIC_AUTOMATA_SETTING_NAMES",
     "MusicAutomataPresentation",
     "default_music_automata_settings",
+    "even_notes",
     "music_automata_settings_descriptor",
     "normalize_music_automata_settings",
 ]

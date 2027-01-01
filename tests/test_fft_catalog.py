@@ -130,13 +130,14 @@ class CatalogTests(unittest.TestCase):
         layer_type, automata, clock, album_art = capabilities["layer_types"]
         self.assertEqual(layer_type["layer_type"], "current-bars")
         self.assertEqual(automata["layer_type"], "music-automata")
-        self.assertEqual(automata["analyzer_types"], ["music-signals"])
+        self.assertEqual(automata["analyzer_types"], ["standard-fft-magnitudes"])
         self.assertEqual(automata["output_backends"], ["direct"])
         self.assertEqual(
             [group["id"] for group in automata["settings"]["groups"]],
-            ["bass", "mid", "treble"],
+            ["factions", "automaton", "spawns", "listening"],
         )
-        self.assertEqual(len(automata["settings"]["fields"]), 21)
+        (notes,) = [field for field in automata["settings"]["fields"] if field["type"] == "notes"]
+        self.assertEqual((len(notes["notes"]), notes["count_field"]), (12, "factions"))
         self.assertEqual(clock["layer_type"], "clock")
         self.assertEqual(clock["analyzer_types"], ["standard-fft-magnitudes"])
         self.assertEqual(clock["output_backends"], ["direct"])
