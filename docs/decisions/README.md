@@ -29,6 +29,7 @@ what replaced it.
 | [0021](0021-beat.md) | The beat is followed as chances of tempo and place, and moves the colors a little | Accepted 2026-12-31 |
 | [0022](0022-colors-wander-or-jump.md) | The colors can wander or jump by themselves | Accepted 2026-12-31 |
 | [0023](0023-rolling-average.md) | A rolling average across the columns in place of the spread | Accepted 2026-12-31 |
+| [0024](0024-drums-and-held-sounds.md) | A bars layer can listen to only the drums or only the held sounds | Accepted 2026-12-31 |
 
 ## Conventions
 

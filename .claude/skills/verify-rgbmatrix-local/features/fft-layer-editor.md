@@ -45,6 +45,8 @@ Preconditions:
   (named `art 2`; Placement shows only for a smaller size). Finding a song needs audio.
 - **Album themes.** `journeys/fft-album-themes.mjs` opens the theme picker's Album Cover
   group, picks `album_skyline`, and reads the saved scene back.
+- **Listen to.** `journeys/fft-listen-to.mjs` sets `Listen to` to Drums and the `Split strength` that shows with
+  it, and reads the saved scene back.
 - **Rolling average.** `journeys/fft-rolling-average.mjs` sets `Rolling average (columns)` and the strength
   that shows with it, and reads the saved scene back.
 - **Weighting shapes.** `journeys/fft-weight-shapes.mjs` presses Default, Flat, Balanced, and the

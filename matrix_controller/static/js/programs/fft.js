@@ -779,10 +779,12 @@ export function draftChanges(baseline, draft) {
 const FLAT_FLOOR = Object.freeze([Object.freeze({position: 0, offset_db: 0})]);
 
 // A layer's own analysis (core/layer_analysis.py): the settings its method uses. A
-// missing one is the Analyzer section's.
-function analysisKey({analysis_method: method = 'shared', analysis_window: samples, window_cycles: cycles} = {}) {
-  if (method === 'shared') return null;
-  return [method, method === PER_FREQUENCY ? cycles : samples];
+// missing one is the Analyzer section's. Listening to a part of the sound splits it too.
+function analysisKey({analysis_method: method = 'shared', analysis_window: samples, window_cycles: cycles,
+  sound_part: part = 'everything', sound_part_strength: strength = 0} = {}) {
+  const windows = method === 'shared' ? [] : [method, method === PER_FREQUENCY ? cycles : samples];
+  const heard = part === 'everything' || !strength ? [] : [part, strength];
+  return windows.length + heard.length ? [...windows, ...heard] : null;
 }
 
 export function mappingKey(settings) {

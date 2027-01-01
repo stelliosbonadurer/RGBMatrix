@@ -222,6 +222,11 @@ Properties that the tests and lessons depend on:
   Analyses of the same block share FFTs by window size (`SharedSpectra`), so a tick runs at
   most five. A new view gets its first result with the next block. A hidden layer's own
   analysis runs only while its meter is armed.
+- A layer that listens to the drums or the held sounds (`sound_part`) always has an analysis of its
+  own, also with the shared windows. `SoundParts` (`core/sound_parts.py`) hears the 2048 and 512
+  spectra once every 256 samples for all of them, and the layer's spectrum is multiplied by its gains
+  before the bars are read. Its slot is twice as long: the part's bars, then the whole sound's, which
+  auto level needs ([ADR-0024](decisions/0024-drums-and-held-sounds.md)).
 - `prepare_frame()` returns `None` (skip draw, sleep 1 ms) only until every analyzer
   group has its first result.
 
@@ -299,7 +304,7 @@ leases `main-audio` because a layer must name an analyzer, and ignores the resul
 `album-art` (the playing song's cover, `direct` only, below). `current-bars` settings (see
 `current_bars_settings_descriptor()`) cover presentation (theme, gradient, overflow,
 shadows, peaks, smoothing, dynamic-theme speed/freeze, particles), the layer's analysis
-(`analysis_method`, `analysis_window`, `window_cycles`), and the projection: `min_freq`,
+(`sound_part`, `sound_part_strength`, `analysis_method`, `analysis_window`, `window_cycles`), and the projection: `min_freq`,
 `max_freq`, `frequency_scale`, `noise_floor_dbfs`, `floor_points`, `aggregation`,
 `weight_points`. Every descriptor field carries `help`, a
 short `label`, and a `group` from the descriptor's ordered `groups` list; a field

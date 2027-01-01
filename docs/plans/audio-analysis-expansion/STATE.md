@@ -1,48 +1,40 @@
 # Audio analysis expansion: current state
 
-Last updated: 2026-12-27 by `2026-12-27-1-research` · Source: uncommitted on `main`
+Last updated: 2026-12-31 · Source: `analyzer-refactor`
+
+The [proposal](proposal.md) (2026-12-27) is the research this started from. What was built since was
+decided with the user one step at a time, each with its own decision record, and not by the
+proposal's milestones. Where they differ, the records and the code hold.
 
 ## Built so far
 
-- M0: [proposal.md](proposal.md) assesses the current audio path, compares eleven
-  capabilities, recommends a compiled demand-driven feature pipeline, and gives a
-  staged validation and benchmark plan.
-- No production code, tests, generated files, dependencies, or Pi state changed.
+| From the proposal | What there is | Record |
+| --- | --- | --- |
+| Sample history, longer windows | Overlapping windows of 512 to 8192 samples every 256, a window per frequency, and an analysis per layer | [ADR-0012](../../decisions/0012-analysis-per-layer.md) |
+| Chroma | The 12 notes, for bars and for colors | [ADR-0013](../../decisions/0013-notes.md) |
+| Loudness, spectral centroid | Loudness and tone against the last seconds, for the colors | [ADR-0017](../../decisions/0017-music-moves-the-colors.md) |
+| Changes of section | Big moments, for the colors | [ADR-0018](../../decisions/0018-big-moments-and-staying.md) |
+| Beat and tempo | A beat tracker, for the colors | [ADR-0021](../../decisions/0021-beat.md) |
+| Harmonic/percussive separation | Layers that listen to the drums or the held sounds | [ADR-0024](../../decisions/0024-drums-and-held-sounds.md) |
+| Onsets, flux | Only in `music-signals`, tuned for Music automata; the beat tracker has its own rises in three bands | |
+
+## Not built
+
+- **Drum hits for any layer:** kicks, snares, and hi-hats as events, for particles or a pulse. The split spectrum
+  is a cleaner input for them than the whole sound.
+- **Chord and key names**, on the notes. **Pitch** of one melody, which is hard in a full mix; a layer of held
+  sounds over the instrument's range covers part of that.
+- **Waveform, flatness, bandwidth:** until a layer needs them.
 
 ## Decisions in force
 
-- None from this project. The proposal's recommendations and open decisions are not
-  accepted decisions.
-- Existing ADR-0001, ADR-0002, ADR-0003, and ADR-0005 remain binding.
-
-## Interfaces and invariants
-
-- `AudioProcessor` owns the one stream, current block, analysis worker, one FFT, bar
-  projections, and the optional `MusicSignalsDetector`.
-- `AnalyzerRegistry` rejects a second transform and stages projection/signal use with
-  `PreparedProjectionPlan`.
-- `OrderedLayerPlan` leases one latest result per analyzer group and calls compiled
-  layer functions; it does not resolve IDs or validate per frame.
-- Structure updates replace layers and backend while analyzers remain launch-owned.
-
-## Tests
-
-- Documentation-only T0: `test_doc_paths` and `git diff --check`.
-- No audio correctness or performance claim was tested. The Pi estimates in the
-  proposal remain estimates until an approved T3 measurement.
-
-## Reusable tooling
-
-- Existing deterministic 120 BPM track: `tests/fft_music_track.py`.
-- Existing FFT telemetry and `tools/pi/pi_cycle.py` are suitable foundations, but the
-  proposed feature-stage timings and accuracy reports do not exist yet.
+- One process, one capture, and FFTs shared by window size: ADR-0001 to 0003, ADR-0005, and ADR-0012.
+- A reading runs only while something visible asks for it, in the one analysis worker, after the bars are published.
+- Music automata isn't tuned until this has settled (the user, 2026-12-30).
 
 ## Known risks and limits
 
-- Existing Pi data does not isolate detector cost from music-automata rendering.
-- Current capture retains only the latest callback block; long/overlapping windows need
-  a shared bounded history before pitch, robust chroma, or HPSS can be correct.
-- Latest-value vectors do not preserve every event timestamp. Event semantics need an
-  explicit M1 decision.
-- Latest `librosa` is incompatible with the Pi's Python 3.11; `aubio` and Essentia have
-  license/build/maintenance concerns described in the proposal.
+- Drums and held sounds, the beat, and big moments with real music in a real room: only tried on the Mac with
+  recordings and a made-up room. The cost of the beat and of the split isn't measured on the Pi.
+- The split's numbers were learned from songs for non-commercial, educational use (ADR-0024).
+- The notes can't name the notes of a dense mix; overtones light others.

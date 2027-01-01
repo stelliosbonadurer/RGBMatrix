@@ -46,14 +46,26 @@ _SESSION = textwrap.dedent(
     document["layers"][0]["settings"]["theme"] = "rainbow"
     applied = structure_set(rt, snapshot["revision"], document)
     stale = structure_set(rt, snapshot["revision"], document)
+    # A held tone, as each part of the sound (ADR-0024).
+    lit, revision = {{}}, applied["ok"]["revision"]
+    document["layers"][0]["settings"].update(smoothing_rise_seconds=0.0, smoothing_fall_seconds=0.0)
+    for part in ("everything", "drums", "held"):
+        document["layers"][0]["settings"]["sound_part"] = part
+        revision = structure_set(rt, revision, document)["ok"]["revision"]
+        for _ in range(5):
+            for start in range(0, tone.size, rt.block_size):
+                rt.push_block(tone[start:start + rt.block_size])
+                rt.render_frame()
+        lit[part] = int(rt.canvas.pixels.any(axis=2).sum())
     document["layers"][0]["settings"]["gain"] = 99
-    invalid = structure_set(rt, applied["ok"]["revision"], document)
+    invalid = structure_set(rt, revision, document)
     rt.close()
     print(json.dumps({{
         "drawn": drawn,
         "lit_columns": lit_columns,
         "revision": applied.get("ok", {{}}).get("revision"),
         "theme": applied.get("ok", {{}}).get("structure", {{}}).get("layers", [{{}}])[0].get("settings", {{}}).get("theme"),
+        "lit": lit,
         "stale": stale.get("error", {{}}).get("code"),
         "invalid": invalid.get("error", {{}}).get("code"),
     }}))
@@ -87,6 +99,11 @@ class BrowserRuntimeTest(unittest.TestCase):
     def test_structure_set_applies_between_frames(self) -> None:
         self.assertEqual(self.result["revision"], 1)
         self.assertEqual(self.result["theme"], "rainbow")
+
+    def test_a_held_tone_is_no_drum(self) -> None:
+        lit = self.result["lit"]
+        self.assertLess(lit["drums"], 0.5 * lit["everything"])
+        self.assertGreater(lit["held"], 0.8 * lit["everything"])
 
     def test_runtime_protocol_rejections_survive(self) -> None:
         self.assertEqual(self.result["stale"], "revision_conflict")

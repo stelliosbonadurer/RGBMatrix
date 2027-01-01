@@ -108,6 +108,9 @@ samples. Larger windows resolve closer frequencies but react later: at 44.1 kHz,
 every choice updates once per 256 new samples (or 512, by the analysis step setting); the `separate` method waits for a whole new window. Zero-padding makes a smoother
 frequency grid; it does not replace the information provided by a longer window.
 
+A layer can also listen to only the drums or only the held sounds. A small network that learned the
+difference from songs with separate tracks then says how much of each part of the spectrum to keep.
+
 Each layer divides its own `min_freq`-to-`max_freq` range into one bar per panel
 column. `log` spacing gives equal frequency ratios (similar musical intervals), while
 `linear` spacing gives equal Hz widths. A bar combines its FFT bins with `mean`,

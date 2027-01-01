@@ -16,6 +16,7 @@ import numpy as np
 from core.analysis_plan import FREQUENCY_SCALE_NOTES
 from core.layer_analysis import SHARED, layer_analysis
 from core.notes import NOTE_COUNT
+from core.sound_parts import EVERYTHING
 from themes.live import LUT_SIZE
 from themes.notes import CIRCLE_COLORS, FIFTHS, OVERFLOW_WHITE
 
@@ -143,7 +144,10 @@ class NoteColors:
 
 def note_colors_for(registry: Any, definition: Any, audio: Any) -> NoteColors:
     """The colors for one plan's visible layers; its view lasts as long as the plan."""
-    analysis = layer_analysis({"analysis_method": SHARED, "frequency_scale": FREQUENCY_SCALE_NOTES}, audio)
+    analysis = layer_analysis({
+        "analysis_method": SHARED, "frequency_scale": FREQUENCY_SCALE_NOTES,
+        "sound_part": EVERYTHING, "sound_part_strength": 0.0,
+    }, audio)
     return NoteColors(registry.resolve_projection(
         definition, _READING, analysis, columns=NOTE_COUNT))
 

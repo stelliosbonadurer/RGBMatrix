@@ -42,7 +42,7 @@ test('the catalog has the shape the page reads', () => {
   const descriptor = fft.descriptorFor(structure, 'current-bars');
   const groups = fft.settingGroups(descriptor);
   assert.deepEqual(groups.map(group => group.label), ['Analysis', 'Range & weighting', 'Level', 'Look', 'Peaks', 'Motion', 'Dynamic theme', 'Particles']);
-  assert.deepEqual(groups[0].fields.map(field => field.label), ['Analysis', 'Window (samples)', 'Detail against speed']);
+  assert.deepEqual(groups[0].fields.map(field => field.label), ['Listen to', 'Split strength', 'Analysis', 'Window (samples)', 'Detail against speed']);
   assert.deepEqual(groups[1].fields.map(field => field.label), ['Min Hz', 'Max Hz', 'Bars show', 'Base floor (dBFS)', 'Floor points', 'Bar aggregation', 'Weighting points']);
   assert.deepEqual(groups[2].fields.map(field => field.label), ['Auto level', 'Headroom', 'Attack (s)', 'Release (s)', 'Max auto boost (dB)', 'Gain', 'Response curve']);
   assert.deepEqual(groups[3].fields.map(field => field.label).slice(-2), ['Rolling average (columns)', 'Average strength']);
@@ -134,7 +134,7 @@ test('the eight descriptor groups become the five authoring sections without los
   const descriptor = fft.descriptorFor(catalog.structure, 'current-bars');
   const sections = fft.layerSections(descriptor);
   assert.deepEqual(sections.map(section => section.label), ['Analysis', 'Range & weighting', 'Level', 'Appearance', 'Particles']);
-  assert.deepEqual(sections[0].fields.map(field => field.name), ['analysis_method', 'analysis_window', 'window_cycles']);
+  assert.deepEqual(sections[0].fields.map(field => field.name), ['sound_part', 'sound_part_strength', 'analysis_method', 'analysis_window', 'window_cycles']);
   assert.deepEqual(sections[1].fields.map(field => field.group), Array(7).fill('range'));
   assert.deepEqual(sections[2].fields.map(field => field.group), Array(7).fill('level'));
   assert.deepEqual([...new Set(sections[3].fields.map(field => field.group))], ['look', 'peaks', 'motion', 'dynamic']);
@@ -422,6 +422,18 @@ test("a layer's own analysis splits a bar mapping by the settings its method use
   assert.equal(count({analysis_method: 'overlapping'}, {analysis_method: 'overlapping', analysis_window: '512'},
     {analysis_method: 'separate'}, {analysis_method: 'per_frequency'},
     {analysis_method: 'per_frequency', analysis_window: '512'}, {analysis_method: 'per_frequency', window_cycles: '8'}), 5);
+});
+
+test('listening to a part of the sound splits a bar mapping, by its strength too', () => {
+  const settings = {min_freq: 100, max_freq: 6300, sound_part: 'everything', sound_part_strength: 0.5};
+  const count = (...changes) => fft.mappingCount(changes.map(change => ({settings: {...settings, ...change}})));
+  assert.equal(count({}, {sound_part_strength: 1}, {sound_part: 'drums', sound_part_strength: 0}, {sound_part: undefined}), 1);
+  assert.equal(count({}, {sound_part: 'drums'}, {sound_part: 'held'}, {sound_part: 'drums', sound_part_strength: 1},
+    {sound_part: 'drums', analysis_method: 'overlapping'}), 5);
+  const descriptor = fft.descriptorFor(catalog.structure, 'current-bars');
+  const strength = descriptor.fields.find(field => field.name === 'sound_part_strength');
+  assert.equal(fft.isShown(strength, {sound_part: 'everything'}), false);
+  assert.equal(fft.isShown(strength, {sound_part: 'held'}), true);
 });
 
 test('a new floor point lands in the widest gap on the offset curve at 0.1 dB (D-031)', () => {

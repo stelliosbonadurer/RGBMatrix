@@ -672,6 +672,7 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
         self.assertEqual(
             {name: condition["field"] for name, condition in conditional.items()},
             {
+                "sound_part_strength": "sound_part",
                 "analysis_window": "analysis_method",
                 "window_cycles": "analysis_method",
                 "peak_color_mode": "peak_enabled",
@@ -705,10 +706,11 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
                 "particle_interact": "particles_enabled",
             },
         )
-        # The two that name what hides them: the display's own colors, and no average.
+        # Those that name what hides them: the display's own colors, no average, and the whole sound.
         self.assertEqual(conditional.pop("rotation_enabled")["except"],
                          ["display_color_1", "display_color_2", "display_color_3", "display_color_4"])
         self.assertEqual(conditional.pop("average_strength"), {"field": "average_window", "except": ["off"]})
+        self.assertEqual(conditional.pop("sound_part_strength"), {"field": "sound_part", "except": ["everything"]})
         for name, condition in conditional.items():
             with self.subTest(field=name):
                 self.assertEqual(set(condition) - {"or"}, {"field", "values"})
@@ -791,6 +793,10 @@ class CurveSpreadAggregationFieldTests(unittest.TestCase):
 
     def test_bad_values_fail_naming_the_field(self) -> None:
         cases = (
+            ("sound_part", "bass"),
+            ("sound_part", True),
+            ("sound_part_strength", 1.5),
+            ("sound_part_strength", "1"),
             ("average_window", "4"),
             ("average_window", 5),
             ("average_window", True),
@@ -1011,7 +1017,7 @@ class LayerBrightnessFieldTests(unittest.TestCase):
     def test_the_launch_default_is_full_and_the_range_validates(self) -> None:
         self.assertEqual(Settings().color.brightness_boost, 1.0)
         self.assertEqual(self.defaults["brightness"], 1.0)
-        self.assertEqual(len(self.defaults), 51)
+        self.assertEqual(len(self.defaults), 53)
         for value in (0.1, 0.37, 0.55, 1.0, 1):
             with self.subTest(value=value):
                 normalized = normalize_current_bars_settings(

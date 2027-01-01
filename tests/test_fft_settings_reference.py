@@ -235,6 +235,7 @@ class SettingsReferenceTests(unittest.TestCase):
         auto, peaks = ("auto_level", [True]), ("peak_enabled", [True])
         dynamic = ("theme", ["dynamic", "dynamic_lateral_gradient"])
         reviewed = {
+            "sound_part_strength": ("sound_part", ["everything"]),
             "analysis_window": ("analysis_method", ["overlapping", "separate"]),
             "window_cycles": ("analysis_method", ["per_frequency"]),
             **{name: ("frequency_scale", ["log", "linear"])

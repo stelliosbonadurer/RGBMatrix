@@ -5,18 +5,22 @@ can choose its own instead, live. ``AudioProcessor`` runs each distinct choice o
 one worker, from the newest captured blocks it already keeps. Analyses of the same samples
 share their FFTs by window size (``SharedSpectra``), so all the layers' choices together
 add at most one FFT for each size in ``WINDOW_SIZES``.
+
+A layer that listens to only the drums, or only the held sounds, has an analysis of its own
+too, which cuts the other part out of the spectrum (core/sound_parts.py, ADR-0024).
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np  # type: ignore
 
 from core.analysis_plan import FREQUENCY_SCALE_NOTES
 from core.frequency_windows import LONGEST_WINDOW, WINDOW_SIZES, FrequencyWindows
+from core.sound_parts import CUT, DRUMS, EVERYTHING, HELD, SOUND_PARTS, STRENGTH_DEFAULT
 
 SHARED = "shared"  # the Analyzer section's analysis
 PER_FREQUENCY = "per_frequency"
@@ -26,6 +30,20 @@ LAYER_ANALYSIS_CYCLES = ("8", "16", "32")
 
 # The layer settings, in the page's order. Descriptor choices are strings.
 LAYER_ANALYSIS_FIELDS: tuple[dict[str, Any], ...] = (
+    {"name": "sound_part", "label": "Listen to", "group": "analysis",
+     "type": "choice", "choices": list(SOUND_PARTS), "default": EVERYTHING,
+     "choice_labels": {EVERYTHING: "Everything", DRUMS: "Drums", HELD: "Held sounds"},
+     "choice_help": {
+         EVERYTHING: "the whole sound.",
+         DRUMS: "kick, snare, cymbals, and other short hits. Without drums the bars stay low.",
+         HELD: "voices, bass, chords, and melodies.",
+     },
+     "help": "Which part of the music this layer shows. The split is a good guess: some of the other part always gets through. It works best with a window of 2048."},
+    {"name": "sound_part_strength", "label": "Split strength", "group": "analysis",
+     "type": "number", "min": 0.0, "max": 1.0, "default": STRENGTH_DEFAULT,
+     "display": {"scale": 100, "unit": "%", "step": 5},
+     "shown_when": {"field": "sound_part", "except": [EVERYTHING]},
+     "help": "More keeps the other part out better, but also takes more from the part you want. 0 % is the whole sound."},
     {"name": "analysis_method", "label": "Analysis", "group": "analysis",
      "type": "choice", "choices": list(LAYER_ANALYSIS_METHODS), "default": SHARED,
      "choice_labels": {
@@ -59,6 +77,8 @@ class LayerAnalysis:
     block_size: int  # samples per window; the longest one's for a window per frequency
     hop_size: int  # new samples between analyses
     cycles: int = 0  # periods per window for a window per frequency, else 0
+    part: str = ""  # DRUMS or HELD, when it leaves only that
+    cut: float = 0.0  # how strongly
 
 
 def launch_analysis(audio: Any) -> LayerAnalysis:
@@ -72,9 +92,21 @@ def layer_analysis(settings: Mapping[str, Any], audio: Any) -> LayerAnalysis | N
     """A layer's validated choice on this launch's capture, or None for the shared one.
 
     Notes never share a window that is too short for them: without a choice of their own
-    they get the longest, overlapping (ADR-0013).
+    they get the longest, overlapping (ADR-0013). A part of the sound is always an analysis
+    of its own, also when its windows are the shared ones.
     """
 
+    chosen = _own_windows(settings, audio)
+    part, strength = settings["sound_part"], float(settings["sound_part_strength"])
+    if part == EVERYTHING or strength <= 0.0:
+        return chosen
+    chosen = launch_analysis(audio) if chosen is None else chosen
+    if chosen.block_size not in WINDOW_SIZES:
+        raise ValueError(f"Listen to needs a window of {WINDOW_SIZES} samples")
+    return replace(chosen, part=part, cut=round(CUT * strength, 4))
+
+
+def _own_windows(settings: Mapping[str, Any], audio: Any) -> LayerAnalysis | None:
     method = settings["analysis_method"]
     notes = method == SHARED and settings.get("frequency_scale") == FREQUENCY_SCALE_NOTES
     if method == SHARED and not notes:

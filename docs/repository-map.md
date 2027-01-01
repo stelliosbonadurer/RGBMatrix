@@ -18,6 +18,7 @@ source is authoritative for anything finer.
 | `launch_rgbmatrix.py` | Developer launcher | Discovers runnable files under `my_programs/` and the local upstream samples. Trusted terminal use only; never a web execution surface. |
 | `tools/fft_layers.py` | FFT layer tool | Sets 1–8 identical `current-bars` layers and the backend through `structure.set`. See [development.md](development.md#fft-layer-configuration-tool). |
 | `tools/beats.py` | Beat learning and scoring | On the Mac, with `ffmpeg` and folders of recordings with marked beats, which aren't in the repository: `learn` writes `core/beat_table.py`, `score` says how many beats are right. |
+| `tools/sound_parts.py` | Drums and held sounds, learning and scoring | On the Mac, with `ffmpeg` and songs with separate tracks, which aren't in the repository: `learn` (needs PyTorch) writes `core/sound_parts_table.py`, `score` says how much of each part the program shows. |
 | `tools/pi/pi_cycle.py` | Pi cycle (Mac side) | `status`, `deploy`, `check`, `restore`, and the leftover `measure-split`. `tools/pi/remote.py` is its Pi half, sent over SSH stdin. See [development.md](development.md#pi-cycle-scripts). |
 | `my_programs/cellular_automata/main.py` | Cellular automata (`cellular_automata`) | Six automata on one wrapping NumPy engine with a 1,000-generation history: Life-like rules (presets and B/S), Brian's Brain, the cyclic automaton, Wireworld, Langton's Ant and turmites, and the 1-D elementary rules. Starts: random, the Life library, Wireworld starters, one cell (1-D), or a saved pattern. Palettes, Custom colors, age mode. A still board holds (direct run) or pauses (managed run); a random start that empties or loops restarts with a derived seed (not cyclic). Managed runs take pause, play, step, frame edits, and palette changes from the page through `live.py` and the runtime bridge. Options come from `application_parameters("cellular_automata")`; `--list-patterns` and `--timing-out` are CLI-only. Package layout: [below](#cellular-automata-package). |
 | `my_programs/cellular_automata/legacy_baseline.py` | Life perf baseline | Times the legacy `update_grid` + `draw_grid` on the panel with the same seeded board and timing JSON as `--timing-out`. |
@@ -66,6 +67,8 @@ my_programs/fft_program/
 │   ├── frequency_windows.py  the per_frequency method: five FFTs blended by frequency
 │   ├── notes.py            the 12 notes in a spectrum, for bars or any other reader
 │   ├── color_drift.py      the colors wander or jump by themselves
+│   ├── sound_parts.py      tells drums from held sounds, for the layers that listen to one of them
+│   ├── sound_parts_table.py generated: the numbers it learned (`tools/sound_parts.py learn`)
 │   ├── beat_tracker.py     the tempo and the beat of the sound, and the clock that counts them for the colors
 │   ├── beat_table.py       generated: what sound does at each place in a beat (`tools/beats.py learn`)
 │   ├── layer_analysis.py   a bars layer's own analysis: its settings, and FFTs shared by size

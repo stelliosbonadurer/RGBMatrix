@@ -1067,7 +1067,9 @@ def normalize_current_bars_settings(
             )
     for field in LAYER_ANALYSIS_FIELDS:
         name = field["name"]
-        if not isinstance(normalized[name], str) or normalized[name] not in field["choices"]:
+        if field["type"] == "number":
+            normalized[name] = number_setting(normalized, name, field["min"], field["max"])
+        elif not isinstance(normalized[name], str) or normalized[name] not in field["choices"]:
             raise LayerSettingsError(
                 f"{name} must be one of " + ", ".join(field["choices"]), field=name
             )

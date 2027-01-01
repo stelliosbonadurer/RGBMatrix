@@ -15,6 +15,10 @@ The response curve raises the result to ``response_curve`` (D-013), before rise/
 smoothing, so bars and peaks follow it; it doesn't touch the frame peak that auto level
 reads.
 
+A layer that shows a part of the sound (ADR-0024) gets the whole sound's bars behind its own.
+Their envelope keeps auto level from raising a part that isn't playing: it gets at most
+``PART_BOOST`` times what the whole sound would.
+
 Every time constant is in seconds. Each call measures the interval since the
 previous call (clamped to ``MAX_STEP_SECONDS`` after stalls) and turns each
 constant into ``1 − exp(−dt/τ)``, so the response is the same at any call rate
@@ -49,6 +53,10 @@ RESPONSE_CURVE_MIN, RESPONSE_CURVE_MAX, RESPONSE_CURVE_DEFAULT = 0.25, 4.0, 1.0
 AVERAGE_OFF = "off"
 AVERAGE_WINDOWS = (AVERAGE_OFF, "3", "5", "7", "9", "11", "13", "17", "21", "25", "33")
 AVERAGE_STRENGTH_MIN, AVERAGE_STRENGTH_MAX, AVERAGE_STRENGTH_DEFAULT = 0.0, 1.0, 1.0
+
+
+# How much more auto level may raise a part of the sound than the whole of it: 6 dB.
+PART_BOOST = 2.0
 
 
 def rolling_average(num_bins: int, window: str, strength: float) -> np.ndarray | None:
@@ -102,6 +110,7 @@ class ScalingProcessor:
 
         # State carried across structure updates (adopt_state, D-007).
         self.envelope = 0.0  # smoothed square of the frame peak
+        self.whole_envelope = 0.0  # the same of the whole sound, for a layer that shows a part
         self.started = False  # the envelope has seen a first frame
         self.last_time: float | None = None
         self.smoothed_bars = np.zeros(num_bins, dtype=np.float32)
@@ -121,6 +130,7 @@ class ScalingProcessor:
         )
         self._bars = np.zeros(num_bins, dtype=np.float32)
         self._averaged = np.zeros(num_bins, dtype=np.float32)
+        self._averaged_whole = np.zeros(num_bins, dtype=np.float32)
 
     @property
     def scale(self) -> float:
@@ -129,6 +139,7 @@ class ScalingProcessor:
             return FIXED_SCALE
         return max(
             math.sqrt(self.envelope) * self.scaling.headroom,
+            math.sqrt(self.whole_envelope) / PART_BOOST * self.scaling.headroom,
             min_scale(self.scaling.max_boost_db),
         )
 
@@ -146,22 +157,25 @@ class ScalingProcessor:
             dt = min(max(now - self.last_time, 0.0), MAX_STEP_SECONDS)
         self.last_time = now
 
+        whole = None
+        if len(bars) > self.num_bins:  # a part of the sound: two views are made
+            bars, whole = bars[:self.num_bins], bars[self.num_bins:]
         if self._average is not None:
             np.copyto(self._bars, bars)  # dot needs the matrix's own type
             bars = np.dot(self._average, self._bars, out=self._averaged)
 
         # The envelope always tracks the input, even with auto level off (D-027).
-        level = float(np.max(bars)) ** 2
-        if not self.started:
-            self.envelope = level
-            self.started = True
+        started, self.started = self.started, True
+        self.envelope = self._follow(self.envelope if started else None, float(np.max(bars)) ** 2, dt)
+        if whole is None:
+            self.whole_envelope = 0.0
         else:
-            seconds = (
-                self.scaling.attack_seconds
-                if level > self.envelope
-                else self.scaling.release_seconds
+            if self._average is not None:
+                np.copyto(self._bars, whole)
+                whole = np.dot(self._average, self._bars, out=self._averaged_whole)
+            self.whole_envelope = self._follow(
+                self.whole_envelope or None, float(np.max(whole)) ** 2, dt
             )
-            self.envelope += (level - self.envelope) * step_fraction(dt, seconds)
 
         # Normalize, then apply gain: higher is taller (D-001).
         normalized = self._normalized
@@ -185,6 +199,14 @@ class ScalingProcessor:
 
         self._update_peaks(dt)
         return normalized, self.smoothed_bars, self.peak_heights
+
+    def _follow(self, envelope: float | None, level: float, dt: float) -> float:
+        """The envelope's next value; the first one is the level itself."""
+        if envelope is None:
+            return level
+        up = level > envelope
+        seconds = self.scaling.attack_seconds if up else self.scaling.release_seconds
+        return envelope + (level - envelope) * step_fraction(dt, seconds)
 
     def _update_peaks(self, dt: float) -> None:
         """Hold each peak for ``hold_seconds``, then fall at ``fall_rate`` heights/s."""
@@ -215,6 +237,7 @@ class ScalingProcessor:
         if other.num_bins != self.num_bins:
             return
         self.envelope = other.envelope
+        self.whole_envelope = other.whole_envelope
         self.started = other.started
         self.last_time = other.last_time
         np.copyto(self.smoothed_bars, other.smoothed_bars)
@@ -223,7 +246,7 @@ class ScalingProcessor:
 
     def reset(self) -> None:
         """Forget all state; the next call starts like a fresh launch."""
-        self.envelope = 0.0
+        self.envelope = self.whole_envelope = 0.0
         self.started = False
         self.last_time = None
         self.smoothed_bars.fill(0)

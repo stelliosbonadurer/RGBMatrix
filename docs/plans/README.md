@@ -8,11 +8,11 @@ decisions that outlive a project are in [`../decisions/`](../decisions/README.md
 - [colors-and-themes](colors-and-themes/proposal.md): colors that change by themselves, match
   across layers, and are steered from the phone. Steps 1 to 4 are built, and of
   [the music moves the colors](colors-and-themes/music-moves-colors.md) parts A
-  (loudness and tone), B (notes and big moments), and C (the beat), which hasn't run on the Pi yet. Started 2026-12-30.
-- [audio-analysis-expansion](audio-analysis-expansion/SCOPE.md): research and architecture
-  for onset, rhythm, pitch, harmony, timbre, waveform, and harmonic/percussive
-  features. M0 proposal complete; implementation is paused for review. Started
-  2026-12-27. State: [STATE.md](audio-analysis-expansion/STATE.md).
+  (loudness and tone), B (notes and big moments), and C (the beat), whose cost on the Pi isn't measured. Started 2026-12-30.
+- [audio-analysis-expansion](audio-analysis-expansion/SCOPE.md): new things to read from the sound. Windows and
+  analyses per layer, notes, loudness and tone, big moments, the beat, and drums apart from held sounds
+  are built; drum hits, chords, and pitch aren't. Started 2026-12-27.
+  State: [STATE.md](audio-analysis-expansion/STATE.md).
 - [quick-items](quick-items/SCOPE.md): the promoted quick items, FFT session resume,
   and a noise-floor override, one per milestone, then a final check. Started
   2026-12-02; M1–M4 are done, M5–M11 are todo. State: [STATE.md](quick-items/STATE.md).

@@ -455,11 +455,14 @@ the whole current layer list and backend; it is not a patch.
 ### Analysis
 
 A bars layer reads the Analyzer section's analysis or its own, on the same capture and
-step ([ADR-0012](docs/decisions/0012-analysis-per-layer.md)). Changing it is a live update.
+step ([ADR-0012](docs/decisions/0012-analysis-per-layer.md)). It can also show only the drums or only the
+held sounds of either ([ADR-0024](docs/decisions/0024-drums-and-held-sounds.md)). Changing these is a live update.
 
 <!-- BEGIN GENERATED fft-settings:analysis -->
 | Setting | Type and range | Default | What it changes |
 | --- | --- | --- | --- |
+| `sound_part` | `everything`, `drums`, or `held` | `everything` | Which part of the music this layer shows. The split is a good guess: some of the other part always gets through. It works best with a window of 2048. |
+| `sound_part_strength` | number, 0-1 (page: 0-100 %) | `0.5` | More keeps the other part out better, but also takes more from the part you want. 0 % is the whole sound. Used only when `sound_part` is not `everything`. |
 | `analysis_method` | `shared`, `overlapping`, `separate`, or `per_frequency` | `shared` | How this layer listens. It changes live, without a relaunch. The source and step stay the Analyzer section's. |
 | `analysis_window` | `512`, `1024`, `2048`, `4096`, or `8192` | `1024` | Shorter reacts faster; longer tells nearby notes apart better. Background noise reads differently between windows, so the noise floor may need adjusting. For a layer that snaps to hits, lower Rise too: it usually slows the bars more than the window does. Used only when `analysis_method` is `overlapping` or `separate`. |
 | `window_cycles` | `8`, `16`, or `32` | `16` | How many periods of a frequency its window holds. More tells nearby notes apart better but reacts later. Used only when `analysis_method` is `per_frequency`. |

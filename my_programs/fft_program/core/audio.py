@@ -27,6 +27,7 @@ from core.frequency_windows import LONGEST_WINDOW, WINDOW_SIZES, FrequencyWindow
 from core.layer_analysis import LayerAnalysis, LayerAnalysisRunner, SharedSpectra
 from core.level_meter import LevelMeter, level_bars
 from core.music_signals import SIGNAL_COUNT, MusicSignalsDetector
+from core.sound_parts import SoundParts
 
 
 # What a capture dtype's samples are multiplied by to reach float32 in [-1, 1].
@@ -190,6 +191,7 @@ class _WorkerLayerAnalysis:
 
     runner: LayerAnalysisRunner
     projections: tuple[_WorkerProjectionState, ...]
+    parts: Optional[SoundParts] = None  # when it leaves only a part of the sound (ADR-0024)
 
 
 @dataclass(frozen=True, slots=True)
@@ -438,6 +440,9 @@ class AudioProcessor:
         self._frequency_windows: Optional[FrequencyWindows] = None
         # The beat, for the colors. It runs only while someone asks for it (ADR-0021).
         self.beats: Optional[BeatTracker] = None
+        # What tells drums from held sounds, made at the first need (ADR-0024).
+        self._parts: Optional[SoundParts] = None
+        self._parts_spectrum: Optional[np.ndarray] = None
         if (
             audio_settings.analysis_method == "per_frequency"
             and audio_settings.block_size != LONGEST_WINDOW
@@ -498,7 +503,10 @@ class AudioProcessor:
         token = object()
         record = _ProjectionRecord(
             candidate=candidate,
-            transport=_LatestAnalysisTransport(candidate.num_bins),
+            # Beside a part of the sound go the whole sound's bars, for auto level.
+            transport=_LatestAnalysisTransport(
+                candidate.num_bins * (2 if analysis is not None and analysis.part else 1)
+            ),
             meter=LevelMeter(candidate.num_bins),
             analysis=analysis,
             idle=idle and analysis is not None,
@@ -732,7 +740,11 @@ class AudioProcessor:
                 for projection in projections
             ),
             layer_analyses=tuple(
-                _WorkerLayerAnalysis(self._layer_runner(analysis), tuple(own[analysis]))
+                _WorkerLayerAnalysis(
+                    self._layer_runner(analysis),
+                    tuple(own[analysis]),
+                    self._sound_parts() if analysis.part else None,
+                )
                 for analysis in sorted(own, key=lambda each: (each.block_size, each.cycles))
             ),
         )
@@ -752,6 +764,13 @@ class AudioProcessor:
             self._shared_spectra()
             self._layer_runners[analysis] = runner
         return runner
+
+    def _sound_parts(self) -> SoundParts:
+        if self._parts is None:
+            fft_size = self.analysis_candidate.fft_size
+            self._parts_spectrum = np.zeros(fft_size // 2 + 1)
+            self._parts = SoundParts(self.sample_rate, self.audio_settings.callback_size, fft_size)
+        return self._parts
 
     def _shared_spectra(self) -> SharedSpectra:
         """The FFTs that layers' own analyses and the beat share, made at the first need."""
@@ -797,6 +816,14 @@ class AudioProcessor:
         units the floor is compiled into (fft-frequency-projection D-016).
         """
 
+        AudioProcessor._read_bars(magnitudes, plan, destination)
+        AudioProcessor._finish_bars(plan, destination, meter)
+
+    @staticmethod
+    def _read_bars(
+        magnitudes: np.ndarray, plan: StandardAnalysisPlan, destination: np.ndarray
+    ) -> None:
+        """Combine each bar's bins, in the spectrum's raw units."""
         destination.fill(0)
         if plan.notes is not None:
             plan.notes.fill(magnitudes, destination)  # its allocations are named there
@@ -814,11 +841,42 @@ class AudioProcessor:
             else:
                 bars = np.maximum.reduceat(bins, plan.cuts)
             destination[plan.lit] = bars
+
+    @staticmethod
+    def _finish_bars(
+        plan: StandardAnalysisPlan, destination: np.ndarray, meter: Optional[LevelMeter]
+    ) -> None:
         if meter is not None and meter.armed:
             meter.accumulate(destination)
         np.subtract(destination, plan.bar_floor, out=destination)
         np.maximum(destination, 0, out=destination)
         np.multiply(destination, plan.bin_weights, out=destination)
+
+    def _project_part(
+        self,
+        spectrum: np.ndarray,
+        energy: np.ndarray,
+        gains: np.ndarray,
+        claimed: list[tuple[_WorkerProjectionState, np.ndarray]],
+    ) -> None:
+        """Fill slots with a part of the sound's bars, and behind them the whole sound's.
+
+        The whole sound goes through the floor, the weights, and the level meter as always. Then
+        the part gets its share of each bar, so the same floor holds for both.
+        """
+        left = self._parts_spectrum
+        assert left is not None
+        for projection, destination in claimed:
+            plan = projection.plan
+            count = len(destination) // 2
+            part, whole = destination[:count], destination[count:]
+            magnitudes = energy if plan.aggregation == AGGREGATION_BAND_ENERGY else spectrum
+            np.multiply(magnitudes, gains, out=left)
+            self._read_bars(left, plan, part)
+            self._read_bars(magnitudes, plan, whole)
+            np.divide(part, whole, out=part, where=whole > 0)
+            self._finish_bars(plan, whole, projection.meter)
+            np.multiply(part, whole, out=part)
 
     def _project_all(
         self,
@@ -852,30 +910,36 @@ class AudioProcessor:
         beats = self.beats
         beat_due = beats is not None and beats.due(self._block_count)
         due: list[tuple[_WorkerLayerAnalysis, list[_WorkerProjectionState]]] = []
+        parts: Optional[SoundParts] = None
         if state is not None and (state.layer_analyses or beat_due):
             with self._sample_lock:
                 count = self._block_count
                 self._history_blocks[:] = self._history  # references only
             for own in state.layer_analyses:
                 wanted = [each for each in own.projections if each.wanted]
+                if wanted and own.parts is not None and own.parts.due(count):
+                    parts = own.parts  # after every step, also when no analysis is due
                 # A new projection gets its first result now: the panel waits for it,
                 # and the next separate window could be 186 ms away.
                 if wanted and (own.runner.due(count) or any(
                     each.transport.published_sequence == 0 for each in wanted
                 )):
                     due.append((own, wanted))
-        shared = self._shared_spectra() if due or beat_due else None
+        hears_all = bool(due) or parts is not None
+        shared = self._shared_spectra() if hears_all or beat_due else None
         published = self._process_launch_analysis(shared)
-        if due:
+        if hears_all:
             spectra, buffer = shared, self._history_buffer
             assert spectra is not None and buffer is not None
             np.concatenate(self._history_blocks, out=buffer)
             spectra.load(buffer, count)
+            if parts is not None:
+                parts.hear(spectra, count)
             for own, wanted in due:
                 published = self._process_layer_analysis(own, wanted, count) or published
         if beat_due:
             assert beats is not None and shared is not None
-            if not due and not shared.has(BEAT_WINDOW, count):
+            if not hears_all and not shared.has(BEAT_WINDOW, count):
                 # Only its own window is needed: one new array of 512 samples.
                 blocks = BEAT_WINDOW // self.audio_settings.callback_size
                 shared.load(np.concatenate(self._history_blocks[-blocks:]), count)
@@ -905,7 +969,12 @@ class AudioProcessor:
                     for projection, _destination in claimed
                 ),
             )
-            self._project_all(spectrum, energy, claimed, None, None, count)
+            if own.parts is not None:
+                analysis = own.runner.analysis
+                gains = own.parts.gains(analysis.part, analysis.cut)
+                self._project_part(spectrum, energy, gains, claimed)
+            else:
+                self._project_all(spectrum, energy, claimed, None, None, count)
         except BaseException:
             for projection, _destination in claimed:
                 projection.transport.abort_claimed()

@@ -106,6 +106,8 @@
      "particle_scatter": 0.4,
      "particle_fade_seconds": 1.0,
      "particle_interact": false,
+     "sound_part": "everything",
+     "sound_part_strength": 0.5,
      "analysis_method": "shared",
      "analysis_window": "1024",
      "window_cycles": "16"
@@ -292,6 +294,50 @@
        }
       ],
       "fields": [
+       {
+        "name": "sound_part",
+        "label": "Listen to",
+        "group": "analysis",
+        "type": "choice",
+        "choices": [
+         "everything",
+         "drums",
+         "held"
+        ],
+        "default": "everything",
+        "choice_labels": {
+         "everything": "Everything",
+         "drums": "Drums",
+         "held": "Held sounds"
+        },
+        "choice_help": {
+         "everything": "the whole sound.",
+         "drums": "kick, snare, cymbals, and other short hits. Without drums the bars stay low.",
+         "held": "voices, bass, chords, and melodies."
+        },
+        "help": "Which part of the music this layer shows. The split is a good guess: some of the other part always gets through. It works best with a window of 2048."
+       },
+       {
+        "name": "sound_part_strength",
+        "label": "Split strength",
+        "group": "analysis",
+        "type": "number",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5,
+        "display": {
+         "scale": 100,
+         "unit": "%",
+         "step": 5
+        },
+        "shown_when": {
+         "field": "sound_part",
+         "except": [
+          "everything"
+         ]
+        },
+        "help": "More keeps the other part out better, but also takes more from the part you want. 0 % is the whole sound."
+       },
        {
         "name": "analysis_method",
         "label": "Analysis",
