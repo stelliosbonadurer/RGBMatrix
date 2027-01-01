@@ -38,6 +38,7 @@ from config.weighting import (
     legacy_weight_points,
     weight_points_document,
 )
+from core.bands import Band, BandMap
 from core.notes import NoteMap
 
 
@@ -119,6 +120,8 @@ class StandardAnalysisCandidate:
     # The floor is part of the projection (fft-frequency-projection D-030).
     noise_floor_dbfs: float = NOISE_FLOOR_DBFS_DEFAULT
     floor_points: FloorPoints = DEFAULT_FLOOR_POINTS
+    # Ranges of their own in place of bars, one for each of ``num_bins`` (ADR-0026).
+    bands: tuple[Band, ...] = ()
 
     def __post_init__(self) -> None:
         _require_integer("schema_version", self.schema_version)
@@ -137,6 +140,16 @@ class StandardAnalysisCandidate:
         _require_finite_number("max_freq", self.max_freq, minimum=1.0)
         if self.max_freq <= self.min_freq:
             raise AnalysisPlanValidationError("max_freq must be greater than min_freq")
+        if self.bands and (
+            len(self.bands) != self.num_bins
+            or self.aggregation != AGGREGATION_BAND_ENERGY
+            or any(
+                not self.min_freq <= low < high <= self.max_freq for low, high in self.bands)
+        ):
+            raise AnalysisPlanValidationError(
+                "bands must be one increasing range for each bin, between min_freq and "
+                "max_freq, read as band energy"
+            )
         try:
             canonical = canonical_weight_points(self.weight_points)
         except WeightPointsError as exc:
@@ -212,8 +225,9 @@ class StandardAnalysisPlan:
     ended. So the bars that have bins, ``lit``, cut the spectrum's ``span`` at
     ``cuts``, and one ``reduceat`` combines them all. ``counts`` are their bin counts.
 
-    With ``notes`` set, the bars are the 12 notes instead and none of those are used; the
-    weights are then only the scale, and the floor is the same for every bar.
+    With ``reading`` set, it fills the bars instead, with the 12 notes or with ranges of
+    their own, and none of those are used; the weights are then only the scale, and the
+    floor is the same for every bar.
     """
 
     fft_size: int
@@ -227,7 +241,7 @@ class StandardAnalysisPlan:
     counts: np.ndarray
     spectrum_scale: float = 1.0
     aggregation: str = AGGREGATION_DEFAULT
-    notes: NoteMap | None = None
+    reading: NoteMap | BandMap | None = None
 
 
 def spectrum_scale(window: np.ndarray) -> float:
@@ -372,23 +386,30 @@ def projection_layout(
     )
 
 
-def _compile_notes_plan(
+def _compile_reading_plan(
     candidate: StandardAnalysisCandidate, sample_rate: int
 ) -> StandardAnalysisPlan:
-    """The plan for the 12 notes: a peak's level, so mean and max's full-scale constant.
+    """The plan for the 12 notes, or for ranges of their own.
 
-    Aggregation and the weight and floor curves place things along the range, which has no
-    meaning once its octaves are folded together; only the base floor applies.
+    A note is a peak's level, so it has mean and max's full-scale constant; a range is band
+    energy. The weight and floor curves place things along one range, which neither has, so
+    only the base floor applies.
     """
-    try:
-        notes = NoteMap(
-            sample_rate, candidate.fft_size, candidate.min_freq, candidate.max_freq,
-            candidate.num_bins,
-        )
-    except ValueError as exc:
-        raise AnalysisPlanValidationError(str(exc)) from exc
     window = np.hanning(candidate.block_size)
-    scale = spectrum_scale(window)
+    reading: NoteMap | BandMap
+    if candidate.bands:
+        reading = BandMap(sample_rate, candidate.fft_size, candidate.bands)
+        aggregation = AGGREGATION_BAND_ENERGY
+    else:
+        try:
+            reading = NoteMap(
+                sample_rate, candidate.fft_size, candidate.min_freq, candidate.max_freq,
+                candidate.num_bins,
+            )
+        except ValueError as exc:
+            raise AnalysisPlanValidationError(str(exc)) from exc
+        aggregation = AGGREGATION_DEFAULT
+    scale = aggregation_scale(aggregation, window, candidate.fft_size)
     weights = np.full(candidate.num_bins, scale, dtype=np.float32)
     bar_floor = np.full(
         candidate.num_bins, raw_noise_floor(candidate.noise_floor_dbfs, scale), dtype=np.float32
@@ -396,7 +417,7 @@ def _compile_notes_plan(
     unused = np.zeros(0, dtype=np.int64)
     # The level meter reads a bar with no bins as empty: the dark columns.
     some = np.zeros(1, dtype=np.int64)
-    lit = set(notes.lit.tolist())
+    lit = set(reading.lit.tolist())
     for array in (window, weights, bar_floor, unused, some):
         array.flags.writeable = False
     return StandardAnalysisPlan(
@@ -410,7 +431,8 @@ def _compile_notes_plan(
         cuts=unused,
         counts=unused,
         spectrum_scale=scale,
-        notes=notes,
+        aggregation=aggregation,
+        reading=reading,
     )
 
 
@@ -426,8 +448,8 @@ def compile_standard_analysis_plan(
             f"max_freq must not exceed the {nyquist:g} Hz Nyquist frequency"
         )
 
-    if candidate.frequency_scale == FREQUENCY_SCALE_NOTES:
-        return _compile_notes_plan(candidate, sample_rate)
+    if candidate.bands or candidate.frequency_scale == FREQUENCY_SCALE_NOTES:
+        return _compile_reading_plan(candidate, sample_rate)
 
     layout = projection_layout(
         candidate.min_freq,

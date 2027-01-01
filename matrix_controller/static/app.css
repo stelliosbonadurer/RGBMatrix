@@ -1268,6 +1268,13 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .note-name { font-size: 16px; font-weight: 650; }
 .note-faction { color: var(--muted); font-size: 12px; }
 .note-key:disabled, .note-faction-choice:disabled { opacity: .5; cursor: not-allowed; }
+/* The factions' frequency ranges: its name over two numbers, and where they are in the sound. */
+.faction-range { display: grid; grid-template-columns: minmax(0, 1fr) 80px auto 80px; align-items: center; gap: 4px 8px; margin: 4px 0 12px; }
+.faction-range-name { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 8px; font-size: 14px; white-space: nowrap; }
+.faction-range-name small { grid-column: 2; color: var(--muted); font-size: 12px; }
+.faction-range input { min-width: 0; text-align: right; }
+.faction-range-strip { grid-column: 1 / -1; position: relative; height: 6px; border-radius: 3px; background: var(--line); }
+.faction-range-strip span { position: absolute; inset-block: 0; border-radius: 3px; background: var(--faction); }
 /* The themes a rotation goes through, in order. */
 .theme-list-rows { display: grid; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; }
 .theme-list-row { display: flex; align-items: center; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-small); }

@@ -7,7 +7,7 @@
 // and the Default itself (D-031).
 
 import * as fft from './fft.js';
-import {noteLines} from './fft_notes.js';
+import {noteLines, rangeLines} from './fft_notes.js';
 import * as presets from './fft_presets.js';
 import * as themes from './fft_themes.js';
 
@@ -196,12 +196,15 @@ export function layerDetail(layer, structure, labelOf = id => id) {
       .map(field => {
         const missing = !hasOwn(settings, field.name);
         const value = missing ? field.default : settings[field.name];
+        const count = settings[field.count_field] ?? defaults(descriptor)[field.count_field];
         const label = field.display?.unit ? `${field.label || field.name} (${field.display.unit})` : field.label || field.name;
         return {
           name: field.name,
           label,
           text: field.type === 'notes' && Array.isArray(value)
-            ? noteLines(value, field.notes, settings[field.count_field] ?? defaults(descriptor)[field.count_field])
+            ? noteLines(value, field.notes, count)
+            : field.type === 'ranges' && Array.isArray(value)
+            ? rangeLines(value, count)
             : field.type === 'themes' && Array.isArray(value)
             ? (value.length ? value.map(name => labelOf(rawText(name))) : 'None')
             : themes.THEME_FIELDS.includes(field.name) && typeof value === 'string' ? labelOf(value) : settingText(field, value),

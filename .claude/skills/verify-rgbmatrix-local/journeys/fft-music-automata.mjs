@@ -1,5 +1,6 @@
 // fft-music-automata: add a Music automata layer, share its notes out, give a faction another
-// theme, send it to the running stand-in, and see it in Quick Change and a saved scene.
+// theme, send it to the running stand-in, and see it in Quick Change and a saved scene. Then
+// base it on frequency ranges, with one of its own and cells that never die of age.
 // See features/fft-layer-editor.md. It needs a running Evolvi Music:
 //
 //   bin/rgbm-fft-standin journeys/fft-music-automata.mjs --name fft-music-automata
@@ -12,6 +13,9 @@ export default async function (ctx) {
   const scenes = page.getByRole("region", { name: "Scenes" });
   const key = (name) => layers.locator(".note-key").filter({ has: page.getByText(name, { exact: true }) });
   const factions = () => layers.locator(".note-key").evaluateAll((keys) => keys.map((k) => k.querySelector(".note-faction").textContent).join(""));
+  const rangeOf = (faction) => layers.getByRole("group", { name: `Range of faction ${faction}`, exact: true });
+  const ranges = () => layers.locator(".faction-range:visible").evaluateAll((rows) =>
+    rows.map((row) => [...row.querySelectorAll("input")].map((input) => input.value).join("-")).join(" "));
   const count = layers.getByLabel("Number of factions", { exact: true });
   await step("a new layer has three factions of four notes", async () => {
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
@@ -78,11 +82,46 @@ export default async function (ctx) {
     return scenes;
   });
 
+  await step("base it on frequency ranges: four even ones", async () => {
+    await layers.getByRole("combobox", { name: "Based on", exact: true }).selectOption("ranges");
+    await rangeOf(1).waitFor();
+    check(!(await layers.locator(".note-grid").isVisible()), "the notes still show");
+    // Four factions, and the ranges were the even ones of three: nobody had seen them yet.
+    check((await ranges()) === "50-200 200-800 800-3000 3000-10000", await ranges());
+    return layers;
+  });
+
+  await step("three are bass, mid, and high", async () => {
+    await count.fill("3");
+    await count.press("Tab");
+    await page.waitForFunction(() => [...document.querySelectorAll(".faction-range")].filter((row) => row.offsetParent).length === 3);
+    check((await ranges()) === "50-250 250-2000 2000-10000", await ranges());
+    check((await layers.locator(".faction-range:visible small").allInnerTexts()).join() === "bass,mid,high", "their names");
+    check(await layers.getByRole("button", { name: "Bass, mid, high" }).isDisabled(), "they are that already");
+    return layers;
+  });
+
+  await step("a range the wrong way round can't be sent, and one of my own can", async () => {
+    await rangeOf(1).getByLabel("highest (Hz)").fill("40");
+    await layers.getByText("Faction 1: the second number must be higher.").waitFor();
+    check(await page.getByRole("button", { name: "Send update" }).isDisabled(), "a wrong range can be sent");
+    await rangeOf(1).getByLabel("highest (Hz)").fill("120");
+    await layers.getByText("Faction 1: the second number must be higher.").waitFor({ state: "hidden" });
+    await layers.getByLabel("Cells die after (s)", { exact: true }).fill("0");
+    await page.getByRole("button", { name: "Send update" }).click();
+    await layers.locator(".layer-unsent:visible").first().waitFor({ state: "hidden" });
+    const found = (await api("/api/v1/runtime")).json;
+    const { settings: s } = (found.structure || found).layers.find((layer) => layer.layer_type === "music-automata");
+    check(s.based_on === "ranges" && s.life_seconds === 0 && s.faction_ranges.length === 6 &&
+      s.faction_ranges[0].low === 50 && s.faction_ranges[0].high === 120, JSON.stringify(s));
+    return layers;
+  });
+
   await step("Quick Change lists the factions", async () => {
     await page.locator("summary").filter({ hasText: /^Quick Change/ }).click();
-    await page.getByText("automata 2 (faction 4)", { exact: true }).waitFor();
+    await page.getByText("automata 2 (faction 3)", { exact: true }).waitFor();
     const names = await page.locator(".quick-colors .field-label").allInnerTexts();
-    check(names.filter((name) => name.startsWith("automata 2 (faction")).length === 4, names.join());
+    check(names.filter((name) => name.startsWith("automata 2 (faction")).length === 3, names.join());
     return page.locator(".quick-colors");
   });
 }

@@ -848,8 +848,8 @@ class AudioProcessor:
     ) -> None:
         """Combine each bar's bins, in the spectrum's raw units."""
         destination.fill(0)
-        if plan.notes is not None:
-            plan.notes.fill(magnitudes, destination)  # its allocations are named there
+        if plan.reading is not None:
+            plan.reading.fill(magnitudes, destination)  # its allocations are named there
         elif len(plan.lit):
             # One call for all the bars: a Python loop over them took most of a block's
             # time with several ranges. Allocates one float64 per bar that has bins,
@@ -897,7 +897,7 @@ class AudioProcessor:
             count = len(destination) // 2
             part, whole = destination[:count], destination[count:]
             magnitudes = energy if plan.aggregation == AGGREGATION_BAND_ENERGY else spectrum
-            bins = plan.span if plan.notes is None else slice(None)
+            bins = plan.span if plan.reading is None else slice(None)
             gains = parts.gains(analysis.part, analysis.cut, bins)
             np.multiply(magnitudes[bins], gains, out=left[bins])
             self._read_bars(left, plan, part)

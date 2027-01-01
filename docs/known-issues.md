@@ -20,7 +20,7 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
   track (Mac), treble hits found of 149: 127 at 512, 110 at 1024, 104 at 2048, 9 at
   4096, 0 at 8192; the `separate` analysis method found 34 and 8 at the last two. Bass stays at 57–58
   of 58. Those runs and its tests use a 512-sample step, not the default 256.
-- About a fifth to a third of the hits that feed Music automata are wrong notes: an overtone, a neighbor, or a drum
+- About a fifth to a third of the hits that feed Music automata by notes are wrong ones: an overtone, a neighbor, or a drum
   ([ADR-0025](decisions/0025-music-automata-factions.md#evidence)).
 - Four layer types: `current-bars`, `music-automata`, `clock`, and `album-art` (the
   last three `direct` only). Ranges are

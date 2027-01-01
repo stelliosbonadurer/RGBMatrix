@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import sys
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 import unittest
 
 try:
@@ -51,10 +51,11 @@ try:
         MusicAutomataPresentation,
         default_music_automata_settings,
         even_notes,
+        even_ranges,
         music_automata_settings_descriptor,
         normalize_music_automata_settings,
     )
-    from core.note_hits import NoteHits  # noqa: E402
+    from core.level_hits import NEAR_LOUDEST_DB, NOTE_STRONG_DB, LevelHits  # noqa: E402
     from core.output import DIRECT_OUTPUT_PATH, PILLOW_BULK_OUTPUT_PATH  # noqa: E402
     from core.runtime_graph import compile_runtime_graph  # noqa: E402
     from core.shared_colors import default_shared_colors  # noqa: E402
@@ -272,6 +273,21 @@ class BoardTests(unittest.TestCase):
             board.step()
             self.assertEqual(np.count_nonzero(board.state), left)
 
+    def test_forever_no_cell_runs_out_and_a_child_starts_anew(self) -> None:
+        for rule in (LIFE, BRAIN):
+            with self.subTest(rule=rule):
+                board = FactionBoard(SIZE, SIZE, rule, np.random.default_rng(2), forever=8)
+                for place in range(0, SIZE, 8):
+                    board.spawn(0, place, place, 14, 10)
+                for _ in range(40):
+                    expected, off = reference_step(board.state.copy(), rule), board.state == OFF
+                    board.step()
+                    np.testing.assert_array_equal(board.state, expected)
+                    self.assertTrue((board.left[(board.state == ALIVE) & off] == 7).all())
+                self.assertTrue(board.state.any())
+                if rule == LIFE:  # the other one's cells are all new
+                    self.assertEqual(board.left[board.state > 0].min(), 1)
+
     def test_a_spawn_takes_a_round_place_and_wraps(self) -> None:
         board = FactionBoard(SIZE, SIZE, LIFE, np.random.default_rng(0))
         board.state.fill(ALIVE)
@@ -283,7 +299,7 @@ class BoardTests(unittest.TestCase):
         self.assertTrue((board.left[mine] == 50).all())
 
 
-def heard(hits: NoteHits, levels: list[float], seconds: float) -> list[tuple[int, float]]:
+def heard(hits: LevelHits, levels: list[float], seconds: float) -> list[tuple[int, float]]:
     return [hit for _ in range(round(seconds * FPS)) for hit in hits.hear(levels, 1 / FPS)]
 
 
@@ -294,8 +310,8 @@ def level(**notes: float) -> list[float]:
 
 
 class HitTests(unittest.TestCase):
-    def hits(self, jump: float = 6.0) -> NoteHits:
-        return NoteHits(jump, -65.0, 4096 / SAMPLE_RATE)
+    def hits(self, jump: float = 6.0) -> LevelHits:
+        return LevelHits(12, jump, -65.0, 4096 / SAMPLE_RATE, strong_db=NOTE_STRONG_DB, near_db=NEAR_LOUDEST_DB)
 
     def test_a_note_hits_once_when_it_starts_and_again_after_it_stopped(self) -> None:
         hits = self.hits()
@@ -356,6 +372,18 @@ def layer(runtime: _Runtime, seed: int = 0, below: list | None = None, **changes
     return plan, state
 
 
+def play(runtime: _Runtime, plan, sound: np.ndarray):
+    """A second of sound through the capture; returns the last frame's telemetry bars."""
+    size = runtime.settings.audio.callback_size
+    for start in range(0, len(sound) - size + 1, size):
+        block = sound[start:start + size].astype(np.float32).reshape(-1, 1)
+        runtime.processor._audio_callback(block, size, None, None)
+        runtime.processor._process_latest_samples_once()
+        runtime.clock.now += size / SAMPLE_RATE
+        bars = plan.prepare_frame()
+    return bars
+
+
 def sizes(state: MusicAutomataPresentation) -> list[int]:
     return np.bincount(state.board.faction[state.board.state > 0], minlength=6).tolist()
 
@@ -390,8 +418,12 @@ class SettingsTests(unittest.TestCase):
             ("note_factions", [1] * 11), ("note_factions", [1] * 11 + [7]),
             ("note_factions", [1] * 11 + [True]), ("note_factions", [1] * 11 + [1.0]),
             ("note_factions", "1"), ("faction_6_theme", "no such theme"), ("rule", "seeds"),
-            ("speed", 0.0), ("life_seconds", 61), ("cell_size", 2), ("note_window", "1024"),
-            ("jump_db", float("nan")), ("sound_part", "voice"), ("noise_floor_dbfs", 0),
+            ("speed", 0.0), ("life_seconds", 61), ("life_seconds", -1), ("cell_size", 2), ("note_window", "1024"),
+            ("jump_db", float("nan")), ("based_on", "beat"), ("range_window", "256"),
+            ("faction_ranges", even_ranges(3)[:5]), ("faction_ranges", [[50, 250]] * 6),
+            ("faction_ranges", [{"low": 250, "high": 250}] * 6),
+            ("faction_ranges", [{"low": 19, "high": 250}] * 6),
+            ("faction_ranges", [{"low": 50, "high": True}] * 6), ("sound_part", "voice"), ("noise_floor_dbfs", 0),
         ):
             with self.subTest(field=field, value=value):
                 with self.assertRaises(LayerSettingsError) as caught:
@@ -405,6 +437,88 @@ class SettingsTests(unittest.TestCase):
             normalize_music_automata_settings(settings, DIRECT_OUTPUT_PATH)
         with self.assertRaisesRegex(LayerSettingsError, "unknown"):
             self.check(bass_color="red")
+
+
+class RangeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.runtime = _Runtime()
+
+    def test_even_ranges_are_side_by_side(self) -> None:
+        for count in range(1, 7):
+            ranges = even_ranges(count)
+            self.assertEqual(len(ranges), 6)
+            for one, other in zip(ranges, ranges[1:count]):
+                self.assertEqual(one["high"], other["low"])
+        self.assertEqual(
+            [(item["low"], item["high"]) for item in even_ranges(3)[:3]],
+            [(50, 250), (250, 2000), (2000, 10_000)])
+
+    def reading(self, sound, **changes) -> list[float]:
+        """What the layer's own reading holds after a second of ``sound``."""
+        plan, state = layer(self.runtime, based_on="ranges", noise_floor_dbfs=-100.0, **changes)
+        seen = []
+        state.hits = SimpleNamespace(
+            settle=seen.append, hear=lambda levels, _elapsed: seen.append(levels) or [])
+        play(self.runtime, plan, sound)
+        return seen[-1]
+
+    def test_a_reading_is_the_band_energy_of_each_range(self) -> None:
+        time = np.arange(SAMPLE_RATE) / SAMPLE_RATE
+        tone = lambda hertz, level: level * np.sin(2 * np.pi * hertz * time)  # noqa: E731
+        ranges = [{"low": low, "high": high} for low, high in (
+            (60.0, 200.0), (100.0, 1000.0), (3000.0, 9000.0), (300.0, 2000.0), (50.0, 60.0), (20.0, 20_000.0))]
+        levels = self.reading(
+            tone(120, 0.1) + tone(500, 0.2) + tone(800, 0.1), factions=6, faction_ranges=ranges)
+        both = lambda *parts: np.sqrt(np.sum(np.square(parts)))  # noqa: E731
+        np.testing.assert_allclose(
+            levels, [0.1, both(0.1, 0.2, 0.1), 0.0, both(0.2, 0.1), 0.0, both(0.1, 0.2, 0.1)], atol=0.004)
+
+    def test_each_range_feeds_its_own_faction_also_a_part_of_the_sound(self) -> None:
+        time = np.arange(SAMPLE_RATE) / SAMPLE_RATE
+        for part in ("everything", "held"):
+            for faction, hertz in enumerate((100.0, 700.0, 5000.0)):
+                with self.subTest(part=part, hertz=hertz):
+                    self.setUp()
+                    plan, state = layer(
+                        self.runtime, below=[self.runtime.bars], based_on="ranges", sound_part=part,
+                        life_seconds=0.0)
+                    # A soft start: a sudden one is a click, which every range hears.
+                    loudness = 0.3 * np.sin(np.pi / 2 * np.clip((time - 0.5) / 0.3, 0.0, 1.0)) ** 2
+                    play(self.runtime, plan, loudness * np.sin(2 * np.pi * hertz * time))
+                    self.assertGreater(sizes(state)[faction], 0)
+                    self.assertEqual(sum(sizes(state)), sizes(state)[faction])
+
+    def test_a_quiet_range_counts_next_to_a_loud_one(self) -> None:
+        plan, state = layer(self.runtime, based_on="ranges")
+        loud, quiet = 10 ** (-10 / 20), 10 ** (-45 / 20)
+        for levels in [[loud, 0.0, 0.0]] * 60 + [[loud, 0.0, quiet]] * 3:
+            self.runtime.clock.now += 1 / FPS
+            plan.layers[-1].prepare(np.array(levels))
+        self.assertGreater(sizes(state)[2], 0)
+
+    def test_ranges_stand_side_by_side(self) -> None:
+        _plan, state = layer(self.runtime, based_on="ranges", factions=4)
+        for faction in range(4):
+            state.board.state.fill(0)
+            state.spawn(faction, 0.0)
+            _down, across = np.nonzero(state.board.state)
+            self.assertEqual(int(across.mean() // 16), faction)
+
+    def test_another_source_takes_what_sounds_as_usual(self) -> None:
+        plan, state = layer(self.runtime)
+        for loudness in [0.0] * 10 + [0.1] * 10:
+            self.runtime.clock.now += 1 / FPS
+            plan.layers[-1].prepare(np.full(12, loudness))
+        other, new = layer(self.runtime, based_on="ranges")
+        other.adopt_state_from(plan)
+        before = sizes(new)
+        self.assertGreater(sum(before), 0)  # the cells stay
+        spawned = []
+        new.spawn = lambda *hit: spawned.append(hit)
+        for _ in range(30):
+            self.runtime.clock.now += 1 / FPS
+            other.layers[-1].prepare(np.full(3, 0.1))
+        self.assertEqual(spawned, [])
 
 
 class StructureTests(unittest.TestCase):
@@ -483,6 +597,19 @@ class LayerTests(unittest.TestCase):
                 self.frames(plan, level(), 2.2)
                 self.assertEqual(sum(sizes(state)), 0)
 
+    def test_at_0_seconds_a_still_shape_stays_and_an_edit_gives_it_an_end(self) -> None:
+        plan, state = layer(self.runtime, life_seconds=0.0)
+        self.frames(plan, level(), 0.1)
+        state.board.state[4:6, 4:6], state.board.left[4:6, 4:6] = ALIVE, state._generations
+        self.frames(plan, level(), 30.0)
+        self.assertEqual(sum(sizes(state)), 4)
+        self.assertTrue(state.picture()[4:6, 4:6].any())
+        other, new = layer(self.runtime, life_seconds=2.0)
+        other.adopt_state_from(plan)
+        self.assertEqual(sum(sizes(new)), 4)
+        self.frames(other, level(), 2.2)
+        self.assertEqual(sum(sizes(new)), 0)
+
     def test_a_long_gap_is_short_and_what_then_sounds_is_no_hit(self) -> None:
         plan, state = layer(self.runtime, speed=8.0)
         self.frames(plan, level(), 0.2)
@@ -494,17 +621,6 @@ class LayerTests(unittest.TestCase):
         self.assertLessEqual(len(steps), 3)
         self.assertEqual(sum(sizes(state)), 0)
 
-    def play(self, plan, sound: np.ndarray):
-        """A second of sound through the capture; returns the last frame's telemetry bars."""
-        size = self.runtime.settings.audio.callback_size
-        for start in range(0, len(sound) - size + 1, size):
-            block = sound[start:start + size].astype(np.float32).reshape(-1, 1)
-            self.runtime.processor._audio_callback(block, size, None, None)
-            self.runtime.processor._process_latest_samples_once()
-            self.runtime.clock.now += size / SAMPLE_RATE
-            bars = plan.prepare_frame()
-        return bars
-
     def test_sound_through_the_analysis_reaches_the_right_faction(self) -> None:
         time = np.arange(SAMPLE_RATE) / SAMPLE_RATE
         sound = np.where(time < 0.5, 0.0, 0.3 * np.sin(2 * np.pi * 440.0 * time))  # A, of faction 3
@@ -512,7 +628,7 @@ class LayerTests(unittest.TestCase):
             with self.subTest(part=part):
                 self.setUp()
                 plan, state = layer(self.runtime, below=[self.runtime.bars], sound_part=part)
-                self.assertEqual(self.play(plan, sound).shape, (SIZE,))  # telemetry reads the bars
+                self.assertEqual(play(self.runtime, plan, sound).shape, (SIZE,))  # telemetry reads the bars
                 self.assertGreater(sizes(state)[2], 0)
                 self.assertEqual(sizes(state)[:2], [0, 0])
 

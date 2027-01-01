@@ -6,7 +6,8 @@ All factions share one wrapping board and one rule. What is different from the p
   with more parents there usually gets it, and where two colors meet, they fight.
 - Every cell carries the generations it has left. A spawn starts with all of them, each
   generation takes one, and a child gets what its parent has left. So without new spawns
-  the whole board is empty a known time later, whatever the pattern.
+  the whole board is empty a known time later, whatever the pattern. With ``forever`` no
+  cell runs out: each starts with that many at its own birth, and stops at its last one.
 
 The step works in buffers made once, as the Cellular Automata engine does: every array it
 touches is one contiguous run over rows of ``width + 2`` cells, the board plus two spare
@@ -38,8 +39,10 @@ class FactionBoard:
         height: int,
         rule: str,
         rng: np.random.Generator | None = None,
+        forever: int = 0,
     ) -> None:
         self.width, self.height, self.rule = width, height, rule
+        self.forever = forever
         self.rng = rng if rng is not None else np.random.default_rng()
         row = width + 2
         cells = height * row
@@ -101,8 +104,12 @@ class FactionBoard:
             np.multiply(self._living, _TWO, out=state)
         state[born] = ALIVE
         self._faction[born] = faction_of
-        left[born] = left_of
+        left[born] = self.forever or left_of
         # A generation has passed for all of them.
+        if self.forever:
+            np.greater(left, 1, out=flags)
+            np.subtract(left, flags, out=left)
+            return
         np.greater(left, 0, out=flags)
         np.subtract(left, flags, out=left)
         np.greater(left, 0, out=flags)

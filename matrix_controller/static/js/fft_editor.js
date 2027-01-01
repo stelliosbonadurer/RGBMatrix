@@ -12,6 +12,7 @@ import {api} from './api.js';
 import {createBluetoothControls} from './fft_bluetooth_controls.js';
 import {createLayerGraph} from './fft_graph.js';
 import {createNotePicker} from './fft_note_picker.js';
+import {createRangePicker} from './fft_range_picker.js';
 import {createPresetControls} from './fft_preset_controls.js';
 import {createQuickChange} from './fft_quick_change.js';
 import {createSongControls} from './fft_song_controls.js';
@@ -489,6 +490,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     if (field.display) return createDisplayField(field, value, {onInput});
     const parameter = fft.settingParameter(field);
     if (field.type === 'notes') return createNotePicker(parameter, value, {onInput, notes: field.notes});
+    if (field.type === 'ranges') return createRangePicker(parameter, value, {onInput, edges: field.edges});
     if (field.type === 'themes') {
       return createThemeList({...parameter, maxItems: field.max_items, choices}, value, {onInput, metadata});
     }
@@ -821,9 +823,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           boxFor(field).append(points.element);
           pointLists.set(field.name, points);
         } else {
-          const shared = descriptor.fields.find(other => other.type === 'notes' && other.count_field === field.name);
+          const shared = descriptor.fields.filter(other => other.count_field === field.name).map(other => other.name);
           const onInput = field.name === fftLayout.GRAPH_FIELDS.scale ? () => scaleEdited(uid)
-            : shared ? () => factionsEdited(uid, field.name, shared.name) : edited;
+            : shared.length ? () => factionsEdited(uid, field.name, shared) : edited;
           const control = createSetting(field, layer.settings?.[field.name], {
             onInput, choices: colorRules.plainChoices(info),
             metadata: () => labelled(fftThemes.themeMetadata(info, layer.layer_type)),
@@ -1754,10 +1756,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     edited();
   }
 
-  // Another number of factions: notes that were shared out evenly still are.
-  function factionsEdited(uid, countName, notesName) {
+  // Another number of factions: notes and ranges that were shared out evenly still are.
+  function factionsEdited(uid, countName, sharedNames) {
     const fields = rows.get(uid)?.fields;
-    fields?.get(notesName)?.followCount(fields.get(countName).read().value);
+    for (const name of sharedNames) fields?.get(name)?.followCount(fields.get(countName).read().value);
     edited();
   }
 
@@ -1989,7 +1991,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         control.setError(fieldErrors[field.name] || null);
         control.setWarning(fieldErrors[field.name] ? null : draft.warnings.get(layer.uid)?.[field.name] || null);
         control.setHidden(!shown);
-        if (field.type === 'notes') control.setFactions(layer.settings[field.count_field], factions);
+        if (field.count_field) control.setFactions(layer.settings[field.count_field], factions);
         if (locked.has(field.name)) {
           control.setDisabled(true);
           control.setHelp(`Fixed by ${backend}.`);

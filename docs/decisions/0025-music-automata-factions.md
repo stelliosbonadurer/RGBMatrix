@@ -1,6 +1,6 @@
 # 0025: Music automata are factions of cells on one board, fed by the notes
 
-Status: Proposed 2027-01-01; built and tested on the Mac, not yet seen on the Pi
+Status: Accepted 2027-01-01; the user saw it on the Pi and kept it. [ADR-0026](0026-automata-frequency-ranges.md) adds frequency ranges beside the notes, and cells that never die of age
 Source: user request (2026-12-31 and 2027-01-01); replaces the three colonies of music-automata D-001 to D-020
 
 ## Context
@@ -18,7 +18,7 @@ chance, the rule is a choice, and the page has a picker for who gets which note.
 - **The Game of Life or Brian's Brain** (`rule`). A spawn is a round patch of random cells, in place of what was there.
 - **Every cell has a number of generations left.** A spawn starts with `speed` times `life_seconds`, each generation takes one, and a child
   gets what its parent has left. So the board is empty that long after the last spawn, also from still and blinking shapes.
-- **A note hits when it gets suddenly louder than it usually is** (`core/note_hits.py`): at least `jump_db` over its own level of the last second, and within
+- **A note hits when it gets suddenly louder than it usually is** (`core/level_hits.py`): at least `jump_db` over its own level of the last second, and within
   8 dB of the loudest sound. It reads the 12 notes ([ADR-0013](0013-notes.md)) with a window of its own, 4096 by default.
 - **Drums may feed all factions.** The user wants to see that first. Who doesn't sets "Listen to" to the held sounds
   ([ADR-0024](0024-drums-and-held-sounds.md)).

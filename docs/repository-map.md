@@ -73,9 +73,10 @@ my_programs/fft_program/
 │   ├── beat_table.py       generated: what sound does at each place in a beat (`tools/beats.py learn`)
 │   ├── layer_analysis.py   a bars layer's own analysis: its settings, and FFTs shared by size
 │   ├── music_signals.py    music-signals analyzer, which no layer uses now: detector, signal catalog, SIGNAL_LAYOUT
-│   ├── music_automata.py   music-automata layer type: factions of cells that the notes feed
+│   ├── music_automata.py   music-automata layer type: factions of cells that notes or frequency ranges feed
 │   ├── faction_board.py    its board: Game of Life or Brian's Brain, with factions and a time to live
-│   ├── note_hits.py        when a note gets suddenly louder
+│   ├── level_hits.py       when a note or a range gets suddenly louder
+│   ├── bands.py            the level of a few chosen frequency ranges
 │   ├── theme_feed.py       gives a layer's themes the song, the notes, and the Mood Colors
 │   ├── clock_layer.py      clock layer type: time of day with format, zone, size, and placement
 │   ├── album_art_layer.py  album-art layer type: the playing song's cover, one SetImage per frame

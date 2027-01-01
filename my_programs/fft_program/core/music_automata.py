@@ -1,12 +1,13 @@
-"""The ``music-automata`` layer type: factions of cells that the notes feed (ADR-0025).
+"""The ``music-automata`` layer type: factions of cells that the music feeds (ADR-0025).
 
-The 12 notes are shared out among one to six factions, each with a theme. When a note gets
-suddenly louder (``core/note_hits.py``), its faction gets a patch of new cells. They live by
+The 12 notes are shared out among one to six factions, or each faction has a range of
+frequencies of its own (ADR-0026). Each has a theme. When a note or a range gets suddenly
+louder (``core/level_hits.py``), its faction gets a patch of new cells. They live by
 the Game of Life or Brian's Brain on one board (``core/faction_board.py``), where a child
 takes the color of one of its parents by chance. A cell shows its faction's theme: the top of
 it when new, down to the foot of it as it runs out of time.
 
-Each frame ``prepare`` feeds the themes, reads 12 numbers, and adds up the time; only a
+Each frame ``prepare`` feeds the themes, reads up to 12 numbers, and adds up the time; only a
 generation or a change of colors makes the picture again. Named allocations: those of the
 board's step, and for each new picture its colors and its Pillow image, or its list of pixels
 when other layers show below this one.
@@ -15,6 +16,8 @@ when other layers show below this one.
 from __future__ import annotations
 
 from collections.abc import Mapping
+import copy
+import math
 from typing import Any, Callable
 
 import numpy as np  # type: ignore
@@ -25,6 +28,8 @@ except ModuleNotFoundError:  # the browser demo has none
     Image = None  # type: ignore[assignment]
 
 from core.analysis_plan import (
+    AGGREGATION_BAND_ENERGY,
+    FREQUENCY_SCALE_DEFAULT,
     FREQUENCY_SCALE_NOTES,
     NOISE_FLOOR_DBFS_DEFAULT,
     NOISE_FLOOR_DBFS_MAX,
@@ -51,7 +56,7 @@ from core.layer_plan import (
     LayerType,
     LayerTypeRuntime,
 )
-from core.note_hits import NoteHits
+from core.level_hits import NEAR_LOUDEST_DB, NOTE_STRONG_DB, RANGE_STRONG_DB, LevelHits
 from core.notes import NOTE_COUNT, NOTE_NAMES
 from core.output import DIRECT_OUTPUT_PATH
 from core.runtime_graph import thaw_settings
@@ -69,6 +74,18 @@ DEFAULT_THEMES = (COLOR1, COLOR2, COLOR3, "warm", "forest", "blossom")
 NOBODY = 0  # in note_factions: a note that feeds no faction
 CELL_SIZES = ("1", "2", "4")  # panel pixels; all divide the panel
 OWN_PLACE, ANYWHERE = "notes", "random"
+BY_NOTES, BY_RANGES = "notes", "ranges"
+LOWEST_HZ, HIGHEST_HZ = 20.0, 20_000.0
+# Where the factions' ranges meet when nobody has set them, for each number of factions.
+# Three are bass, mid, and high.
+RANGE_EDGES = (
+    (50, 10_000),
+    (50, 700, 10_000),
+    (50, 250, 2000, 10_000),
+    (50, 200, 800, 3000, 10_000),
+    (50, 150, 400, 1200, 3500, 10_000),
+    (50, 120, 300, 700, 1700, 4000, 10_000),
+)
 
 MAX_STEPS_PER_FRAME = 8
 # A longer gap (a hidden layer shown again, a stall) counts as this much time.
@@ -85,6 +102,7 @@ OLD_HEIGHT, YOUNG_HEIGHT = 0.15, 0.75
 FLASH_SECONDS = 0.15
 DARKEST = 0.35  # how bright the last one is; the theme gets darker by itself too
 DYING_BRIGHTNESS = 0.3
+FADE_SECONDS = 6.0  # of cells that never die of age: then they stay as they are
 COLOR_SECONDS = 0.05  # moving themes are looked at this often
 _BRIGHT_BY_STATE = np.array((0.0, 1.0, DYING_BRIGHTNESS))
 
@@ -94,12 +112,17 @@ _AGES = tuple(
     (OLD_HEIGHT + (YOUNG_HEIGHT - OLD_HEIGHT) * part, DARKEST + (1.0 - DARKEST) * part)
     for part in np.linspace(0.0, 1.0, SHADES).tolist()
 ) + ((1.0, 1.0),)
-# What the reading hears; the layer chooses its window and floor.
-_READING = {
-    "min_freq": 80.0, "max_freq": 2000.0, "aggregation": "mean",
+# What a reading hears; the layer chooses its window and floor, and its ranges.
+_FLAT = {
     "weight_points": [{"position": 0.0, "weight": 1.0}],
-    "frequency_scale": FREQUENCY_SCALE_NOTES,
     "floor_points": [{"position": 0.0, "offset_db": 0.0}],
+}
+_NOTES_READING = {
+    **_FLAT, "min_freq": 80.0, "max_freq": 2000.0, "aggregation": "mean",
+    "frequency_scale": FREQUENCY_SCALE_NOTES,
+}
+_RANGES_READING = {
+    **_FLAT, "aggregation": AGGREGATION_BAND_ENERGY, "frequency_scale": FREQUENCY_SCALE_DEFAULT,
 }
 
 
@@ -107,6 +130,14 @@ def even_notes(factions: int) -> list[int]:
     """The notes shared out in order, as evenly as they go: with three, C to D#, E to G, and
     G# to B. Every major key then has two or three of its seven notes in each."""
     return [1 + note * factions // NOTE_COUNT for note in range(NOTE_COUNT)]
+
+
+def even_ranges(factions: int) -> list[dict[str, float]]:
+    """The ranges side by side over the whole sound, and a wide one for each faction that
+    there isn't yet."""
+    edges = RANGE_EDGES[factions - 1]
+    sides = [*zip(edges, edges[1:]), *[RANGE_EDGES[0]] * (MAX_FACTIONS - factions)]
+    return [{"low": float(low), "high": float(high)} for low, high in sides]
 
 
 def _theme_fields() -> list[dict[str, object]]:
@@ -124,9 +155,9 @@ def _theme_fields() -> list[dict[str, object]]:
 def _listening_fields() -> list[dict[str, object]]:
     part, strength = (dict(field, group="listening") for field in LAYER_ANALYSIS_FIELDS[:2])
     part["help"] = (
-        "Which part of the music feeds the factions. A drum is every note at once, so it gives "
-        "most of them new cells. The split is a good guess: some of the other part always gets "
-        "through."
+        "Which part of the music feeds the factions. A drum sounds in every note and in most "
+        "ranges at once, so it gives most factions new cells. The split is a good guess: some of "
+        "the other part always gets through."
     )
     part["choice_help"] = {
         "everything": "the notes and the drums.",
@@ -137,8 +168,11 @@ def _listening_fields() -> list[dict[str, object]]:
 
 
 def music_automata_settings_descriptor() -> dict[str, object]:
-    """The fields the page draws; a ``notes`` field shares out the notes."""
+    """The fields the page draws; a ``notes`` field shares out the notes, and a ``ranges``
+    one gives each faction its range. ``edges`` are ``RANGE_EDGES``, for its button."""
 
+    by_notes = {"field": "based_on", "values": [BY_NOTES]}
+    by_ranges = {"field": "based_on", "values": [BY_RANGES]}
     return {
         "groups": [
             {"id": "factions", "label": "Factions"},
@@ -151,10 +185,23 @@ def music_automata_settings_descriptor() -> dict[str, object]:
             {"name": "factions", "label": "Number of factions", "group": "factions",
              "type": "integer", "min": 1, "max": MAX_FACTIONS, "default": DEFAULT_FACTIONS,
              "help": "All of them live on one board. Where they meet, a new cell takes the color of one of its parents, by chance."},
+            {"name": "based_on", "label": "Based on", "group": "factions",
+             "type": "choice", "choices": [BY_NOTES, BY_RANGES], "default": BY_NOTES,
+             "choice_labels": {BY_NOTES: "Notes", BY_RANGES: "Frequency ranges"},
+             "choice_help": {
+                 BY_NOTES: "the 12 notes, whatever the octave, are shared out among the factions.",
+                 BY_RANGES: "each faction has a range of its own, such as bass, mid, and high.",
+             },
+             "help": "What gives the factions new cells."},
             {"name": "note_factions", "label": "Notes", "group": "factions",
              "type": "notes", "notes": list(NOTE_NAMES), "count_field": "factions",
-             "default": even_notes(DEFAULT_FACTIONS),
+             "default": even_notes(DEFAULT_FACTIONS), "shown_when": by_notes,
              "help": "Choose a faction, then tap its notes. Tap one again to take it out. When a note gets suddenly louder, its faction gets new cells."},
+            {"name": "faction_ranges", "label": "Ranges (Hz)", "group": "factions",
+             "type": "ranges", "min": LOWEST_HZ, "max": HIGHEST_HZ, "count_field": "factions",
+             "default": even_ranges(DEFAULT_FACTIONS), "shown_when": by_ranges,
+             "edges": [list(edges) for edges in RANGE_EDGES],
+             "help": "When a range gets suddenly louder, its faction gets new cells. Ranges may overlap or leave gaps."},
             *_theme_fields(),
             {"name": "rule", "label": "Rule", "group": "automaton",
              "type": "choice", "choices": list(RULES), "default": LIFE,
@@ -167,9 +214,9 @@ def music_automata_settings_descriptor() -> dict[str, object]:
             {"name": "speed", "label": "Speed (generations/s)", "group": "automaton",
              "type": "number", "min": 1.0, "max": 60.0, "default": 12.0,
              "help": "How many generations pass in a second."},
-            {"name": "life_seconds", "label": "Cells last (s)", "group": "automaton",
-             "type": "number", "min": 0.5, "max": 60.0, "default": 6.0,
-             "help": "How long new cells and their children last. They fade over this time, so the panel is dark this long after the music stops."},
+            {"name": "life_seconds", "label": "Cells die after (s)", "group": "automaton",
+             "type": "number", "min": 0.0, "max": 60.0, "default": 6.0,
+             "help": "How old new cells get, counted together with their children. They fade over this time, so the panel is dark this long after the music stops. At 0 no cell dies of age, only by the rule: shapes that hold together stay until others run into them."},
             {"name": "cell_size", "label": "Cell size (pixels)", "group": "automaton",
              "type": "choice", "choices": list(CELL_SIZES), "default": "1",
              "help": "Smaller cells make a finer and busier board. Changing it starts an empty one."},
@@ -179,19 +226,27 @@ def music_automata_settings_descriptor() -> dict[str, object]:
              "display": {"scale": 100, "unit": "%", "step": 5},
              "help": "Dims the cells. The panel's LED brightness still applies on top."},
             {"name": "jump_db", "label": "Jump needed (dB)", "group": "spawns",
-             "type": "number", "min": 1.0, "max": 24.0, "default": 6.0,
+             "type": "number", "min": 1.0, "max": 24.0, "default": 6.0, "shown_when": by_notes,
              "help": "How much louder than it usually is a note must get. Lower gives more new cells."},
+            {"name": "range_jump_db", "label": "Jump needed (dB)", "group": "spawns",
+             "type": "number", "min": 1.0, "max": 24.0, "default": 3.0, "shown_when": by_ranges,
+             "help": "How much louder than it usually is a range must get. Lower gives more new cells. It is less than for notes, as more sounds at once in a range."},
             {"name": "spawn_size", "label": "Size (pixels)", "group": "spawns",
              "type": "number", "min": 3.0, "max": 32.0, "default": 14.0,
              "help": "How wide the patch of new cells of the biggest jump is. A small jump's is half as wide."},
             {"name": "place", "label": "Where", "group": "spawns",
              "type": "choice", "choices": [OWN_PLACE, ANYWHERE], "default": OWN_PLACE,
-             "choice_labels": {OWN_PLACE: "Each note has its place", ANYWHERE: "Anywhere"},
-             "help": "The notes' places go across the panel in rows of four, from C at the top left to B at the bottom right."},
+             "choice_labels": {OWN_PLACE: "Each has its place", ANYWHERE: "Anywhere"},
+             "help": "Notes go across the panel in rows of four, from C at the top left to B at the bottom right. Ranges stand side by side, faction 1 at the left."},
             *_listening_fields(),
             {"name": "note_window", "label": "Window (samples)", "group": "listening",
              "type": "choice", "choices": list(LAYER_ANALYSIS_WINDOWS[-3:]), "default": "4096",
+             "shown_when": by_notes,
              "help": "Longer tells neighboring notes apart better, but hears a new one later: 2048 is the fastest, and mixes up low notes."},
+            {"name": "range_window", "label": "Window (samples)", "group": "listening",
+             "type": "choice", "choices": list(LAYER_ANALYSIS_WINDOWS), "default": "2048",
+             "shown_when": by_ranges,
+             "help": "Shorter hears a hit sooner; longer keeps narrow low ranges apart better."},
             {"name": "noise_floor_dbfs", "label": "Noise floor (dBFS)", "group": "listening",
              "type": "number", "min": NOISE_FLOOR_DBFS_MIN, "max": NOISE_FLOOR_DBFS_MAX,
              "default": NOISE_FLOOR_DBFS_DEFAULT,
@@ -223,6 +278,33 @@ def _notes_setting(value: object, name: str) -> list[int]:
     return list(value)
 
 
+def _ranges_setting(value: object, name: str) -> list[dict[str, float]]:
+    """A list of a range for each faction there can be."""
+
+    def refuse() -> LayerSettingsError:
+        return LayerSettingsError(
+            f"{name} must be {MAX_FACTIONS} ranges, each with a low and a higher high between "
+            f"{LOWEST_HZ:g} and {HIGHEST_HZ:g}",
+            field=name,
+        )
+
+    if not isinstance(value, (list, tuple)) or len(value) != MAX_FACTIONS:
+        raise refuse()
+    ranges = []
+    for item in value:
+        if not isinstance(item, Mapping) or set(item) != {"low", "high"}:
+            raise refuse()
+        try:
+            low, high = (
+                number_setting(item, end, LOWEST_HZ, HIGHEST_HZ) for end in ("low", "high"))
+        except LayerSettingsError as exc:
+            raise refuse() from exc
+        if low >= high:
+            raise refuse()
+        ranges.append({"low": low, "high": high})
+    return ranges
+
+
 def normalize_music_automata_settings(
     value: Mapping[str, object],
     output_backend: str,
@@ -239,6 +321,8 @@ def normalize_music_automata_settings(
         item = value[name]
         if kind == "notes":
             item = _notes_setting(item, name)
+        elif kind == "ranges":
+            item = _ranges_setting(item, name)
         elif kind == "choice":
             # Custom themes join the list after this module is loaded.
             choices = list_themes() if name.endswith("_theme") else field["choices"]
@@ -273,21 +357,30 @@ class MusicAutomataPresentation:
         self._clock = clock
         self._cell = cell = int(settings["cell_size"])
         self._at_bottom = at_bottom and Image is not None
-        self.board = FactionBoard(
-            width // cell, height // cell, settings["rule"], np.random.default_rng(seed))
         self._speed = settings["speed"]
-        self._generations = min(
-            MAX_GENERATIONS, max(2, round(settings["speed"] * settings["life_seconds"])))
+        ages = settings["life_seconds"] > 0.0
+        self._generations = min(MAX_GENERATIONS, max(
+            2, round(settings["speed"] * (settings["life_seconds"] if ages else FADE_SECONDS))))
         # A cell with more left than this is in its flash.
         self._flash_over = self._generations - max(1, round(settings["speed"] * FLASH_SECONDS))
-        # Whose each note is, or None.
-        self._faction_of = [
+        self.board = FactionBoard(
+            width // cell, height // cell, settings["rule"], np.random.default_rng(seed),
+            # Only spawns flash, also when each child starts anew.
+            forever=0 if ages else max(1, self._flash_over))
+        self._by_notes = settings["based_on"] == BY_NOTES
+        # Whose each level of the reading is, or None.
+        self._faction_of: list[int | None] = [
             number - 1 if NOBODY < number <= self.factions else None
             for number in settings["note_factions"]
-        ]
-        self.hits = NoteHits(
-            settings["jump_db"], settings["noise_floor_dbfs"],
-            int(settings["note_window"]) / sample_rate,
+        ] if self._by_notes else list(range(self.factions))
+        jump, window, strong, near = (
+            (settings["jump_db"], settings["note_window"], NOTE_STRONG_DB, NEAR_LOUDEST_DB)
+            if self._by_notes
+            else (settings["range_jump_db"], settings["range_window"], RANGE_STRONG_DB, math.inf)
+        )
+        self.hits = LevelHits(
+            len(self._faction_of), jump, settings["noise_floor_dbfs"],
+            int(window) / sample_rate, strong_db=strong, near_db=near,
         )
         self._spawn_size = settings["spawn_size"] / cell
         self._own_places = settings["place"] == OWN_PLACE
@@ -303,7 +396,7 @@ class MusicAutomataPresentation:
 
     def prepare(self, result: np.ndarray) -> None:
         # Behind a part of the sound comes the whole one, for the bars' auto level (ADR-0024).
-        levels = result[:NOTE_COUNT].tolist()
+        levels = result[:len(self._faction_of)].tolist()
         now = self._clock()
         gap = None if self._last is None else now - self._last
         self._last = now
@@ -317,8 +410,8 @@ class MusicAutomataPresentation:
             seconds = 0.0 if gap is None else min(max(gap, 0.0), MAX_FRAME_SECONDS)
         else:
             seconds = gap
-            for note, strength in self.hits.hear(levels, seconds):
-                self.spawn(note, strength)
+            for which, strength in self.hits.hear(levels, seconds):
+                self.spawn(which, strength)
         self._credit += seconds * self._speed
         steps = min(int(self._credit), MAX_STEPS_PER_FRAME)
         self._credit = min(self._credit - steps, 1.0)
@@ -327,16 +420,18 @@ class MusicAutomataPresentation:
         if steps:
             self._changed = True
 
-    def spawn(self, note: int, strength: float) -> None:
-        """New cells for the faction of ``note``, if it has one."""
-        faction = self._faction_of[note]
+    def spawn(self, which: int, strength: float) -> None:
+        """New cells for the faction of this note or range, if it has one."""
+        faction = self._faction_of[which]
         if faction is None:
             return
         board = self.board
         x, y = board.rng.random(2).tolist()
         if self._own_places:
-            x = (note % _ACROSS + 0.5 + SCATTER * (2.0 * x - 1.0)) / _ACROSS
-            y = (note // _ACROSS + 0.5 + SCATTER * (2.0 * y - 1.0)) / _DOWN
+            across = _ACROSS if self._by_notes else self.factions
+            x = (which % across + 0.5 + SCATTER * (2.0 * x - 1.0)) / across
+            if self._by_notes:  # a range has the whole height
+                y = (which // across + 0.5 + SCATTER * (2.0 * y - 1.0)) / _DOWN
         size = self._spawn_size * (SMALLEST_SPAWN + (1.0 - SMALLEST_SPAWN) * strength)
         board.spawn(faction, x * board.width, y * board.height, size, self._generations)
         self._changed = True
@@ -393,9 +488,11 @@ class MusicAutomataPresentation:
         self.feed.adopt(previous.feed)
         self.board.adopt(previous.board, self.factions)
         np.minimum(self.board.left, self._generations, out=self.board.left)
-        self.hits.adopt(previous.hits)
         self._credit = previous._credit
-        self._last = previous._last
+        if (previous._by_notes, len(previous._faction_of)) == (self._by_notes, len(self._faction_of)):
+            self.hits.adopt(previous.hits)
+            self._last = previous._last
+        # Else the first frame takes what sounds as usual, as after a pause.
 
 
 def _build_music_automata(context: LayerBuildContext) -> LayerTypeRuntime:
@@ -433,26 +530,36 @@ def _build_music_automata(context: LayerBuildContext) -> LayerTypeRuntime:
             smoothed_bars=None,
         )
 
-    def notes_reading(definition: Any) -> Any:
+    def reading(definition: Any) -> Any:
         settings = settings_of(definition)
+        by_notes = settings["based_on"] == BY_NOTES
+        bands = () if by_notes else tuple(
+            (item["low"], item["high"])
+            for item in settings["faction_ranges"][:settings["factions"]])
+        heard = _NOTES_READING if by_notes else {
+            **_RANGES_READING,
+            "min_freq": min(low for low, _high in bands),
+            "max_freq": max(high for _low, high in bands),
+        }
         try:
             analysis = layer_analysis({
                 "analysis_method": "overlapping",
-                "analysis_window": settings["note_window"],
+                "analysis_window": settings["note_window" if by_notes else "range_window"],
                 "sound_part": settings["sound_part"],
                 "sound_part_strength": settings["sound_part_strength"],
             }, audio)
             return registry.resolve_projection(
                 definition.analyzer,
-                {**_READING, "noise_floor_dbfs": settings["noise_floor_dbfs"]},
+                {**heard, "noise_floor_dbfs": settings["noise_floor_dbfs"]},
                 analysis,
                 visible=definition.visible,
-                columns=NOTE_COUNT,
+                columns=NOTE_COUNT if by_notes else len(bands),
+                bands=bands,
             )
         except ValueError as exc:
             raise LayerPlanCompilationError(str(exc), layer_id=definition.layer_id) from exc
 
-    return LayerTypeRuntime(factory=factory, resolve_analyzer=notes_reading)
+    return LayerTypeRuntime(factory=factory, resolve_analyzer=reading)
 
 
 MUSIC_AUTOMATA = LayerType(
@@ -466,10 +573,7 @@ MUSIC_AUTOMATA = LayerType(
 
 
 def default_music_automata_settings() -> dict[str, object]:
-    return {
-        field["name"]: list(field["default"]) if field["type"] == "notes" else field["default"]
-        for field in _FIELDS
-    }
+    return {field["name"]: copy.deepcopy(field["default"]) for field in _FIELDS}
 
 
 __all__ = [
@@ -479,6 +583,7 @@ __all__ = [
     "MusicAutomataPresentation",
     "default_music_automata_settings",
     "even_notes",
+    "even_ranges",
     "music_automata_settings_descriptor",
     "normalize_music_automata_settings",
 ]

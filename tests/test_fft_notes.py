@@ -132,7 +132,7 @@ class NoteBarsTests(unittest.TestCase):
         self.assertEqual(NOTE_NAMES[int(np.argmax(bars))], "D")
 
     def test_other_bars_are_untouched_by_the_choice(self) -> None:
-        self.assertIsNone(plan(frequency_scale="log").notes)
+        self.assertIsNone(plan(frequency_scale="log").reading)
         same = [plan(aggregation=name, weight_points=((0.0, weight),))
                 for name, weight in (("mean", 1.0), ("band_energy", 5.0))]
         np.testing.assert_array_equal(same[0].bin_weights, same[1].bin_weights)

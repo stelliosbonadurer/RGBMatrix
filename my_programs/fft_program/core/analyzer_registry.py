@@ -19,6 +19,7 @@ from core.analysis_plan import (
     floor_points_document,
     weight_points_document,
 )
+from core.bands import Band
 from core.layer_analysis import LayerAnalysis
 from core.music_signals import (
     MUSIC_SIGNALS_ANALYZER_ID,
@@ -126,6 +127,7 @@ def _projection_candidate(
     settings: Mapping[str, object],
     analysis: LayerAnalysis | None = None,
     columns: int | None = None,
+    bands: tuple[Band, ...] = (),
 ) -> StandardAnalysisCandidate:
     return StandardAnalysisCandidate(
         schema_version=1,
@@ -144,6 +146,7 @@ def _projection_candidate(
         # The floor is compiled into the plan (fft-frequency-projection D-030).
         noise_floor_dbfs=float(settings["noise_floor_dbfs"]),  # type: ignore[arg-type]
         floor_points=canonical_floor_points(settings["floor_points"]),
+        bands=bands,
     )
 
 
@@ -521,12 +524,14 @@ class AnalyzerRegistry:
         *,
         visible: bool = True,
         columns: int | None = None,
+        bands: tuple[Band, ...] = (),
     ) -> _AnalyzerRuntime:
         """Resolve one layer range onto the shared capture owner.
 
         ``analysis`` is the layer's own, or None for the launch's (ADR-0012). A hidden
         layer gets an idle projection of its own, so showing it makes another.
-        ``columns`` is for a reading that isn't drawn: how many values it has.
+        ``columns`` is for a reading that isn't drawn: how many values it has. With
+        ``bands`` each of them is the level of one range (ADR-0026).
         """
         base = self._validate_shared_pipeline(definition)
         settings = dict(base)
@@ -540,10 +545,12 @@ class AnalyzerRegistry:
             key = (*key, "hidden")
         if columns is not None:
             key = (*key, "columns", columns)
+        if bands:
+            key = (*key, "bands", bands)
         runtime = self._projection_runtimes.get(key)
         prepared = self._projection_prepared
         if runtime is None:
-            candidate = _projection_candidate(definition, settings, analysis, columns)
+            candidate = _projection_candidate(definition, settings, analysis, columns, bands)
             creator = getattr(self._owner, "create_projection", None)
             if not callable(creator):
                 raise AnalyzerRegistryError(
