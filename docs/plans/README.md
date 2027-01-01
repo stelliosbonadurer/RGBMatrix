@@ -4,7 +4,9 @@ One folder for each active project, and nothing else. What is done: [history.md]
 
 ## Active
 
-None. What may come next is in the [roadmap](../roadmap.md).
+- [library-refactor](library-refactor/SCOPE.md): scenes that follow their saved layers and moods, and a Library page for all of it. In design.
+
+What may come next is in the [roadmap](../roadmap.md).
 
 Finished projects have no folder. [history.md](../history.md) lists what each did, and where its records are in git history.
 

@@ -84,12 +84,6 @@ Built from the user's ideas of 2026-12-30 ([history](history.md#evolvi-music-sou
 To respect: shared settings belong beside the layers, as a bars layer already uses 53 of its 64 settings. Themes that run up and across can't blend, and dip through dark. Color on the beat moves hue, not brightness, and
 large changes stay under three a second, for photosensitive viewers.
 
-## Library refactor
-
-The user will rework the FFT Library page once the analyzers and automatic colors have settled
-(2026-12-31). Known then: it is still titled "FFT Library", and it shows sample swatches for
-the shared colors instead of what they are now.
-
 ## Send descriptions once, not with every status
 
 The user's request (2026-12-30): find a better way to exchange information, because sending

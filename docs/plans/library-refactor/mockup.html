@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Evolvi Music Library mock-up</title>
+<meta name="claude:search" content="Clickable phone mock-up of the Evolvi Music Library and its linked items. Load scenes, edit a layer or a mood, and see what Update, Save as new, and Revert do to every scene that uses it. Dark app pages with three tabs: Layers, Colors, and Library. Sample data only.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#090b12;--surface:#111522;--raised:#171c2b;--line:#293044;--strong:#3a4360;--text:#f5f7ff;--muted:#a6aec4;--faint:#8a93ad;--pink:#ff4fa3;--orange:#ff944d;--cyan:#4de7ff;--green:#65f5a5;--danger:#ff6474}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:84px;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}h1,h2,h3,p,ul{margin:0}
+:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+.sample{padding:8px 16px;background:#1d2540;text-align:center;font-size:13px}
+.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;max-width:44rem;margin:auto;padding:14px 16px 8px}.top b{font-size:16px}
+.mark{justify-self:end;display:grid;grid-template-columns:repeat(3,6px);gap:2px}.mark i{width:6px;height:6px;border-radius:1px;background:var(--pink)}.mark i:nth-child(3n+2){background:var(--cyan)}.mark i:nth-child(3n){background:var(--orange)}
+nav{position:sticky;top:0;z-index:5;display:flex;justify-content:center;background:#090b12f0;border-bottom:1px solid var(--strong)}
+nav button{flex:1;max-width:14rem;min-height:46px;border:0;border-bottom:3px solid transparent;background:none;color:var(--muted);font-weight:650;cursor:pointer}nav [aria-current]{border-color:var(--cyan);color:var(--cyan)}
+main{display:grid;gap:12px;max-width:44rem;margin:auto;padding:12px 16px}
+.panel{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,var(--raised),var(--surface))}
+h1{font-size:24px;line-height:1.1}h2{color:var(--muted);font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.grow{flex:1}.meta{color:var(--muted);font-size:13px}.name{font-weight:700;overflow-wrap:anywhere}
+.b{min-height:44px;padding:0 14px;border:1px solid #4de7ff59;border-radius:9px;background:var(--raised);color:var(--cyan);font-weight:650;cursor:pointer}.b.go{border:0;background:linear-gradient(90deg,var(--pink),var(--orange));color:#12040b}.b.plain{border-color:var(--strong);color:var(--text)}.b.bad{border-color:#ff647499;color:var(--danger)}.b:disabled{opacity:.45}
+.badge{flex:none;padding:2px 8px;border:1px solid var(--strong);border-radius:99px;color:var(--muted);font-size:12px;font-weight:700}.edited{border-color:#ff944d80;color:var(--orange)}.linked{border-color:#4de7ff59;color:var(--cyan)}.on{border-color:#65f5a580;color:var(--green)}
+input[type=search],input[type=text],select{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--strong);border-radius:9px;background:var(--bg);font-size:16px}input[type=range]{width:100%;height:32px;accent-color:var(--cyan)}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tabs button{min-height:48px;padding:4px 0;border:1px solid var(--line);border-radius:9px;background:none;color:var(--muted);font-size:14px;line-height:1.2;cursor:pointer}.tabs small{display:block;font-size:12px}.tabs [aria-pressed=true],.pick[aria-pressed=true]{border-color:var(--cyan);color:var(--cyan)}
+.pick{min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:none;color:var(--muted);cursor:pointer}
+.folder{display:flex;align-items:center;gap:8px;min-height:44px;padding:0;border:0;background:none;font-size:16px;font-weight:700;text-align:left;cursor:pointer}.folder span{color:var(--muted);font-weight:400}
+.card{border:1px solid var(--line);border-radius:9px;background:var(--bg)}.card.open{border-color:var(--strong)}
+.head{display:flex;align-items:center;gap:12px;width:100%;padding:10px;border:0;background:none;text-align:left;cursor:pointer}.head canvas{flex:none;width:64px;height:64px;border-radius:6px;background:#000}.sw{flex:none;width:64px;height:40px;border-radius:6px}.sw.s{width:28px;height:28px}
+.body{display:grid;gap:10px;padding:0 10px 12px}.list{display:grid;gap:0;padding:0;list-style:none}.list li{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line)}.list li:first-child{border:0}
+.ring{position:relative;width:min(240px,70vw);aspect-ratio:1;margin:4px auto;border-radius:50%;background:radial-gradient(circle,var(--surface) 52%,transparent 53%),conic-gradient(hsl(0 80% 45%),hsl(60 80% 42%),hsl(120 70% 38%),hsl(180 80% 40%),hsl(240 80% 52%),hsl(300 80% 45%),hsl(360 80% 45%))}.ring i{position:absolute;width:26px;height:26px;margin:-13px;border:3px solid #fff;border-radius:50%;font:700 12px/20px Inter,sans-serif;text-align:center}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}.tile{display:grid;gap:6px;padding:6px;border:1px solid var(--line);border-radius:9px;background:var(--bg);font-size:13px;cursor:pointer}.tile i{height:44px;border-radius:5px}.tile[aria-pressed=true]{border-color:var(--cyan)}
+#toast{position:fixed;inset:auto 0 0;z-index:6;display:flex;justify-content:center;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--strong);background:#090b12f5;min-height:68px}#toast span{max-width:36rem}#toast .b{flex:none}
+summary.b{display:inline-flex;align-items:center;list-style:none}summary::-webkit-details-marker{display:none}details[open]>.row{margin-top:10px}
+dialog{width:min(26rem,calc(100vw - 24px));padding:18px;border:1px solid var(--strong);border-radius:14px;background:var(--raised);color:var(--text)}dialog::backdrop{background:#000a}dialog form{display:grid;gap:12px}dialog ul{padding-left:18px}dialog h3{font-size:18px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<p class="sample">Mock-up with sample data. Tap anything; nothing reaches the panel.</p>
+<div class="top"><span class="meta">‹ Programs</span><b>Evolvi Music</b><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+<nav aria-label="Evolvi Music"><button data-page="layers">Layers</button><button data-page="colors">Colors</button><button data-page="library">Library</button></nav>
+<main id="app"></main>
+<div id="toast" role="status"><span></span><button class="b" hidden>Undo</button></div>
+<dialog id="ask"><form method="dialog"></form></dialog>
+<script>
+{
+const $ = s => document.querySelector(s), copy = v => JSON.parse(JSON.stringify(v)), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const KINDS = ['scenes', 'layers', 'moods', 'themes'], ONE = {scenes: 'scene', layers: 'layer', moods: 'mood', themes: 'theme'};
+const SCHEMES = {'One hue': [0, 0, 0], Adjacent: [0, 35, -35], Opposite: [0, 180, 180], Triad: [0, 120, 240]};
+const TYPES = {bars: 'Frequency bars', cells: 'Music automata', art: 'Album art'};
+
+// What is saved. A scene's layer or mood has `from` (the saved one it follows), `own` (its own version), or both (edited).
+let lib = {
+  themes: [
+    {id: 't1', name: 'ocean', folder: 'Built-in', builtin: true, stops: ['#0b2a8a', '#18a0d8', '#d8fbff']},
+    {id: 't2', name: 'fire', folder: 'Built-in', builtin: true, stops: ['#7a0a00', '#ff6a00', '#ffe98a']},
+    {id: 't3', name: 'Yellowbee', folder: 'Mine', stops: ['#3a2a00', '#f0b400', '#fff4c0']},
+    {id: 't4', name: 'Deep turquoise', folder: 'Mine', stops: ['#003b46', '#07a5a0', '#ffffff']}],
+  layers: [
+    {id: 'l1', name: 'Main spectrum', folder: 'Bars', data: {type: 'bars', theme: 'c1', bright: 80}},
+    {id: 'l2', name: 'Bass', folder: 'Bars', data: {type: 'bars', theme: 'c2', bright: 60}},
+    {id: 'l3', name: 'Drums only', folder: 'Bars', data: {type: 'bars', theme: 't2', bright: 90}},
+    {id: 'l4', name: 'Rain', folder: 'Cells', data: {type: 'cells', theme: 'c3', bright: 70}},
+    {id: 'l5', name: 'Cover, dimmed', folder: '', data: {type: 'art', theme: '', bright: 25}}],
+  moods: [
+    {id: 'm1', name: 'Desert Darling', folder: 'Warm', data: {hue: 18, scheme: 'Adjacent', music: 60}},
+    {id: 'm2', name: 'Night Swim', folder: 'Cool', data: {hue: 205, scheme: 'Opposite', music: 35}},
+    {id: 'm3', name: 'Carnival', folder: '', data: {hue: 310, scheme: 'Triad', music: 90}}],
+  scenes: [
+    {id: 's1', name: 'Workspace', folder: 'Home', text: 'Calm, for the desk', layers: [{name: 'Rain', show: true, from: 'l4'}, {name: 'Main spectrum', show: true, from: 'l1'}, {name: 'Cover', show: false, from: 'l5'}], mood: {from: 'm1'}},
+    {id: 's2', name: 'Party', folder: 'Loud', text: '', layers: [{name: 'Drums', show: true, from: 'l3'}, {name: 'Bass', show: true, from: 'l2'}, {name: 'Main spectrum', show: true, from: 'l1', own: {type: 'bars', theme: 'c3', bright: 100}}], mood: {from: 'm3'}},
+    {id: 's3', name: 'Late night', folder: 'Home', text: 'Only cells', layers: [{name: 'Cells', show: true, own: {type: 'cells', theme: 'c1', bright: 45}}], mood: {from: 'm1'}}],
+};
+let now = null, page = 'library', tab = 'scenes', open = 's1', openLayer = 0, shut = {}, find = '', undo = null, count = 9;
+const by = (kind, id) => lib[kind].find(one => one.id === id);
+const data = (kind, item) => item.own ?? by(kind, item.from).data;
+const state = (kind, item) => !item.from ? 'own' : item.own && !same(item.own, by(kind, item.from).data) ? 'edited' : 'linked';
+const LABEL = {own: 'Only in this scene', edited: 'Edited', linked: 'Linked'};
+const label = (kind, item) => state(kind, item) === 'own' ? LABEL.own : `${by(kind, item.from).name}${state(kind, item) === 'edited' ? ' · edited' : ''}`;
+const badge = (kind, item) => `<span class="badge ${state(kind, item)}">${LABEL[state(kind, item)]}</span>`;
+const clean = (kind, item) => { const s = state(kind, item), {own, ...rest} = item; return s === 'linked' ? rest : item; };
+const body = scene => ({layers: scene.layers.map(l => clean('layers', l)), mood: clean('moods', scene.mood)});
+const load = id => { const s = by('scenes', id); now = {id, ...copy(body(s))}; openLayer = 0; };
+const sceneEdited = () => !same(body(now), body(by('scenes', now.id)));
+// Who uses a saved layer or mood: those that follow it, and those with their own version of it.
+const uses = (kind, id) => { const r = {follow: [], own: []}; for (const s of lib.scenes) { const items = (kind === 'moods' ? [s.mood] : s.layers).filter(i => i.from === id); if (items.length) r[items.some(i => state(kind, i) === 'linked') ? 'follow' : 'own'].push(s.name); } return r; };
+const themeUses = id => [...lib.layers.filter(l => l.data.theme === id).map(l => `${l.name} (layer)`), ...lib.scenes.filter(s => s.layers.some(l => l.own?.theme === id)).map(s => `${s.name} (its own layer)`)];
+
+const part = (mood, n) => { const h = (mood.hue + SCHEMES[mood.scheme][n] + 720) % 360; return [`hsl(${h} 90% 22%)`, `hsl(${h} 90% 52%)`, `hsl(${h} 90% 88%)`]; };
+const stops = (theme, mood) => /^c\d/.test(theme) ? part(mood, theme[1] - 1) : by('themes', theme)?.stops ?? ['#333', '#888', '#ddd'];
+const grad = s => `linear-gradient(0deg,${s.join()})`, stripes = mood => `linear-gradient(90deg,${[0, 1, 2].map(n => `${part(mood, n)[1]} ${n * 33.3}% ${(n + 1) * 33.3}%`).join()})`;
+const themeName = id => /^c\d/.test(id) ? `Color ${id[1]}` : by('themes', id)?.name ?? '';
+const about = d => [TYPES[d.type], themeName(d.theme), `${d.bright} %`].filter(Boolean).join(' · ');
+function draw() {
+  for (const c of document.querySelectorAll('canvas[data-scene]')) {
+    const s = c.dataset.scene === 'now' ? now : by('scenes', c.dataset.scene), x = c.getContext('2d'), mood = data('moods', s.mood); c.width = c.height = 128;
+    for (const l of [...s.layers].reverse()) {
+      if (!l.show) continue; const d = data('layers', l), col = stops(d.theme, mood), k = l.name.length; x.globalAlpha = Math.max(.25, d.bright / 100);
+      if (d.type === 'art') { x.fillStyle = '#8a5a7a'; x.fillRect(16, 16, 96, 96); continue; }
+      for (let i = 0; i < 32; i++) for (let j = 0; j < 32; j++) {
+        const h = 6 + 20 * Math.abs(Math.sin(i * .33 + k)) * (1 - i / 48), on = d.type === 'bars' ? 32 - j < h * (k % 3 ? 1 : .6) : Math.sin(i * 12.9 + j * 78.2 + k) * 43758 % 1 > .72 && Math.sin(i / 4 + k) + Math.cos(j / 5) > .1;
+        if (on) { x.fillStyle = col[32 - j > 20 ? 2 : 32 - j > 9 ? 1 : d.type === 'bars' ? 0 : 1]; x.fillRect(i * 4 + .5, j * 4 + .5, 3, 3); }
+      }
+    }
+  }
+}
+const say = (text, back = null) => { undo = back; $('#toast span').textContent = text; $('#toast button').hidden = !back; };
+const snap = () => { const was = copy({lib, now}); return () => { ({lib, now} = was); say('Undone.'); show(); }; };
+
+// The three buttons of anything edited: the same for a layer, a mood, and a scene.
+const three = (kind, at, item) => { const s = state(kind, item); return s === 'linked' ? '' : `<div class="row">${s === 'edited' ? `<button class="b" data-do="update" data-kind="${kind}" data-at="${at}">Update ${esc(by(kind, item.from).name)}</button>` : ''}<button class="b" data-do="saveNew" data-kind="${kind}" data-at="${at}">${s === 'own' ? `Save to Library` : 'Save as new'}</button>${s === 'edited' ? `<button class="b plain" data-do="revert" data-kind="${kind}" data-at="${at}">Revert</button>` : ''}</div>`; };
+const pages = {
+  layers() {
+    const s = by('scenes', now.id), edited = sceneEdited();
+    return `<section class="panel"><div class="row"><h2 class="grow">Scene</h2>${edited ? '<span class="badge edited">Edited</span>' : '<span class="badge linked">Saved</span>'}</div>
+      <div class="row"><canvas data-scene="now" style="width:72px;height:72px;border-radius:6px;background:#000"></canvas><div class="grow"><p class="name" style="font-size:20px">${esc(s.name)}</p><p class="meta">${many(now.layers.length, 'layer')} · ${esc(label('moods', now.mood))}</p></div></div>
+      <div class="row">${edited ? `<button class="b" data-do="updateScene">Update ${esc(s.name)}</button>` : ''}<button class="b" data-do="newScene">Save as new</button>${edited ? '<button class="b plain" data-do="revertScene">Revert</button>' : ''}<button class="b plain" data-tab="scenes">Load another</button></div></section>
+    <section class="panel"><div class="row"><h2 class="grow">Layers</h2><button class="b" data-tab="layers">+ Add</button></div>
+      ${now.layers.map((l, i) => { const d = data('layers', l), isOpen = openLayer === i; return `<div class="card ${isOpen ? 'open' : ''}"><button class="head" data-layer="${i}" aria-expanded="${isOpen}"><i class="sw" style="background:${d.type === 'art' ? '#8a5a7a' : grad(stops(d.theme, data('moods', now.mood)))};opacity:${l.show ? 1 : .35}"></i><span class="grow"><span class="name">${esc(l.name)}</span><br><span class="meta">${l.show ? '' : 'Hidden · '}${esc(about(d))}</span></span>${badge('layers', l)}</button>
+        ${isOpen ? `<div class="body">${l.from ? `<p class="meta">${state('layers', l) === 'linked' ? `Follows ${esc(by('layers', l.from).name)} in the Library.` : `This scene has its own version of ${esc(by('layers', l.from).name)}.`}</p>` : ''}
+          <label>Brightness <input type="range" min="10" max="100" step="5" value="${d.bright}" data-set="bright" aria-label="Brightness"></label>
+          ${d.type === 'art' ? '' : `<label>Theme <select data-set="theme" aria-label="Theme"><optgroup label="Mood Colors">${[1, 2, 3].map(n => `<option value="c${n}" ${d.theme === 'c' + n ? 'selected' : ''}>Color ${n}</option>`).join('')}</optgroup><optgroup label="Themes">${lib.themes.map(t => `<option value="${t.id}" ${d.theme === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup></select></label><p class="meta">Noise floor: from the room</p>`}
+          ${three('layers', i, l)}<div class="row"><button class="b plain" data-do="hide" data-at="${i}">${l.show ? 'Hide' : 'Show'}</button><button class="b bad" data-do="drop" data-at="${i}">Remove from scene</button></div></div>` : ''}</div>`; }).join('') || '<p class="meta">No layers. The panel stays dark until you add one.</p>'}</section>`;
+  },
+  colors() {
+    const d = data('moods', now.mood), name = now.mood.from ? by('moods', now.mood.from).name : 'New mood';
+    return `<section class="panel"><div class="row"><div class="grow"><h2>Mood</h2><p class="name" style="font-size:20px">${esc(name)}</p></div>${badge('moods', now.mood)}</div>
+      <div class="ring">${[2, 1, 0].map(n => { const a = (d.hue + SCHEMES[d.scheme][n]) * Math.PI / 180; return `<i style="background:${part(d, n)[1]};left:${50 + Math.sin(a) * 43}%;top:${50 - Math.cos(a) * 43}%">${n + 1}</i>`; }).join('')}</div>
+      <label>Color 1 <input type="range" min="0" max="359" value="${d.hue}" data-mood="hue" aria-label="Color 1"></label>
+      <div class="row" role="group" aria-label="Scheme">${Object.keys(SCHEMES).map(k => `<button class="pick" data-scheme="${k}" aria-pressed="${k === d.scheme}">${k}</button>`).join('')}</div>
+      <label>Music influence <input type="range" min="0" max="100" step="5" value="${d.music}" data-mood="music" aria-label="Music influence"></label>${three('moods', 0, now.mood)}</section>
+    <section class="panel"><h2>Moods</h2><div class="tiles">${lib.moods.map(m => `<button class="tile" data-do="useMood" data-at="${m.id}" aria-pressed="${now.mood.from === m.id}"><i style="background:${stripes(m.data)}"></i>${esc(m.name)}</button>`).join('')}</div></section>`;
+  },
+  library() {
+    const words = one => `${one.name} ${one.folder} ${one.text ?? ''}`.toLowerCase(), all = lib[tab].filter(one => words(one).includes(find.toLowerCase()));
+    const folders = [...new Set(all.map(one => one.folder))].sort((a, b) => !a - !b || a.localeCompare(b));
+    return `<section class="panel"><h1>Library</h1><input id="find" type="search" placeholder="Search ${tab}" aria-label="Search ${tab}" value="${esc(find)}">
+      <div class="tabs">${KINDS.map(k => `<button data-tab="${k}" aria-pressed="${k === tab}">${k[0].toUpperCase() + k.slice(1)}<small>${lib[k].length}</small></button>`).join('')}</div></section>
+    <section class="panel">${folders.map(f => { const key = `${tab}/${f}`, list = all.filter(one => one.folder === f); return `<button class="folder" data-folder="${esc(key)}" aria-expanded="${!shut[key]}">${shut[key] ? '▸' : '▾'} ${esc(f || 'No folder')} <span>${list.length}</span></button>${shut[key] ? '' : list.map(card).join('')}`; }).join('') || `<p class="meta">Nothing found.</p>`}</section>`;
+  },
+};
+function card(one) {
+  const isOpen = open === one.id, k = tab, mood = k === 'moods' ? one.data : data('moods', now.mood), here = k === 'scenes' ? now.id === one.id : k === 'moods' ? now.mood.from === one.id : k === 'layers' && now.layers.some(l => l.from === one.id);
+  const pic = k === 'scenes' ? `<canvas data-scene="${one.id}"></canvas>` : `<i class="sw" style="background:${k === 'moods' ? stripes(one.data) : k === 'themes' ? `linear-gradient(90deg,${one.stops.join()})` : one.data.type === 'art' ? '#8a5a7a' : grad(stops(one.data.theme, mood))}"></i>`;
+  const line = k === 'scenes' ? `${many(one.layers.length, 'layer')} · ${label('moods', one.mood)}` : k === 'layers' ? about(one.data) : k === 'moods' ? `${one.data.scheme} · music ${one.data.music} %` : one.builtin ? 'Built-in' : 'Custom';
+  return `<div class="card ${isOpen ? 'open' : ''}"><button class="head" data-open="${one.id}" aria-expanded="${isOpen}">${pic}<span class="grow"><span class="name">${esc(one.name)}</span><br><span class="meta">${esc(line)}</span></span>${here ? '<span class="badge on">On now</span>' : ''}</button>${isOpen ? `<div class="body">${detail(one)}</div>` : ''}</div>`;
+}
+function detail(one) {
+  const tools = `<details><summary class="b plain">More</summary><div class="row"><button class="b plain" data-do="rename" data-at="${one.id}">Rename</button><button class="b plain" data-do="move" data-at="${one.id}">Folder</button><button class="b plain" data-do="twin" data-at="${one.id}">Duplicate</button><button class="b bad" data-do="remove" data-at="${one.id}">Delete</button></div></details>`;
+  if (tab === 'scenes') return `${one.text ? `<p>${esc(one.text)}</p>` : ''}<ul class="list">${one.layers.map(l => `<li><i class="sw s" style="background:${data('layers', l).type === 'art' ? '#8a5a7a' : grad(stops(data('layers', l).theme, data('moods', one.mood)))}"></i><span class="grow">${esc(l.name)}${l.show ? '' : ' <span class="meta">hidden</span>'}</span>${badge('layers', l)}</li>`).join('')}<li><i class="sw s" style="background:${stripes(data('moods', one.mood))}"></i><span class="grow">${esc(one.mood.from ? by('moods', one.mood.from).name : 'Mood')} <span class="meta">mood</span></span>${badge('moods', one.mood)}</li></ul><div class="row"><button class="b go" data-do="load" data-at="${one.id}">${now.id === one.id ? 'Load again' : 'Load'}</button>${tools}</div>`;
+  if (tab === 'themes') { const u = themeUses(one.id); return `<p class="meta">${u.length ? `Used by ${esc(u.join(', '))}` : 'Not used anywhere'}</p><div class="row">${one.builtin ? '<span class="meta">Built-in themes can’t be changed.</span>' : tools}</div>`; }
+  const u = uses(tab, one.id);
+  return `<p class="meta">${u.follow.length ? `Followed by ${esc(u.follow.join(', '))}. ` : ''}${u.own.length ? `${esc(u.own.join(', '))} ${u.own.length > 1 ? 'have their' : 'has its'} own version.` : ''}${u.follow.length + u.own.length ? '' : 'No scene uses it.'}</p><div class="row"><button class="b go" data-do="${tab === 'moods' ? 'useMood' : 'add'}" data-at="${one.id}">${tab === 'moods' ? 'Use now' : 'Add to this scene'}</button>${tools}</div>`;
+}
+function show() { $('#app').innerHTML = pages[page](); for (const b of document.querySelectorAll('nav button')) b.toggleAttribute('aria-current', b.dataset.page === page); draw(); }
+
+// A question in the page: the value typed or chosen, true, or null.
+const ask = (title, html, yes, tone = 'go') => new Promise(done => { const d = $('#ask'); $('#ask form').innerHTML = `<h3>${esc(title)}</h3>${html}<div class="row"><button class="b ${tone}" value="yes">${esc(yes)}</button><button class="b plain" value="">Cancel</button></div>`; d.returnValue = ''; d.onclose = () => done(d.returnValue ? $('#ask input,#ask select')?.value.trim() || ($('#ask input') ? null : true) : null); d.showModal(); });
+const askName = (title, value, yes) => ask(title, `<input type="text" aria-label="Name" maxlength="64" value="${esc(value)}">`, yes);
+const items = kind => kind === 'moods' ? [now.mood] : now.layers;
+const names = list => `<ul>${list.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
+const act = {
+  async update(at, kind) {
+    const item = items(kind)[at], saved = by(kind, item.from), u = uses(kind, item.from), others = u.follow.filter(n => n !== by('scenes', now.id).name);
+    if (!await ask(`Update ${saved.name}?`, `${others.length ? `<p>These scenes follow it and change too:</p>${names(others)}` : '<p>No other scene follows it.</p>'}${u.own.length ? `<p class="meta">Not changed, with a version of their own: ${esc(u.own.join(', '))}.</p>` : ''}`, 'Update')) return;
+    const back = snap(); saved.data = copy(item.own); delete item.own; say(`Updated ${saved.name}.`, back);
+  },
+  async saveNew(at, kind) {
+    const item = items(kind)[at], name = await askName(`Save this ${ONE[kind]} to the Library`, item.from ? `${by(kind, item.from).name} 2` : item.name ?? 'New mood', 'Save'); if (!name) return;
+    const back = snap(), id = `n${count++}`; lib[kind].push({id, name, folder: item.from ? by(kind, item.from).folder : '', data: copy(data(kind, item))}); item.from = id; delete item.own; say(`Saved ${name}. This scene follows it now.`, back);
+  },
+  revert(at, kind) { const back = snap(), item = items(kind)[at]; delete item.own; say(`Back to ${by(kind, item.from).name}.`, back); },
+  updateScene() { const back = snap(), s = by('scenes', now.id); Object.assign(s, copy(body(now))); say(`Saved ${s.name}. Edited parts are its own; the Library’s are as they were.`, back); },
+  async newScene() { const was = by('scenes', now.id), name = await askName('Save as a new scene', `${was.name} 2`, 'Save'); if (!name) return; const back = snap(), id = `n${count++}`; lib.scenes.push({id, name, folder: was.folder, text: '', ...copy(body(now))}); now.id = id; say(`Saved ${name}.`, back); },
+  revertScene() { const back = snap(); load(now.id); say(`Back to ${by('scenes', now.id).name}.`, back); },
+  async load(at) {
+    if (sceneEdited()) { const s = by('scenes', now.id).name; if (!await ask(`Leave ${s}?`, `<p>${esc(s)} has changes that aren’t saved. You can bring them back with Undo.</p>`, `Load ${by('scenes', at).name}`)) return; }
+    const back = snap(); load(at); say(`${by('scenes', at).name} is on the panel.`, back);
+  },
+  useMood(at) { const back = snap(); now.mood = {from: at}; say(`The mood is ${by('moods', at).name}.`, back); },
+  add(at) { const back = snap(), l = by('layers', at); let name = l.name, n = 2; while (now.layers.some(x => x.name === name)) name = `${l.name} ${n++}`; now.layers.unshift({name, show: true, from: at}); say(`Added ${name} to ${by('scenes', now.id).name}.`, back); },
+  hide(at) { now.layers[at].show = !now.layers[at].show; say(now.layers[at].show ? 'Shown.' : 'Hidden. Whether a layer shows belongs to the scene, so the layer isn’t edited.'); },
+  drop(at) { const back = snap(), [l] = now.layers.splice(at, 1); openLayer = -1; say(`Removed ${l.name} from this scene.`, back); },
+  async rename(at) { const one = by(tab, at), name = await askName(`Rename ${one.name}`, one.name, 'Rename'); if (!name) return; const back = snap(); by(tab, at).name = name; say(`Renamed. Whatever uses it still does.`, back); },
+  async move(at) { const one = by(tab, at), name = await ask(`Folder for ${one.name}`, `<input type="text" list="folders" aria-label="Folder" value="${esc(one.folder)}"><datalist id="folders">${[...new Set(lib[tab].map(o => o.folder).filter(f => f && f !== 'Built-in'))].map(f => `<option>${esc(f)}</option>`).join('')}</datalist>`, 'Move'); if (!name) return; const back = snap(); by(tab, at).folder = name; say(`Moved to ${name}.`, back); },
+  twin(at) { const back = snap(), one = copy(by(tab, at)); Object.assign(one, {id: `n${count++}`, name: `${one.name} copy`}); lib[tab].push(one); open = one.id; say(`Made ${one.name}.`, back); },
+  async remove(at) {
+    const one = by(tab, at); if (tab === 'scenes' && now.id === at) return say(`${one.name} is on the panel now. Load another scene first.`);
+    const u = tab === 'scenes' ? null : tab === 'themes' ? {follow: themeUses(at), own: []} : uses(tab, at);
+    const text = !u ? '<p>Its saved layers and mood stay in the Library.</p>' : !u.follow.length ? '<p>Nothing else changes.</p>' : tab === 'themes' ? `<p>These use it and get the default theme:</p>${names(u.follow)}` : `<p>These scenes keep their own version and look the same:</p>${names(u.follow)}`;
+    if (!await ask(`Delete ${one.name}?`, text, 'Delete', 'bad')) return;
+    const back = snap(), kind = tab; if (kind === 'layers' || kind === 'moods') for (const s of [...lib.scenes, now]) for (const i of kind === 'moods' ? [s.mood] : s.layers) if (i.from === at) { i.own = copy(data(kind, i)); delete i.from; }
+    if (kind === 'themes') for (const d of [...lib.layers.map(l => l.data), ...[...lib.scenes, now].flatMap(s => s.layers.map(l => l.own))]) if (d?.theme === at) d.theme = 't1';
+    lib[kind] = lib[kind].filter(o => o.id !== at); say(`Deleted ${one.name}.`, back);
+  },
+};
+document.addEventListener('click', async event => {
+  const b = event.target.closest('button'), d = b?.dataset; if (!b || b.closest('dialog')) return;
+  if (b.closest('#toast')) return undo?.();
+  if (d.page) page = d.page; else if (d.tab) { page = 'library'; if (tab !== d.tab) { tab = d.tab; find = ''; open = lib[tab][0]?.id; } }
+  else if (d.folder !== undefined) shut[d.folder] = !shut[d.folder]; else if (d.open) open = open === d.open ? null : d.open;
+  else if (d.layer) openLayer = openLayer === +d.layer ? -1 : +d.layer; else if (d.scheme) set('moods', now.mood, 'scheme', d.scheme); else if (d.do) await act[d.do](/^\d+$/.test(d.at) ? +d.at : d.at, d.kind); else return;
+  show(); if (d.page) scrollTo(0, 0);
+});
+const set = (kind, item, name, value) => { item.own = {...copy(data(kind, item)), [name]: value}; const s = state(kind, item); if (s === 'linked') delete item.own; say(s === 'linked' ? 'The same as the saved one again.' : s === 'own' ? 'Changed in this scene.' : `Changed on the panel only. ${by(kind, item.from).name} in the Library is as it was.`); };
+document.addEventListener('change', ({target: t}) => { const v = t.type === 'range' ? +t.value : t.value; if (t.dataset.set) set('layers', now.layers[openLayer], t.dataset.set, v); else if (t.dataset.mood) set('moods', now.mood, t.dataset.mood, v); else return; show(); });
+document.addEventListener('input', ({target: t}) => { if (t.id !== 'find') return; find = t.value; const at = t.selectionStart; show(); $('#find').focus(); $('#find').setSelectionRange(at, at); });
+const start = kept => { if (kept?.lib) ({lib, now, page, tab, open} = kept); else load('s1'); say('Workspace is on the panel.'); show(); };
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({lib, now, page, tab, open})); hot?.ready ? hot.ready(start) : start(hot?.data);
+}
+</script>
+</body>
+</html>
