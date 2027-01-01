@@ -34,11 +34,14 @@ of them, from left to right, and the last eighth against the first:
 
 | Layer | Shape | Heights | Right against left |
 | --- | --- | --- | --- |
-| One of the user's: 555 Hz to 6.3 kHz, `band_energy`, window per frequency | default | 0.28 0.62 0.93 1.45 1.51 1.32 1.09 0.81 | +9 dB |
-| | flat | 1.24 1.29 1.29 1.38 1.10 0.77 0.56 0.36 | -11 dB |
-| | balanced | 0.93 1.05 1.13 1.32 1.16 0.95 0.82 0.64 | -3 dB |
-| 100 Hz to 6.3 kHz, `mean`, 512 samples, floor at -90 dBFS | default | 1.04 1.35 1.33 1.29 0.69 0.81 0.91 0.58 | -5 dB |
-| | flat | 2.68 2.01 1.29 0.90 0.34 0.32 0.30 0.16 | -25 dB |
-| | balanced | 1.34 1.22 1.06 0.94 0.52 0.73 1.16 1.03 | -2 dB |
+| One of the user's: 555 Hz to 6.3 kHz, `band_energy`, window per frequency | default | 0.36 0.57 0.95 1.16 1.45 1.34 1.26 0.91 | +8 dB |
+| | flat | 1.64 1.32 1.34 1.08 1.02 0.73 0.54 0.33 | -14 dB |
+| | balanced | 1.21 1.04 1.15 1.04 1.12 0.94 0.86 0.65 | -5 dB |
+| 100 Hz to 6.3 kHz, `mean`, 512 samples, floor at -90 dBFS | default | 0.90 1.26 1.20 1.25 1.11 0.99 0.82 0.47 | -6 dB |
+| | flat | 2.79 2.00 1.16 0.81 0.53 0.36 0.24 0.11 | -28 dB |
+| | balanced | 1.23 1.17 0.93 0.88 0.87 0.91 1.09 0.92 | -3 dB |
+
+The first version of this table (0ebd939) was wrong: its runs shared processes, and only the first in each had a clock that moved. These are
+from a process for each run. Balanced was the most even both times.
 
 A room and a microphone change the balance again. Not measured.
