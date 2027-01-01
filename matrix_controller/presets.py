@@ -259,7 +259,7 @@ class PresetStore:
         return {"presets": [_summary(preset) for preset in presets], "limits": self.limits()}
 
     def records(self) -> dict[str, Any]:
-        """Every preset with its structure, from one locked read (the FFT Library
+        """Every preset with its structure, from one locked read (the Library
         read model, D-031). Bounded by ``MAX_PRESETS`` and the launch-structure
         byte cap per record."""
 

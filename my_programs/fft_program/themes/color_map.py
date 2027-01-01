@@ -5,7 +5,7 @@ white, 0, to the strongest color the panel has, 1, and the light, down to a deep
 The bars run from the bottom point's color to the top point's. A ``Look`` is all that can be
 chosen: the bottom point, how the top one follows from it (or a point of its own), where up
 the bars one goes over into the other, how much darker the bars are at the bottom, and the
-scheme that turns both points for Moods 2 to 4 (``harmony.py``).
+scheme that turns both points for Colors 2 to 4 (``harmony.py``).
 
 A ``State`` is a value: each point's move, and the turns', from where to where, since
 when, and how. Everything shown follows from it and the time, so a steering command only
@@ -145,11 +145,11 @@ class Look(NamedTuple):
     bottom_dim: float = 0.0  # how much darker the bars are at the bottom
     blend: Blend = EVEN
     top_white: float = 1.0  # how far a white top goes from the bottom's color to white
-    own_blends: Tuple[Optional[Blend], ...] = LINKED  # of Moods 1 to 4; None is linked, and has ``blend``
+    own_blends: Tuple[Optional[Blend], ...] = LINKED  # of Colors 1 to 4; None is linked, and has ``blend``
 
     @property
     def blends(self) -> Tuple[float, ...]:
-        """The three places of Mood 1, then of Mood 2, and so on."""
+        """The three places of Color 1, then of Color 2, and so on."""
         return tuple(place for own in self.own_blends for place in own or self.blend)
 
 
@@ -318,7 +318,7 @@ def shuffled(look: Look, kind: str, pick: Callable[[float, float], float] = rand
 
 
 def scattered(look: Look, turn: Callable[[], float]) -> Look:
-    """The look further round the wheel, and Moods 2 to 4 each by a turn of its own."""
+    """The look further round the wheel, and Colors 2 to 4 each by a turn of its own."""
     first = turn()
     points = tuple((round((hue + first) % 360.0, 2) % 360.0, strength, light) for hue, strength, light in look.points)
     angles = tuple(round(_turn(angle + turn()), 2) for angle in turns_of(look.harmony))

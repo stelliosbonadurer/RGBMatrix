@@ -23,13 +23,13 @@ test('the shared theme can be any but the parts, and gets saved custom ones', ()
   assert.equal(colors.colorsDescriptor(old), null);
 });
 
-test('the pages call the parts Mood 1 to 4, and layers keep their IDs', () => {
-  assert.deepEqual(colors.partThemes(info).map(name => colors.partName(info, name)), ['Mood 1', 'Mood 2', 'Mood 3', 'Mood 4']);
+test('the pages call the parts Color 1 to 4, and layers keep their IDs', () => {
+  assert.deepEqual(colors.partThemes(info).map(name => colors.partName(info, name)), ['Color 1', 'Color 2', 'Color 3', 'Color 4']);
   assert.deepEqual(colors.partThemes(info), ['display_color_1', 'display_color_2', 'display_color_3', 'display_color_4']);
   assert.equal(colors.partName(info, 'ocean'), null);
   assert.equal(colors.partName(old, 'display_color_1'), null);
   const {items} = library.libraryView({presets: {presets: []}, themes: {document: {themes: []}}}, catalog).themes;
-  assert.equal(items.find(item => item.name === 'display_color_2').display_name, 'Mood 2');
+  assert.equal(items.find(item => item.name === 'display_color_2').display_name, 'Color 2');
   assert.equal(items.find(item => item.name === 'ocean').display_name, 'ocean');
 });
 

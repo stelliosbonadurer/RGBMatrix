@@ -1315,7 +1315,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
   white-space: nowrap;
 }
 
-/* ---- FFT Library (fft-authoring-workflow M7 part b, D-012, D-038) ------------ */
+/* ---- Library (fft-authoring-workflow M7 part b, D-012, D-038) ------------ */
 
 .library-link { margin-left: auto; font-size: 14px; }
 .library-section > div { min-width: 0; }

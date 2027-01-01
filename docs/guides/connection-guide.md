@@ -111,7 +111,7 @@ the form with the `matrix` block of the config file (then **Save**). Program pag
 show the shared values read-only.
 
 Evolvi Music's page adds the layer editor, scenes and saved layers, custom themes, the
-noise-floor calibration, and Bluetooth phone controls; the FFT Library
+noise-floor calibration, and Bluetooth phone controls; the Library
 (`/fft-library`) manages saved scenes, layers, and themes.
 
 The pairing code is still created at every boot and shown on the matrix by

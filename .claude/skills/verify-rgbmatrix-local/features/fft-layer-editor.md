@@ -20,7 +20,7 @@ change is a local draft counted as unsent changes until the user launches.
 ## How to get to it (user POV)
 
 - Evolvi Music page (`/programs/fft`), Layers panel, and the fixed bottom bar (unsent-change count, `Discard`).
-- Saved layers are also listed in the FFT Library, Layers section.
+- Saved layers are also listed in the Library, Layers section.
 
 ## Driving it with rgbm-browser
 

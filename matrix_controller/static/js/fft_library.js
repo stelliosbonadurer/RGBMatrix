@@ -1,4 +1,4 @@
-// The FFT Library page (fft-authoring-workflow M7 part b: D-012–D-015, D-031,
+// The Library page (fft-authoring-workflow M7 part b: D-012–D-015, D-031,
 // D-036–D-039): the built-in Default, every saved scene and layer, and every
 // built-in and custom theme as categorized cards. Saved records and custom themes
 // can be recategorized or deleted at their current revision; built-ins are

@@ -7,15 +7,15 @@ Source: user request; part B of [music moves the colors](../history.md#evolvi-mu
 
 A big moment ([ADR-0018](0018-big-moments-and-staying.md)) only turned the colors that were there. The user wants it to
 change the whole look: to a saved mood ([ADR-0019](0019-moods.md)), to colors by chance that fit the scheme, or to any
-at all. The same two kinds of chance belong under the wheel, as buttons. With the free scheme, Moods 2 to 4 should
-move by themselves too, not only turn together with Mood 1.
+at all. The same two kinds of chance belong under the wheel, as buttons. With the free scheme, Colors 2 to 4 should
+move by themselves too, not only turn together with Color 1.
 
 ## Decision
 
 - `music_moments_to` in `colors` says what a big moment does: `turn` (as before, and the default), `scheme`, `random`,
   or `moods`. With the free scheme `turn` moves each of the four colors by a turn of its own.
 - **Two kinds of chance**, worked out in one place, the program (`shuffled` in `themes/color_map.py`). `scheme` gives
-  Mood 1 a hue at least 60° away and a shade that is neither gray nor very dark; the scheme and its distance hold.
+  Color 1 a hue at least 60° away and a shade that is neither gray nor very dark; the scheme and its distance hold.
   `random` takes any hue for each color and any shade at all, so the scheme becomes free.
 - The page's **Shuffle** and **Random** are the steering command `shuffle` with that kind. It carries the page's look,
   so that a scheme that was picked and not sent yet counts.

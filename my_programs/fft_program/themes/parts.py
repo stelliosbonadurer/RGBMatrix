@@ -1,7 +1,7 @@
-"""The display's shared colors, as themes a layer can pick: Mood 1 to Mood 4.
+"""The display's shared colors, as themes a layer can pick: Color 1 to Color 4.
 
 The display has one source, a theme (or a rotation through several) or the color map, and a
-scheme. **Mood 1** is the source exactly. **Moods 2 to 4** are the same colors turned round
+scheme. **Color 1** is the source exactly. **Colors 2 to 4** are the same colors turned round
 the wheel by the scheme's angles: each keeps its strength and its light, which are its place on the
 color map's disc, so nothing else about them changes.
 
@@ -43,14 +43,14 @@ class Source(Protocol):
         """Work the colors out again if they moved."""
 
     def stops(self, part: int) -> Tables:
-        """The colors of Mood ``part`` + 1; the same object until they change."""
+        """The colors of Color ``part`` + 1; the same object until they change."""
 
     def tables(self, part: int, brightness: float) -> Union[Tuple[Table, ...], PerLayer]:
         """Its lookup tables, built once for all layers of one brightness."""
 
 
 class PartSource:
-    """Moods 1 to 4 of one theme."""
+    """Colors 1 to 4 of one theme."""
 
     def __init__(self, theme: BaseTheme, harmony: Harmony) -> None:
         self.theme = theme  # its own instance, at full brightness
@@ -113,7 +113,7 @@ def turned(rgb: Sequence[int], turn: float) -> RGB:
 
 
 class PartTheme(LiveTheme):
-    """One layer's Mood 1 to 4."""
+    """One layer's Color 1 to 4."""
 
     category = "shared"
     part = 0
@@ -139,26 +139,26 @@ class PartTheme(LiveTheme):
 
 
 class FirstColor(PartTheme):
-    name, display_name, part = COLOR1, "Mood 1", 0
+    name, display_name, part = COLOR1, "Color 1", 0
     description = "The display's shared theme or color, exactly"
     badge_stops = ((0.0, (30, 60, 200)), (1.0, (90, 190, 255)))
 
 
 class SecondColor(PartTheme):
-    name, display_name, part = COLOR2, "Mood 2", 1
-    description = "Mood 1 turned round the color wheel, by the scheme"
+    name, display_name, part = COLOR2, "Color 2", 1
+    description = "Color 1 turned round the color wheel, by the scheme"
     badge_stops = ((0.0, (0, 130, 120)), (1.0, (60, 230, 200)))
 
 
 class ThirdColor(PartTheme):
-    name, display_name, part = COLOR3, "Mood 3", 2
-    description = "Mood 1 turned round the color wheel the other way, or to its opposite"
+    name, display_name, part = COLOR3, "Color 3", 2
+    description = "Color 1 turned round the color wheel the other way, or to its opposite"
     badge_stops = ((0.0, (120, 40, 200)), (1.0, (200, 130, 255)))
 
 
 class FourthColor(PartTheme):
-    name, display_name, part = COLOR4, "Mood 4", 3
-    description = "Another one, in the schemes that have four colors. In the others it is Mood 3"
+    name, display_name, part = COLOR4, "Color 4", 3
+    description = "Another one, in the schemes that have four colors. In the others it is Color 3"
     badge_stops = ((0.0, (200, 100, 0)), (1.0, (255, 180, 60)))
 
 

@@ -22,6 +22,7 @@ and fix the doc.
 Read on demand, not up front:
 
 - [docs/development.md](docs/development.md): Mac test environment, commands, telemetry, validation tiers, change patterns.
+- [docs/glossary.md](docs/glossary.md): what scene, layer, mood, theme, and Color 1 to 4 mean. Use these words.
 - [docs/known-issues.md](docs/known-issues.md): open defects and traps. Check it before editing an area.
 - [docs/lessons.md](docs/lessons.md): mistakes already paid for, each with the check that catches it.
 - [docs/decisions/](docs/decisions/README.md): ADRs in force, including rejected designs

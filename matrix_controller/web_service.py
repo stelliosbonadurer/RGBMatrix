@@ -96,10 +96,10 @@ ROOM_NOISE_PATH = "/api/v1/room-noise"
 # The color map's points: GET reads them, POST steers them (ADR-0016).
 RUNTIME_COLORS_PATH = "/api/v1/runtime/colors"
 COLOR_DRIVER_PAGE = "/color-driver"
-# fft-authoring-workflow D-031: the FFT Library's one paired read of saved state.
+# fft-authoring-workflow D-031: the Library's one paired read of saved state.
 FFT_LIBRARY_PATH = "/api/v1/fft-library"
 FFT_LIBRARY_THEMES = ("fft", "themes")
-# The FFT Library page (fft-authoring-workflow D-012, M7 part b); its data needs
+# The Library page (fft-authoring-workflow D-012, M7 part b); its data needs
 # the paired session, the page itself is public like the other pages.
 FFT_LIBRARY_PAGE = "/fft-library"
 # Phones probe these to detect a captive portal. They answer whatever the Host, as
@@ -1155,7 +1155,7 @@ def build_handler(
             self._send_json(success_status, result)
 
         def _handle_fft_library(self) -> None:
-            """Answer the FFT Library read model (D-031) in one response.
+            """Answer the Library read model (D-031) in one response.
 
             Each section is one locked read of its own store. A section whose store
             is missing or unusable carries ``{error, code}`` while the other is

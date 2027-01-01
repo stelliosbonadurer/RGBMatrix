@@ -1,4 +1,4 @@
-// FFT Library rules (fft-authoring-workflow M7 part b), run by tests/test_web_pages.py.
+// Library rules (fft-authoring-workflow M7 part b), run by tests/test_web_pages.py.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';

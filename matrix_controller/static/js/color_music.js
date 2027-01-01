@@ -173,7 +173,7 @@ export function createMusic({change, freeze, countBeat, allMoods}) {
 
   // What to know about it now, or nothing.
   function note() {
-    if (report.source !== 'map') return 'The music can move the colors when Mood 1 comes from the wheel.';
+    if (report.source !== 'map') return 'The music can move the colors when Color 1 comes from the wheel.';
     if (!colors.music_influence) return '';
     if (!colors.music_beat && !Object.values(PARTS).some(([setting]) => colors[setting])) return 'Turn on Loudness, Hue, Beat, or Big moments, or the music moves nothing.';
     if (!report.heard) return 'No layer that shows has one of the Mood Colors, so there is nothing to move.';
@@ -197,7 +197,7 @@ export function createMusic({change, freeze, countBeat, allMoods}) {
         strength: shift.strength + (to.strength - shift.strength) * part} : to;
       return shift;
     },
-    // `strength` is Mood 1's, as it was set.
+    // `strength` is Color 1's, as it was set.
     draw(nextColors, nextReport, strength) {
       [colors, report] = [nextColors, nextReport];
       const usable = report.source === 'map';

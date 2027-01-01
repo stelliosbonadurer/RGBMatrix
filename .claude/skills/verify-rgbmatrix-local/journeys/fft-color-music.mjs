@@ -36,7 +36,7 @@ export default async function (ctx) {
   await step("with a theme it says what it needs", async () => {
     await page.goto(base + "/color-driver", { waitUntil: "networkidle" });
     await page.locator("#music").waitFor();
-    await page.getByText("The music can move the colors when Mood 1 comes from the wheel.").waitFor();
+    await page.getByText("The music can move the colors when Color 1 comes from the wheel.").waitFor();
     check(await slider.isDisabled() && !(await page.locator("#freeze").isVisible()), "it can be set with a theme");
     return page.locator("#music");
   });
@@ -70,14 +70,14 @@ export default async function (ctx) {
     return page.locator("#music");
   });
 
-  await step("a line on the ring shows where Mood 1 has been", async () => {
+  await step("a line on the ring shows where Color 1 has been", async () => {
     const line = page.locator("#marks .trail-line");
     check((await line.count()) === 1, "not one line");
     const now = () => line.first().getAttribute("d");
     const before = await now();
     await page.waitForTimeout(1200);
     check((await now()) !== before, "the line stands still");
-    await page.getByText("Where Mood 1 was in the last 30 seconds").waitFor();
+    await page.getByText("Where Color 1 was in the last 30 seconds").waitFor();
     return page.locator(".driver-page > .panel").first();
   });
 
@@ -94,7 +94,7 @@ export default async function (ctx) {
     const later = await colors();
     check(JSON.stringify(later.shift) === JSON.stringify(held.shift), "the colors went on");
     check((await lineOf("color1")) === line, "the line went on");
-    await page.getByRole("button", { name: "Save Mood 1 as a theme" }).click();
+    await page.getByRole("button", { name: "Save Color 1 as a theme" }).click();
     await page.locator("#saved-color").waitFor();
     const [theme] = (await api("/api/v1/programs/fft/files/themes")).json.document.themes;
     const [shown] = held.shown.color1;
@@ -174,7 +174,7 @@ export default async function (ctx) {
     await give({}, {}, false);
     await page.getByText("No layer that shows has one of the Mood Colors").waitFor();
     await give({ points: [{ hue: 177, strength: 1, light: 0.74 }] });
-    await page.getByText("Mood 1's Strength is near full").waitFor();
+    await page.getByText("Color 1's Strength is near full").waitFor();
     return page.locator("#music");
   });
 

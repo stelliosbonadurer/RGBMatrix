@@ -559,7 +559,7 @@ On the Evolvi Music page:
   letter case. Which groups are open is remembered by this browser only.
 - A scene with one layer is still a scene.
 
-### FFT Library
+### Library
 
 The bar at the top of the Evolvi Music pages has **Layers** (the main page), **Colors** (the
 Color Driver), and **Library**, which opens `/fft-library`. With unsent edits, the main page

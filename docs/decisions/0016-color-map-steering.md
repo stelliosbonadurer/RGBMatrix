@@ -42,7 +42,7 @@ structure documents, which compile a new plan and change the revision for every 
 - The document holds the look at the **start**. Where the colors are now belongs to the run,
   like a layer's bars. An edit keeps what was steered unless it changes that in the document;
   new points bring their scheme along, while a new scheme leaves the points (until 2026-12-31 they counted
-  apart, so a scene or mood could get the scheme that was steered before it). With Mood 1 from a theme
+  apart, so a scene or mood could get the scheme that was steered before it). With Color 1 from a theme
   the document's scheme is the one that shows, so it is also the one on the way back to the wheel. A relaunch from Evolvi Music's page with
   changes is an edit too: the page takes the steered look into the new start, unless other colors were
   chosen there. Any other restart goes back to the start, and saving a scene

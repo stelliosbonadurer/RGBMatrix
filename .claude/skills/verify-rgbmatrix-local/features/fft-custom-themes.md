@@ -19,7 +19,7 @@ the Evolvi Music program's `themes` file. Evolvi Music need not run.
 
 ## How to get to it (user POV)
 
-- FFT Library, Themes: `Make a theme ›`, and a link on each theme's card.
+- Library, Themes: `Make a theme ›`, and a link on each theme's card.
 - Color Driver: `Theme creator`; a tile under Custom themes, then `Edit`; or `Save as theme` beside a color, then `Open it`.
 - `/color-driver#<name>` opens that theme, or a copy of a built-in. With nothing running the
   page opens on `Theme creator`.

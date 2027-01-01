@@ -75,7 +75,7 @@ from themes.parts import COLOR1, COLOR2, COLOR3
 MUSIC_AUTOMATA_LAYER_TYPE = "music-automata"
 
 DEFAULT_FACTIONS = 3
-# Not Mood 4: it is Mood 3 until it is enabled.
+# Not Color 4: it is Color 3 until it is enabled.
 DEFAULT_THEMES = (COLOR1, COLOR2, COLOR3, "warm", "forest", "blossom")
 NOBODY = 0  # in note_factions: a note that feeds no faction
 CELL_SIZES = ("1", "2", "4")  # panel pixels; all divide the panel

@@ -529,7 +529,7 @@ export function parseColorText(text) {
   return color.every(channel => channel <= 255) ? color : null;
 }
 
-// A color as the FFT Library lists it.
+// A color as the Library lists it.
 export const colorText = color => color.join(', ');
 
 // The CSS gradient a stop list previews as: linear in RGB, like build_lut.

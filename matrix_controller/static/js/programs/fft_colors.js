@@ -8,10 +8,10 @@ import * as themes from './fft_themes.js';
 const copy = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
-// The parts, Mood 1 to Mood 4, as theme names; none from a controller without them.
+// The parts, Color 1 to Color 4, as theme names; none from a controller without them.
 export const partThemes = info => info?.capabilities?.colors?.part_themes || [];
 
-// What the pages call a part, as Mood 1; null for any other theme. Layers store its ID.
+// What the pages call a part, as Color 1; null for any other theme. Layers store its ID.
 export const partName = (info, name) => (partThemes(info).includes(name)
   ? plainMetadata(info).find(theme => theme.name === name)?.display_name ?? null : null);
 

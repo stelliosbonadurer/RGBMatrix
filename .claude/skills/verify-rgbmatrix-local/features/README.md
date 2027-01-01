@@ -38,7 +38,7 @@ audio, frame rate) is out of scope here.
 - Each step's screenshot and accessibility snapshot are captured automatically.
   Return the region's Locator from a step so the shot is that element.
 - A mutation is proven only with a second view: an API read-back (`ctx.api`) plus a
-  fresh browser (`ctx.freshPage()`) or the FFT Library.
+  fresh browser (`ctx.freshPage()`) or the Library.
 - Cite the run id, the source HEAD/dirty hash, and the journey name.
 - Report an entry point you didn't drive, with the reason. Never count a different
   path as covering it.
@@ -66,7 +66,7 @@ user-visible behavior. It then uses exactly four H2 sections in this order.
 | [FFT custom themes](./fft-custom-themes.md): generate, color, save, rename, copy, delete a theme; two devices | `journeys/fft-theme-maker.mjs` | Driven end to end (run `20261230-223920` (15 steps), source `1d18c8b` plus uncommitted changes) |
 | [Color Driver](./fft-color-driver.md): steer a running FFT's color map, match layers, save a color as a theme or all of them as a mood | `journeys/fft-color-driver.mjs` and `journeys/fft-color-music.mjs`, with `bin/rgbm-fft-standin` | Driven end to end with a stand-in FFT (run `20261230-223854-standin`, source `1d18c8b` plus uncommitted changes) |
 | [Home page](./home.md): now playing, program list, shared matrix settings | none yet | Controls confirmed in a snapshot; not yet driven |
-| [FFT Library](./fft-library.md): browse saved scenes, layers, and themes | none yet | Listing confirmed by the fft-scenes journey; card actions not yet driven |
+| [Library](./fft-library.md): browse saved scenes, layers, and themes | none yet | Listing confirmed by the fft-scenes journey; card actions not yet driven |
 | [Cellular automata editor](./ca-editor.md): draw, save, launch a saved pattern, pause, edit, play | `journeys/ca-editor.mjs` | Driven end to end with faked runtime routes (run `20261216-130445` (12 steps), source `b6642c8` + M4 working tree; rerun `20261216-131806` on `8640b8c` + M5 working tree) |
 | [Cellular automata palettes](./ca-palettes.md): every palette plain and in age mode, custom colors saved, live palette and age-mode changes | `journeys/ca-palettes.mjs` | Driven end to end with faked runtime routes (run `20261216-131754` (17 steps), source `8640b8c` + M5 working tree) |
 | [Cellular automata automata](./ca-automata.md): Brian's Brain and cyclic fields, palettes, multi-state drawing, paused multi-state frame | `journeys/ca-automata.mjs` | Driven end to end with faked runtime routes (run `20261216-182850` (15 steps), source `e906df9` + M6 working tree); `ca-editor` (12) and `ca-palettes` (18) rerun on the same tree (`20261216-182855`, `20261216-182901`) |

@@ -111,7 +111,7 @@ class ThemeFeeds:
         self._note_colors: NoteColors | None = None  # one for all of the plan's layers
 
     def theme(self, name: str, brightness: float) -> Any:
-        """One theme by name; a Mood is a part of the display's colors."""
+        """One theme by name; Color 1 to 4 are parts of the display's colors."""
         if name in PART_NAMES:
             return self._shared.theme(name, brightness)
         return get_theme(name, brightness_boost=brightness)

@@ -75,37 +75,37 @@ layer shows its Theme first, then the list in order, then starts again.
 
 Layers can share one set of colors, so they match. Give each layer a theme from the **Mood
 Colors** group, then set the colors on the **Colors** page (the Color Driver, in the bar at the top)
-while Evolvi Music runs. There **Mood 1** comes **from a theme** or **from the wheel**. The **Mood Colors** section
+while Evolvi Music runs. There **Color 1** comes **from a theme** or **from the wheel**. The **Mood Colors** section
 of the main page says what they are; there they only change with a scene.
 
 | Theme | Colors | Meant for |
 | --- | --- | --- |
-| Mood 1 (`display_color_1`) | The theme or the wheel's color, exactly | The main bars |
-| Mood 2 (`display_color_2`) | The same, turned round the color wheel | Another layer |
-| Mood 3 (`display_color_3`) | The same, turned the other way or to the opposite | Another layer |
-| Mood 4 (`display_color_4`) | A fourth, in schemes that have one; else the same as Mood 3 | Another layer |
+| Color 1 (`display_color_1`) | The theme or the wheel's color, exactly | The main bars |
+| Color 2 (`display_color_2`) | The same, turned round the color wheel | Another layer |
+| Color 3 (`display_color_3`) | The same, turned the other way or to the opposite | Another layer |
+| Color 4 (`display_color_4`) | A fourth, in schemes that have one; else the same as Color 3 | Another layer |
 
 The names in brackets are what scenes and the API store.
 
-- **Scheme** says how far Moods 2 to 4 are turned from Mood 1. Each keeps Mood 1's strength and
+- **Scheme** says how far Colors 2 to 4 are turned from Color 1. Each keeps Color 1's strength and
   light at every place, and nothing else changes them. For one that is dimmer, such as a layer
   that sits behind, lower that layer's Brightness.
-  - One hue: all are Mood 1.
-  - Adjacent: Mood 2 on one side of Mood 1 and Mood 3 on the other.
+  - One hue: all are Color 1.
+  - Adjacent: Color 2 on one side of Color 1 and Color 3 on the other.
   - Opposite: the others from across the color wheel.
-  - Triad: Moods 2 and 3 on either side of the opposite.
+  - Triad: Colors 2 and 3 on either side of the opposite.
   - Tetrad: two pairs of opposites, so all four differ.
   - Free: where they were put on the wheel.
-- **Angle**, right below the scheme, is how far apart its hues lie; below 0 mirrors it. **Enable Mood 4**
-  gives Adjacent and Triad the opposite as Mood 4; without it, it is the same as Mood 3.
+- **Angle**, right below the scheme, is how far apart its hues lie; below 0 mirrors it. **Enable Color 4**
+  gives Adjacent and Triad the opposite as Color 4; without it, it is the same as Color 3.
 - A theme's dark places stay dark, and dark yellow looks olive.
-- With Mood 1 from a theme, a change there shows on the panel at once. The lines below it show the
+- With Color 1 from a theme, a change there shows on the panel at once. The lines below it show the
   four colors; for a theme drawn by code, such as an album's, they show a sample.
 - **Rotate themes** works as in a layer, but every layer with a part changes together. Those
   layers don't use their own rotation.
 - Any theme can be shared, album, notes, and custom ones too.
 - Particles can take another part than their bars.
-- The page's swatches of Moods 1 to 4 show what they are now, also after steering on the Color Driver page.
+- The page's swatches of Colors 1 to 4 show what they are now, also after steering on the Color Driver page.
 - **Quick Change**, a section of the main page, lists the theme of every layer that shows, and of particles that have
   their own, with the top layer first. Picking one there is the same as in the layer itself, so it
   waits for the button at the bottom of the page. Layers without a theme, such as Album Art, aren't listed.
@@ -114,13 +114,13 @@ Why it works this way: [ADR-0015](../../../docs/decisions/0015-shared-colors.md)
 
 ### Color Driver
 
-With Mood 1 **from the wheel**, the shared colors come from a color map instead of a theme. Going to
+With Color 1 **from the wheel**, the shared colors come from a color map instead of a theme. Going to
 a theme and back keeps the color where it was steered.
 
 - **Wheel:** the ring has the hues, with a dot for each color (1 to 4), and T for the top of
-  Mood 1's bars; a legend under the wheel names them, and can be closed. The disc has the shade of all of them: softer to
+  Color 1's bars; a legend under the wheel names them, and can be closed. The disc has the shade of all of them: softer to
   stronger from left to right, bright to deep from top to bottom. Tap a color or drag a dot. Dragging
-  Mood 2, 3, or 4 changes the angle; one that the scheme fixes turns the whole wheel.
+  Color 2, 3, or 4 changes the angle; one that the scheme fixes turns the whole wheel.
   On a phone only the dots can be dragged; a swipe that starts anywhere else on the wheel scrolls the page, as does
   one up or down over a line's handle or a slider.
 - **The lines** show each color from the bottom of the bars to the top, with three handles to drag, or places
@@ -143,7 +143,7 @@ a theme and back keeps the color where it was steered.
 - **Transition:** what you pick waits for the button. The time and way, under **Fine tune**, count for Shuffle, Random, Reset, and moods too: Around goes
   through the hues between, Through dark dims and comes back, Cut changes at once. Until you press it the pick
   waits, also when you leave the page and come back, as long as Evolvi Music keeps running.
-- **Shuffle**, below the wheel, goes to random colors at once that fit the scheme: Mood 1 gets a clearly different
+- **Shuffle**, below the wheel, goes to random colors at once that fit the scheme: Color 1 gets a clearly different
   hue and a shade that is neither gray nor very dark, and the others follow at the angle that is set. With the
   Free scheme every color gets a hue of its own from all round the wheel, and so does a free top.
 - **Random** takes any colors at all, soft and dark ones too, each by itself. The scheme becomes Free.
@@ -153,7 +153,7 @@ a theme and back keeps the color where it was steered.
   **Tone**: brighter sound leans toward orange, darker toward blue. Each has a meter that compares the
   sound now with its last seconds. When the music goes on the same, the colors come back, in
   the time **Return Speed** says (3 to 60 seconds), or stay, whichever is set for each. The lines and the small dots on
-  the wheel show the colors as they are now. A color at full strength can't get bolder. It needs Mood 1 from the wheel.
+  the wheel show the colors as they are now. A color at full strength can't get bolder. It needs Color 1 from the wheel.
 - **Big moments**, under Follow the music: when the music gets much louder at once, or the bass comes back, each one
   turns the colors round the wheel (with the Free scheme each by itself), shuffles them within the scheme, takes random ones,
   or goes to one of the moods marked there, never the same twice in a row. Of a mood it takes only the colors. With
@@ -219,7 +219,7 @@ Custom themes are FFT's program config file, saved by the web service on the Pi
 not run. The Library links there. The API is `GET`/`PUT /api/v1/programs/fft/files/themes`.
 
 **Custom themes**, at the bottom of that page, has the saved ones in folders. While the wheel steers the
-display, tap one for **Edit**, which opens it under **Theme creator**, and **Set as Mood 1**. Evolvi Music
+display, tap one for **Edit**, which opens it under **Theme creator**, and **Set as Color 1**. Evolvi Music
 loads the themes when it starts, so for a new or changed one the page asks to restart it; the
 layers, the settings, and the steered scheme stay. An open theme has the same button beside
 **Make a copy**.
@@ -250,7 +250,7 @@ the same theme meanwhile, the page says so before it replaces that.
 store. A new theme gets a random one (`my_` and 16 hex digits); a theme saved before
 display names keeps its old name as its ID and shows it until it is renamed. Changing a
 theme's name and saving changes only what the pages call it, so nothing that uses it
-changes. The page (under Category and description) and the FFT Library show the ID. Messages about a theme that isn't
+changes. The page (under Category and description) and the Library show the ID. Messages about a theme that isn't
 saved use the last name the open page saw, otherwise the ID. Like any themes save, a rename makes the next Send update a
 relaunch while a layer uses a custom theme.
 

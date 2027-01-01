@@ -1,6 +1,6 @@
-# FFT Library
+# Library
 
-The FFT Library page (`/fft-library`) lists everything saved for Evolvi Music, grouped by
+The Library page (`/fft-library`) lists everything saved for Evolvi Music, grouped by
 category: scenes, saved layers, and themes (built-in and custom). Changes made here
 reach the store at once, and built-ins are read-only.
 

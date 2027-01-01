@@ -180,7 +180,7 @@ before launching the replacement.
 - `matrix_controller/static/`: `home.html`, `program.html`, `app.css`, and the ES
   modules under `js/` (`api`, `model` (pure logic), `ui`, `home`, `program`,
   `file_editor`, the FFT page's `fft_editor`, `fft_graph`, `fft_preset_controls`, and
-  `fft_bluetooth_controls`, the FFT Library's `fft_library`, the shared
+  `fft_bluetooth_controls`, the Library's `fft_library`, the shared
   `fft_saved_assets` announcements,
   and the pure `programs/graph_traversal`, `programs/fft`, `programs/fft_layout`,
   `programs/fft_presets`, `programs/fft_library`, and `programs/fft_bluetooth`), plus
@@ -215,7 +215,7 @@ GET /api/v1/status
 GET /api/v1/matrix-settings
 GET /api/v1/programs/{visualization_id}/files/{name}
 GET /  and  GET /programs/{visualization_id}   (pages; unknown IDs are 404)
-GET /fft-library                               (the FFT Library page; its data needs pairing)
+GET /fft-library                               (the Library page; its data needs pairing)
 GET /network-watcher                           (devices on the network; its data needs pairing)
 ```
 

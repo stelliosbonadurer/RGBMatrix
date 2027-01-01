@@ -1,6 +1,6 @@
 ---
 name: verify-rgbmatrix-local
-description: Drive the RGBMatrix phone web UI and HTTP API on this Mac, in a throwaway loopback instance with headless Chromium, to prove a controller or page change works the way a user sees it (home page, program pages, FFT layer/scene editor, FFT Library). Use after changing matrix_controller/ (web_service, static pages, JS, presets, settings stores) or when asked to verify, screenshot, or demo the controller UI. Never touches the Raspberry Pi or the panel; hardware proof is a separate, approval-gated check.
+description: Drive the RGBMatrix phone web UI and HTTP API on this Mac, in a throwaway loopback instance with headless Chromium, to prove a controller or page change works the way a user sees it (home page, program pages, FFT layer/scene editor, Library). Use after changing matrix_controller/ (web_service, static pages, JS, presets, settings stores) or when asked to verify, screenshot, or demo the controller UI. Never touches the Raspberry Pi or the panel; hardware proof is a separate, approval-gated check.
 ---
 
 # Verify RGBMatrix locally (Mac web UI + API)

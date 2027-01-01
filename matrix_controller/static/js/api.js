@@ -99,7 +99,7 @@ export const api = {
   // Changes only a preset's category (fft-authoring-workflow D-029).
   patchPreset: (presetId, expectedRevision, category) =>
     request('PATCH', presetPath(presetId), {expected_revision: expectedRevision, category}),
-  // The FFT Library's one read (D-031): every preset with its structure and the
+  // The Library's one read (D-031): every preset with its structure and the
   // custom-themes snapshot, each section possibly {error, code}. Paired only.
   fftLibrary: () => request('GET', '/api/v1/fft-library'),
   // Bluetooth phones and the audio sources (M3 D-026–D-030, M5 slice 4 D-065).

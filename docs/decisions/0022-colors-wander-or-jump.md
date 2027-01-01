@@ -25,7 +25,7 @@ themes. The user wants the colors of the wheel to change at random by themselves
 ## Consequences
 
 - Programs from before refuse scenes that have the new settings.
-- With a theme as Mood 1 nothing drifts; rotation is for that.
+- With a theme as Color 1 nothing drifts; rotation is for that.
 - While it wanders, colors are worked out again for each degree, one color a frame, as with the music. Not measured on the Pi.
 
 ## Evidence

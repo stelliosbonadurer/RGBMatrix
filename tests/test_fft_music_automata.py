@@ -1117,7 +1117,7 @@ class LayerTests(unittest.TestCase):
         self.frames(plan, level(), 2 / FPS)
         red, _green, blue = state._colors[0, SHADES // 2]
         self.assertGreater(red, blue)
-        self.assertFalse(np.array_equal(state._colors[0], state._colors[1]))  # Moods 1 and 2
+        self.assertFalse(np.array_equal(state._colors[0], state._colors[1]))  # Colors 1 and 2
         self.assertIsNotNone(state.feed.shared_colors)
 
     def test_an_edit_keeps_the_cells_that_still_have_a_faction(self) -> None:

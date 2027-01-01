@@ -20,7 +20,7 @@ what replaced it.
 | [0012](0012-analysis-per-layer.md) | A bars layer can choose its own analysis, on the one capture; at most five FFTs per tick | Accepted 2026-12-30 (amends 0003) |
 | [0013](0013-notes.md) | The 12 notes are one shared reading of a spectrum; a bars layer shows them as a projection | Accepted 2026-12-30 |
 | [0014](0014-color-from-notes.md) | Themes can follow the notes, with hues round the circle of fifths | Accepted 2026-12-30 |
-| [0015](0015-shared-colors.md) | Layers can share one set of colors by taking a part: Mood 1 to Mood 4 | Accepted 2026-12-30 |
+| [0015](0015-shared-colors.md) | Layers can share one set of colors by taking a part: Color 1 to Color 4 | Accepted 2026-12-30 |
 | [0016](0016-color-map-steering.md) | Colors can come from a color map with schemes, steered with a small message | Accepted 2026-12-30 (an exception to 0005) |
 | [0017](0017-music-moves-the-colors.md) | The music shifts the color map, read from one small bar view | Accepted 2026-12-31 |
 | [0018](0018-big-moments-and-staying.md) | Big moments move the colors, and each effect comes back or stays | Accepted 2026-12-31 (extends 0017) |

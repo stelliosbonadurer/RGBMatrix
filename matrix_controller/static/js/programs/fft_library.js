@@ -1,4 +1,4 @@
-// The FFT Library page's rules (fft-authoring-workflow M7 part b: D-012–D-015,
+// The Library page's rules (fft-authoring-workflow M7 part b: D-012–D-015,
 // D-031, D-038, D-039). Pure, so node --test covers it; fft_library.js draws it.
 //
 // The page reads two things: GET /api/v1/fft-library ({presets, themes}, each

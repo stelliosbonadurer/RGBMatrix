@@ -71,24 +71,24 @@ export default async function (ctx) {
     const lines = quick.locator('[data-name="quick_theme"]');
     const names = () => lines.locator(".theme-picker-name").allTextContents();
     const own = (index) => layers.locator("li.layer-row").nth(index).locator('[data-name="theme"] .theme-picker-name').textContent();
-    check((await names()).join() === "Mood 3,Mood 1", `lists ${await names()}`);
+    check((await names()).join() === "Color 3,Color 1", `lists ${await names()}`);
     await pick(quick, "forest", "quick_theme");
     check((await names())[0] === "forest" && (await own(0)) === "forest", `the layer has ${await own(0)}`);
     await layers.locator("li.layer-row").first().locator(".layer-line input.switch").uncheck();
-    check((await names()).join() === "Mood 1", `a hidden layer is listed: ${await names()}`);
+    check((await names()).join() === "Color 1", `a hidden layer is listed: ${await names()}`);
     await layers.locator("li.layer-row").first().locator(".layer-line input.switch").check();
     await layers.locator("li.layer-row").first().getByRole("button", { name: /^Move .*down$/ }).click();
-    check((await names()).join() === "Mood 1,forest", `after a move ${await names()}`);
+    check((await names()).join() === "Color 1,forest", `after a move ${await names()}`);
     await layers.locator("li.layer-row").last().getByRole("button", { name: /^Move .*up$/ }).click();
     await pick(layers.locator("li.layer-row").first(), "display_color_3");
-    check((await names()).join() === "Mood 3,Mood 1", `after the layer's own ${await names()}`);
+    check((await names()).join() === "Color 3,Color 1", `after the layer's own ${await names()}`);
     return quick;
   });
 
   let before;
   await step("save the scene and read it back", async () => {
     before = await swatches();
-    check(before.length === 2 && before[0] !== before[1], "Mood 3 looks like Mood 1");
+    check(before.length === 2 && before[0] !== before[1], "Color 3 looks like Color 1");
     const structure = await saveAs(sceneName);
     check(structure.colors.theme === "ocean" && structure.colors.source === "theme", JSON.stringify(structure.colors));
     check(structure.layers.map((layer) => layer.settings.theme).join() === "display_color_1,display_color_3", "wrong parts");

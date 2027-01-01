@@ -49,7 +49,7 @@ Baseline: `bf52400`, on the Pi since 2027-01-01.
 
 | # | Milestone | Done when | Status |
 | --- | --- | --- | --- |
-| M1 | **Words.** Color 1 to 4, a glossary in the docs, "Library" as the page's title | No page calls one color a mood | Not started |
+| M1 | **Words.** Color 1 to 4, a glossary in the docs, "Library" as the page's title | No page calls one color a mood | Built, not on the Pi |
 | M2 | **Noise floor from the room.** A choice in each layer: from the room, or its own | Loading a scene in another room gives that room's floors | Not started |
 | M3 | **The store.** Scenes, layers, moods, and folders in one file; links; "used in"; delete | The store's tests pass; no page uses it yet | Not started |
 | M4 | **Layers and Colors pages.** The scene box, the states, and the three buttons | Done 2 to 6, in the page checks | Not started |

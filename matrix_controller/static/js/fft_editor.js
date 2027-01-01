@@ -308,7 +308,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     colorsMarker.hidden = Object.keys(draft.colors).every(name => sameJson(baseline.colors?.[name], draft.colors[name]));
   }
 
-  // The swatches of Moods 1 to 4 show what the display has: the colors on this page, or where
+  // The swatches of Colors 1 to 4 show what the display has: the colors on this page, or where
   // the Color Driver steered them in this run. The catalog's own are only samples.
   let steered = null; // the running FFT's color report
   let partBadges = new Map(); // theme name -> stops

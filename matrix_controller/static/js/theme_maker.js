@@ -32,7 +32,7 @@ let future = [];
 let at = 0; // the list shown: 0 the main colors, then the overflow's
 let chosen = 0;
 let busy = false;
-// What the page's other part does for this one: use(theme) makes a saved theme Mood 1,
+// What the page's other part does for this one: use(theme) makes a saved theme Color 1,
 // useState(theme) says what the button for that reads and why it rests, and filed() hears
 // that the saved themes are others.
 let host = null;
@@ -238,11 +238,11 @@ function drawTiles() {
   drawUse();
 }
 
-// The button that makes the open theme Mood 1.
+// The button that makes the open theme Color 1.
 export function drawUse() {
   const theme = maker.savedTheme(file?.document, meta?.name);
   if (!theme) return;
-  const rest = isOpenDirty() ? 'Save the changes to set it as Mood 1.' : '';
+  const rest = isOpenDirty() ? 'Save the changes to set it as Color 1.' : '';
   const state = host.useState(theme);
   $('use').textContent = state.text;
   $('use').disabled = Boolean(rest) || state.disabled;
@@ -289,7 +289,7 @@ function refresh() {
   const gray = colors.length < maker.maxColors(shown) ? maker.grayAt(shown) : 0;
   $('gray').hidden = !gray;
   if (gray) $('gray-text').textContent = `Colors ${gray} and ${gray + 1} turn gray where they blend.`;
-  $('one-title').textContent = `Color ${chosen + 1}: ${map.nameOf(color())}`;
+  $('one-title').textContent = `Color ${chosen + 1} of ${colors.length}: ${map.nameOf(color())}`;
   $('one-place').textContent = chosen === 0 ? (upBars() ? 'bottom of the bars' : 'left side')
     : chosen === last ? (upBars() ? 'top of the bars' : 'right side') : `at ${placeText(color())}`;
   if (document.activeElement !== $('code')) $('code').value = themes.colorToHex(maker.rgbOf(color()));
