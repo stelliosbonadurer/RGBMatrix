@@ -1468,6 +1468,9 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 #wheel-help { margin: 8px 0 12px; }
 #music > .field-help, #driver > .tip-text { margin-bottom: 14px; }
 #music .note { margin: 12px 0 0; }
+.beat-tempo { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.beat-tempo > span { flex: 1; font-variant-numeric: tabular-nums; }
+.beat-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--cyan); opacity: .2; }
 .music-part { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--line); }
 .music-part .picks { margin-bottom: 10px; }
 #freeze[aria-pressed="true"] { border-color: var(--cyan); background: rgb(77 231 255 / 18%); }

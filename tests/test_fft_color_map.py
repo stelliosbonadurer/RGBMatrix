@@ -586,7 +586,7 @@ class SteeringTests(unittest.TestCase):
             with self.subTest(command=command), self.assertRaises(RuntimeControlError) as caught:
                 parse_steering(command)
             self.assertEqual((caught.exception.code, caught.exception.path), ("invalid_value", path))
-        self.assertEqual(set(COMMANDS), {"go", "nudge", "home", "preview", "freeze", "shuffle"})
+        self.assertEqual(set(COMMANDS), {"go", "nudge", "home", "preview", "freeze", "shuffle", "beat"})
 
     def test_the_preview_is_worked_out_once_per_look(self) -> None:
         report, colors = SteeringReport(), self.active.active.colors

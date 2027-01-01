@@ -27,6 +27,8 @@ its journey has its own runner with a stand-in.
   colors as they are now, and the white line on the ring where Mood 1 was in the last 30 s.
 - `driver-switch`: a big moment turns the colors, shuffles them, takes random ones, or goes to one of the moods marked under it
   (`journeys/fft-mood-switching.mjs`, with the same runner).
+- `driver-beat`: the Beat switch lets the colors move on each beat, the hue or the strength, with Amount and Timing. The tempo and a
+  dot that blinks show under it, with ½× and 2× for a wrong guess. Big moments have Wait for the beat.
 - `driver-moods` saves the colors and what the music does as a mood, without the layers. A tap goes there with the set
   time; Update, Rename, and Delete are under the tapped one.
 - `driver-shuffle`: Shuffle, below the wheel, goes to random colors that fit the scheme, Random to any at all; Reset goes
@@ -47,5 +49,6 @@ its journey has its own runner with a stand-in.
   supervisor, microphone, and panel aren't, so it proves nothing about the panel.
 - `journeys/fft-color-music.mjs`, with the same runner, does `driver-music`. The stand-in's sound is quiet and
   dull for five seconds, then loud and bright for five. `journeys/fft-moods.mjs`, also with it, does `driver-moods`.
+  `journeys/fft-beat.mjs` does `driver-beat`, with drums at 120 BPM in real time instead.
 - With nothing running: `bin/rgbm-browser shot /color-driver --name driver-stopped` on a
   normal run opens on `Theme creator`; `Live edit` shows a banner and no controls.

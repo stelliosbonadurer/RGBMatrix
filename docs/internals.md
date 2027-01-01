@@ -492,6 +492,10 @@ out again, one of the four a frame, and the overflow layers' only when a bar ove
 unless a rotation goes on at big moments: the same `ColorMotion` counts them (`Moments`), and `Rotation` compares the count.
 Each effect comes back or stays ([ADR-0018](decisions/0018-big-moments-and-staying.md)). A big moment that stays turns the
 `State` itself (`turned_round`). `State.placed` counts the colors someone picked, and what had stayed starts again from there.
+With the beat's pulse on, or big moments that wait for a beat, `ColorMotion` also has a `BeatClock`
+([ADR-0021](decisions/0021-beat.md)). It asks the capture's one `BeatTracker` (`core/beat_tracker.py`) for the beat,
+which keeps that running in the analysis worker, and counts on between two results. The pulse is part of the map's shift, but
+not of `ColorMotion.steady`, which the page gets.
 Adding a theme means defining it (a class, or a `color_stop_theme(...)` in
 `palettes.py`) and registering it in `themes/registry.py`; `test_fft_catalog` then
 prints the command that regenerates the page catalog. Only the FFT process validates theme names (`core/layer_plan.py`); the

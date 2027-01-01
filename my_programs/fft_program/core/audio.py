@@ -22,6 +22,7 @@ from core.analysis_plan import (
     StandardAnalysisPlan,
     compile_standard_analysis_plan,
 )
+from core.beat_tracker import WINDOW as BEAT_WINDOW, BeatTracker
 from core.frequency_windows import LONGEST_WINDOW, WINDOW_SIZES, FrequencyWindows
 from core.layer_analysis import LayerAnalysis, LayerAnalysisRunner, SharedSpectra
 from core.level_meter import LevelMeter, level_bars
@@ -435,6 +436,8 @@ class AudioProcessor:
         self._spectra: Optional[SharedSpectra] = None
         self._layer_runners: dict[LayerAnalysis, LayerAnalysisRunner] = {}
         self._frequency_windows: Optional[FrequencyWindows] = None
+        # The beat, for the colors. It runs only while someone asks for it (ADR-0021).
+        self.beats: Optional[BeatTracker] = None
         if (
             audio_settings.analysis_method == "per_frequency"
             and audio_settings.block_size != LONGEST_WINDOW
@@ -637,6 +640,12 @@ class AudioProcessor:
         primary.candidate = candidate
         primary.plan = plan
         self.active_plan = plan
+        try:
+            self.beats = BeatTracker(
+                self.sample_rate, self.audio_settings.callback_size, candidate.fft_size
+            )
+        except ValueError:
+            self.beats = None  # this capture's blocks don't suit it
         changed_tokens = {self._primary_projection_token}
         for token, record in self._projection_records.items():
             if token == self._primary_projection_token:
@@ -740,11 +749,16 @@ class AudioProcessor:
             runner = LayerAnalysisRunner(
                 analysis, self.sample_rate, fft_size, self.audio_settings.callback_size
             )
-            if self._spectra is None:
-                self._history_buffer = np.zeros(LONGEST_WINDOW, dtype=np.float32)
-                self._spectra = SharedSpectra(fft_size)
+            self._shared_spectra()
             self._layer_runners[analysis] = runner
         return runner
+
+    def _shared_spectra(self) -> SharedSpectra:
+        """The FFTs that layers' own analyses and the beat share, made at the first need."""
+        if self._spectra is None:
+            self._history_buffer = np.zeros(LONGEST_WINDOW, dtype=np.float32)
+            self._spectra = SharedSpectra(self.analysis_candidate.fft_size)
+        return self._spectra
     
     @staticmethod
     def _analyze_into(
@@ -830,13 +844,15 @@ class AudioProcessor:
                 np.copyto(signals_slot, values)
 
     def _process_latest_samples_once(self) -> bool:
-        """Analyze the newest samples once for the launch, then for layers' own analyses.
+        """Analyze the newest samples once for the launch, then for layers' own analyses and the beat.
 
         The launch's results are published first, so other analyses never delay them.
         """
         state = self._worker_state
+        beats = self.beats
+        beat_due = beats is not None and beats.due(self._block_count)
         due: list[tuple[_WorkerLayerAnalysis, list[_WorkerProjectionState]]] = []
-        if state is not None and state.layer_analyses:
+        if state is not None and (state.layer_analyses or beat_due):
             with self._sample_lock:
                 count = self._block_count
                 self._history_blocks[:] = self._history  # references only
@@ -848,14 +864,22 @@ class AudioProcessor:
                     each.transport.published_sequence == 0 for each in wanted
                 )):
                     due.append((own, wanted))
-        published = self._process_launch_analysis(self._spectra if due else None)
+        shared = self._shared_spectra() if due or beat_due else None
+        published = self._process_launch_analysis(shared)
         if due:
-            spectra, buffer = self._spectra, self._history_buffer
+            spectra, buffer = shared, self._history_buffer
             assert spectra is not None and buffer is not None
             np.concatenate(self._history_blocks, out=buffer)
             spectra.load(buffer, count)
             for own, wanted in due:
                 published = self._process_layer_analysis(own, wanted, count) or published
+        if beat_due:
+            assert beats is not None and shared is not None
+            if not due and not shared.has(BEAT_WINDOW, count):
+                # Only its own window is needed: one new array of 512 samples.
+                blocks = BEAT_WINDOW // self.audio_settings.callback_size
+                shared.load(np.concatenate(self._history_blocks[-blocks:]), count)
+            beats.hear(shared.spectrum(BEAT_WINDOW), count)
         return published
 
     def _process_layer_analysis(
@@ -1062,8 +1086,9 @@ class AudioProcessor:
                 # One generation is one window ready to analyze, not always one callback.
                 self.sample_generation += 1
                 self._ready_count = self._block_count
-        # A layer's own analysis may have a shorter hop than the launch's.
-        if ready or self._layer_runners:
+        # A layer's own analysis, and the beat, may have a shorter hop than the launch's.
+        beats = self.beats
+        if ready or self._layer_runners or (beats is not None and beats.due(self._block_count)):
             self._analysis_wake.set()
     
     def start(self) -> None:

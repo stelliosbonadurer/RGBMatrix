@@ -18,6 +18,8 @@ const PARTS = {
   tone: ['music_tone', 'music_tone_returns'],
   moments: ['music_moments', 'music_moments_return'],
 };
+const BEAT_RATES = [0.5, 1, 2]; // how the page can correct the tempo
+const BLINK_MS = 350; // the dot blinks at most this often
 const METERS = ['loudness', 'tone'];
 const radios = name => document.querySelectorAll(`#music input[name="${name}"]`);
 const pick = (name, value) => radios(name).forEach(input => { input.checked = input.value === value; });
@@ -37,9 +39,9 @@ const HUES = {
   notes: 'Toward the color of the strongest note, the same colors as in the theme notes. With Stay, on from note to note round the wheel.',
 };
 
-// `change(colors, wait)` sends the settings, `freeze(on)` the command. `allMoods()` are the ones that
+// `change(colors, wait)` sends the settings, `freeze(on)` and `countBeat(rate)` the commands. `allMoods()` are the ones that
 // big moments can go to.
-export function createMusic({change, freeze, allMoods}) {
+export function createMusic({change, freeze, countBeat, allMoods}) {
   const slider = $('music-influence');
   const time = $('music-return');
   const wait = 200; // a slider may still be moving
@@ -48,7 +50,8 @@ export function createMusic({change, freeze, allMoods}) {
   let shift = NONE; // on its way to the report's
   let glidedAt = 0;
 
-  for (const [input, setting, scale] of [[slider, 'music_influence', 100], [time, 'music_return_seconds', 1]]) {
+  for (const [input, setting, scale] of [[slider, 'music_influence', 100], [time, 'music_return_seconds', 1],
+    [$('music-beat-amount'), 'music_beat_amount', 100], [$('music-beat-delay'), 'music_beat_delay_ms', 1]]) {
     let from = 0; // before a touch
     input.addEventListener('input', () => change({[setting]: Number(input.value) / scale}, wait));
     input.addEventListener('pointerdown', () => { from = colors?.[setting] ?? 0; });
@@ -67,6 +70,14 @@ export function createMusic({change, freeze, allMoods}) {
   for (const input of radios('moments-to')) {
     input.addEventListener('change', () => change({music_moments_to: input.value,
       ...(input.value === 'moods' && !colors.music_moods.length ? {music_moods: allMoods()} : {})}, 0));
+  }
+  for (const [id, setting] of [['music-beat', 'music_beat'], ['music-moments-beat', 'music_moments_on_beat']]) {
+    $(id).addEventListener('change', ({target}) => change({[setting]: target.checked}, 0));
+  }
+  for (const input of radios('beat-moves')) input.addEventListener('change', () => change({music_beat_moves: input.value}, 0));
+  const rateBy = step => BEAT_RATES[BEAT_RATES.indexOf(report?.beat?.rate) + step];
+  for (const [id, step] of [['music-beat-half', -1], ['music-beat-double', 1]]) {
+    $(id).addEventListener('click', () => countBeat(rateBy(step)));
   }
   $('freeze').addEventListener('click', () => freeze(!report.frozen));
 
@@ -98,11 +109,45 @@ export function createMusic({change, freeze, allMoods}) {
     style.width = `${Math.abs(part) * 50}%`;
   }
 
+  // The dot blinks on the beat between two reports too: each says when the next one comes.
+  let blinkTimer = null;
+  let blinkedAt = 0;
+  function blink(period) {
+    const now = performance.now();
+    if (now - blinkedAt >= Math.max(BLINK_MS, period / 2)) {
+      blinkedAt = now;
+      $('music-beat-dot').animate([{opacity: 1}, {opacity: 0.2}], {duration: 300, easing: 'ease-out'});
+    }
+    blinkTimer = setTimeout(blink, period, period);
+  }
+
+  function drawBeat(isUsed) {
+    const {beat} = report;
+    clearTimeout(blinkTimer);
+    $('music-tempo').hidden = !isUsed || !beat;
+    for (const input of [...radios('beat-moves'), $('music-beat-amount')]) input.disabled = !colors.music_beat;
+    $('music-beat').checked = colors.music_beat;
+    pick('beat-moves', colors.music_beat_moves);
+    $('music-beat-amount').value = String(Math.round(colors.music_beat_amount * 100));
+    $('music-beat-amount-value').textContent = `${Math.round(colors.music_beat_amount * 100)} %`;
+    const delay = Math.round(colors.music_beat_delay_ms);
+    $('music-beat-delay').value = String(delay);
+    $('music-beat-delay').disabled = !beat;
+    $('music-beat-delay-value').textContent = delay ? `${Math.abs(delay)} ms ${delay < 0 ? 'earlier' : 'later'}` : 'on the beat';
+    $('music-moments-beat').checked = colors.music_moments_on_beat;
+    $('music-moments-beat').disabled = !colors.music_moments;
+    if (!isUsed || !beat) return;
+    $('music-bpm').textContent = beat.bpm ? `${Math.round(beat.bpm)} BPM` : report.heard ? 'Listening for a beat' : '';
+    $('music-beat-half').disabled = !beat.bpm || !rateBy(-1);
+    $('music-beat-double').disabled = !beat.bpm || !rateBy(1);
+    if (beat.bpm && !document.hidden) blinkTimer = setTimeout(blink, beat.next * 1000, 60000 / beat.bpm);
+  }
+
   // What to know about it now, or nothing.
   function note() {
     if (report.source !== 'map') return 'The music can move the colors when Mood 1 comes from the wheel.';
     if (!colors.music_influence) return '';
-    if (!Object.values(PARTS).some(([setting]) => colors[setting])) return 'Turn on Loudness, Hue, or Big moments, or the music moves nothing.';
+    if (!colors.music_beat && !Object.values(PARTS).some(([setting]) => colors[setting])) return 'Turn on Loudness, Hue, Beat, or Big moments, or the music moves nothing.';
     if (!report.heard) return 'No layer that shows has one of the Mood Colors, so there is nothing to move.';
     return '';
   }
@@ -150,6 +195,7 @@ export function createMusic({change, freeze, allMoods}) {
       for (const input of radios('hue-by')) input.disabled = !colors.music_tone;
       $('music-by-tone').hidden = colors.music_hue !== 'tone';
       $('music-hue-help').textContent = HUES[colors.music_hue];
+      drawBeat(isUsed);
       const to = colors.music_moments_to;
       pick('moments-to', to);
       for (const input of radios('moments-to')) input.disabled = !colors.music_moments;

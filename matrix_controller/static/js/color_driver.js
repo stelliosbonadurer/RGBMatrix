@@ -483,7 +483,8 @@ $('saved-color-open').addEventListener('click', () => {
 
 // ---- The music's part --------------------------------------------------------------------
 
-const music = createMusic({change: setShared, freeze: on => steer({do: 'freeze', on}), allMoods: () => moods.forMusic()});
+const music = createMusic({change: setShared, freeze: on => steer({do: 'freeze', on}),
+  countBeat: rate => steer({do: 'beat', rate}), allMoods: () => moods.forMusic()});
 
 // ---- Moods --------------------------------------------------------------------------------
 

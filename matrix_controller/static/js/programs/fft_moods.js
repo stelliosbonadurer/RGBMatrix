@@ -66,7 +66,7 @@ const joined = names => (names.length < 2 ? names.join('') : `${names.slice(0, -
 export function describe(colors, themeName) {
   if (colors.source !== 'map') return `${themeName} · ${map.schemeLabel(colors.scheme)}`;
   const by = [colors.music_loudness && 'loudness', colors.music_tone && (colors.music_hue === 'notes' ? 'notes' : 'tone'),
-    colors.music_moments && 'big moments'].filter(Boolean);
+    colors.music_beat && 'beat', colors.music_moments && 'big moments'].filter(Boolean);
   const part = Math.round(colors.music_influence * 100);
   return `${map.describe(colors)} · ${part && by.length ? `music ${part} %: ${joined(by)}` : 'the music moves nothing'}`;
 }

@@ -117,7 +117,8 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 // How far the music moves the colors with the whole influence, as in core/color_motion.py:
 // parts of the strength, degrees round the wheel, and a big moment's least and most degrees.
-export const REACH = {strength: 0.4, hue: 40, jump: [90, 180]};
+// The beat's are with its whole amount too.
+export const REACH = {strength: 0.4, hue: 40, jump: [90, 180], beat: {hue: 60, strength: 0.6}};
 
 function momentReach({music_moments_to: to, music_moods: moods, scheme}, degrees) {
   if (to === 'scheme' || to === 'random') return 'each one goes all the way to new colors, at any influence.';
@@ -136,6 +137,9 @@ export function musicReach(colors) {
       ? `bright sound turns them up to ${degrees}° round the wheel toward orange, dark sound toward blue.`
       : colors.music_tone_returns ? `they turn up to ${degrees}° round the wheel toward the strongest note's color.`
         : `they go all the way to the strongest note's color, up to ${degrees}° a second.`],
+    colors.music_beat && ['Beat', colors.music_beat_moves === 'hue'
+      ? `each beat turns them ${at(REACH.beat.hue * colors.music_beat_amount)}° round the wheel and back.`
+      : `each beat makes them up to ${at(REACH.beat.strength * 100 * colors.music_beat_amount)} % softer, or pale ones as much bolder, and back.`],
     colors.music_moments && ['Big moments', momentReach(colors, `${at(REACH.jump[0])} to ${at(REACH.jump[1])}°`)],
   ].filter(Boolean);
 }

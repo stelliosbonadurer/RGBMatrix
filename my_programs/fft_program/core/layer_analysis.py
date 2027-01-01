@@ -113,6 +113,11 @@ class SharedSpectra:
             self._count = count
         self._samples = samples
 
+    def has(self, size: int, count: int) -> bool:
+        """Whether this size was made of the sound that ends with capture block ``count``."""
+
+        return count == self._count and size in self._spectra
+
     def spectrum(self, size: int) -> np.ndarray:
         """The complex spectrum of the newest ``size`` samples, zero-padded."""
 

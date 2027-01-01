@@ -12,7 +12,7 @@ import time
 from typing import Any
 
 from core.color_motion import (
-    MOMENTS_TO, RETURN_SECONDS_DEFAULT, RETURN_SECONDS_MAX, RETURN_SECONDS_MIN, TURN, ColorMotion,
+    BEAT_DELAY_MAX, BEAT_HUE, BEAT_MOVES, MOMENTS_TO, RETURN_SECONDS_DEFAULT, RETURN_SECONDS_MAX, RETURN_SECONDS_MIN, TURN, ColorMotion,
 )
 from core.setting_checks import LayerSettingsError, exact_fields, number_setting
 from themes import get_theme, list_themes
@@ -136,6 +136,8 @@ MUSIC_DEFAULTS: dict[str, object] = {
     "music_loudness": True, "music_loudness_returns": True,
     "music_tone": True, "music_hue": BY_TONE, "music_tone_returns": True,
     "music_moments": False, "music_moments_to": TURN, "music_moods": [], "music_moments_return": True,
+    "music_moments_on_beat": True,
+    "music_beat": False, "music_beat_moves": BEAT_HUE, "music_beat_amount": 0.5, "music_beat_delay_ms": 0.0,
     "music_return_seconds": RETURN_SECONDS_DEFAULT,
 }
 
@@ -229,7 +231,9 @@ def normalize_shared_colors(value: Mapping[str, object]) -> dict[str, object]:
     settings["music_influence"] = number_setting(settings, "music_influence", 0.0, 1.0)
     settings["music_return_seconds"] = number_setting(
         settings, "music_return_seconds", RETURN_SECONDS_MIN, RETURN_SECONDS_MAX)
-    for name, choices in (("music_hue", MUSIC_HUES), ("music_moments_to", MOMENTS_TO)):
+    settings["music_beat_amount"] = number_setting(settings, "music_beat_amount", 0.0, 1.0)
+    settings["music_beat_delay_ms"] = number_setting(settings, "music_beat_delay_ms", -BEAT_DELAY_MAX, BEAT_DELAY_MAX)
+    for name, choices in (("music_hue", MUSIC_HUES), ("music_moments_to", MOMENTS_TO), ("music_beat_moves", BEAT_MOVES)):
         if not isinstance(settings[name], str) or settings[name] not in choices:
             raise LayerSettingsError(f"{name} must be one of " + ", ".join(choices), field=name)
     settings["music_moods"] = _moods(settings["music_moods"])

@@ -19,7 +19,15 @@ from matrix_controller.runtime_transport import RuntimeControlError
 from themes import color_map
 from themes.color_map import MOVE_SECONDS_MAX, NUDGES, SHUFFLES, STILL, Look, Move, Shift, State, WAYS, WHICH
 
-Steer = Callable[[State, float], State]
+
+class BeatRate(NamedTuple):
+    """The beat that is heard is really half, or twice, as fast. It holds for this song."""
+
+    rate: float
+
+
+Steer = Callable[[State, float], State] | BeatRate
+BEAT_RATES = (0.5, 1.0, 2.0)
 
 # Each command's fields beside ``do``.
 COMMANDS: dict[str, frozenset[str]] = {
@@ -28,6 +36,7 @@ COMMANDS: dict[str, frozenset[str]] = {
     "shuffle": frozenset({"look", "kind", "seconds", "way"}),
     "home": frozenset({"seconds", "way"}),
     "freeze": frozenset({"on"}),
+    "beat": frozenset({"rate"}),
     "preview": frozenset({"look"}),
 }
 
@@ -86,6 +95,11 @@ def parse_steering(command: object) -> Steering:
         if not isinstance(frozen, bool):
             raise _refuse("on must be a boolean", "on")
         return Steering(lambda state, _now: state._replace(frozen=frozen))
+    if do == "beat":
+        rate = command["rate"]
+        if isinstance(rate, bool) or not isinstance(rate, (int, float)) or rate not in BEAT_RATES:
+            raise _refuse("rate must be one of 0.5, 1, 2", "rate")
+        return Steering(BeatRate(float(rate)))
     if do == "go":
         return Steering(lambda state, now: color_map.go(state, now, look, seconds, way))  # type: ignore[arg-type]
     if do == "shuffle":  # by chance, from the look the page shows, which it may not have sent yet
@@ -96,8 +110,13 @@ def parse_steering(command: object) -> Steering:
 
 
 def apply_steering(colors: SharedColors | None, steer: Steer) -> None:
-    """Move the points. On the render thread, between frames."""
+    """Move the points, or correct the beat. On the render thread, between frames."""
 
+    if isinstance(steer, BeatRate):
+        if colors is None or colors.motion.beats is None:
+            raise _refuse("nothing follows the beat")
+        colors.motion.beats.set_rate(steer.rate, colors.map.clock())
+        return
     if colors is None or not colors.from_map:
         raise _refuse("the shared colors come from a theme, not from the color map")
     shown = colors.map
@@ -131,7 +150,8 @@ class SteeringReport:
         look = look or state.look
         if self._previewed != look:
             self._previewed, self._preview = look, preview(look)
-        shift, change = colors.map.shift, colors.motion.change
+        shift, change = colors.motion.steady, colors.motion.change  # without the beat's pulse
+        beats = colors.motion.beats
         last = colors.motion.last_moment
         # On the way back from a big moment the colors are those between, not where it goes.
         there = color_map.here(state, now) if colors.motion.is_back(now) else state.look
@@ -155,6 +175,8 @@ class SteeringReport:
             # Seconds since the last big moment; None before the first.
             "moment": None if last is None else round(max(0.0, colors.map.clock() - last), 1),
             "mood": colors.motion.last_mood,  # the one it went to, if it did
+            # The beat as it is counted; None when nothing asks for it.
+            "beat": None if beats is None else beats.report(colors.map.clock()),
             "frozen": state.frozen,
         }
 

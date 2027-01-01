@@ -177,9 +177,38 @@
           </div>
         </div>
         <div class="music-part">
+          <div class="driver-switch"><label for="music-beat">Beat</label><button type="button" class="tip-button" aria-label="About Beat" aria-controls="music-beat-help"></button><input id="music-beat" class="switch" type="checkbox"></div>
+          <p id="music-beat-help" class="field-help">On each beat the colors make a short move and ease back. In fast music it is every second beat, so that nothing flashes. It takes a few seconds to find a song's beat. When it isn't sure, as often in jazz or classical music, the colors rest.</p>
+          <div id="music-tempo" class="beat-tempo" hidden>
+            <i id="music-beat-dot" class="beat-dot" aria-hidden="true"></i>
+            <span id="music-bpm"></span>
+            <button id="music-beat-half" class="button small" type="button" aria-label="Count half as fast">½×</button>
+            <button id="music-beat-double" class="button small" type="button" aria-label="Count twice as fast">2×</button>
+            <button type="button" class="tip-button" aria-label="About the tempo" aria-controls="music-tempo-help"></button>
+          </div>
+          <p id="music-tempo-help" class="field-help">It can take a song for half or twice as fast as you would. Then tap ½× or 2×. That holds until the next song.</p>
+          <p class="field-help music-after">It moves the</p>
+          <div class="picks" role="radiogroup" aria-label="What the beat moves">
+            <label><input type="radio" name="beat-moves" value="hue"> <span>Hue</span></label>
+            <label><input type="radio" name="beat-moves" value="strength"> <span>Strength</span></label>
+          </div>
+          <div class="field driver-slider">
+            <div class="field-head"><label class="field-label" for="music-beat-amount">Amount</label><span id="music-beat-amount-value" class="meta"></span></div>
+            <input id="music-beat-amount" type="range" min="10" max="100" step="5">
+          </div>
+          <div class="field driver-slider">
+            <div class="field-head"><label class="field-label" for="music-beat-delay">Timing</label><button type="button" class="tip-button" aria-label="About Timing" aria-controls="music-beat-delay-help"></button><span id="music-beat-delay-value" class="meta"></span></div>
+            <input id="music-beat-delay" type="range" min="-200" max="200" step="10">
+            <p class="music-ends field-help"><span>Earlier</span> <span>Later</span></p>
+            <p id="music-beat-delay-help" class="field-help">If the panel looks late or early against the music you hear, move it here. The dot by the tempo moves with it, but a phone can lag a little.</p>
+          </div>
+        </div>
+        <div class="music-part">
           <div class="driver-switch"><label for="music-moments">Big moments</label><button type="button" class="tip-button" aria-label="About Big moments" aria-controls="music-when-help"></button><input id="music-moments" class="switch" type="checkbox"></div>
           <p id="music-when-help" class="field-help">When the music gets much louder at once, or the bass comes back. At most every 8 seconds.</p>
           <p id="music-moment" class="field-help"></p>
+          <div class="driver-switch"><label for="music-moments-beat">Wait for the beat</label><button type="button" class="tip-button" aria-label="About Wait for the beat" aria-controls="music-moments-beat-help"></button><input id="music-moments-beat" class="switch" type="checkbox"></div>
+          <p id="music-moments-beat-help" class="field-help">The change comes with the next beat. When no beat is clear, it comes at once.</p>
           <div class="field-head music-after"><span class="field-help">Each one</span><button type="button" class="tip-button" aria-label="About what a big moment does" aria-controls="music-moments-help"></button></div>
           <div class="picks picks-four" role="radiogroup" aria-label="What a big moment does">
             <label><input type="radio" name="moments-to" value="turn"> <span>Turns the colors</span></label>

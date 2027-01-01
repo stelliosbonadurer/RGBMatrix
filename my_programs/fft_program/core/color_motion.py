@@ -1,9 +1,10 @@
-"""The music moves the color map (ADR-0017, ADR-0018).
+"""The music moves the color map (ADR-0017, ADR-0018, ADR-0021).
 
 Louder is bolder. The hue leans with the tone, brighter to warmer, or toward the strongest
 note's color. A big moment, such as a drop, makes the colors jump, or go to new ones or to a
 mood (ADR-0020). Each of the three either comes back to the place where the colors were put, or
-stays where the music took it.
+stays where the music took it. On each beat the colors can make a short move and ease back, and
+a big moment waits for the beat.
 
 One ``ColorMotion`` serves all the layers of a plan. At most every ``STEP_SECONDS`` it reads
 a small bar view of the launch's spectrum. The frames between only compare a time.
@@ -18,8 +19,9 @@ import random
 from typing import Any
 
 from core.analysis_plan import AGGREGATION_BAND_ENERGY, FREQUENCY_SCALE_LOG
+from core.beat_tracker import BeatClock
 from themes.color_map import (
-    COOL_HUE, FITTING, RANDOM, WARM_HUE, ColorMap, Look, point_of, same_look, scattered, shuffled, switched,
+    COOL_HUE, FITTING, RANDOM, STILL, WARM_HUE, ColorMap, Look, Shift, point_of, same_look, scattered, shuffled, switched,
     turn_between, turned_round,
 )
 from themes.harmony import FREE
@@ -57,6 +59,16 @@ JUMP_MIN, JUMP_MAX = 90.0, 180.0  # degrees either way, with the influence at 1
 # What a big moment does: turn all the colors, pick new ones by chance, or go to one of the moods.
 TURN, MOODS = "turn", "moods"
 MOMENTS_TO = (TURN, FITTING, RANDOM, MOODS)
+
+# The pulse on a beat, with the influence and its own amount at 1: degrees, or a part of the strength.
+PULSE_HUE, PULSE_STRENGTH = 60.0, 0.6
+PULSE_SECONDS, PULSE_PART = 0.5, 0.75  # it eases back in this time, or this part of the time to the next
+PULSE_SPACING = 0.35  # seconds, at least, whatever the tempo does: so under three a second
+PALE = 0.6  # a strength up to this gets bolder on the beat, a stronger one softer
+BEAT_HUE, BEAT_STRENGTH = "hue", "strength"
+BEAT_MOVES = (BEAT_HUE, BEAT_STRENGTH)
+BEAT_DELAY_MAX = 200.0  # milliseconds either way
+WAIT_PART = 1.25  # of a beat: a big moment doesn't wait longer for one
 
 COLUMNS = 16
 MIN_HZ, MAX_HZ = 40.0, 16000.0
@@ -190,7 +202,17 @@ class ColorMotion:
         self.last_mood: str | None = None  # the one the last moment went to
         self._back: Look | None = None  # where a moment's colors are on their way back to
         self._return_seconds = float(settings["music_return_seconds"])
-        self.wanted = self._influence > 0.0 and bool(self._loudness or self._hue or self._jumps)
+        self._pulses = self._influence > 0.0 and settings["music_beat"]
+        self._pulse_hue = settings["music_beat_moves"] == BEAT_HUE
+        self._pulse_most = self._influence * float(settings["music_beat_amount"]) * (
+            PULSE_HUE if self._pulse_hue else PULSE_STRENGTH)
+        self._early = -float(settings["music_beat_delay_ms"]) / 1000.0
+        self._on_beat = settings["music_moments_on_beat"]
+        self.beats: BeatClock | None = None  # none: nothing asks for the beat
+        self._pulsed_at, self._pulse_way, self._pulse_seconds = -math.inf, 1.0, PULSE_SECONDS
+        self._pulse = STILL  # its part of the map's shift
+        self._waits_until: float | None = None  # a big moment, for the beat
+        self.wanted = self._influence > 0.0 and bool(self._loudness or self._hue or self._jumps or self._pulses)
         self.by_notes = self.wanted and self._hue and settings["music_hue"] == "notes"
         self.view: Any = None  # none: nothing is read
         self.notes: Any = None  # a ``NoteColors``, when the hue follows them
@@ -206,6 +228,7 @@ class ColorMotion:
         # What loudness and tone are measured from when they stay; None: from the last seconds.
         self._from: list[float | None] = [None, None]
         self._placed = shown.state.placed
+        self.steady: Shift = shown.shift  # the map's shift without the pulse
         self._jump, self._drift = 0.0, 0.0  # degrees, and the seconds left of the way back
 
     def listen(self, registry: Any, definition: Any, *, moments: bool = False) -> None:
@@ -218,6 +241,9 @@ class ColorMotion:
             self._hearing.usual_seconds = self._return_seconds * USUAL_PART
         if (moments or self._jumps) and self._moments is None:
             self._moments = Moments()
+        if self.beats is None and (self._pulses or self._on_beat and self._moments is not None):
+            tracker = getattr(registry.resolve(definition), "beats", None)
+            self.beats = None if tracker is None else BeatClock(tracker, self._early)
 
     def adopt(self, previous: "ColorMotion") -> None:
         """Go on from the previous plan's, so an edit doesn't move the colors."""
@@ -235,7 +261,12 @@ class ColorMotion:
         self.last_mood = previous.last_mood
         self._drift = previous._drift * self._return_seconds / previous._return_seconds  # the same part of the way
         self._from, self._placed = previous._from, previous._placed
-        self._map.shift = previous._map.shift
+        self._map.shift, self.steady = previous._map.shift, previous.steady
+        self._pulse, self._pulse_way = previous._pulse, previous._pulse_way
+        self._pulsed_at, self._pulse_seconds = previous._pulsed_at, previous._pulse_seconds
+        self._waits_until = previous._waits_until
+        if self.beats is not None and previous.beats is not None:
+            self.beats.adopt(previous.beats)
 
     @property
     def change(self) -> tuple[float, float] | None:
@@ -243,7 +274,9 @@ class ColorMotion:
         return None if self.view is None else self._hearing.change
 
     def update(self, now: float) -> None:
-        if now < self._next or (self.view is None and not (self._strength or self._turn or self._drift or self._back)):
+        if now < self._next or (self.view is None and not (
+            self._strength or self._turn or self._drift or self._back or self._pulse != STILL
+        )):
             return
         elapsed = min(0.25, now - self._last)
         self._last, self._next = now, now + STEP_SECONDS
@@ -257,6 +290,10 @@ class ColorMotion:
                     self.view.release_fft_magnitudes()
                 self._hearing.hear(heard, elapsed)
                 came = self._moments is not None and self._moments.hear(heard, elapsed)
+        beat = self.beats is not None and self.beats.update(now)
+        came = self._waited(now, came, beat)
+        if beat and self._pulses and self.beats.pulses and now - self._pulsed_at >= PULSE_SPACING:  # type: ignore[union-attr]
+            self._start_pulse(now)
         if came:
             self.moments += 1
             self.last_moment = now
@@ -269,6 +306,41 @@ class ColorMotion:
         self._map.pause(frozen and self._back is not None, now)
         if not frozen:
             self._move(now, elapsed, came and self._jumps)
+        elif self._pulse != STILL:
+            self._show(*self.steady, STILL)
+
+    def _waited(self, now: float, came: bool, beat: bool) -> bool:
+        """Whether a big moment shows now. It waits for the beat, when that is known."""
+        if self.beats is None or not self._on_beat:
+            return came
+        if came and self.beats.sure and not beat:
+            self._waits_until = now + WAIT_PART * self.beats.seconds
+            return False
+        if self._waits_until is not None and (beat or now >= self._waits_until or not self.beats.sure):
+            self._waits_until = None
+            return True
+        return came
+
+    def _start_pulse(self, now: float) -> None:
+        clock = self.beats
+        assert clock is not None
+        self._pulsed_at = now
+        self._pulse_seconds = min(PULSE_SECONDS, PULSE_PART * clock.seconds * clock.every)
+        strength = self._map.state.bottom.at(now)[0][1] * (1.0 + self._strength)
+        self._pulse_way = 1.0 if self._pulse_hue or strength <= PALE else -1.0
+
+    def _pulse_now(self, now: float) -> Shift:
+        """All of it at the beat, then easing back to nothing."""
+        left = 1.0 - (now - self._pulsed_at) / self._pulse_seconds
+        if left <= 0.0 or not self._pulses:
+            return STILL
+        pulse = self._pulse_way * self._pulse_most * left * left
+        return (pulse, 0.0) if self._pulse_hue else (0.0, pulse)
+
+    def _show(self, turn: float, strength: float, pulse: Shift) -> None:
+        # The pulse goes on top, and the page's dots don't shake with it.
+        self.steady, self._pulse = (turn, strength), pulse
+        self._map.shift = (turn + pulse[0], strength + pulse[1])
 
     def is_back(self, now: float) -> bool:
         """Whether the colors are on the way back from a big moment's, and nobody sent them elsewhere."""
@@ -305,12 +377,16 @@ class ColorMotion:
         if not strength and not turn and abs(self._strength) < STRENGTH_STEP / 2 and abs(self._turn) < HUE_STEP / 2:
             self._strength = self._turn = 0.0
         shown_turn, shown_strength = self._map.shift
-        turn = self._turn + jump
-        if not turn and not self._strength:
-            if self._map.shift != (0.0, 0.0):
-                self._map.shift = (0.0, 0.0)
-        elif abs(turn - shown_turn) >= HUE_STEP or abs(self._strength - shown_strength) >= STRENGTH_STEP:
-            self._map.shift = (turn, self._strength)
+        pulse = self._pulse_now(now)
+        turn, strength = self._turn + jump, self._strength
+        if not turn and not strength and pulse == STILL:
+            if self._map.shift != STILL:
+                self._show(0.0, 0.0, STILL)
+        elif (
+            abs(turn + pulse[0] - shown_turn) >= HUE_STEP or abs(strength + pulse[1] - shown_strength) >= STRENGTH_STEP
+            or pulse == STILL and self._pulse != STILL
+        ):
+            self._show(turn, strength, pulse)
 
     def _part(self, index: int, full: float, returns: bool) -> float:
         """How much of the whole effect: -1 to 1."""
@@ -384,6 +460,6 @@ class ColorMotion:
 
 
 __all__ = [
-    "MOMENTS_TO", "MOODS", "RETURN_SECONDS_DEFAULT", "RETURN_SECONDS_MAX", "RETURN_SECONDS_MIN", "TURN",
+    "BEAT_DELAY_MAX", "BEAT_HUE", "BEAT_MOVES", "MOMENTS_TO", "MOODS", "RETURN_SECONDS_DEFAULT", "RETURN_SECONDS_MAX", "RETURN_SECONDS_MIN", "TURN",
     "ColorMotion", "Hearing", "Moments",
 ]

@@ -47,7 +47,7 @@ common: the current colors, the rotation, and the steering. Layers take a part f
 | 3 | Shared colors, with layers taking a part (main, support, accent), from themes or a rotation. Built 2026-12-30 ([ADR-0015](../../decisions/0015-shared-colors.md)) | Rotation gives it something to coordinate |
 | 4 | The dynamic source: points on a color map, transitions, and buttons, steered from the phone. Built 2026-12-30 on a page of its own ([ADR-0016](../../decisions/0016-color-map-steering.md)) | Its controls act on the shared colors |
 | 5 | The music moves the points: loudness and tone color ([part A](music-moves-colors.md#part-a-slow-movement)), then notes and big moments ([part B](music-moves-colors.md#part-b-big-moments)), both built 2026-12-31 | Needs two small analyzers |
-| 6 | Beat and BPM ([part C](music-moves-colors.md#part-c-beat-and-bpm)) | Waits for that analyzer; adds more ways to choose the next point |
+| 6 | Beat and BPM ([part C](music-moves-colors.md#part-c-beat-and-bpm)) | Built: a pulse, and big moments on the beat. Fades and rotation counted in beats aren't |
 
 Step 2 can start inside one layer, but its state should be easy to move into the director.
 
@@ -207,7 +207,7 @@ roam**, an option, the place they jumped to becomes home.
 | Loudness shift (a drop, a chorus) | A jump, or another accent | Occasional | Small detector, not built |
 | Tone color | Warmer or cooler | Slow drift | Small analyzer, not built |
 | Notes | Lean toward the note's hue | Seconds | Built |
-| Beat | A short accent pulse, or the moment of a cut | Each beat, limited | Not built |
+| Beat | A short accent pulse, or the moment of a cut | Each beat, limited | Built ([ADR-0021](../../decisions/0021-beat.md)) |
 | BPM | Drift speed, and fades counted in beats | Slow | Not built |
 | New song | A new home, or the cover's colors | Per song | Built |
 

@@ -8,6 +8,9 @@ code; a loop here prepares frames on made-up sound. The supervisor, the micropho
 panel are stood in for. A launch loads the saved custom themes and takes the structure, as the
 real one does; its parameters are left aside. It starts, drives, and stops its own server, on its own port, with
 an empty store; the evidence goes under artifacts/ like any other run's.
+
+The sound is noise, quiet and loud in turn. A journey that says ``sound: drums`` gets a kick and a
+hi-hat at 120 BPM instead, through the capture's own callback and in real time, for the beat.
 """
 
 import json
@@ -53,8 +56,9 @@ from structural_control import PreparedStructuralPlan, StructuralRuntimeCoordina
 class Standin:
     """The FFT and, for the web service, the supervisor that runs it."""
 
-    def __init__(self, files: ProgramFileStore) -> None:
+    def __init__(self, files: ProgramFileStore, drums: bool = False) -> None:
         self.files = files
+        self.drums = drums
         self.builtins = dict(theme_registry._THEME_REGISTRY)
         self.run_id = 0
         self.running = True
@@ -100,7 +104,14 @@ class Standin:
         random = np.random.default_rng(1)
         # Five quiet, dull seconds, then five loud, bright ones, for the colors that follow the music.
         dull = np.exp(-np.fft.rfftfreq(512, 1 / 44100) / 2000)
+        began, blocks = time.monotonic(), 0
         while not self.done.wait(1 / 60):
+            if self.drums:
+                with self.lock:
+                    self.coordinator.process_pending()
+                    blocks = self.play_drums(blocks, time.monotonic() - began)
+                    self.active.begin_frame().prepare_frame()
+                continue
             sound = random.standard_normal(512) * 0.1
             if time.monotonic() % 10 < 5:
                 sound = np.fft.irfft(np.fft.rfft(sound) * dull, 512) * 0.5
@@ -108,6 +119,20 @@ class Standin:
                 self.coordinator.process_pending()
                 self.runtime.feed(sound)
                 self.active.begin_frame().prepare_frame()
+
+    def play_drums(self, blocks: int, seconds: float) -> int:
+        """Every block that is due by now, as the microphone would bring them."""
+        owner = self.runtime.processor
+        size = owner.audio_settings.callback_size
+        while (blocks + 1) * size <= seconds * 44100:
+            t = np.arange(blocks * size, (blocks + 1) * size) / 44100
+            beat, half = t % 0.5, t % 0.25
+            kick = 0.3 * np.sin(2 * np.pi * (50 * beat + 3 * (1 - np.exp(-25 * beat)))) * np.exp(-9 * beat)
+            hat = 0.04 * np.random.default_rng(blocks).standard_normal(size) * np.exp(-60 * half)
+            owner._audio_callback((kick + hat).astype(np.float32).reshape(-1, 1), size, None, None)
+            owner._process_latest_samples_once()
+            blocks += 1
+        return blocks
 
     def ask(self, operation, payload, run_id):
         if not self.running or run_id is not None and str(run_id) != str(self.run_id):
@@ -141,7 +166,7 @@ def main() -> int:
     evidence = SKILL / "artifacts" / run_id
     with tempfile.TemporaryDirectory() as home:
         files = ProgramFileStore(build_default_registry(), Path(home) / "files")
-        standin = Standin(files)
+        standin = Standin(files, drums="sound: drums" in Path(sys.argv[1]).read_text(encoding="utf-8"))
         server = ThreadingHTTPServer(("127.0.0.1", 0), build_handler(
             standin, api_token=None, pairing_manager=PairingManager("000000"), require_pairing=False,
             preset_store=PresetStore(Path(home) / "presets.json", validate_structure=validate_launch_structure),

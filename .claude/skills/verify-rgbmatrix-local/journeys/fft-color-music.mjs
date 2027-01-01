@@ -116,7 +116,7 @@ export default async function (ctx) {
     await page.locator("#music-tone").uncheck();
     await until("no turn", (r) => r.shift.hue === 0 || Math.abs(r.shift.hue) < 1);
     await page.locator("#music-loudness").uncheck();
-    await page.getByText("Turn on Loudness, Hue, or Big moments").waitFor();
+    await page.getByText("Turn on Loudness, Hue, Beat, or Big moments").waitFor();
     await until("nothing", (r) => r.heard === null && r.shift.strength === 0);
     await page.locator("#music-loudness").check();
     await page.locator("#music-tone").check();
