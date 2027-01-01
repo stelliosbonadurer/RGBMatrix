@@ -4522,6 +4522,19 @@
      "music_beat_delay_ms": 0.0,
      "music_return_seconds": 15.0
     },
+    "look": [
+     "points",
+     "top",
+     "top_distance",
+     "top_white",
+     "blend",
+     "own_blends",
+     "bottom_dim",
+     "scheme",
+     "distance",
+     "complement",
+     "angles"
+    ],
     "max_music_moods": 8,
     "fields": [
      {

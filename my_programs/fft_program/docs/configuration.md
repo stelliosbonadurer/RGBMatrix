@@ -531,33 +531,22 @@ has one layer. See the controller's web-service operations guide for the
 
 On the Evolvi Music page:
 
-- The **Scenes** panel's picker lists Default first, then each scene category as its
-  own group that opens and closes on its own. Pick a scene, then **Load** it; ⋯ edits
-  its name, description, and category, or deletes it. **Save as new…** and
-  **Save to _name_** save the whole page as a scene; **Save to** keeps the scene's
-  category, and if the category was changed on another device it reports the conflict
-  instead of saving.
-- **Save layer…** in an open layer saves just that layer: as a new saved layer, or over
-  one you choose in **Save to**. The list puts the saved layer this layer came from first,
-  and the button names what it updates. An update replaces the layer's values and output
-  and keeps the record's name, description, category, and the layer name inside it.
-  - If the saved layer changed since you last had it here, nothing is saved and your
-    edits stay; choose it again to replace the newer version. If it was deleted, nothing
-    is saved and the form says so.
-  - A layer remembers where it came from until it is removed, the page reloads, a scene
-    is loaded, or the page shows layers sent from elsewhere.
-  - While the output fixes some of the layer's settings, it can't update a saved layer.
-- Saved layers are never loaded over the page. **Add a saved layer…** in the Layers
-  header lists them in their categories, each with **Add**, which puts it on top, and a
-  ⋯ menu (edit name, description, and category, or delete).
-- **Add a saved layer…** never offers layers inside a scene. To reuse one, load the
-  scene, use **Save layer…** on the layer, then load the scene you were working on and
-  add the saved layer. Loading replaces the page's layers and output, so save unsent
-  edits as a scene first.
-- Every save and edit form has a **Category** field that suggests the categories
-  already in use; leave it empty for Uncategorized. Groups match regardless of
-  letter case. Which groups are open is remembered by this browser only.
-- A scene with one layer is still a scene.
+- The **Scene** box at the top has the scene's name and whether it is saved, edited, built-in, or not saved yet, with its mood.
+- **Save to Library** keeps the page as a scene; **Save as new** makes another one. A saved scene that was changed also has
+  **Update _name_**, which saves the changes in it, and **Revert**, which goes back to it.
+- Each layer says what it is from: **Linked** follows a saved layer, **Edited** has a version of its own and remembers the
+  saved one, and **Only in this scene** was made here. An open layer has the same buttons at its end. Update there changes the saved layer in
+  every scene that follows it, and asks first, with their names; an edited scene that has its own version keeps it.
+- Editing changes only what's on the panel. Saving and Update don't send what is unsent, and Revert waits for **Send update**.
+- Setting a value back by hand makes a layer Linked again. Its name, its place, and whether it is hidden belong to the scene.
+- After a save, an Update, or a Revert, **Undo** shows for ten seconds.
+- A saved layer is added from the list beside **+ Add layer**, under its folder's name. The same one can be in a scene twice.
+- Every phone shows the same states within two seconds, as the Pi keeps what the running scene is from until the run ends.
+
+The mood has the same on the **Colors** page: its name and state are over the wheel, and the buttons below its settings. What the
+music does to the colors is no edit. When it took them elsewhere, **Save as new** keeps them where they are now.
+
+What is saved this way is in `library.json`; the Library page doesn't show it yet, and still has the older scenes and saved layers.
 
 ### Library
 

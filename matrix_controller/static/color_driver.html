@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090b12">
-  <title>Color Driver · Evolvi RGB</title>
+  <title>Colors · Evolvi RGB</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/app.css">
   <script type="module" src="/static/js/color_driver.js"></script>
@@ -26,7 +26,7 @@
 
   <main class="page driver-page">
     <section class="panel" aria-labelledby="driver-title">
-      <div class="tip-head"><h1 id="driver-title">Color Driver</h1><button type="button" class="tip-button" aria-label="About the wheel" aria-controls="wheel-help"></button></div>
+      <div class="tip-head"><h1 id="driver-title">Colors</h1><button type="button" class="tip-button" aria-label="About the wheel" aria-controls="wheel-help"></button></div>
       <div id="wheel-help" class="field-help tip-text">
         <p>Drag a dot, or tap a color. Ring: hue. Disc: softer to stronger, brighter to deeper.</p>
         <p id="buttons-help" hidden><b>Shuffle</b> picks new colors that fit the scheme. <b>Random</b> picks any at all, each by itself, so the scheme becomes Free. <b>Reset</b> goes back to the colors of the launch, or of the scene or mood that was loaded last.</p>
@@ -37,7 +37,10 @@
       </div>
       <!-- One height for both uses, so the wheel stays where it is. -->
       <div class="wheel-head">
-        <p id="now"></p>
+        <div class="wheel-title">
+          <p id="mood-line" class="mood-line" hidden><span class="visually-hidden">Mood: </span><b id="mood-now"></b> <span id="mood-state" class="badge saved-state"></span></p>
+          <p id="now"></p>
+        </div>
         <button id="theme-others" class="link-button" type="button" hidden>Open another</button>
       </div>
       <div id="wheel-box" class="wheel-box">
@@ -104,6 +107,7 @@
             <p id="time-help" class="field-help">How the colors go to new ones: with Shuffle, Random, Reset, Transition, and moods.</p>
           </div>
         </details>
+        <div id="mood-buttons"></div>
       </div>
       <details id="legend-fold" class="driver-fold legend-fold" open>
         <summary><span class="field-label">Legend</span></summary>
@@ -260,18 +264,10 @@
 
     <section id="moods" class="panel" aria-labelledby="moods-title" hidden>
       <div class="section-title tip-head"><h2 id="moods-title">Moods</h2><button type="button" class="tip-button" aria-label="About Moods" aria-controls="moods-help"></button></div>
-      <p id="moods-help" class="field-help">A mood keeps the Mood Colors to start from and how the music moves them: Color 1, the scheme, the top, the handles, and Follow the music. The layers aren't in it, nor their Gradient switches. Tap one to start from it.</p>
+      <p id="moods-help" class="field-help">A mood keeps the Mood Colors to start from and how they move: Color 1, the scheme, the top, the handles, Change by themselves, and Follow the music with the moods that big moments go to. The layers aren't in it, nor their Gradient switches. Tap one to start from it. Save as new, under the wheel, adds one.</p>
       <div id="mood-trouble" class="banner" role="status" hidden></div>
       <p id="mood-none" class="meta" hidden>None saved yet.</p>
       <div id="mood-tiles" class="mood-tiles"></div>
-      <form id="mood-form" class="field">
-        <div class="field-head"><label class="field-label" for="mood-name">Save the colors now as a mood</label><button type="button" class="tip-button" aria-label="About saving a mood" aria-controls="mood-save-help"></button></div>
-        <div class="driver-save">
-          <input id="mood-name" type="text" maxlength="64" autocomplete="off" placeholder="Name">
-          <button id="mood-save" class="button secondary" type="submit" aria-label="Save as a mood">Save</button>
-        </div>
-        <p id="mood-save-help" class="field-help">It keeps the dots as they are on the wheel, without the music's shift.</p>
-      </form>
     </section>
 
     <details id="match" class="panel driver-fold" open hidden>

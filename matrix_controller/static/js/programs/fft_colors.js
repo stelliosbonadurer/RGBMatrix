@@ -77,11 +77,13 @@ export function reconcileColors(stored, info) {
 
 // The colors for a relaunch: where the Color Driver steered them (`report`, of the run that
 // ends), unless they were changed here from the `running` document's, as by loading a scene.
-export function withSteered(colors, running, report) {
+export function withSteered(colors, running, report, where = 'look') {
   if (colors?.source !== 'map' || report?.source !== 'map') return colors;
   const chosen = Object.keys(report.look).some(name => JSON.stringify(colors[name]) !== JSON.stringify(running?.[name]));
-  return chosen ? colors : {...colors, ...copy(report.look)};
+  return chosen ? colors : {...colors, ...copy(report[where])};
 }
+// As someone last picked them, without where the music took them from there.
+export const withPicked = (colors, running, report) => withSteered(colors, running, report, 'picked');
 
 // Whether a layer shows a part, in its Theme or another theme setting that is in use.
 export function takesPart(layer, info) {

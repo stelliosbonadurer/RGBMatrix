@@ -2,10 +2,11 @@
 //
 //   bin/rgbm-browser journey journeys/fft-particles.mjs --name fft-particles
 
+import { saveScene } from "./shared/scenes.mjs";
+
 export default async function ({ page, step, check, api, base, run }) {
   const sceneName = `Particle scene ${run.run_id}`;
   const layers = page.getByRole("region", { name: "Layers" });
-  const scenes = page.getByRole("region", { name: "Scenes" });
   const section = (name) => layers.locator("summary").filter({ hasText: name }).last();
   const setNumber = async (name, value) => {
     const field = layers.getByRole("textbox", { name, exact: true }).last();
@@ -53,12 +54,7 @@ export default async function ({ page, step, check, api, base, run }) {
   });
 
   await step("save the scene and read it back", async () => {
-    await scenes.getByRole("button", { name: "Save as new…" }).click();
-    await scenes.getByRole("textbox", { name: "Name" }).fill(sceneName);
-    await scenes.getByRole("button", { name: "Save", exact: true }).click();
-    await scenes.getByRole("status").filter({ hasText: `Saved ${sceneName}` }).waitFor();
-    const entry = (await api("/api/v1/presets")).json.presets.find((p) => p.name === sceneName);
-    const stored = (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json.structure.layers;
+    const stored = (await saveScene({ page, api }, sceneName)).layers;
     const layer = stored.find((l) => l.layer_type === "current-bars");
     const s = layer.settings;
     check(s.particles_enabled === true && s.particle_count === 90 && s.particle_radius === 15 && s.particle_gravity === 2.5 && s.particle_kick === 2 && s.particle_fade_seconds === 0.5 &&

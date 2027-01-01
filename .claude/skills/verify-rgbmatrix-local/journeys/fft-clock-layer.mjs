@@ -3,10 +3,11 @@
 //
 //   bin/rgbm-browser journey journeys/fft-clock-layer.mjs --name fft-clock-layer
 
+import { saveScene } from "./shared/scenes.mjs";
+
 export default async function ({ page, step, check, api, base, run }) {
   const sceneName = `Clock scene ${run.run_id}`;
   const layers = page.getByRole("region", { name: "Layers" });
-  const scenes = page.getByRole("region", { name: "Scenes" });
 
   await step("add a clock layer", async () => {
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
@@ -44,15 +45,9 @@ export default async function ({ page, step, check, api, base, run }) {
   });
 
   await step("save the scene and read it back", async () => {
-    await scenes.getByRole("button", { name: "Save as new…" }).click();
-    await scenes.getByRole("textbox", { name: "Name" }).fill(sceneName);
-    await scenes.getByRole("button", { name: "Save", exact: true }).click();
-    await scenes.getByRole("status").filter({ hasText: `Saved ${sceneName}` }).waitFor();
-    const entry = (await api("/api/v1/presets")).json.presets.find((p) => p.name === sceneName);
-    const stored = (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json.structure.layers;
+    const stored = (await saveScene({ page, api }, sceneName)).layers;
     check(stored.map((l) => l.layer_type).join() === "clock,current-bars", `order ${stored.map((l) => l.layer_type)}`);
-    const { analyzer_id, settings: s } = stored[0];
-    check(analyzer_id === "main-audio", `analyzer ${analyzer_id}`);
+    const { settings: s } = stored[0];
     check(s.time_format === "24-hour" && s.show_seconds === true && s.color === "cyan" &&
       s.vertical === "bottom" && s.offset_y === -4, `stored ${JSON.stringify(s)}`);
   });

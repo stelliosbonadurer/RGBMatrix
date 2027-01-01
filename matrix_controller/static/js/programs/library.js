@@ -44,3 +44,64 @@ export function byFolder(items) {
   return folders.map(folder => ({folder, items: items.filter(item => item.folder === folder)
     .sort((a, b) => a.name.localeCompare(b.name, undefined, {sensitivity: 'base'}))}));
 }
+
+// ---- What a page shows, next to what is saved -------------------------------------------------
+
+// `same(kind, one, other)` is whether two contents show the same (programs/scenes.js).
+
+// The link that `content` is: a saved one's that isn't there any more is none, and one that is the
+// same as the saved one follows it.
+export function linkTo(library, kind, from, content, same) {
+  const saved = from ? find(library, kind, from) : null;
+  return {from: saved ? from : null, own: saved && same(kind, saved, content) ? null : content};
+}
+
+export const LINKED = 'linked';
+export const EDITED = 'edited';
+export const OWN = 'own';
+export const stateOf = link => (link.own === null ? LINKED : link.from ? EDITED : OWN);
+
+export function stateText(library, kind, link) {
+  const state = stateOf(link);
+  return state === OWN ? 'Only in this scene' : `${state === LINKED ? 'Linked' : 'Edited'} · ${find(library, kind, link.from).name}`;
+}
+
+const sameLink = (library, kind, one, other, same) => {
+  const [a, b] = [one, other].map(link => linkTo(library, kind, link.from, content(library, kind, link), same));
+  return a.from === b.from && (a.own === null) === (b.own === null) && (a.own === null || same(kind, a.own, b.own));
+};
+
+// Whether a page's scene, {output_backend, layers, mood}, is the saved one. Edited means different:
+// names, order, and hiding count, as they belong to the scene.
+export function sameScene(library, saved, now, same) {
+  return saved.output_backend === now.output_backend && saved.layers.length === now.layers.length &&
+    Boolean(saved.mood) === Boolean(now.mood) &&
+    saved.layers.every((link, index) => link.name === now.layers[index].name && link.visible === now.layers[index].visible &&
+      sameLink(library, 'layers', link, now.layers[index], same)) &&
+    (!saved.mood || sameLink(library, 'moods', saved.mood, now.mood, same));
+}
+
+// ---- Names ----------------------------------------------------------------------------------
+
+export const ONE = {scenes: 'scene', layers: 'layer', moods: 'mood'};
+export const NAME_MAX = 64; // as in library.py
+
+const folded = name => name.trim().toLowerCase();
+const named = (library, kind, name) => library[kind].find(item => folded(item.name) === folded(name));
+
+// What is wrong with the name of a new one, or ''.
+export function nameTrouble(library, kind, name) {
+  if (!name.trim()) return 'Give it a name.';
+  if ([...name.trim()].length > NAME_MAX) return `A name has at most ${NAME_MAX} characters.`;
+  const taken = named(library, kind, name);
+  return taken ? `There is already a ${ONE[kind]} ${taken.name}.` : '';
+}
+
+// The name, or the next free one: "Bass", "Bass 2", "Bass 3".
+export function freeName(library, kind, name) {
+  const [, stem] = /^(.*?)(?: \d+)?$/su.exec(name.trim());
+  for (let number = 1; ; number += 1) {
+    const next = number === 1 ? name.trim() : `${[...stem].slice(0, NAME_MAX - 4).join('')} ${number}`;
+    if (!named(library, kind, next)) return next;
+  }
+}

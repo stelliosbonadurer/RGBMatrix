@@ -161,6 +161,7 @@ class State(NamedTuple):
     blend: Move  # of the four colors' places, twelve in a row
     look: Look  # where all of it is going, or is
     home: Look  # the document's
+    picked: Look  # what someone chose last: the music may have gone on from it
     frozen: bool = False  # the music's shift stays as it is
     placed: int = 0  # how often someone chose a color
 
@@ -214,7 +215,7 @@ def at_rest(home: Look) -> State:
     turns = turns_of(home.harmony)
     dim = (home.bottom_dim,)
     return State(Move(bottom, bottom), Move(top, top), Move(turns, turns), Move(dim, dim),
-                 Move(home.blends, home.blends), home, home)
+                 Move(home.blends, home.blends), home, home, home)
 
 
 def go(state: State, now: float, look: Look, seconds: float, way: str) -> State:
@@ -248,7 +249,7 @@ def go(state: State, now: float, look: Look, seconds: float, way: str) -> State:
     if any(abs(a - b) > 0.0001 for a, b in zip(look.blends, blend.end)):
         blend = Move(blend.at(now)[0], look.blends, now, seconds, way)
     chosen = len(look.points) != len(state.look.points) or not all(map(_near, look.points, state.look.points))
-    return State(bottom, top, turns, dim, blend, look, state.home, state.frozen, state.placed + chosen)
+    return State(bottom, top, turns, dim, blend, look, state.home, look, state.frozen, state.placed + chosen)
 
 
 def turned_round(state: State, degrees: float) -> State:
@@ -332,10 +333,10 @@ def same_look(one: Look, other: Look) -> bool:
 def switched(state: State, now: float, look: Look, back_seconds: Optional[float]) -> State:
     """All of it is at another look at once, as the music sends it. With ``back_seconds`` it goes
     back from there, to where it was going; without, it stays."""
-    there = at_rest(look)._replace(home=state.home, frozen=state.frozen, placed=state.placed + 1)
+    there = at_rest(look)._replace(home=state.home, picked=state.picked, frozen=state.frozen, placed=state.placed + 1)
     if back_seconds is None:
         return there
-    return go(there, now, state.look, back_seconds, AROUND)._replace(placed=state.placed)
+    return go(there, now, state.look, back_seconds, AROUND)._replace(picked=state.picked, placed=state.placed)
 
 
 def held(state: State, seconds: float) -> State:
@@ -361,12 +362,12 @@ def carried_over(home: Look, previous: State, now: float) -> State:
     """An edit keeps what was steered, unless it changes the document's own: then someone
     chose that. New points bring their scheme along; a new scheme leaves the points.
     Choosing just what is there or where it is going changes nothing."""
-    look = previous.look
+    look, picked = previous.look, previous.picked
     if not _same_points(home, previous.home):
-        look = home
+        look = picked = home
     elif home.harmony != previous.home.harmony:
-        look = look._replace(harmony=home.harmony)
-    return go(previous, now, look, 0.0, CUT)._replace(home=home)
+        look, picked = look._replace(harmony=home.harmony), picked._replace(harmony=home.harmony)
+    return go(previous, now, look, 0.0, CUT)._replace(home=home, picked=picked)
 
 
 def _gradient(

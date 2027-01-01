@@ -162,6 +162,7 @@ class SteeringReport:
             "source": "map" if colors.from_map else "theme",
             "look": look_settings(state.look),
             "home": look_settings(state.home),
+            "picked": look_settings(state.picked),  # what someone chose last, without where the music went from it
             "bottom": _move(state.bottom, now, point_report),
             "top": _move(state.top, now, point_report),
             "turns": _move(state.turns, now, lambda turns: [round(turn, 2) for turn in turns]),

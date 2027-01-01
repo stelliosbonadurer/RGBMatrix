@@ -3,11 +3,12 @@
 //
 //   bin/rgbm-browser journey journeys/fft-theme-rotation.mjs --name fft-theme-rotation
 
+import { saveScene } from "./shared/scenes.mjs";
+
 export default async function (ctx) {
   const { page, step, check, api, base, run } = ctx;
   const sceneName = `Rotation scene ${run.run_id}`;
   const layers = page.getByRole("region", { name: "Layers" });
-  const scenes = page.getByRole("region", { name: "Scenes" });
   const field = (name) => layers.locator(`[data-name="${name}"]`);
   const chosen = () => field("rotation_themes").locator("li").evaluateAll((rows) => rows.map((row) => row.dataset.themeName));
 
@@ -58,12 +59,7 @@ export default async function (ctx) {
   await step("save the scene and read it back", async () => {
     await field("rotation_change").locator("select").selectOption("time");
     await field("rotation_seconds").locator("input").fill("30");
-    await scenes.getByRole("button", { name: "Save as new…" }).click();
-    await scenes.getByRole("textbox", { name: "Name" }).fill(sceneName);
-    await scenes.getByRole("button", { name: "Save", exact: true }).click();
-    await scenes.getByRole("status").filter({ hasText: `Saved ${sceneName}` }).waitFor();
-    const entry = (await api("/api/v1/presets")).json.presets.find((p) => p.name === sceneName);
-    const saved = (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json.structure.layers[0].settings;
+    const saved = (await saveScene(ctx, sceneName)).layers[0].settings;
     check(saved.rotation_enabled === true && saved.rotation_seconds === 30 && saved.rotation_themes.join() === "warm,rainbow",
       `stored ${JSON.stringify([saved.rotation_enabled, saved.rotation_seconds, saved.rotation_themes])}`);
     return field("rotation_themes");

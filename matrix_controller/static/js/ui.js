@@ -246,6 +246,64 @@ export function showMessage(element, text, tone = 'info') {
   }
 }
 
+// What just happened, over the bottom of the page, with an Undo when there is one. It goes after
+// some seconds, and with dismissToast(), as when an Undo would take back more than this.
+const TOAST_MS = 10000;
+let toasted = null; // {element, timer}
+export function dismissToast() {
+  clearTimeout(toasted?.timer);
+  toasted?.element.remove();
+  toasted = null;
+}
+export function toast(text, undo = null) {
+  dismissToast();
+  const words = h('span', {}, text);
+  const element = h('div', {className: 'toast', role: 'status'}, words);
+  if (undo) {
+    element.append(h('button', {type: 'button', className: 'button secondary small', onClick: async event => {
+      event.target.disabled = true;
+      try {
+        await undo();
+        toast('Undone.');
+      } catch (error) {
+        toast(`Could not undo it: ${error.message}`);
+      }
+    }}, 'Undo'));
+  }
+  document.body.append(element);
+  toasted = {element, timer: setTimeout(dismissToast, TOAST_MS)};
+}
+
+// A question in the page. The answer is true, or the text of its field when it has a `name` to
+// start with; null when it is cancelled. `trouble(text)` says what is wrong with a name, or ''.
+let askCounter = 0;
+export function ask({title, body = [], yes, name = null, trouble = () => ''}) {
+  return new Promise(resolve => {
+    const id = `ask-${++askCounter}`;
+    const input = name === null ? null : h('input', {type: 'text', 'aria-label': 'Name', 'aria-describedby': `${id}-trouble`, autocomplete: 'off'});
+    if (input) input.value = name;
+    const problem = h('p', {className: 'field-error', id: `${id}-trouble`, role: 'alert', hidden: true});
+    const answer = value => {
+      dialog.remove();
+      resolve(value);
+    };
+    const form = h('form', {novalidate: true, onSubmit: event => {
+      event.preventDefault();
+      const wrong = input ? trouble(input.value) : '';
+      problem.textContent = wrong;
+      problem.hidden = !wrong;
+      if (wrong) input.focus();
+      else answer(input ? input.value.trim() : true);
+    }}, h('h2', {id}, title), ...body, input, problem, h('div', {className: 'form-actions'},
+      h('button', {type: 'button', className: 'link-button', onClick: () => answer(null)}, 'Cancel'),
+      h('button', {type: 'submit', className: 'button primary small'}, yes)));
+    const dialog = h('dialog', {className: 'ask', 'aria-labelledby': id, onCancel: () => answer(null)}, form);
+    document.body.append(dialog);
+    dialog.showModal();
+    input?.select();
+  });
+}
+
 // A flag line, one non-wrapping span per argument, so lines break only between
 // arguments (a hyphen inside a flag is otherwise a break point). Copying the
 // text gives the same string as formatArgv.

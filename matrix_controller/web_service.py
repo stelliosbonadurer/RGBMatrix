@@ -160,7 +160,9 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/color_wheel.js": ("js/color_wheel.js", _JAVASCRIPT),
     "/static/js/theme_maker.js": ("js/theme_maker.js", _JAVASCRIPT),
     "/static/js/fft_graph.js": ("js/fft_graph.js", _JAVASCRIPT),
-    "/static/js/fft_preset_controls.js": ("js/fft_preset_controls.js", _JAVASCRIPT),
+    "/static/js/library_client.js": ("js/library_client.js", _JAVASCRIPT),
+    "/static/js/saved_item.js": ("js/saved_item.js", _JAVASCRIPT),
+    "/static/js/scene_controls.js": ("js/scene_controls.js", _JAVASCRIPT),
     "/static/js/fft_bluetooth_controls.js": ("js/fft_bluetooth_controls.js", _JAVASCRIPT),
     "/static/js/fft_song_controls.js": ("js/fft_song_controls.js", _JAVASCRIPT),
     "/static/js/fft_quick_change.js": ("js/fft_quick_change.js", _JAVASCRIPT),
@@ -174,6 +176,7 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/fft_noise_floor.js": ("js/fft_noise_floor.js", _JAVASCRIPT),
     "/static/js/programs/fft_room.js": ("js/programs/fft_room.js", _JAVASCRIPT),
     "/static/js/programs/library.js": ("js/programs/library.js", _JAVASCRIPT),
+    "/static/js/programs/scenes.js": ("js/programs/scenes.js", _JAVASCRIPT),
     "/static/js/programs/fft_moods.js": ("js/programs/fft_moods.js", _JAVASCRIPT),
     "/static/js/programs/fft_presets.js": ("js/programs/fft_presets.js", _JAVASCRIPT),
     "/static/js/programs/fft_bluetooth.js": ("js/programs/fft_bluetooth.js", _JAVASCRIPT),
@@ -1346,10 +1349,10 @@ def build_handler(
                                        HTTPStatus.SERVICE_UNAVAILABLE)
                 if method == "GET" and path == LIBRARY_PATH:
                     result = library.snapshot()
-                elif method == "GET" and path == LIBRARY_PANEL_PATH:
-                    result = panel_links.snapshot()
-                elif method == "PUT" and path == LIBRARY_PANEL_PATH:
-                    result = panel_links.replace(payload)
+                elif path == LIBRARY_PANEL_PATH and method in ("GET", "PUT"):
+                    # Pages ask for this every few seconds, and read the library when it changed.
+                    links = panel_links.snapshot() if method == "GET" else panel_links.replace(payload)
+                    result = {**links, "library_revision": library.revision()}
                 elif method == "POST" and kind in LIBRARY_KINDS and path == f"{LIBRARY_PATH}/{kind}":
                     result, status = library.create(kind, payload), HTTPStatus.CREATED
                 elif method in ("PATCH", "DELETE") and kind in LIBRARY_KINDS and item_id:

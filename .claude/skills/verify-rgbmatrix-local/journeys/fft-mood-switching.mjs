@@ -9,7 +9,7 @@ export default async function (ctx) {
   const running = async () => (await api("/api/v1/runtime")).json;
   const shared = async () => (await running()).structure.colors;
   const pick = (name, value) => page.locator(`#music input[name="${name}"][value="${value}"]`).check({ force: true });
-  const mark = (name) => page.locator(`#music-mood-tiles [data-goes="${name}"]`);
+  const mark = (name) => page.locator("#music-mood-tiles .maker-tile").filter({ hasText: name });
   const help = page.locator("#music-moments-help");
   const note = page.locator("#music-moods-note");
   async function until(what, holds, seconds = 24) {
@@ -28,6 +28,23 @@ export default async function (ctx) {
     }
     return check(false, `${what}: ${JSON.stringify(await shared())}`);
   }
+
+  async function saveMood(name, { music_moods, ...now }, { hue, ...more }) {
+    const { revision } = (await api("/api/v1/library")).json;
+    const reply = await api("/api/v1/library/moods", { method: "POST", body: { expected_revision: revision, name, folder: "", moods: [],
+      colors: { ...now, ...(hue === undefined ? {} : { points: [{ hue, strength: 0.9, light: 0.8 }] }), ...more } } });
+    check(reply.status < 300, JSON.stringify(reply.json));
+  }
+  const change = async (method, name, body = {}) => {
+    const { revision, moods } = (await api("/api/v1/library")).json;
+    const reply = await api(`/api/v1/library/moods/${moods.find((one) => one.name === name).id}`, { method, body: { expected_revision: revision, ...body } });
+    check(reply.status < 300, JSON.stringify(reply.json));
+  };
+  const state = (name, text) => page.locator("#mood-line").filter({ hasText: name }).filter({ hasText: text }).waitFor();
+  const load = async (name) => {
+    await page.locator("#mood-tiles .maker-tile").filter({ hasText: name }).click();
+    await page.locator(".toast").getByText(`Started from ${name}.`).waitFor();
+  };
 
   await step("each choice says what a big moment does", async () => {
     const { run_id, revision, structure: { output_backend, layers, colors: now } } = await running();
@@ -66,23 +83,20 @@ export default async function (ctx) {
 
   await step("a saved mood can be marked, with one from a theme left out", async () => {
     const now = await shared();
-    const mood = (hue, scheme) => ({ ...now, scheme, points: [{ hue, strength: 0.9, light: 0.8 }], music_moods: undefined });
-    const moods = [["Warm", mood(40, "triad")], ["Cold", mood(250, "tetrad")], ["Sea", { ...mood(1, "triad"), source: "theme" }]]
-      .map(([name, one]) => ({ name, colors: JSON.parse(JSON.stringify(one)) }));
-    const { revision } = (await api("/api/v1/moods")).json;
-    const reply = await api("/api/v1/moods", { method: "PUT", body: { expected_revision: revision, moods } });
-    check(reply.status === 200, JSON.stringify(reply.json));
+    for (const [name, change] of [["Warm", { hue: 40, scheme: "triad" }], ["Cold", { hue: 250, scheme: "tetrad" }], ["Sea", { hue: 1, scheme: "triad", source: "theme" }]])
+      await saveMood(name, now, change);
     await page.goto(base + "/color-driver");
     await note.getByText("Mark at least one").waitFor();
-    check((await page.locator("#music-mood-tiles .maker-tile").allTextContents()).join() === "Warm,Cold", "other tiles");
+    check((await page.locator("#music-mood-tiles .maker-tile").allTextContents()).join() === "Cold,Warm", "other tiles");
     await note.getByText("Moods from a theme aren't here").waitFor();
     await pick("moments-to", "turn");
     await settled("turn", (one) => one.music_moments_to === "turn");
     await page.waitForTimeout(400);
     await pick("moments-to", "moods"); // at first it takes all of them
     const { music_moods: list } = await settled("the moods", (one) => one.music_moods.length === 2);
-    check(list[0].name === "Warm" && list[0].points[0].hue === 40 && !("music_influence" in list[0]), JSON.stringify(list[0]));
-    await page.locator('#music-mood-tiles [data-goes="Cold"][aria-pressed="true"]').waitFor();
+    const warm = list.find(({ name }) => name === "Warm");
+    check(warm.points[0].hue === 40 && !("music_influence" in warm), JSON.stringify(warm));
+    await page.locator('#music-mood-tiles [aria-pressed="true"]').filter({ hasText: "Cold" }).waitFor();
     return page.locator("#music");
   });
 
@@ -113,20 +127,39 @@ export default async function (ctx) {
     return page.locator("main > .panel").first();
   });
 
-  await step("the marked moods follow the saved ones, and loading one keeps them", async () => {
-    const tile = page.locator("#mood-tiles .maker-tile").filter({ hasText: "Warm" });
-    await tile.click();
-    await page.locator("#message").getByText("Started from Warm.").waitFor();
-    check((await shared()).music_moods.length === 2, "loading a mood dropped the list");
-    await pick("moments-to", "moods"); // the mood had `moods` too, so it still is
-    await page.locator("#mood-tiles .maker-actions").getByText("It is what the page shows.").waitFor();
-    await page.evaluate(() => { window.prompt = () => "Ember"; });
-    await page.locator("#mood-tiles .maker-actions").getByRole("button", { name: "Rename" }).click();
-    await settled("the new name", (one) => one.music_moods.map(({ name }) => name).join() === "Ember,Cold");
+  await step("the moods that a mood goes to are saved with it, and come with it", async () => {
+    await pick("moments-after", "stays");
+    await settled("staying", (one) => !one.music_moments_return);
+    await until("a mood", (r) => r.mood !== null && JSON.stringify(r.look) !== JSON.stringify(r.picked)); // the music moved the dots
+    await state("New mood", "Only in this scene");
+    await page.locator("#mood-buttons").getByRole("button", { name: "Save to Library" }).click();
+    const dialog = page.locator("dialog.ask");
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Party");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await state("Party", "Linked");
+    const { moods } = (await api("/api/v1/library")).json;
+    const id = (name) => moods.find((one) => one.name === name).id;
+    check(moods.find((one) => one.name === "Party").moods.sort().join() === [id("Warm"), id("Cold")].sort().join(), JSON.stringify(moods.map(({ name, moods: to }) => [name, to])));
+    const first = await until("a mood", (r) => r.mood !== null);
+    await until("the other", (r) => r.mood !== null && r.mood !== first.mood);
+    await state("Party", "Linked"); // the music is no edit
+    await page.locator("#mood-buttons").getByRole("button", { name: "Save as new" }).waitFor(); // for where it is now
+    await load("Warm"); // it goes to none
+    check((await shared()).music_moods.length === 0, "the list of the one before is still there");
+    await load("Party");
+    check((await shared()).music_moods.length === 2, "its list didn't come along");
+    return page.locator("main > .panel").first();
+  });
+
+  await step("the marked moods follow the saved ones", async () => {
+    await change("PATCH", "Warm", { name: "Ember" });
+    await page.locator('#music-mood-tiles [aria-pressed="true"]').filter({ hasText: "Ember" }).waitFor(); // known by its look
+    await state("Party", "Linked");
     await mark("Cold").click();
-    await settled("one mood", (one) => one.music_moods.map(({ name }) => name).join() === "Ember");
+    await settled("one mood", (one) => one.music_moods.length === 1);
+    await state("Party", "Edited");
     await note.getByText("With only one and Stay").waitFor();
-    await page.locator("#mood-tiles .maker-actions").getByRole("button", { name: "Delete" }).click();
+    await mark("Ember").click();
     await settled("no mood", (one) => one.music_moods.length === 0);
     await note.getByText("Mark at least one").waitFor();
     return page.locator("#music");
@@ -136,22 +169,20 @@ export default async function (ctx) {
     await pick("moments-to", "turn");
     await page.locator("#music-moments").uncheck({ force: true });
     const now = await settled("no big moments", (one) => !one.music_moments);
-    const mood = (more) => JSON.parse(JSON.stringify({ ...now, music_moods: undefined, ...more }));
-    const { revision } = (await api("/api/v1/moods")).json;
-    await api("/api/v1/moods", { method: "PUT", body: { expected_revision: revision, moods: [
-      { name: "Wheel", colors: mood({ source: "map", scheme: "opposite" }) }, { name: "Theme", colors: mood({ source: "theme", scheme: "opposite" }) }] } });
+    await saveMood("Wheel", now, { source: "map", scheme: "opposite" });
+    await saveMood("Theme", now, { source: "theme", scheme: "opposite" });
     await page.goto(base + "/color-driver");
     const scheme = async (want) => {
       await page.locator(`input[name="scheme"][value="${want}"]:checked`).waitFor();
       await until(want, (r) => r.look.scheme === want, 4);
       await settled(want, (one) => one.scheme === want);
     };
-    await page.locator('#mood-tiles [data-mood="Wheel"]').click();
+    await load("Wheel");
     await scheme("opposite");
     await page.locator('input[name="scheme"][value="tetrad"]').check({ force: true });
     await page.locator("#go").click();
     await until("the tetrad", (r) => r.look.scheme === "tetrad");
-    await page.locator('#mood-tiles [data-mood="Theme"]').click();
+    await load("Theme");
     await scheme("opposite");
     await page.locator('input[name="source"][value="map"]').check({ force: true });
     await until("the wheel", (r) => r.source === "map");

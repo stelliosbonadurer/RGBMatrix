@@ -3,6 +3,8 @@
 //
 //   bin/rgbm-fft-standin journeys/fft-color-driver.mjs --name fft-color-driver
 
+import { saveScene, sceneBox } from "./shared/scenes.mjs";
+
 export default async function (ctx) {
   const { page, step, check, api, base } = ctx;
   const main = page.getByRole("main");
@@ -414,16 +416,9 @@ export default async function (ctx) {
     check(JSON.stringify(look) !== JSON.stringify(home), "nothing is steered");
     ctx.allowConsole.push(/status of 503/); // what the stand-in hasn't got
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
-    const scenes = page.getByRole("region", { name: "Scenes" });
-    await scenes.getByRole("button", { name: "Save as new…" }).click();
-    await scenes.getByRole("textbox", { name: "Name" }).fill("Steered");
-    await scenes.getByRole("button", { name: "Save", exact: true }).click();
-    await scenes.getByRole("status").filter({ hasText: "Saved Steered on the Pi." }).waitFor();
-    const entry = (await api("/api/v1/presets")).json.presets.find((preset) => preset.name === "Steered");
-    const { structure } = (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json;
-    check(structure.colors.source === "map" && Object.keys(look).every((name) =>
-      JSON.stringify(structure.colors[name]) === JSON.stringify(look[name])), JSON.stringify(structure.colors));
-    check(await scenes.getByRole("button", { name: "Save to Steered" }).isDisabled(), "it counts as edited right after it was saved");
+    const { colors: kept } = await saveScene(ctx, "Steered");
+    check(kept.source === "map" && Object.keys(look).every((name) => JSON.stringify(kept[name]) === JSON.stringify(look[name])), JSON.stringify(kept));
+    await sceneBox(page).getByText("Saved", { exact: true }).waitFor(); // not edited
     await page.screenshot({ path: `${process.env.TMPDIR || "/tmp"}/driver_scene.png` });
     await page.goto(base + "/color-driver", { waitUntil: "networkidle" });
     await page.locator("#driver").waitFor();

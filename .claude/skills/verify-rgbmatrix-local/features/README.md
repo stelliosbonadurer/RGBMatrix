@@ -22,7 +22,7 @@ audio, frame rate) is out of scope here.
   specific change may live in a scratch directory. A journey for a mapped feature
   lives in `../journeys/<feature-id>.mjs`.
 - Locate controls by role and accessible name, scoped to their region:
-  `page.getByRole("region", { name: "Scenes" }).getByRole("button", { name: "Load" })`.
+  `page.getByRole("region", { name: "Scene", exact: true }).getByRole("button", { name: "Revert" })`.
   Several controls share names across regions (`Name`, `Save`, `Cancel`).
 - Collapsed groups are `<details>`. Open one by clicking its `summary`. Their open
   state is remembered per browser, so a fresh context starts collapsed.
@@ -60,13 +60,13 @@ user-visible behavior. It then uses exactly four H2 sections in this order.
 | Feature | Journey | Status |
 | --- | --- | --- |
 | [Background Network Watcher](./network-watcher.md): ongoing device observation and explicit panel display | `journeys/network-watcher.mjs` | Driven end to end with fixture API replies (run `20261228-232901`, source `40bf860` plus uncommitted changes) |
-| [FFT scenes](./fft-scenes.md): save the page as a scene, load it, see it in the Library | `journeys/fft-scenes.mjs` | Driven end to end (run `20261216-045857`, source `b91e258`, clean tree) |
+| [Scenes](./fft-scenes.md): save, update, and revert a scene, its layers, and its mood, on two phones | `journeys/fft-scenes.mjs`, with `bin/rgbm-fft-standin` | Driven end to end with a stand-in FFT |
 | [FFT layer editor](./fft-layer-editor.md): add, edit, reorder, hide, remove, discard; save and add saved layers | `journeys/fft-clock-layer.mjs` (add, edit, move, save scene) | Those steps driven for a `clock` layer (run `20261229-052844`); the rest not yet driven |
 | Evolvi Music help tips: long help behind a circled i, on Layers, Colors, and Library; other programs keep theirs open ([layer editor](./fft-layer-editor.md)) | `journeys/fft-tips.mjs`, with `bin/rgbm-fft-standin` | Driven end to end with a stand-in FFT |
 | [FFT custom themes](./fft-custom-themes.md): generate, color, save, rename, copy, delete a theme; two devices | `journeys/fft-theme-maker.mjs` | Driven end to end (run `20261230-223920` (15 steps), source `1d18c8b` plus uncommitted changes) |
-| [Color Driver](./fft-color-driver.md): steer a running FFT's color map, match layers, save a color as a theme or all of them as a mood | `journeys/fft-color-driver.mjs` and `journeys/fft-color-music.mjs`, with `bin/rgbm-fft-standin` | Driven end to end with a stand-in FFT (run `20261230-223854-standin`, source `1d18c8b` plus uncommitted changes) |
+| [Colors](./fft-color-driver.md): steer a running FFT's color map, match layers, save a color as a theme or all of them as a mood | `journeys/fft-color-driver.mjs` and `journeys/fft-color-music.mjs`, with `bin/rgbm-fft-standin` | Driven end to end with a stand-in FFT (run `20261230-223854-standin`, source `1d18c8b` plus uncommitted changes) |
 | [Home page](./home.md): now playing, program list, shared matrix settings | none yet | Controls confirmed in a snapshot; not yet driven |
-| [Library](./fft-library.md): browse saved scenes, layers, and themes | none yet | Listing confirmed by the fft-scenes journey; card actions not yet driven |
+| [Library](./fft-library.md): browse saved scenes, layers, and themes | none yet | The page still shows the old stores; its new one comes with M5 of the Library refactor |
 | [Cellular automata editor](./ca-editor.md): draw, save, launch a saved pattern, pause, edit, play | `journeys/ca-editor.mjs` | Driven end to end with faked runtime routes (run `20261216-130445` (12 steps), source `b6642c8` + M4 working tree; rerun `20261216-131806` on `8640b8c` + M5 working tree) |
 | [Cellular automata palettes](./ca-palettes.md): every palette plain and in age mode, custom colors saved, live palette and age-mode changes | `journeys/ca-palettes.mjs` | Driven end to end with faked runtime routes (run `20261216-131754` (17 steps), source `8640b8c` + M5 working tree) |
 | [Cellular automata automata](./ca-automata.md): Brian's Brain and cyclic fields, palettes, multi-state drawing, paused multi-state frame | `journeys/ca-automata.mjs` | Driven end to end with faked runtime routes (run `20261216-182850` (15 steps), source `e906df9` + M6 working tree); `ca-editor` (12) and `ca-palettes` (18) rerun on the same tree (`20261216-182855`, `20261216-182901`) |

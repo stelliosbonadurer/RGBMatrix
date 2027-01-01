@@ -196,5 +196,5 @@ only ([validation tiers](development.md#validation-tiers)).
 
 The page JavaScript's pure rules (`js/model.js`, `js/programs/*.js`) have Node tests;
 its DOM code (`program.js`, `fft_editor.js`, `fft_graph.js`,
-`fft_preset_controls.js`, `fft_bluetooth_controls.js`, `file_editor.js`, `home.js`) has none and is checked only in a browser against the Pi
+`scene_controls.js`, `saved_item.js`, `library_client.js`, `color_driver.js`, `color_moods.js`, `fft_bluetooth_controls.js`, `file_editor.js`, `home.js`) has none and is checked only in a browser against the Pi
 (web-control-refactor D-067).

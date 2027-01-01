@@ -930,6 +930,7 @@ details.panel[open] > summary { margin-bottom: 12px; }
 .theme-swatch:not([hidden]) + .layer-summary { padding-left: 6px; }
 .layer-row.hidden-layer .layer-line-secondary > .theme-swatch { opacity: .45; }
 .layer-summary-line { display: block; overflow: hidden; text-overflow: ellipsis; }
+.layer-summary-line.saved-state { overflow-wrap: anywhere; white-space: normal; } /* its name counts */
 
 .layer-body { padding: 0 12px 12px; border-top: 1px solid var(--line); }
 .layer-body > .fields:first-child { padding-top: 6px; }
@@ -964,63 +965,68 @@ details.panel[open] > summary { margin-bottom: 12px; }
 .point-row.selected { background: rgb(255 148 77 / 12%); outline: 1px solid rgb(255 148 77 / 45%); }
 .field-warning { color: var(--orange); font-size: 13px; font-weight: 600; }
 
-/* ---- Scenes and saved layers (M5 slice 3, D-063, D-070–D-072) ---------------------------- */
+/* ---- What is saved, and its state (docs/plans/library-refactor/design.md) ------------------ */
 
-.preset-panel { display: grid; gap: 8px; }
-.preset-panel .section-head { margin-bottom: 0; }
-.preset-panel .note { margin-top: 0; }
-/* One line, so ⋯ stays at the right end and its menu opens on screen. */
-.preset-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.preset-row > .button, .preset-row > .preset-menu { flex: none; }
-.preset-row select {
-  flex: 1 1 auto;
-  min-width: 0;
+.scene-box { display: grid; gap: 6px; }
+.scene-box .section-head { margin-bottom: 0; align-items: center; }
+.scene-name { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.scene-about { overflow-wrap: anywhere; }
+.scene-other { align-self: center; padding: 7px 4px; font-size: 14px; }
+.scene-box .note { margin-top: 0; }
+.saved-state[data-state="linked"] { border-color: rgb(77 231 255 / 50%); color: var(--cyan); }
+.saved-state[data-state="edited"] { border-color: rgb(255 148 77 / 50%); color: var(--orange); }
+.saved-item { display: grid; gap: 6px; min-width: 0; }
+.saved-item-buttons { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.saved-item-buttons .button { max-width: 100%; min-width: 0; }
+.button-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer-body > .saved-item { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+#mood-buttons { margin-top: 14px; }
+
+.ask {
+  width: min(26rem, calc(100vw - 2 * var(--gutter)));
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text);
+}
+.ask::backdrop { background: rgb(0 0 0 / 60%); }
+.ask form { display: grid; gap: 10px; }
+.ask h2 { font-size: 18px; overflow-wrap: anywhere; }
+.ask input {
+  width: 100%;
   min-height: 44px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-small);
   background: var(--bg);
-  font-size: 16px;
+  font-size: 16px; /* 16px stops iOS from zooming into the field */
 }
-.preset-row select:disabled { opacity: .55; }
-.preset-description { white-space: pre-line; overflow-wrap: anywhere; }
-.preset-actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.preset-actions .button { max-width: 100%; min-width: 0; }
-.button-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-list { max-height: 30vh; margin: 0; padding-left: 20px; overflow: auto; overflow-wrap: anywhere; }
 
-.preset-menu { position: relative; flex: none; }
-.preset-menu > summary { display: grid; place-items: center; font-size: 20px; list-style: none; }
-.preset-menu > summary::-webkit-details-marker { display: none; }
-.menu-popup {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 5;
-  display: grid;
-  width: max-content;
-  min-width: 13rem;
-  max-width: calc(100vw - 2 * var(--gutter));
-  padding: 4px;
+.toast {
+  position: fixed;
+  right: var(--gutter);
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: var(--gutter);
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 10px 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-small);
   background: var(--surface-raised);
   box-shadow: 0 10px 28px rgb(0 0 0 / 55%);
+  font-size: 14px;
 }
-.menu-item {
-  min-height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-.menu-item.danger-text { color: var(--danger); }
-.menu-item:hover:not(:disabled) { background: var(--surface); }
-.menu-item:disabled { opacity: .45; cursor: not-allowed; }
+.toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+body.has-action-bar .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
 
-.preset-form, .copy-panel {
+/* A form for a name and a category, on the Library page. */
+.preset-form {
   display: grid;
   gap: 2px;
   min-width: 0;
@@ -1029,8 +1035,6 @@ details.panel[open] > summary { margin-bottom: 12px; }
   border-radius: var(--radius-small);
   background: var(--bg);
 }
-.copy-panel { gap: 8px; }
-.preset-form-fields { display: grid; gap: 2px; min-width: 0; }
 .preset-form-title { font-weight: 650; }
 .preset-form .field:first-of-type { border-top: 0; }
 .preset-form textarea {
@@ -1049,29 +1053,6 @@ details.panel[open] > summary { margin-bottom: 12px; }
 .preset-form input:disabled, .preset-form textarea:disabled, .preset-form select:disabled { opacity: .55; }
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 12px; padding-top: 6px; }
 
-.copy-area { display: grid; gap: 8px; min-width: 0; }
-.copy-area:has(> .copy-panel[hidden]):has(> .note[hidden]) { display: none; }
-.copy-item { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 0; border-top: 1px solid var(--line); }
-.copy-item:first-child { border-top: 0; }
-.copy-name { display: grid; flex: 1; min-width: 0; }
-.copy-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.copy-name > span { color: var(--muted); font-size: 13px; }
-
-.layer-saver { display: grid; justify-items: start; gap: 8px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
-.layer-saver .preset-form-slot { justify-self: stretch; }
-.layer-saver .preset-form-slot:empty { display: none; }
-
-/* Categorized scenes and saved layers (fft-authoring-workflow D-032–D-034). The
-   picker reuses the Theme picker's button, panel, and disclosures. */
-.preset-row > .preset-picker-button { flex: 1 1 auto; width: auto; min-width: 0; padding-left: 12px; }
-.preset-picker-button:disabled { opacity: .55; }
-.preset-picker-panel { margin-top: 0; }
-.preset-builtin { padding: 8px 0; }
-.preset-choice .theme-choice-help { white-space: normal; overflow-wrap: anywhere; }
-.copy-panel > .preset-form-title { margin: 0; font-size: inherit; }
-.copy-panel > .preset-form-slot:empty { display: none; }
-.layer-preset-item { padding: 4px 0; }
-.layer-preset-item:first-child { border-top: 0; }
 
 /* ---- Bluetooth phones in the analyzer row (M5 slice 4, D-065) ------------- */
 
@@ -1425,6 +1406,10 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .wheel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 48px; margin-top: 10px; }
 .wheel-head p { margin: 0; font-weight: 650; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .wheel-head button { flex: none; }
+.wheel-title { flex: 1; min-width: 0; }
+.wheel-head .mood-line { display: flex; align-items: center; gap: 8px; -webkit-line-clamp: none; }
+.mood-line b { min-width: 0; overflow: hidden; font-size: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.mood-line:not([hidden]) + #now { color: var(--muted); font-size: 13px; font-weight: 400; -webkit-line-clamp: 1; }
 .wheel-box.idle { opacity: .3; }
 .wheel-box.idle canvas { pointer-events: none; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 8px; padding: 0; list-style: none; font-size: 14px; }

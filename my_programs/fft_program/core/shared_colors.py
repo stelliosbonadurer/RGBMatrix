@@ -179,6 +179,7 @@ def shared_colors_descriptor() -> dict[str, object]:
         "part_themes": list(PART_NAMES),
         # Not fields: the Color Driver page has controls of its own for them.
         "placed": {name: default_shared_colors()[name] for name in _PLACED},
+        "look": list(LOOK_NAMES),  # what each of the music's moods consists of
         "max_music_moods": MAX_MUSIC_MOODS,
         "fields": [
             {"name": "source", "label": "Colors from", "type": "choice", "choices": list(SOURCES),

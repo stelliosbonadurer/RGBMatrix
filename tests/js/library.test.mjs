@@ -51,3 +51,20 @@ test('folders are by name, and what is in none comes last', () => {
     [['bars', ['c']], ['Warm', ['a', 'b']], ['', ['x']]]);
   assert.deepEqual(rules.byFolder([]), []);
 });
+
+test('names are one of a kind, and the next free one is offered', () => {
+  const one = {...library, layers: ['Bass', 'Bass 2', 'Rain'].map(name => ({id: name, name}))};
+  assert.match(rules.nameTrouble(one, 'layers', ' bass '), /already a layer Bass/);
+  assert.match(rules.nameTrouble(one, 'layers', ' '), /Give it a name/);
+  assert.match(rules.nameTrouble(one, 'layers', 'x'.repeat(65)), /at most 64/);
+  assert.equal(rules.nameTrouble(one, 'moods', 'Bass'), '');
+  assert.equal(rules.freeName(one, 'layers', 'Bass'), 'Bass 3');
+  assert.equal(rules.freeName(one, 'layers', 'bass 2'), 'bass 3');
+  assert.equal(rules.freeName(one, 'layers', 'Drums'), 'Drums');
+  assert.equal(rules.freeName(one, 'moods', 'Bass'), 'Bass');
+});
+
+test('a state says what it follows', () => {
+  const text = (from, own) => rules.stateText(library, 'layers', {from, own});
+  assert.deepEqual([text('l1', null), text('l1', edited), text(null, edited)], ['Linked · Bass', 'Edited · Bass', 'Only in this scene']);
+});

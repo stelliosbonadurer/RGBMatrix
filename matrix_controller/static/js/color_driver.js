@@ -14,7 +14,7 @@ import {createMusic} from './color_music.js';
 import * as map from './programs/color_map.js';
 import {descriptorFor, isShown, lockedNames, settingParameter} from './programs/fft.js';
 import {colorsDescriptor, layerThemes, partName, partThemes, plainChoices, plainMetadata, reconcileColors, takesPart} from './programs/fft_colors.js';
-import {alike, bare} from './programs/fft_moods.js';
+import {alike} from './programs/fft_moods.js';
 import {QUESTION, needsSong} from './programs/fft_song.js';
 import * as fftThemes from './programs/fft_themes.js';
 import * as maker from './theme_maker.js';
@@ -489,42 +489,45 @@ const music = createMusic({change: setShared, freeze: on => steer({do: 'freeze',
 // ---- Moods --------------------------------------------------------------------------------
 
 const moods = createMoods({
-  now: () => (themed() ? shared() : {...shared(), ...look()}),
-  entries: () => shared().music_moods, // the ones that big moments go to
-  lookNames: () => Object.keys(report.look),
-  most: () => snapshot.structure.capabilities.colors.max_music_moods,
+  structure: () => snapshot?.structure ?? null,
+  run: () => snapshot?.run_id ?? null,
+  // As someone picked them: where the music took them from there is no edit.
+  colors: () => (themed() ? shared() : {...shared(), ...(draft || report.picked)}),
+  moved: () => !themed() && !draft && !alike(report.look, report.picked),
+  async hold() {
+    if (!themed() && !draft && !alike(report.look, report.picked)) await steer({do: 'go', look: report.look, seconds: 0, way: 'cut'});
+  },
   change: setShared,
-  run: () => snapshot.run_id,
-  fit: colors => reconcileColors(colors, snapshot.structure).colors,
   stopsOf: name => plainMetadata(snapshot.structure).find(theme => theme.name === name)?.badge || [],
   nameOf: name => nameOf({name}),
   load: loadMood,
   say,
   busy: () => busy,
+  drawn: refresh,
 });
 
 // Its colors become the start colors. On the wheel they go there first, with the time and way
 // that are set: a structure whose colors are where a move already goes lets it run on.
-async function loadMood({name, colors: saved}) {
-  const {colors: fitted, unavailable} = reconcileColors(saved, snapshot.structure);
-  const colors = bare(fitted); // big moments go on to the same ones
+// Returns what there is to say about them, or null when they weren't taken.
+async function loadMood(saved, missing) {
+  const {colors, unavailable} = reconcileColors(saved, snapshot.structure);
   const target = Object.fromEntries(Object.keys(report.look).map(key => [key, colors[key]]));
   const fromMap = colors.source === 'map';
   clearTimeout(waitTimer);
   waiting = null;
   forget();
-  if (report.frozen && !await steer({do: 'freeze', on: false})) return;
-  if (fromMap && !themed() && !await steer({do: 'go', look: target, ...timing()})) return;
+  if (report.frozen && !await steer({do: 'freeze', on: false})) return null;
+  if (fromMap && !themed() && !await steer({do: 'go', look: target, ...timing()})) return null;
   const before = songLayers();
-  if (!await send({colors})) return;
+  if (!await send({colors})) return null;
   // From a theme, the wheel may still be where it was steered before.
-  if (fromMap && !alike(report.look, target) && !await steer({do: 'go', look: target, seconds: 0, way: 'cut'})) return;
+  if (fromMap && !alike(report.look, target) && !await steer({do: 'go', look: target, seconds: 0, way: 'cut'})) return null;
   const {structure} = snapshot;
-  say([`Started from ${name}.`,
-    ...unavailable.map(({label, from, to}) => `${label}: ${nameOf({name: from})} isn't there now${to ? `, so it is ${nameOf({name: to})}` : ''}.`),
-    structure.layers.some(layer => layer.visible && takesPart(layer, structure)) ? '' : 'No layer shows the Mood Colors yet: give one a theme from Mood Colors, under Quick Change.',
-  ].filter(Boolean).join(' '));
   await askForSong(before);
+  return [
+    ...[...missing, ...unavailable].map(({label, from, to}) => `${label}: ${nameOf({name: from})} isn't there now${to ? `, so it is ${nameOf({name: to})}` : ''}.`),
+    structure.layers.some(layer => layer.visible && takesPart(layer, structure)) ? '' : 'No layer shows the Mood Colors yet: give one a theme from Mood Colors, under Quick Change.',
+  ].filter(Boolean).join(' ');
 }
 
 // ---- Drawing the page ------------------------------------------------------------------
@@ -536,6 +539,7 @@ function refresh() {
   $('driver').hidden = $('music').hidden = $('moods').hidden = $('match').hidden = !snapshot;
   if (!snapshot) $('freeze').hidden = true;
   maker.drawUse();
+  $('mood-line').hidden = true; // moods.draw() shows it
   if (steers()) {
     $('live-row').hidden = !on;
     wheel.setUsable(on);
@@ -573,7 +577,7 @@ function refresh() {
   for (const button of all('[data-shuffle], #home, #freeze')) button.disabled = busy;
   drawLines();
   drawLayers();
-  moods.draw();
+  if (steers()) moods.draw();
   drawMarks();
   if (on && steers()) explain();
 }
@@ -723,6 +727,7 @@ async function restartWith(theme) {
       const next = await api.runtime().catch(() => null);
       if (String(next?.run_id) === String(run)) {
         const colors = await api.runtimeColors();
+        await moods.carry(snapshot.run_id, run).catch(() => {}); // then it's from nothing saved
         snapshot = next;
         took(colors);
         $('saved-color').hidden = true; // it says that a launch is needed
@@ -1006,8 +1011,8 @@ $('home').addEventListener('click', () => {
 async function start() {
   const linked = window.location.hash.slice(1); // a theme's name, or `themes`
   setMode(linked ? 'theme' : 'display', linked);
-  moods.read();
-  await load();
+  await Promise.all([moods.read(), load()]);
+  moods.follow();
   if (!linked && !snapshot) setMode('theme'); // nothing runs to be steered
   // More often while the music moves the colors, for the meters and the lines.
   let ticks = 0;

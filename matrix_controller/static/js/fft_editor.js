@@ -1,5 +1,5 @@
-// The Evolvi Music page's draft (web-control-refactor M5 slices 1–4): the presets
-// (fft_preset_controls.js), the analyzer row with the Bluetooth phones
+// The Evolvi Music page's draft (web-control-refactor M5 slices 1–4): the scene
+// box (scene_controls.js), the analyzer row with the Bluetooth phones
 // (fft_bluetooth_controls.js, D-065), the output selector, and the layer list
 // with each layer's settings and graph (D-058–D-060). program.js keeps the
 // shell (status line, Launch/Terminate, the bottom bar) and asks this editor for
@@ -14,7 +14,6 @@ import {createLayerGraph} from './fft_graph.js';
 import {createNoiseFloor} from './fft_noise_floor.js';
 import {createNotePicker} from './fft_note_picker.js';
 import {createRangePicker} from './fft_range_picker.js';
-import {createPresetControls} from './fft_preset_controls.js';
 import {createQuickChange} from './fft_quick_change.js';
 import {createSongControls} from './fft_song_controls.js';
 import {badgeTile, createThemeList, createThemePicker} from './fft_theme_picker.js';
@@ -29,7 +28,8 @@ import * as presetRules from './programs/fft_presets.js';
 import * as roomRules from './programs/fft_room.js';
 import * as songRules from './programs/fft_song.js';
 import * as fftThemes from './programs/fft_themes.js';
-import {createField, foldLongHelp, foldTip, h, withTip} from './ui.js';
+import {createSceneControls} from './scene_controls.js';
+import {createField, dismissToast, foldLongHelp, foldTip, h, withTip} from './ui.js';
 
 export const id = fft.id;
 
@@ -64,6 +64,8 @@ const SNAPSHOT_POLL_MS = 300;
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+
+const SAVED_LAYER = 'saved:'; // and its ID, among the types that can be added
 
 let editorCounter = 0;
 
@@ -120,7 +122,6 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   let contextKey = ''; // the bin context the page last drew
   let refreshFrame = 0;
   let songMayAsk = false; // the next redraw follows an edit, not a load
-  let submitCount = 0; // so a preset reply that outlived a submit is dropped
 
   // ---- Analyzer row (D-065) -------------------------------------------------
 
@@ -291,12 +292,12 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     colorsRow.hidden = !sharedColors;
   }
 
-  // A relaunch goes on with the colors where they were steered, as an update does.
+  // A relaunch goes on with the colors as they were steered, as an update does.
   async function takeSteeredColors({colors}) {
     if (!snapshot || colors?.source !== 'map') return;
     const report = await api.runtimeColors().catch(() => null);
     if (String(report?.run_id) !== String(snapshot?.run_id)) return;
-    setColors(colorRules.withSteered(colors, baseline.colors, report));
+    setColors(colorRules.withPicked(colors, baseline.colors, report));
   }
 
   function refreshColors(draft) {
@@ -322,8 +323,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     await readSteered();
     refresh();
   }
-  const withSteered = colors => colorRules.withSteered(colors, baseline.colors,
-    String(steered?.run_id) === String(snapshot?.run_id) ? steered : null);
+  const reportNow = () => (String(steered?.run_id) === String(snapshot?.run_id) ? steered : null);
+  const withSteered = colors => colorRules.withSteered(colors, baseline.colors, reportNow());
 
   function badgeOf(name) {
     const type = fft.layerTypes(info).find(item => fftThemes.themeMetadata(info, item.layer_type));
@@ -360,26 +361,28 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     noThemes.hidden = items.length > 0;
   }
 
-  // ---- Scenes and saved layers (D-063, D-070) ---------------------------------------------
+  // ---- The scene, and what its layers are from -------------------------------------------------
 
-  const presetControls = createPresetControls({
+  const scene = createSceneControls({
     info: () => info,
     catalog: () => catalog,
     themeLabel,
-    replacedCount: () => fft.draftChanges(baseline, readDraft()).content,
-    busy: () => busy,
-    submits: () => submitCount,
-    // A scene keeps the colors where they were steered.
-    readSteered,
-    withSteered,
+    draft: readDraft,
+    running: () => ({runId: liveStructure && snapshot ? snapshot.run_id : null, layers: baseline.layers}),
+    // A scene has the colors that someone picked, where that was on the wheel; not where the music took them.
+    readColors: readSteered,
+    colors: draft => colorRules.withPicked(draft.colors, baseline.colors, reportNow()),
+    unlocked: uid => stash[uid],
+    keep: keepDraft,
     replaceDraft,
+    replaceLayer,
     addLayer: insertLayer,
-    refresh: () => refresh(),
+    refresh: () => { if (loaded) refresh(); },
   });
 
   // ---- Layer list (D-052, D-054–D-057) ------------------------------------------
 
-  const typeSelect = h('select', {'aria-label': 'Layer type'});
+  const typeSelect = h('select', {'aria-label': 'Layer type, or a saved layer'});
   const addButton = h('button', {type: 'button', className: 'button secondary small', onClick: addLayer}, '+ Add layer');
   const layerCount = h('span', {className: 'meta'});
   const listError = h('p', {className: 'field-error', role: 'alert', hidden: true});
@@ -390,14 +393,13 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     h('div', {className: 'section-head'},
       h('h2', {className: 'section-title', id: `fft-layers-${number}`}, 'Layers'),
       h('span', {className: 'section-hint'}, 'the top layer draws over the ones below')),
-    h('div', {className: 'layer-add'}, typeSelect, addButton, presetControls.copyButton,
+    h('div', {className: 'layer-add'}, typeSelect, addButton,
       h('span', {className: 'spacer'}), layerCount),
-    presetControls.copyArea,
     listError,
     list,
     emptyNote);
 
-  const element = h('div', {className: 'fft-editor'}, presetControls.line, analyzerRow, noise.element, outputPanel, colorsRow, layersPanel);
+  const element = h('div', {className: 'fft-editor'}, scene.element, analyzerRow, noise.element, outputPanel, colorsRow, layersPanel);
 
   // ---- Reading the draft --------------------------------------------------------
 
@@ -887,8 +889,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       body.append(disclosure);
     }
     const graph = attachGraph(fields, pointLists, uid);
-    const saver = presetControls.layerSaver(uid); // D-070
-    body.append(saver.element);
+    const saved = scene.layerControls(uid);
+    body.append(saved.element);
 
     const element = h('li', {className: 'layer-row', 'data-uid': uid},
       h('div', {className: 'layer-line'}, handle, title, unsent, visibleInput, chevron),
@@ -898,7 +900,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const row = {
       uid, layer_type: layer.layer_type, analyzer_id: layer.analyzer_id, descriptor, extraSettings,
       element, handle, title, unsent, visibleInput, chevron, swatch, summary, up, down, remove, body, layerError,
-      nameField, fields, pointLists, partElements, sections, graph, saver, calibrator, roomNote, roomFit: null, shapes, shifts, shifted: null, graphGood: null,
+      nameField, fields, pointLists, partElements, sections, graph, saved, calibrator, roomNote, roomFit: null, shapes, shifts, shifted: null, graphGood: null,
       memoryName: String(layer.layer_id ?? '').trim(),
       // The scale at the last refresh: what a scale switch converts from (D-014).
       scaleShown: layer.settings?.[fftLayout.GRAPH_FIELDS.scale],
@@ -1382,7 +1384,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     rows.get(uid).graph?.destroy();
     rows.delete(uid);
     delete stash[uid];
-    presetControls.dropSource(uid);
+    scene.drop(uid);
     if (openUid === uid) openUid = null;
     rememberLayerSections();
     edited();
@@ -1403,8 +1405,25 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     return uid;
   }
 
+  // Another layer in a row's place: a saved one's values, with the row's handle.
+  function replaceLayer(uid, layer, replaced = {}) {
+    if (Object.keys(replaced).length) stash[uid] = replaced;
+    else delete stash[uid];
+    rows.get(uid).graph?.destroy();
+    rows.get(uid).element.remove();
+    createRow({...layer, uid});
+    placeRows();
+    setOpen(openUid);
+    edited();
+  }
+
   function addLayer() {
     const layerType = typeSelect.value;
+    if (layerType.startsWith(SAVED_LAYER)) {
+      scene.add(layerType.slice(SAVED_LAYER.length));
+      typeSelect.value = fft.layerTypes(info)[0].layer_type;
+      return;
+    }
     const descriptor = descriptorOf(layerType);
     if (!descriptor || order.length >= fft.maxLayers(info)) return;
     const names = readDraft().layers.map(layer => layer.layer_id);
@@ -1489,11 +1508,25 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   // ---- Loading -----------------------------------------------------------------------
 
   function writeChoices() {
-    const types = fft.layerTypes(info).map(item => item.layer_type);
-    typeSelect.replaceChildren(...types.map(type => h('option', {value: type}, type)));
+    writeTypes();
     const backends = fft.outputBackends(info);
     outputSelect.replaceChildren(...backends.map(name => h('option', {value: name}, name)));
     outputPanel.hidden = backends.length < 2;
+  }
+
+  // What + Add layer makes: a new one of a type, or one of the saved ones.
+  let typesShown = '';
+  function writeTypes() {
+    const types = fft.layerTypes(info).map(item => item.layer_type);
+    const folders = scene.saved();
+    const key = JSON.stringify([types, folders.map(({folder, items}) => [folder, items.map(({id: saved, name}) => [saved, name])])]);
+    if (key === typesShown) return;
+    typesShown = key;
+    const {value} = typeSelect;
+    typeSelect.replaceChildren(...types.map(type => h('option', {value: type}, type)),
+      ...folders.map(({folder, items}) => h('optgroup', {label: folder ? `Saved · ${folder}` : 'Saved layers'},
+        ...items.map(({id: saved, name}) => h('option', {value: `${SAVED_LAYER}${saved}`}, name)))));
+    if (value && [...typeSelect.options].some(option => option.value === value)) typeSelect.value = value;
   }
 
   // Replaces the draft with the baseline (a load, a reply, or Discard). The open
@@ -1507,21 +1540,42 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     serverError = null;
     writeChoices();
     setColors(baseline.colors);
+    scene.discard();
     buildRows(baseline.layers.map(layer => ({...layer, settings: JSON.parse(JSON.stringify(layer.settings))})));
     setOpen(openIndex >= 0 && openIndex < order.length ? order[openIndex] : null);
     refresh();
   }
 
-  // Load (D-063): a scene's output and layers replace the draft; the analyzer
+  // Puts the draft back to how it is now, for an Undo.
+  function keepDraft() {
+    const {layers, backend: wasBackend, colors} = readDraft();
+    const wasStash = structuredClone(stash);
+    const wasOpen = openUid;
+    return () => {
+      backend = wasBackend;
+      stash = wasStash;
+      lockNote = '';
+      serverError = null;
+      setColors(colors);
+      buildRows(layers);
+      setOpen(rows.has(wasOpen) ? wasOpen : null);
+      refresh();
+    };
+  }
+
+  // A scene's (D-063) output and layers replace the draft; the analyzer
   // settings stay as they are (fft-analysis-window D-004). The baseline stays what
-  // runs (or the catalog), so they count as unsent changes.
+  // runs (or the catalog), so what differs counts as unsent changes. Returns the layers' handles.
   function replaceDraft(result) {
     backend = result.backend;
     stash = {};
     lockNote = '';
     serverError = null;
+    const taken = new Set();
     const layers = result.layers.map((layer, index) => {
-      const uid = nextUid();
+      const ran = baseline.layers.find(one => one.layer_id === layer.layer_id && one.layer_type === layer.layer_type && !taken.has(one.uid));
+      const uid = ran?.uid ?? nextUid();
+      taken.add(uid);
       if (Object.keys(result.replaced?.[index] || {}).length) stash[uid] = result.replaced[index];
       return {...layer, uid};
     });
@@ -1530,6 +1584,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     setOpen(null);
     songMayAsk = true;
     refresh();
+    return layers.map(({uid}) => uid);
   }
 
   // The snapshot and the catalog go through the same reconcile as a preset
@@ -1563,14 +1618,13 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     };
   }
 
-  // `sent`: the draft layers this page just sent, when `reply` answers them. New rows
-  // keep their saved-layer sources only then (quick-items D-005).
-  function adopt(reply, {reloadDraft, sent = null}) {
+  // `links`: what the scene that this page just sent is from, when `reply` answers it.
+  function adopt(reply, {reloadDraft, links = null}) {
     snapshot = {run_id: reply.run_id, revision: reply.revision};
     liveStructure = reply.structure;
     setBaselineFrom(reply.structure, true);
+    scene.adopt(links);
     if (reloadDraft) {
-      presetControls.carrySources(sent, baseline.layers);
       loadDraft();
     } else {
       refresh();
@@ -1608,7 +1662,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           JSON.stringify(fft.analyzerValues(draft, specs)) === lateLaunch.analyzer) {
         // Nothing was edited since the launch, the analyzer settings included
         // (fft-analysis-window review finding 1): finish it as submit would have.
-        const {text, tone} = finishLaunch(reply, lateLaunch.sent, 'launch');
+        const {text, tone} = finishLaunch(reply, lateLaunch.sent, 'launch', lateLaunch.links);
         onMessage(text, tone);
       } else if (lateLaunch?.runId === expectedRun && reply.structure?.launch_error) {
         // Edited since the launch: keep the edits, but still say the Pi refused it.
@@ -1633,7 +1687,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
   // After a launch's snapshot arrives: reload the draft, or keep it and mark the
   // field when the Pi refused the structure and runs the default layer (D-062).
-  function finishLaunch(reply, sent, kind) {
+  function finishLaunch(reply, sent, kind, links) {
     const launchError = reply.structure?.launch_error;
     if (launchError) {
       adopt(reply, {reloadDraft: false});
@@ -1642,7 +1696,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       requestReveal();
       return {text: `Launched with the default layer: ${launchError.message}`, tone: 'error', placed};
     }
-    adopt(reply, {reloadDraft: true, sent});
+    adopt(reply, {reloadDraft: true, links});
     const started = kind === 'update'
       ? `Sent. ${program.name} restarted with your changes.`
       : `${program.name} is running on the matrix.`;
@@ -1745,6 +1799,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     }
     serverError = null;
     songMayAsk = true;
+    dismissToast(); // an Undo would take this back too
     refresh();
   }
 
@@ -1982,6 +2037,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     song.noticeLayers(draft.layers.filter(layer => songRules.needsSong(layer, info, draft.colors)).map(layer => layer.uid),
       {edited: songMayAsk});
     songMayAsk = false;
+    scene.compare(draft);
+    writeTypes();
     refreshAnalyzer();
     noise.refresh();
     refreshPartBadges(draft);
@@ -2030,7 +2087,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       if (theme) row.swatch.style.background = fftThemes.gradientCss(badgeOf(theme));
       else if (factions) row.swatch.style.background = noteRules.factionsCss(factions.slice(0, Math.max(1, layer.settings.factions)));
       row.summary.replaceChildren(...fft.layerSummary(layer, themeLabel)
-        .map(line => h('span', {className: 'layer-summary-line'}, line)));
+        .map(line => h('span', {className: 'layer-summary-line'}, line)), row.saved.line);
       const rowChanges = changes.rows[layer.uid];
       row.unsent.hidden = !rowChanges;
       row.unsent.textContent = rowChanges === 'new' ? 'new' : `${rowChanges}`;
@@ -2129,10 +2186,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         row.calibrator.note.classList.toggle('field-error', mine?.state === 'error');
         row.calibrator.note.classList.toggle('field-warning', mine?.state === 'warning');
       }
-      row.saver.refresh({valid: Object.keys(errors).length === 0 && !rowMessage, draft});
+      row.saved.refresh({busy, valid: Object.keys(errors).length === 0 && !rowMessage});
     });
     updateMeter(draft);
-    presetControls.refresh(draft);
+    scene.draw({busy, valid: [...draft.errors.values()].every(errors => !Object.keys(errors).length)});
     onChange();
   }
 
@@ -2143,7 +2200,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
     async load(status) {
       lastStatus = status;
-      const listing = presetControls.load(); // the preset list, alongside the catalog; never throws
+      const library = scene.read(); // never throws
       song.load();
       const room = noise.load();
       bluetooth.load(); // once on page open (D-065); redraws the analyzer row when it answers
@@ -2157,6 +2214,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         layers: [],
       };
       setBaselineFrom(catalog.structure, false);
+      await library;
       if (running) {
         expectedRun = String(status.run_id);
         if (mayHaveSnapshot(status)) {
@@ -2168,12 +2226,12 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           }
         }
       }
+      scene.adopt();
       loadDraft();
       loaded = true;
       loadSteered();
+      scene.follow();
       onChange();
-      // The list doesn't hold up the page; it redraws the preset line when it comes.
-      listing.then(() => refresh());
     },
 
     // Each /status poll. Loads the snapshot of the run this page expects once it
@@ -2260,6 +2318,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       if (calibration?.state === 'running') {
         stopCalibration('Calibration cancelled.');
       }
+      dismissToast();
       loadDraft();
     },
 
@@ -2267,10 +2326,11 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     // is also shown on its field. Throws only when /run itself fails, which
     // program.js reports as a failed launch.
     async submit(kind, status, {relaunch = false} = {}) {
-      submitCount += 1;
+      dismissToast();
       if (relaunch) await takeSteeredColors(readDraft());
       const draft = readDraft();
       const sent = draft.layers;
+      const links = scene.ofDraft();
       const document = fft.structureDocument(draft.backend, draft.layers, draft.colors);
       serverError = null;
       if (kind === 'update' && !relaunch) {
@@ -2288,7 +2348,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           requestReveal();
           return {text: `Nothing was sent: ${error.message}`, tone: 'error', placed};
         }
-        adopt(reply, {reloadDraft: true, sent});
+        adopt(reply, {reloadDraft: true, links});
         return {text: 'Sent. The panel shows your layers.'};
       }
 
@@ -2314,14 +2374,14 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       }
       if (!waited.reply) {
         // The next status poll that sees it connected finishes the launch.
-        lateLaunch = {runId: expectedRun, document: JSON.stringify(document), analyzer: JSON.stringify(launchValues), sent};
+        lateLaunch = {runId: expectedRun, document: JSON.stringify(document), analyzer: JSON.stringify(launchValues), sent, links};
         refresh();
         return {
           text: `${program.name} is starting, but its layer control hasn't connected yet. The layers load when it does.`,
           tone: 'error',
         };
       }
-      return finishLaunch(waited.reply, sent, kind);
+      return finishLaunch(waited.reply, sent, kind, links);
     },
   };
 }

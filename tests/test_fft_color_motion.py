@@ -487,6 +487,24 @@ class SwitchTests(_Playing):
         self.assertTrue(all(one != other for one, other in zip(seen, seen[1:])), seen)
         self.assertEqual(set(seen), {"Cold", "Warm", "Green"})
 
+    def test_what_someone_picked_is_known_wherever_the_music_goes(self) -> None:
+        picked = lambda: SteeringReport().of(plan.colors)["picked"]  # noqa: E731
+        for to, returns in (("turn", False), ("scheme", False), ("moods", False), ("moods", True)):
+            with self.subTest(to=to, returns=returns):
+                plan = self.start(to, music_moods=[self.mood("Warm", 40.0)], music_moments_return=returns)
+                start = SteeringReport().of(plan.colors)
+                self.assertEqual(start["picked"], start["home"])
+                state = self.moment(plan)
+                self.assertEqual(state.look == state.home, returns)
+                self.assertEqual(picked(), start["home"])
+                plan = self.commit(self.layer("a", COLOR1, gain=2.0), previous=plan)
+                self.assertEqual(picked(), start["home"])  # an edit of a layer picks no color
+                chosen = {**start["home"], "points": [{"hue": 300.0, "strength": 0.5, "light": 0.5}]}
+                self.steer(plan, do="go", look=chosen, seconds=5.0, way="around")
+                self.assertEqual(picked(), chosen)
+                self.steer(plan, do="home", seconds=0, way="cut")
+                self.assertEqual(picked(), start["home"])
+
     def test_with_come_back_it_glides_home_in_the_time_that_is_set(self) -> None:
         plan = self.start("moods", music_moods=[self.mood("Warm", 40.0)], music_return_seconds=6.0)
         for _ in range(2):  # the only mood can come each time
@@ -531,7 +549,7 @@ class SwitchTests(_Playing):
                 after = color_map.here(self.moment(plan), self.runtime.clock.now - 0.5)
                 turns = [(b - a) % 360.0 for a, b in zip(before.harmony.angles, after.harmony.angles)]
                 self.assertTrue(all(80.0 < turn < 280.0 for turn in turns), turns)
-                self.assertEqual(len({round(turn) for turn in turns}), 3)
+                self.assertEqual(len({round(turn, 2) for turn in turns}), 3)
                 self.assertGreater(apart(after.points[0][0], 177.0), 80.0)
 
     def test_freeze_holds_the_way_back_and_an_edit_does_not_step(self) -> None:

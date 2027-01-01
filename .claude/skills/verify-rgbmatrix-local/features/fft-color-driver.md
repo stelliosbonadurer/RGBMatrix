@@ -1,4 +1,4 @@
-# Color Driver
+# Colors
 
 `/color-driver` steers the shared colors of a running Evolvi Music: a color wheel with schemes, moved
 at once with small commands (ADR-0016). It needs a running FFT, which the Mac can't start, so
@@ -30,8 +30,8 @@ its journey has its own runner with a stand-in.
 - `driver-drift`, below the wheel: the colors wander round it at a set speed, or jump every few seconds or at random times, with or without music.
 - `driver-beat`: the Beat switch lets the colors move on each beat, the hue or the strength, with Amount and Timing. The tempo and a
   dot that blinks show under it, with ½× and 2× for a wrong guess. Big moments have Wait for the beat.
-- `driver-moods` saves the colors and what the music does as a mood, without the layers. A tap goes there with the set
-  time; Update, Rename, and Delete are under the tapped one.
+- `driver-moods` saves the colors and what the music does as a mood, without the layers. Its name and state are over the wheel, with Update,
+  Save as new, and Revert below the settings ([scenes](./fft-scenes.md)). A tap on a saved one goes there with the set time.
 - `driver-shuffle`: Shuffle, below the wheel, goes to random colors that fit the scheme, Random to any at all; Reset goes
   back to the start colors. They act at once, with the Time and Way under Fine tune.
 - `driver-match` sets each visible bars layer's part.

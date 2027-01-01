@@ -2,10 +2,11 @@
 //
 //   bin/rgbm-browser journey journeys/fft-notes.mjs --name fft-notes
 
+import { saveScene } from "./shared/scenes.mjs";
+
 export default async function ({ page, step, check, api, base, run }) {
   const sceneName = `Notes scene ${run.run_id}`;
   const layers = page.getByRole("region", { name: "Layers" });
-  const scenes = page.getByRole("region", { name: "Scenes" });
   const show = layers.getByRole("combobox", { name: "Bars show", exact: true });
   const frequencyOnly = [
     layers.getByRole("combobox", { name: "Bar aggregation" }), layers.getByText("Weighting points", { exact: true }).first(),
@@ -19,6 +20,7 @@ export default async function ({ page, step, check, api, base, run }) {
     await layers.getByRole("button", { name: "Open current-bars" }).click();
     await layers.locator("summary").filter({ hasText: "Range & weighting" }).last().click();
     check(await show.inputValue() === "log", "default");
+    await layers.getByRole("combobox", { name: "Floor", exact: true }).selectOption("own"); // from the room, these two aren't there
     check((await visible()).every(Boolean), `frequency controls ${await visible()}`);
     return layers;
   });
@@ -32,12 +34,7 @@ export default async function ({ page, step, check, api, base, run }) {
   });
 
   await step("save the scene and read it back", async () => {
-    await scenes.getByRole("button", { name: "Save as new…" }).click();
-    await scenes.getByRole("textbox", { name: "Name" }).fill(sceneName);
-    await scenes.getByRole("button", { name: "Save", exact: true }).click();
-    await scenes.getByRole("status").filter({ hasText: `Saved ${sceneName}` }).waitFor();
-    const entry = (await api("/api/v1/presets")).json.presets.find((p) => p.name === sceneName);
-    const stored = (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json.structure.layers;
+    const stored = (await saveScene({ page, api }, sceneName)).layers;
     const s = stored.find((l) => l.layer_type === "current-bars").settings;
     check(s.frequency_scale === "notes" && s.analysis_method === "shared" && s.weight_points.length > 0, `stored ${JSON.stringify(s)}`);
   });

@@ -85,6 +85,7 @@ class Standin:
                 layers, extra = structure["layers"], {"colors": structure["colors"]}
             self.active = ActiveLayerPlan(runtime.commit(layers, **extra))
             self.run_id += 1
+            self.running = True
             self.parameters = dict(parameters)
             self.revisions = {"themes": revision}
             self.coordinator = StructuralRuntimeCoordinator(
@@ -154,8 +155,14 @@ class Standin:
     def status(self) -> dict:
         program = next(item for item in self.list_visualizations() if item["id"] == "fft")
         launched = {spec["name"]: spec["default"] for spec in program["parameters"] if spec.get("default") is not None}
+        if not self.running:
+            return {"state": "idle", "visualization_id": None, "run_id": None, "parameters": {}, "program_files": {}}
         return {"state": "running", "visualization_id": "fft", "run_id": self.run_id,
                 "parameters": {**launched, **self.parameters}, "program_files": self.revisions}
+
+    def stop(self) -> dict:
+        self.running = False
+        return self.status()
 
     def runtime_snapshot(self, *, run_id=None):
         return self.ask("snapshot", {}, run_id)

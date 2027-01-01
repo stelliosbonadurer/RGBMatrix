@@ -3,11 +3,12 @@
 //
 //   bin/rgbm-browser journey journeys/fft-album-art-layer.mjs --name fft-album-art-layer
 
+import { saveScene } from "./shared/scenes.mjs";
+
 export default async function (ctx) {
   const { page, step, check, api, base, run } = ctx;
   const sceneName = `Album art scene ${run.run_id}`;
   const layers = page.getByRole("region", { name: "Layers" });
-  const scenes = page.getByRole("region", { name: "Scenes" });
 
   await step("add an album-art layer", async () => {
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
@@ -45,12 +46,7 @@ export default async function (ctx) {
   });
 
   await step("save the scene and read it back", async () => {
-    await scenes.getByRole("button", { name: "Save as new…" }).click();
-    await scenes.getByRole("textbox", { name: "Name" }).fill(sceneName);
-    await scenes.getByRole("button", { name: "Save", exact: true }).click();
-    await scenes.getByRole("status").filter({ hasText: `Saved ${sceneName}` }).waitFor();
-    const entry = (await api("/api/v1/presets")).json.presets.find((p) => p.name === sceneName);
-    const stored = (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json.structure.layers;
+    const stored = (await saveScene(ctx, sceneName)).layers;
     check(stored.map((l) => l.layer_type).join() === "album-art,current-bars", `order ${stored.map((l) => l.layer_type)}`);
     const { settings: s } = stored[0];
     check(s.size === "medium" && s.horizontal === "right" && s.show_listening === true && s.new_only === true && s.new_seconds === 20, `stored ${JSON.stringify(s)}`);

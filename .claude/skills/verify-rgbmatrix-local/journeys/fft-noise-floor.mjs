@@ -6,6 +6,8 @@
 //
 //   bin/rgbm-fft-standin journeys/fft-noise-floor.mjs --name fft-noise-floor
 
+import { revertScene, saveScene, sceneBox } from "./shared/scenes.mjs";
+
 export default async function (ctx) {
   const { page, step, check, api, base } = ctx;
   ctx.allowConsole.push(/status of 50[13]/); // what the stand-in hasn't got
@@ -196,11 +198,8 @@ export default async function (ctx) {
   });
 
   await step("a scene loaded in another room gets that room's floors, but for the layer's own", async () => {
-    const scenes = page.getByRole("region", { name: "Scenes" });
-    await scenes.getByRole("button", { name: "Save as new…" }).click();
-    await scenes.getByRole("textbox", { name: "Name" }).fill("Two rooms");
-    await scenes.getByRole("button", { name: "Save", exact: true }).click();
-    await scenes.getByRole("status").filter({ hasText: "Saved Two rooms" }).waitFor();
+    const saved = await saveScene(ctx, "Two rooms");
+    check(saved.layers.every(({ settings }) => ("noise_floor_dbfs" in settings) === (settings.noise_floor_from === "own")), JSON.stringify(saved.layers));
     const here = await floors();
     // The other room is 20 dB louder.
     await page.evaluate(async () => {
@@ -213,18 +212,14 @@ export default async function (ctx) {
     await add("clock");
     for (const name of Object.keys(here)) await layers.getByRole("button", { name: `Remove ${name}`, exact: true }).click();
     await send();
-    await scenes.getByRole("button", { name: /^Scene / }).click();
-    const choice = scenes.getByRole("radio", { name: /Two rooms/ });
-    if (!(await choice.isVisible())) await scenes.locator("summary", { hasText: "Uncategorized" }).click();
-    await choice.check();
-    await scenes.getByRole("button", { name: "Load" }).click();
-    await scenes.getByRole("status").filter({ hasText: "Loaded Two rooms." }).waitFor();
+    await revertScene(ctx, "Two rooms");
     await send();
     const there = await floors();
     for (const [name, floor] of Object.entries(here)) {
       const louder = at(there[name], 0.5) - at(floor, 0.5);
       check(floor.base === -44 ? louder === 0 : Math.abs(louder - 20) <= 3, `${name}: ${louder} dB`);
     }
-    return scenes;
+    await sceneBox(page).getByText("Saved", { exact: true }).waitFor(); // another room is no edit
+    return sceneBox(page);
   });
 }

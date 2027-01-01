@@ -5,12 +5,13 @@
 //
 //   bin/rgbm-fft-standin journeys/fft-music-automata.mjs --name fft-music-automata
 
+import { sceneBox, saveScene } from "./shared/scenes.mjs";
+
 export default async function (ctx) {
   const { page, step, check, api, base, run } = ctx;
   ctx.allowConsole.push(/status of 50[13]/); // what the stand-in hasn't got
   const sceneName = `Factions ${run.run_id}`;
   const layers = page.getByRole("region", { name: "Layers" });
-  const scenes = page.getByRole("region", { name: "Scenes" });
   const key = (name) => layers.locator(".note-key").filter({ has: page.getByText(name, { exact: true }) });
   const factions = () => layers.locator(".note-key").evaluateAll((keys) => keys.map((k) => k.querySelector(".note-faction").textContent).join(""));
   const rangeOf = (faction) => layers.getByRole("group", { name: `Range of faction ${faction}`, exact: true });
@@ -69,17 +70,11 @@ export default async function (ctx) {
   });
 
   await step("save the scene and read it back", async () => {
-    await scenes.getByRole("button", { name: "Save as new…" }).click();
-    await scenes.getByRole("textbox", { name: "Name" }).fill(sceneName);
-    await scenes.getByRole("button", { name: "Save", exact: true }).click();
-    await scenes.getByRole("status").filter({ hasText: `Saved ${sceneName}` }).waitFor();
-    const entry = (await api("/api/v1/presets")).json.presets.find((p) => p.name === sceneName);
-    const stored = (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json.structure.layers;
-    const { analyzer_id, settings: s } = stored.find((layer) => layer.layer_type === "music-automata");
-    check(analyzer_id === "main-audio", analyzer_id);
+    const stored = (await saveScene(ctx, sceneName)).layers;
+    const { settings: s } = stored.find((layer) => layer.layer_type === "music-automata");
     check(s.factions === 4 && s.rule === "brain" && s.faction_4_theme === "rainbow" &&
       s.note_factions.join() === "4,1,1,2,4,2,3,3,3,4,4,0", JSON.stringify(s));
-    return scenes;
+    return sceneBox(page);
   });
 
   await step("base it on frequency ranges: four even ones", async () => {

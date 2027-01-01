@@ -3,11 +3,12 @@
 //
 //   bin/rgbm-browser journey journeys/fft-rolling-average.mjs --name fft-rolling-average
 
+import { saveScene } from "./shared/scenes.mjs";
+
 export default async function (ctx) {
   const { page, step, check, api, base, run } = ctx;
   const sceneName = `Rolling average ${run.run_id}`;
   const layers = page.getByRole("region", { name: "Layers" });
-  const scenes = page.getByRole("region", { name: "Scenes" });
   const wide = layers.getByLabel("Rolling average (columns)", { exact: true });
   const strength = layers.getByLabel("Average strength (%)", { exact: true });
 
@@ -27,12 +28,7 @@ export default async function (ctx) {
     check((await strength.inputValue()) === "100", `the strength is ${await strength.inputValue()}`);
     await strength.fill("60");
     await strength.press("Tab");
-    await scenes.getByRole("button", { name: "Save as new…" }).click();
-    await scenes.getByRole("textbox", { name: "Name" }).fill(sceneName);
-    await scenes.getByRole("button", { name: "Save", exact: true }).click();
-    await scenes.getByRole("status").filter({ hasText: `Saved ${sceneName}` }).waitFor();
-    const entry = (await api("/api/v1/presets")).json.presets.find((p) => p.name === sceneName);
-    const { settings } = (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json.structure.layers[0];
+    const { settings } = (await saveScene(ctx, sceneName)).layers[0];
     check(settings.average_window === "9" && settings.average_strength === 0.6, `${settings.average_window} ${settings.average_strength}`);
     return layers;
   });

@@ -7,6 +7,8 @@ A scene holds links. Each of its layers, and its mood, is ``{"from": id, "own": 
 - both is an edited one: the scene has a version of its own and remembers where it came from;
 - ``own`` alone is only in this scene.
 
+Edited means different: a scene's own version that is the same as the saved one follows it again.
+
 A mood names, in ``moods``, the saved moods that its big moments go to.
 
 One file has one revision. A change names the revision it was made from and is refused when the
@@ -125,6 +127,13 @@ class LibraryStore:
         self._bounded = bounded
         self._id_factory = id_factory
         self._lock = threading.Lock()
+        self._revision: int | None = None  # as last read or written
+
+    def revision(self) -> int:
+        """Cheap enough to ask every second: the file is only read the first time."""
+
+        with self._lock:
+            return self._read_locked()["revision"] if self._revision is None else self._revision
 
     def snapshot(self) -> dict[str, Any]:
         """``{revision, scenes, layers, moods}``; revision 0 and nothing before the first save."""
@@ -228,12 +237,23 @@ class LibraryStore:
 
     def _save_locked(self, library: dict[str, Any]) -> dict[str, Any]:
         saved = {"revision": library["revision"] + 1, **self._checked(library)}
+        self._follow_again(saved)
         encoded = json.dumps({"version": LIBRARY_FILE_VERSION, **saved}, separators=(",", ":"), allow_nan=False)
         try:
             write_bytes_atomically(self.path, encoded.encode("utf-8") + b"\n")
         except OSError as exc:
             raise _unavailable("the library file can't be written") from exc
+        self._revision = saved["revision"]
         return saved
+
+    @staticmethod
+    def _follow_again(library: Mapping[str, Any]) -> None:
+        content = {item["id"]: {field: item[field] for field in _CONTENT[kind]}
+                   for kind in ("layers", "moods") for item in library[kind]}
+        for scene in library["scenes"]:
+            for link in [*scene["layers"], *([scene["mood"]] if scene["mood"] else [])]:
+                if link["from"] is not None and link["own"] == content[link["from"]]:
+                    link["own"] = None
 
     # ---- Checking, of a request and of the file alike -----------------------------
 
@@ -320,6 +340,7 @@ class LibraryStore:
         try:
             raw = self.path.read_bytes()
         except FileNotFoundError:
+            self._revision = 0
             return {"revision": 0, **{kind: [] for kind in KINDS}}
         except OSError as exc:
             raise _unavailable("the library file can't be read") from exc
@@ -335,9 +356,11 @@ class LibraryStore:
         if type(revision) is not int or revision < 1:
             raise _unavailable("the library file has an invalid revision")
         try:
-            return {"revision": revision, **self._checked(document)}
+            library = {"revision": revision, **self._checked(document)}
         except LibraryError as exc:
             raise _unavailable(f"the library file has an invalid item: {exc}") from exc
+        self._revision = revision
+        return library
 
 
 class PanelLinks:

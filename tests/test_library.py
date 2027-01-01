@@ -129,6 +129,29 @@ class StoreTests(unittest.TestCase):
         self.delete("scenes", follows)
         self.assertEqual((self.revision(), len(self.store.snapshot()["scenes"])), (revision + 1, 1))
 
+    def test_a_version_of_its_own_that_is_the_same_follows_again(self) -> None:
+        bass, dusk = self.add("layers", "Bass", layer()), self.add("moods", "Dusk", mood())
+        party = self.add("scenes", "Party", scene(link(bass, layer(gain=3.0)), link(None, layer(gain=3.0)),
+                                                  mood=link(dusk, mood(scheme="triad"))))
+        self.change("moods", dusk, colors={**COLORS, "scheme": "triad"})
+        saved = self.item("scenes", party)
+        self.assertEqual((saved["mood"], saved["layers"][0]["own"]), (link(dusk), layer(gain=3.0)))
+        self.change("layers", bass, settings=layer(gain=3.0)["settings"])
+        saved = self.item("scenes", party)["layers"]
+        self.assertEqual([(one["from"], one["own"]) for one in saved], [(bass, None), (None, layer(gain=3.0))])
+
+    def test_the_revision_is_known_without_reading_the_file_again(self) -> None:
+        self.assertEqual(self.store.revision(), 0)
+        bass = self.add("layers", "Bass", layer())
+        with mock.patch.object(Path, "read_bytes", side_effect=AssertionError):
+            self.assertEqual(self.store.revision(), 1)
+        self.delete("layers", bass)
+        self.assertEqual(self.store.revision(), 2)
+        self.assertEqual(LibraryStore(self.store.path, bounded=validate_library_value).revision(), 2)
+        self.store.path.write_text("no")
+        with self.assertRaises(LibraryError):
+            LibraryStore(self.store.path, bounded=validate_library_value).revision()
+
     def test_a_change_made_from_an_old_library_is_refused(self) -> None:
         bass = self.add("layers", "Bass", layer())
         for call, arguments in (
@@ -276,8 +299,9 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(changed["item"]["folder"], "Bars")
         self.assertEqual(self.request(self.PATH, **token)[1], store.snapshot())
         links = {"run_id": 1, "scene": None, "layers": {"bars": bass}, "mood": None}
-        self.assertEqual(self.request(f"{self.PATH}/panel", method="PUT", payload=links, **token)[1], links)
-        self.assertEqual(self.request(f"{self.PATH}/panel", **token)[1], links)
+        known = {**links, "library_revision": 2}
+        self.assertEqual(self.request(f"{self.PATH}/panel", method="PUT", payload=links, **token)[1], known)
+        self.assertEqual(self.request(f"{self.PATH}/panel", **token)[1], known)
         self.assertEqual(self.refused(f"/layers/{bass}", method="DELETE", payload={"expected_revision": 1}, **token), 409)
         self.assertEqual(self.request(f"{self.PATH}/layers/{bass}", method="DELETE",
                                       payload={"expected_revision": 2}, **token)[1], {"revision": 3, "deleted": bass})

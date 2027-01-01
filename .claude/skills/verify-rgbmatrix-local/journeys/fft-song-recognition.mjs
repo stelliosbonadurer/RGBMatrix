@@ -3,12 +3,13 @@
 //
 //   bin/rgbm-browser journey journeys/fft-song-recognition.mjs --name fft-song-recognition
 
+import { revertScene, saveScene } from "./shared/scenes.mjs";
+
 export default async function (ctx) {
   const { page, step, check, api, base, run } = ctx;
   ctx.answerDialogs = "dismiss";
   const sceneName = `Song scene ${run.run_id}`;
   const layers = page.getByRole("region", { name: "Layers" });
-  const scenes = page.getByRole("region", { name: "Scenes" });
   const analyzer = page.locator("details.analyzer-row:not(.colors-row)");
   const toggle = analyzer.getByRole("checkbox", { name: "Song recognition" });
   const saved = async () => (await api("/api/v1/song-recognition")).json;
@@ -66,10 +67,6 @@ export default async function (ctx) {
   });
 
   await step("the switch turns it off and a reload keeps that", async () => {
-    await scenes.getByRole("button", { name: "Save as new…" }).click();
-    await scenes.getByRole("textbox", { name: "Name" }).fill(sceneName);
-    await scenes.getByRole("button", { name: "Save", exact: true }).click();
-    await scenes.getByRole("status").filter({ hasText: `Saved ${sceneName}` }).waitFor();
     await toggle.uncheck();
     await until(async () => !(await saved()).enabled, "the Pi should have it off");
     await page.reload({ waitUntil: "networkidle" });
@@ -80,12 +77,29 @@ export default async function (ctx) {
   });
 
   await step("a scene that uses it asks when loaded", async () => {
-    await scenes.getByRole("button", { name: /^Scene / }).click();
-    const choice = scenes.getByRole("radio", { name: new RegExp(sceneName) });
-    if (!(await choice.isVisible())) await scenes.locator("summary", { hasText: "Uncategorized" }).click();
-    await choice.check();
-    await scenes.getByRole("button", { name: "Load", exact: true }).click();
-    await until(() => questions() === 3, "no question for the scene");
+    await layers.getByRole("button", { name: "Open current-bars" }).click();
+    const theme = layers.locator('[data-name="theme"]').first();
+    await page.waitForTimeout(300); // it may open as it was
+    if (!(await theme.isVisible())) await layers.locator("summary").filter({ hasText: "Appearance" }).last().click();
+    await theme.locator(".theme-picker-button").click();
+    const choose = async (name) => {
+      const choice = theme.locator(`input[value="${name}"]`);
+      await until(async () => { // in its group, which may be closed
+        if (await choice.isVisible()) return true;
+        for (const group of await theme.locator("details:not([open]) > summary").all()) if (await group.isVisible()) await group.click();
+        return false;
+      }, `no theme ${name}`);
+      await choice.check();
+    };
+    await choose("album_vivid");
+    await until(() => questions() === 3, "no question for the theme");
+    await until(() => toggle.isChecked(), "the switch should show on");
+    await saveScene(ctx, sceneName);
+    await choose("ocean");
+    await toggle.uncheck();
+    await until(async () => !(await saved()).enabled, "the Pi should have it off");
+    await revertScene(ctx, sceneName);
+    await until(() => questions() === 4, "no question for the scene");
     await until(async () => (await saved()).enabled, "Yes should turn it on");
     await until(() => toggle.isChecked(), "the switch should show on");
     return analyzer;

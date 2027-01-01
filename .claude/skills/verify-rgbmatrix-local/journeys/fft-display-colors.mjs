@@ -3,11 +3,12 @@
 //
 //   bin/rgbm-browser journey journeys/fft-display-colors.mjs --name fft-display-colors
 
+import { revertScene, saveScene, sceneBox } from "./shared/scenes.mjs";
+
 export default async function (ctx) {
   const { page, step, check, api, base, run } = ctx;
   const sceneName = `Colors scene ${run.run_id}`;
   const layers = page.getByRole("region", { name: "Layers" });
-  const scenes = page.getByRole("region", { name: "Scenes" });
   const colors = page.locator(".colors-row");
   const swatches = () => layers.locator(".layer-line-secondary > .theme-swatch").evaluateAll((all) =>
     all.map((one) => getComputedStyle(one).backgroundImage));
@@ -23,18 +24,6 @@ export default async function (ctx) {
     }
     await radio.check();
     await theme.locator(".theme-picker-button").click();
-  }
-
-  async function sceneOf(name) {
-    const entry = (await api("/api/v1/presets")).json.presets.find((preset) => preset.name === name);
-    return (await api(`/api/v1/presets/${encodeURIComponent(entry.preset_id)}`)).json;
-  }
-  async function saveAs(name) {
-    await scenes.getByRole("button", { name: "Save as new…" }).click();
-    await scenes.getByRole("textbox", { name: "Name" }).fill(name);
-    await scenes.getByRole("button", { name: "Save", exact: true }).click();
-    await scenes.getByRole("status").filter({ hasText: `Saved ${name}` }).waitFor();
-    return (await sceneOf(name)).structure;
   }
 
   await step("the section says that no layer uses it", async () => {
@@ -89,29 +78,24 @@ export default async function (ctx) {
   await step("save the scene and read it back", async () => {
     before = await swatches();
     check(before.length === 2 && before[0] !== before[1], "Color 3 looks like Color 1");
-    const structure = await saveAs(sceneName);
+    const structure = await saveScene(ctx, sceneName);
     check(structure.colors.theme === "ocean" && structure.colors.source === "theme", JSON.stringify(structure.colors));
     check(structure.layers.map((layer) => layer.settings.theme).join() === "display_color_1,display_color_3", "wrong parts");
-    return scenes;
+    return sceneBox(page);
   });
 
   await step("a scene brings its colors, to the cards too, and keeps them when saved", async () => {
-    const { structure } = await sceneOf(sceneName);
     const wanted = { theme: "warm", scheme: "opposite", rotation_enabled: true, rotation_seconds: 45, rotation_themes: ["forest"] };
-    const reply = await api("/api/v1/presets", { method: "POST", body: { name: `Warm ${run.run_id}`,
-      structure: { ...structure, colors: { ...structure.colors, ...wanted } } } });
+    const { revision, scenes: [{ id, mood }] } = (await api("/api/v1/library")).json;
+    const reply = await api(`/api/v1/library/scenes/${id}`, { method: "PATCH", body: { expected_revision: revision,
+      mood: { ...mood, own: { ...mood.own, colors: { ...mood.own.colors, ...wanted } } } } }); // as another phone does
     check(reply.status < 300, JSON.stringify(reply.json));
-    ctx.answerDialogs = "accept";
-    await page.reload({ waitUntil: "networkidle" });
-    await scenes.getByRole("button", { name: /^Scene / }).click();
-    const choice = scenes.getByRole("radio", { name: new RegExp(`Warm ${run.run_id}`) });
-    if (!(await choice.isVisible())) await scenes.locator("summary", { hasText: "Uncategorized" }).click();
-    await choice.check();
-    await scenes.getByRole("button", { name: "Load" }).click();
+    await sceneBox(page).getByText("Edited", { exact: true }).waitFor(); // the page heard of it
+    await revertScene(ctx, sceneName);
     await colors.locator("> summary .changed-marker").waitFor(); // the colors changed
     const after = await swatches();
     check(after[0] !== before[0] && after[1] !== before[1], "the cards kept their colors");
-    const kept = (await saveAs(`Again ${run.run_id}`)).colors;
+    const kept = (await saveScene(ctx, `Again ${run.run_id}`)).colors;
     check(Object.keys(wanted).every((name) => String(kept[name]) === String(wanted[name])), JSON.stringify(kept));
     return page.getByRole("main");
   });

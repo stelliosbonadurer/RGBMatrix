@@ -117,7 +117,7 @@ Pages: `/` (home: what's playing, program list, matrix settings),
 off in local runs), `/programs/network_watcher/display`, `/fft-library`, and `/setup` (Wi-Fi; its network calls fail on the
 Mac because there is no network helper). Locate controls by role and accessible name
 from the `.aria.yml` snapshot (for example `button "+ Add layer"`,
-`button "Save as new…"`, `combobox "Output"`), never by coordinates or CSS position.
+`button "Save as new"`, `combobox "Output"`), never by coordinates or CSS position.
 
 **API** (a second view of stored state, and for checking validation):
 

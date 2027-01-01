@@ -179,11 +179,11 @@ before launching the replacement.
 - `matrix_controller/state_files.py`: atomic 0600 replacement for the state files.
 - `matrix_controller/static/`: `home.html`, `program.html`, `app.css`, and the ES
   modules under `js/` (`api`, `model` (pure logic), `ui`, `home`, `program`,
-  `file_editor`, the FFT page's `fft_editor`, `fft_graph`, `fft_preset_controls`, and
-  `fft_bluetooth_controls`, the Library's `fft_library`, the shared
+  `file_editor`, the FFT page's `fft_editor`, `fft_graph`, `scene_controls`, and
+  `fft_bluetooth_controls`, its and the Colors page's `library_client` and `saved_item`, the Library's `fft_library`, the shared
   `fft_saved_assets` announcements,
   and the pure `programs/graph_traversal`, `programs/fft`, `programs/fft_layout`,
-  `programs/fft_presets`, `programs/fft_library`, and `programs/fft_bluetooth`), plus
+  `programs/library`, `programs/scenes`, `programs/fft_presets`, `programs/fft_library`, and `programs/fft_bluetooth`), plus
   `fft_catalog.json` and the `fft_library.html` page. Assets have literal routes in
   `STATIC_ASSETS`; HTML pages have explicit `do_GET` routes.
 - `matrix_controller/bluetooth.py`: `BluetoothController` (pairing window, pending
@@ -362,10 +362,11 @@ it went to, or null), and `frozen`.
 A `look` has the fields `points`, `top`, `top_distance`, `scheme`, `distance`, `complement`,
 and `angles` of the structure's `colors`, all of them. `point` is `bottom`, `top`, or `both`,
 and matters only when `top` is `free`; `way` is `around`, `dip`, or `cut`; `seconds` is 0-600.
-The reply has `source`, `look` (where it is going), `home`, the moves `bottom`, `top`, and
+The reply has `source`, `look` (where it is going), `home`, `picked` (the look that someone last chose: a big moment that
+stays, wandering, and jumping move `look` but not this), the moves `bottom`, `top`, and
 `turns` (each `from`, `to`, `way`, `seconds`, `elapsed`), `preview` (the parts' colors at the
 look), `run_id`, and `revision`. While the colors come from a theme, moving them is an
-`invalid_value` (400). The Color Driver page polls it once a second while it is visible.
+`invalid_value` (400). The Colors page polls it once a second while it is visible.
 
 Example run body:
 
@@ -528,16 +529,16 @@ PUT /api/v1/song-recognition   {enabled}  -> {enabled, state}
 
 ### Library
 
-Every saved scene, layer, and mood, with the links between them (the [Library refactor](../plans/library-refactor/design.md)). No page uses it
-yet: the presets and moods below are what the pages save until it takes their place.
+Every saved scene, layer, and mood, with the links between them (the [Library refactor](../plans/library-refactor/design.md)). The Layers and
+Colors pages save here. The Library page still shows the presets and moods below, until this takes their place.
 
 ```text
 GET    /api/v1/library               -> {revision, scenes, layers, moods}
 POST   /api/v1/library/{kind}        {expected_revision, name, folder?, ...content} -> {revision, item}
 PATCH  /api/v1/library/{kind}/{id}   {expected_revision, name?, folder?, ...content?} -> {revision, item}
 DELETE /api/v1/library/{kind}/{id}   {expected_revision} -> {revision, deleted}
-GET    /api/v1/library/panel         -> {run_id, scene, layers: {name: id}, mood}
-PUT    /api/v1/library/panel         the same object -> the same
+GET    /api/v1/library/panel         -> {run_id, scene, layers: {name: id}, mood, library_revision}
+PUT    /api/v1/library/panel         {run_id, scene, layers, mood} -> the same as GET
 ```
 
 - `kind` is `scenes`, `layers`, or `moods`. The content is, for a layer, `layer_type` and `settings`; for a mood, `colors` and `moods`, the IDs its big
@@ -550,11 +551,13 @@ PUT    /api/v1/library/panel         the same object -> the same
 - Storage: `$RGBMATRIX_STATE_DIR/library.json` (`--library-file`), `{version: 1, revision, scenes, layers, moods}`, mode 0600, replaced atomically. A file that
   can't be used answers 503 `library_unavailable` and is never rewritten; fix or move it by hand.
 - The panel's links say which saved items the running FFT came from. They are for one `run_id`, and are kept in memory, as the FFT ends with the service.
+  The pages ask for them every 2 s, and read the library again when `library_revision` isn't the one they have.
+- A scene's own version that is the same as the saved one becomes a link that follows it.
 
 ### Moods
 
 The display's shared colors and how the music moves them, saved without layers
-([ADR-0019](../decisions/0019-moods.md)). The Color Driver page saves and loads them.
+([ADR-0019](../decisions/0019-moods.md)). Only the Library page reads them now; the Colors page uses the library above.
 
 ```text
 GET /api/v1/moods                               -> {revision, moods: [{name, colors}]}

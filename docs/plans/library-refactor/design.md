@@ -44,6 +44,10 @@ Details:
 - **The music never edits a mood**, nor do wandering and jumping colors. Moving the dots, Shuffle, Random, and a new scheme do.
 - **The same saved layer can be in a scene twice.** After an Update, both change, here at once.
 - **Themes are always linked**, as now. They are edited in the Theme creator, where Save changes them everywhere.
+- **Saving isn't sending.** On the Layers page, Save and Update keep what the page shows and send nothing, and Revert waits for Send update. On the Colors
+  page everything acts at once, as before. All three have an Undo for ten seconds.
+- **Update on a scene asks nothing**, as it changes only that scene. On a layer or mood it always asks, also when no other scene follows it.
+- **When a big moment stays**, the dots are elsewhere than someone put them. The mood still isn't edited, but Save as new is there and keeps them where they are.
 - **Edited isn't unsent.** Unsent changes are only on the phone, until Send update. Edited ones are on the panel, but not in the saved item.
 
 ## Deleting
