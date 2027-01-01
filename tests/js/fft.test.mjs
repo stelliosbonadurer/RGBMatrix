@@ -45,7 +45,7 @@ test('the catalog has the shape the page reads', () => {
   assert.deepEqual(groups[0].fields.map(field => field.label), ['Analysis', 'Window (samples)', 'Detail against speed']);
   assert.deepEqual(groups[1].fields.map(field => field.label), ['Min Hz', 'Max Hz', 'Bars show', 'Base floor (dBFS)', 'Floor points', 'Bar aggregation', 'Weighting points']);
   assert.deepEqual(groups[2].fields.map(field => field.label), ['Auto level', 'Headroom', 'Attack (s)', 'Release (s)', 'Max auto boost (dB)', 'Gain', 'Response curve']);
-  assert.deepEqual(groups[3].fields.map(field => field.label).slice(-2), ['Spread (columns)', 'Spread falloff']);
+  assert.deepEqual(groups[3].fields.map(field => field.label).slice(-2), ['Rolling average (columns)', 'Average strength']);
   // The default layer is every descriptor default.
   assert.deepEqual(structure.layers[0].settings, fft.defaultSettings(descriptor));
 });
@@ -380,10 +380,10 @@ test('bar mappings are counted over every layer (D-066)', () => {
   assert.equal(fft.mappingCount([...layers, dots]), 1);
 });
 
-test('aggregation splits a bar mapping; response curve and spread do not (fft-level-controls D-012, D-040)', () => {
+test('aggregation splits a bar mapping; response curve and rolling average do not (fft-level-controls D-012, D-040)', () => {
   const settings = {min_freq: 100, max_freq: 6300, noise_floor_dbfs: -65, aggregation: 'mean',
-    weight_points: [{position: 0, weight: 1}], response_curve: 1, spread_radius: 0, spread_falloff: 0.5};
-  const shaped = {...settings, response_curve: 0.5, spread_radius: 3, spread_falloff: 0.8};
+    weight_points: [{position: 0, weight: 1}], response_curve: 1, average_window: 'off', average_strength: 1};
+  const shaped = {...settings, response_curve: 0.5, average_window: '5', average_strength: 0.8};
   assert.equal(fft.mappingCount([{settings}, {settings: shaped}]), 1);
   const energy = {...settings, aggregation: 'band_energy'};
   const loudest = {...settings, aggregation: 'max'};
@@ -434,15 +434,15 @@ test('a new floor point lands in the widest gap on the offset curve at 0.1 dB (D
   assert.equal(fft.curveValue([], 0.5, 'offset_db', 0), 0);
 });
 
-test('spread falloff shows only while spread is on (fft-level-controls D-039)', () => {
+test('the average strength shows only while there is an average, in percent', () => {
   const descriptor = fft.descriptorFor(catalog.structure, 'current-bars');
-  const falloff = descriptor.fields.find(field => field.name === 'spread_falloff');
-  const radius = descriptor.fields.find(field => field.name === 'spread_radius');
-  assert.equal(radius.type, 'integer');
-  assert.equal(fft.settingParameter(radius).type, 'int');
-  assert.equal(fft.isShown(falloff, {spread_radius: 0}), false);
-  assert.equal(fft.isShown(falloff, {spread_radius: 1}), true);
-  assert.equal(fft.isShown(falloff, {spread_radius: 16}), true);
+  const strength = descriptor.fields.find(field => field.name === 'average_strength');
+  const wide = descriptor.fields.find(field => field.name === 'average_window');
+  assert.equal(wide.type, 'choice');
+  assert.equal(fft.isShown(strength, {average_window: 'off'}), false);
+  assert.equal(fft.isShown(strength, {average_window: '3'}), true);
+  assert.equal(fft.isShown(strength, {average_window: '33'}), true);
+  assert.deepEqual(fft.readDisplay(strength, '55'), {value: 0.55, error: null});
 });
 
 test('error paths map to the layer and field that holds them', () => {

@@ -15,7 +15,7 @@ systems and time scales:
 5. themes turn height into **pixels and color**.
 
 Changing a control in one stage cannot undo a limit created by an earlier stage.
-For example, spreading a tall bar into its neighbors can make the display look
+For example, averaging a tall bar with its neighbors can make the display look
 fuller, but it cannot create frequency detail that was absent from the captured
 audio window.
 
@@ -30,8 +30,9 @@ defaults see the generated tables in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 | Logarithmic frequency bars | Implemented; the default |
 | Linear frequency bars | Implemented: per-layer `frequency_scale` |
 | Automatic choice between log and linear | Deliberately not implemented |
-| Column spread (`spread_radius`, `spread_falloff`) | Implemented: post-level max-neighbor effect |
-| A separately named overlap option | Dropped (fft-frequency-projection D-012); spread covers it |
+| Rolling average across the columns (`average_window`, `average_strength`) | Implemented: before auto level (ADR-0023) |
+| Column spread (max of the neighbors) | Removed 2026-12-31; the rolling average took its place |
+| A separately named overlap option | Dropped (fft-frequency-projection D-012) |
 | Per-bar noise floor curve and room calibration | Implemented: `floor_points`, Calibrate noise floor |
 
 Sections below that discuss overlap describe design options that were considered,
@@ -50,10 +51,10 @@ flowchart LR
     G --> H[Aggregation<br/>mean / energy / max]
     H --> I[dBFS floor]
     I --> J[Frequency weighting]
-    J --> K[Auto level + gain]
+    J --> M[Rolling average]
+    M --> K[Auto level + gain]
     K --> L[Response curve]
-    L --> M[Overlap / spread]
-    M --> N[Rise/fall smoothing]
+    L --> N[Rise/fall smoothing]
     N --> O[Peaks + shadows]
     O --> P[Theme + drawing]
 ```
@@ -64,7 +65,7 @@ The controls fall naturally into four groups:
 | --- | --- | --- |
 | Capture and transform | sample rate, block size, FFT size, Hann window | What frequency information exists and how often it is refreshed |
 | Projection | min/max Hz, linear/log scale, aggregation, floor, weighting | What each horizontal bar measures |
-| Level and motion | auto level, headroom, attack/release, gain, response curve, spread/overlap, smoothing, peaks | How measured values become moving heights |
+| Level and motion | rolling average, auto level, headroom, attack/release, gain, response curve, smoothing, peaks | How measured values become moving heights |
 | Drawing | bars/full mode, overflow, gradient, shadows, theme | How those heights become pixels; these do not add spectral information |
 
 ## Symbols and current dimensions
@@ -105,8 +106,8 @@ behavior and interactions.
 | Level | Max auto boost | 68 dB | Bound how far quiet input can be raised |
 | Level | Gain | 1.5 | Multiply bar height after the level reference |
 | Level | Response curve | 1.0 | Shape contrast between quiet and loud bars |
-| Spatial presentation | Spread | 0 columns | Let strong columns lift their neighbors |
-| Spatial presentation | Spread falloff | 0.5 | Retain this fraction per column of distance |
+| Spatial presentation | Rolling average | off | Average each bar with the columns around it |
+| Spatial presentation | Average strength | 100 % | How much of a bar is that average |
 | Motion | Rise | 0.2 s | Smooth individual bars moving upward |
 | Motion | Fall | 0.2 s | Smooth individual bars moving downward |
 | Peaks | Peak markers | off | Track recent smoothed-bar maxima |
@@ -658,44 +659,46 @@ Example for an input height of 0.25:
 Because this follows auto level, lowering the curve can make background bars look
 busy even when the overall frame peak remains well controlled.
 
-## 15. Spread, overlap, and related common patterns
+## 15. Rolling average, spread, and related common patterns
 
 These terms are often used loosely, but they describe different mathematics.
 
-### Current column spread: max-neighbor dilation
+### Current: a centered, weighted rolling average
 
-For radius \(R\) and falloff \(h\), current spread computes the equivalent of:
+For an odd window of \(w\) columns and a strength \(q\), each bar becomes
 
 \[
-s_i=\max_{|d|\le R}\left(r_{i-d}\,h^{|d|}\right)
+\bar y_i=(1-q)\,y_i+q\,\frac{\sum_d k_d\,y_{i+d}}{\sum_d k_d},
+\qquad k_d=\tfrac12+\tfrac12\cos\frac{2\pi d}{w+1},\quad |d|\le\tfrac{w-1}{2}
 \]
 
-Indices beyond the display are ignored. The source column stays unchanged because
-the \(d=0\) term is included.
+Columns beyond the display are left out of both sums.
 
 ```text
-input bars:       0.00  0.80  0.00  0.50  0.00
-radius 1, h=.5:  0.40  0.80  0.40  0.50  0.25
+input bars:          0.00  0.80  0.00  0.50  0.00
+3 columns, 100 %:    0.27  0.40  0.33  0.25  0.17
+3 columns, 50 %:     0.13  0.60  0.16  0.38  0.08
 ```
 
-This is related to a **morphological dilation**, using a decaying neighborhood
-rather than a flat one. It raises neighbors but never lowers the original peak.
-It happens after auto level, gain, and response curve, and before temporal
-smoothing. It does not alter source FFT-bin coverage.
+The weights are a Hann window, the same shape that the capture uses in time. Even weights
+(the plain moving average) turn a lone peak into a flat block and let small ripples
+through; these turn it into a soft bell. It lowers narrow peaks, so it comes before auto
+level, which then measures the averaged bars and keeps the panel as full. It doesn't alter
+source FFT-bin coverage.
 
-### Overlap option (considered, dropped)
+### Before: max-neighbor dilation (removed), and overlap (dropped)
 
-The design treated overlap as a post-projection presentation operation, not
-as added FFT resolution. Its exact operator and relationship to spread must be
-settled before implementation. The UI should not expose two controls that perform
-the same max-neighbor calculation under different names.
+Until 2026-12-31 a column spread took the maximum of the decayed neighbors instead,
+\(s_i=\max_{|d|\le R}(r_{i-d}\,h^{|d|})\), a **morphological dilation**. It filled valleys but
+could not smooth: every peak kept its full height. A separate overlap option was
+considered as a presentation operation and dropped.
 
 Possible post-process families include:
 
 | Pattern | Typical formula | Character |
 | --- | --- | --- |
-| Max spread | Neighborhood maximum with falloff | Fills gaps while preserving peaks; current behavior |
-| Weighted blend | Normalized weighted average of neighbors | Smooth, but lowers narrow peaks and raises valleys |
+| Rolling average | Normalized weighted average of neighbors | Smooth, but lowers narrow peaks and raises valleys; current behavior |
+| Max spread | Neighborhood maximum with falloff | Fills gaps while preserving peaks; removed |
 | Interpolation | Estimate only bars with no source coverage | Targets holes, but creates estimated rather than measured values |
 | Convolution blur | Fixed kernel across all columns | Predictable smoothing; changes every bar |
 
@@ -724,7 +727,7 @@ remaining strongly correlated.
 
 ## 16. Rise and fall smoothing
 
-After spread or overlap, each visible bar approaches its new target exponentially:
+Each visible bar approaches its new target exponentially:
 
 \[
 v_t=v_{t-1}+\left(1-e^{-\Delta t/\tau}\right)(s_t-v_{t-1})
@@ -814,10 +817,10 @@ flowchart TD
     AGG --> FLOOR[dBFS floor]
     FLOOR --> WEIGHT[Frequency weighting]
     POS --> WEIGHT
-    WEIGHT --> LEVEL[Auto level + gain]
+    WEIGHT --> NEIGHBOR[Rolling average]
+    NEIGHBOR --> LEVEL[Auto level + gain]
     LEVEL --> CURVE[Response curve]
-    CURVE --> NEIGHBOR[Overlap / spread]
-    NEIGHBOR --> SMOOTH[Rise/fall smoothing]
+    CURVE --> SMOOTH[Rise/fall smoothing]
     SMOOTH --> DRAW[Peaks + pixels]
 ```
 
@@ -836,7 +839,7 @@ flowchart TD
 | Auto level | Moving loudness reference | Couples all bars through the frame maximum |
 | Gain | Height after normalization | More overflow; does not change auto-level envelope |
 | Response curve | Contrast among bar heights | Below 1 can expose low-level noise visually |
-| Spread/overlap | Neighbor relationship | Can make empty source bars visible without making them measured |
+| Rolling average | Neighbor relationship; less detail | Lowers what auto level sees; can make empty source bars visible without making them measured |
 | Rise/fall smoothing | Individual bar motion | Peaks follow the smoothed result |
 | Theme/drawing controls | Pixels and color | No change to measured spectrum |
 
@@ -845,9 +848,9 @@ flowchart TD
 It helps to distinguish two ways one bar can affect another:
 
 1. **Shared level reference:** auto level uses the maximum bar. A loud bass bar can
-   shorten every treble bar by raising the divisor, even when spread is off.
-2. **Spatial neighbor processing:** spread explicitly transfers
-   visible influence between nearby columns.
+   shorten every treble bar by raising the divisor, even when the rolling average is off.
+2. **Spatial neighbor processing:** the rolling average shares
+   height between nearby columns.
 
 Frequency weighting happens before auto level. Raising treble weights may therefore
 not merely make treble taller; if treble becomes the frame maximum, auto level can
@@ -871,7 +874,7 @@ flowchart LR
 Layers with identical projection settings can reuse one projected result while
 keeping independent auto level, smoothing, peaks, and themes. Settings that change
 bar measurement—range, scale, aggregation, floor, or weighting—belong to projection
-identity. Presentation-only overlap or spread remains layer-local.
+identity. The rolling average remains layer-local.
 
 ---
 
@@ -931,7 +934,7 @@ These are starting points, not automatic rules.
 range:        about 80 or 100 Hz to 6,300 Hz
 scale:        log
 aggregation:  mean or max
-spread:       off initially
+average:      off initially
 ```
 
 Log spacing gives useful space to bass, mids, and harmonics. Use weighting to tune
@@ -944,7 +947,7 @@ height.
 range:        about 20 Hz to 500 Hz
 scale:        linear
 aggregation:  max for distinct peaks, or band_energy for broad impact
-spread:       off while tuning; add presentation treatment deliberately
+average:      off while tuning; add presentation treatment deliberately
 ```
 
 At current FFT settings, linear bars are 7.5 Hz wide and contain FFT coordinates;
@@ -964,7 +967,7 @@ smoothing:    fast rise, moderate fall
 ```text
 aggregation:  band_energy
 curve:        below 1
-spread:       small radius
+average:      5 to 9 columns
 fall:         slower
 ```
 
@@ -977,14 +980,14 @@ dominant. It should not be interpreted as a precision analyzer.
 | --- | --- | --- |
 | Hatched or permanently zero bars | Bar intervals contain no FFT coordinates | Scale, min/max range, sample rate, FFT size |
 | Bass view has many gaps | Log bars too narrow at the left | Linear scale; higher minimum; fewer logical bands in a future design |
-| Every bar moves together | Short real window, leakage, broad content, or spread | Real block length, window limits, spread radius/falloff |
+| Every bar moves together | Short real window, leakage, broad content, or a wide rolling average | Real block length, window limits, average window and strength |
 | Treble dominates in `band_energy` | Wide high bands collect more coefficients | Aggregation and weight curve |
 | One thin tone disappears in a wide bar | Mean dilutes it | Try max aggregation |
 | Bars move in silence | Floor too low, weight/curve too aggressive | Raise floor toward −20; reduce weights; use curve closer to or above 1 |
 | Quiet sections pump taller and shorter | Auto-level reference adapting | Auto-level attack/release, headroom, max boost |
 | Bars react slowly | Bar smoothing or a longer analysis window | Rise/fall seconds first; then capture design |
 | Bars are short even though audio is loud | High headroom, low gain, high curve, or auto-level history | Headroom, gain, response curve, auto-level attack |
-| Display looks full but graph reports empty source bars | Spread/overlap is filling presentation gaps | This is expected; the graph reports source coverage |
+| Display looks full but graph reports empty source bars | The rolling average is filling presentation gaps | This is expected; the graph reports source coverage |
 
 ## 26. What each proposed “fix” really buys
 
@@ -995,7 +998,7 @@ dominant. It should not be interpreted as a precision analyzer.
 | Increase real block size | Usually reduces them | Improves | Increases | Slower temporal response |
 | Lower physical sample rate | Reduces spacing | Can improve low-band efficiency | Depends on block | Low Nyquist; device/filtering issues |
 | Downsample a filtered bass copy | Reduces spacing | Useful bass-focused detail | Adds buffering | More architecture and CPU |
-| Spread/interpolate output bars | Makes gaps less visible | Unchanged | Tiny | Values become correlated/estimated |
+| Average/interpolate output bars | Makes gaps less visible | Unchanged | Tiny | Values become correlated/estimated |
 | Use fewer logical bars | Reduces or removes empty bars | More honest per bar | Unchanged | Coarser display unless bars are drawn wider |
 
 ---
@@ -1074,6 +1077,11 @@ E_t=E_{t-1}+\alpha(q_t^2-E_{t-1})
 \]
 
 \[
+\bar y_i=(1-q)\,y_i+q\,\frac{\sum_d k_d\,y_{i+d}}{\sum_d k_d}
+\quad\text{(rolling average; }y\text{ below is }\bar y\text{)}
+\]
+
+\[
 D_t=\max(\sqrt{E_t}H,10^{-G_{\max}/20})
 \]
 
@@ -1082,12 +1090,7 @@ r_i=\left(y_i\frac{g}{D_t}\right)^\gamma
 \]
 
 \[
-s_i=\max_{|d|\le R}(r_{i-d}h^{|d|})
-\quad\text{(current spread)}
-\]
-
-\[
-v_t=v_{t-1}+\alpha(s_t-v_{t-1})
+v_t=v_{t-1}+\alpha(r_t-v_{t-1})
 \]
 
 ## 28. Relevant theorems and principles
@@ -1114,7 +1117,7 @@ The frequency scale sets the bar boundaries.
 Aggregation decides what a bar means.
 Floor and weighting decide what survives and what is emphasized.
 Auto level and gain decide the common height reference.
-Curve, spread/overlap, and smoothing decide the visual character.
+Rolling average, curve, and smoothing decide the visual character.
 Themes decide only how that character is drawn.
 ```
 

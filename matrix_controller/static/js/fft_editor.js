@@ -972,7 +972,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       floor: good.floor,
       points: shownPoints(names.points),
       floorPoints: shownPoints(names.floorPoints),
-      spreadRadius: Number.isFinite(settings.spread_radius) ? settings.spread_radius : 0,
+      averaged: (settings.average_window ?? 'off') !== 'off' && settings.average_strength > 0,
       selectedId: weightList.selected(),
       floorSelectedId: floorList?.selected() ?? null,
       maxHz: specs.get(names.max)?.max ?? Infinity,

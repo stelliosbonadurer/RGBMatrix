@@ -123,8 +123,8 @@ layer's floor curve, $s$ is the aggregation's full-scale normalization, and $W_i
 the weighting curve. The normalization is chosen so a full-scale reference tone reads
 1.0 (0 dBFS) under the aggregation's documented conditions.
 
-Each layer then applies auto level, gain, a response exponent, optional neighbor
-spread, rise/fall smoothing, and peak motion before drawing. The core height equation
+Each layer then applies an optional rolling average across the columns, auto level, gain, a response
+exponent, rise/fall smoothing, and peak motion before drawing. The core height equation
 is
 
 $$
@@ -144,7 +144,7 @@ The FFT controls fall into these groups:
 | Launch | `audio_source`, `analysis_window`, `analysis_method`, `analysis_step`, `window_cycles` |
 | Range and projection | `min_freq`, `max_freq`, `frequency_scale`, `aggregation`, `noise_floor_dbfs`, `floor_points`, `weight_points` |
 | Level | `gain`, `response_curve`, `auto_level`, headroom, attack, release, maximum boost |
-| Look | theme, layer brightness, gradient, overflow, bars/full mode, column spread |
+| Look | theme, layer brightness, gradient, overflow, bars/full mode, rolling average across the columns |
 | Motion and peaks | shadows, rise/fall smoothing, peak enable/color/hold/fall, dynamic-theme speed/freeze |
 
 The [complete parameter reference and equations](ARCHITECTURE.md#complete-fft-parameter-reference)

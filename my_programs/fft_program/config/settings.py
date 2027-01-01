@@ -219,10 +219,11 @@ class SmoothingSettings:
     """Bar smoothing configuration, as time constants (0 = instant)."""
     rise_seconds: float = 0.2    # Seconds to rise toward a louder value
     fall_seconds: float = 0.2    # Seconds to fall toward a quieter value
-    # Column spread, before rise/fall: each bar lifts neighbors within spread_radius
-    # columns to its height x spread_falloff per column of distance (0 = off).
-    spread_radius: int = 0
-    spread_falloff: float = 0.5
+    # Rolling average across the columns, before auto level: how many columns are in the
+    # window ("off", or an odd number as text, see core/scaling.py), and how much of the
+    # result is the average (the rest is the bar itself).
+    average_window: str = "off"
+    average_strength: float = 1.0
 
 
 @dataclass

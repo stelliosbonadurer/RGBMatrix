@@ -225,7 +225,7 @@ you. A narrow log range can have bars with no FFT bin in them, because the bass 
 are narrower than one bin. The FFT page's graph hatches those bars, and they stay
 dark. Linear spacing is the remedy: linear 20–500 Hz at 44.1 kHz, FFT 8192, and 64
 bars has no empty bars. Very narrow ranges are still too fine on either scale
-(linear 100–200 Hz leaves 45 empty). Column spread can lift an empty bar toward its
+(linear 100–200 Hz leaves 45 empty). The rolling average can lift an empty bar toward its
 neighbors, but there is no fill or overlap setting. The scale picks the layer's
 projection, like the range.
 
@@ -369,7 +369,7 @@ These, `SmoothingSettings`, and the peak timing are the startup values for the
 default layer. Each layer carries its own copies in its structure settings
 (`auto_level`, `auto_level_headroom`, `auto_level_attack_seconds`,
 `auto_level_release_seconds`, `auto_level_max_boost_db`, `gain`, `response_curve`,
-`smoothing_rise_seconds`, `smoothing_fall_seconds`, `spread_radius`, `spread_falloff`,
+`smoothing_rise_seconds`, `smoothing_fall_seconds`, `average_window`, `average_strength`,
 `peak_hold_seconds`, `peak_fall_rate`), and the FFT page can copy any one of them to
 every layer. None of them splits a projection.
 
@@ -399,16 +399,19 @@ replace them with `gain = multiplier / sensitivity_scalar` for overflow layers, 
 ```python
 rise_seconds: float = 0.2    # Time constant toward a louder value (0 = instant)
 fall_seconds: float = 0.2    # Time constant toward a quieter value (0 = instant)
-spread_radius: int = 0       # Columns to each side a bar lifts (0 = off)
-spread_falloff: float = 0.5  # Fraction of height kept per column of distance
+average_window: str = "off"   # Columns in the rolling average, an odd number as text
+average_strength: float = 1.0 # How much of a bar is the average (0-1)
 ```
 
-Column spread runs after the response curve and before rise/fall smoothing. Each bar
-lifts its neighbors within `spread_radius` columns (0–16) to at least its own height
-times `spread_falloff` (0–1) per column of distance, so with radius 2 and falloff 0.5
-a lone full-height bar shows as ¼, ½, 1, ½, ¼. It takes the larger value, so the
-tallest bar and the level auto level reads never change, and it stops at the panel's
-edges. Peak markers follow the spread bars.
+The rolling average runs first, before auto level. Each bar becomes the average of the
+columns around it, `average_window` of them (3 to 33, always odd, so the bar is in the
+middle). The nearest columns count most (Hann weights), so with 3 a lone full-height bar
+becomes ¼, ½, ¼. `average_strength` mixes that with the bar itself. Auto level then reads
+the averaged bars, so the panel stays as full, and peak markers follow them. At the
+panel's edges only the columns that are there count.
+
+It took the place of `spread_radius` and `spread_falloff`, which lifted a bar's neighbors
+and never lowered anything; a settings file with those fails to load.
 
 The retired `rise` and `fall` were per-call fractions; a settings file with them
 fails to load.
@@ -417,7 +420,8 @@ fails to load.
 
 - Lower `rise_seconds` = snappier response to beats
 - Higher `fall_seconds` = smoother, more flowing decay
-- Raise `spread_radius` (2–4) with `spread_falloff` around 0.5 for a fuller, rounder look
+- Set `average_window` to `"5"` or `"9"` for a smoother outline; lower `average_strength` to
+  keep single peaks
 
 ### OverflowSettings
 

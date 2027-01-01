@@ -321,7 +321,7 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
       : `${count} bars${context.assumed.has('num_bars') ? ' (assumed until launch)' : ''}, each at its weight` +
         `${empty ? `; ${empty} hatched` : ''}.`;
     detailCaption.more.textContent = ['The curve is linear between points and flat beyond the first and last.',
-      layout && rules.hatchCaption(empty, count, layout.binHz, model.spreadRadius)].filter(Boolean).join(' ');
+      layout && rules.hatchCaption(empty, count, layout.binHz, model.averaged)].filter(Boolean).join(' ');
   }
 
   // A floor point's floor in dBFS, and whether the axis clamp holds it (D-015).
@@ -748,7 +748,7 @@ export function createLayerGraph({onRange, onFloor, onPoint, onSelect, onRemove}
 
     // `next`: {minFreq, maxFreq, frequencyScale ('log' or 'linear'), floor,
     // points: [{id, position, weight}], floorPoints: [{id, position, offset_db}],
-    // spreadRadius, selectedId, floorSelectedId, context (binContext),
+    // averaged, selectedId, floorSelectedId, context (binContext),
     // disabled: {range, floor, points, floorPoints}, positionRange: [low, high]}.
     render(next) {
       model = {...next, points: next.points.map(point => ({...point})),

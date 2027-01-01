@@ -398,7 +398,7 @@ class StructuralExecutionTests(unittest.TestCase):
         self.assertIs(plan.layers[0].analyzer, plan.layers[1].analyzer)
         self.assertIsNot(plan.layers[0].analyzer, plan.layers[2].analyzer)
 
-    def test_aggregation_splits_projections_and_curve_and_spread_do_not(self) -> None:
+    def test_aggregation_splits_projections_and_curve_and_average_do_not(self) -> None:
         # fft-level-controls M4 criterion 4 (D-012, D-040).
         settings, definition, capabilities, registry, analyzer, _plan, _controller = _runtime()
         base = dict(definition.layers[0].settings)
@@ -409,8 +409,8 @@ class StructuralExecutionTests(unittest.TestCase):
             settings={
                 **base,
                 "response_curve": 0.5,
-                "spread_radius": 4,
-                "spread_falloff": 0.8,
+                "average_window": "9",
+                "average_strength": 0.8,
             },
         )
         energy = replace(

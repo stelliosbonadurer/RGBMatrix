@@ -72,18 +72,17 @@ from core.runtime_graph import (
 )
 from core.particles import PARTICLE_FIELDS, ParticleField, ParticlePool, particle_field
 from core.scaling import (
+    AVERAGE_OFF,
+    AVERAGE_STRENGTH_DEFAULT,
+    AVERAGE_STRENGTH_MAX,
+    AVERAGE_STRENGTH_MIN,
+    AVERAGE_WINDOWS,
     MAX_BOOST_DB_DEFAULT,
     MAX_BOOST_DB_MAX,
     MAX_BOOST_DB_MIN,
     RESPONSE_CURVE_DEFAULT,
     RESPONSE_CURVE_MAX,
     RESPONSE_CURVE_MIN,
-    SPREAD_FALLOFF_DEFAULT,
-    SPREAD_FALLOFF_MAX,
-    SPREAD_FALLOFF_MIN,
-    SPREAD_RADIUS_DEFAULT,
-    SPREAD_RADIUS_MAX,
-    SPREAD_RADIUS_MIN,
     ScalingProcessor,
 )
 from core.setting_checks import LayerSettingsError, number_setting
@@ -155,8 +154,8 @@ CURRENT_BARS_SETTING_NAMES = frozenset({
     "auto_level_release_seconds",
     "auto_level_max_boost_db",
     "response_curve",
-    "spread_radius",
-    "spread_falloff",
+    "average_window",
+    "average_strength",
     "smoothing_rise_seconds",
     "smoothing_fall_seconds",
     "dynamic_cycle_speed",
@@ -725,10 +724,8 @@ def current_bars_settings_from_runtime(
         "auto_level_release_seconds": float(settings.scaling.release_seconds),
         "auto_level_max_boost_db": float(settings.scaling.max_boost_db),
         "response_curve": float(settings.scaling.response_curve),
-        # Not cast: a settings file's 1.5 or true must fail validation, not
-        # truncate to 1.
-        "spread_radius": settings.smoothing.spread_radius,
-        "spread_falloff": float(settings.smoothing.spread_falloff),
+        "average_window": settings.smoothing.average_window,
+        "average_strength": float(settings.smoothing.average_strength),
         "smoothing_rise_seconds": float(settings.smoothing.rise_seconds),
         "smoothing_fall_seconds": float(settings.smoothing.fall_seconds),
         "dynamic_cycle_speed": float(getattr(theme, "cycle_speed", 0.06)),
@@ -769,10 +766,7 @@ CURRENT_BARS_SETTING_GROUPS = (
 _WHEN_PEAKS = {"field": "peak_enabled", "values": [True]}
 _WHEN_FREQUENCIES = {"field": "frequency_scale", "values": ["log", "linear"]}
 _WHEN_AUTO_LEVEL = {"field": "auto_level", "values": [True]}
-_WHEN_SPREAD = {
-    "field": "spread_radius",
-    "values": list(range(SPREAD_RADIUS_MIN + 1, SPREAD_RADIUS_MAX + 1)),
-}
+_WHEN_AVERAGE = {"field": "average_window", "except": [AVERAGE_OFF]}
 _DYNAMIC_THEMES = ["dynamic", "dynamic_lateral_gradient"]
 # ``or`` is a second condition that will do; a list field holds a value when it lists it.
 _WHEN_DYNAMIC_THEME = {"field": "theme", "values": _DYNAMIC_THEMES,
@@ -822,15 +816,15 @@ def current_bars_settings_descriptor() -> dict[str, object]:
             {"name": "full", "label": "Full columns", "group": "look",
              "type": "boolean", "default": False,
              "help": "Light the whole column, crossfading at the bar height."},
-            {"name": "spread_radius", "label": "Spread (columns)", "group": "look",
-             "type": "integer", "min": SPREAD_RADIUS_MIN, "max": SPREAD_RADIUS_MAX,
-             "default": SPREAD_RADIUS_DEFAULT,
-             "help": "How many columns to each side a bar lifts its neighbors toward its height. Higher spreads wider; 0 is off."},
-            {"name": "spread_falloff", "label": "Spread falloff", "group": "look",
-             "shown_when": dict(_WHEN_SPREAD),
-             "type": "number", "min": SPREAD_FALLOFF_MIN, "max": SPREAD_FALLOFF_MAX,
-             "default": SPREAD_FALLOFF_DEFAULT,
-             "help": "Fraction of a bar's visible height kept per column of distance, 0 to 1. Higher gives broader, flatter shoulders; 0 lifts nothing."},
+            {"name": "average_window", "label": "Rolling average (columns)", "group": "look",
+             "type": "choice", "choices": list(AVERAGE_WINDOWS), "default": AVERAGE_OFF,
+             "help": "Smooths the shape across the panel: each bar becomes the average of the columns around it, and the nearest count most. This is how many columns, the bar itself included. Wider is smoother, with less detail."},
+            {"name": "average_strength", "label": "Average strength", "group": "look",
+             "shown_when": dict(_WHEN_AVERAGE),
+             "type": "number", "min": AVERAGE_STRENGTH_MIN, "max": AVERAGE_STRENGTH_MAX,
+             "default": AVERAGE_STRENGTH_DEFAULT,
+             "display": {"scale": 100, "unit": "%", "step": 5},
+             "help": "How much of each bar is the average. 100 % is all of it; 50 % is half the average and half the bar itself, so single peaks still stand out."},
             {"name": "shadow_enabled", "label": "Shadows", "group": "motion",
              "type": "boolean", "default": False,
              "help": "Let pixels fade out over a few frames instead of switching off."},
@@ -1035,12 +1029,10 @@ def normalize_current_bars_settings(
     normalized["response_curve"] = number_setting(
         normalized, "response_curve", RESPONSE_CURVE_MIN, RESPONSE_CURVE_MAX
     )
-    normalized["spread_radius"] = number_setting(
-        normalized, "spread_radius", SPREAD_RADIUS_MIN, SPREAD_RADIUS_MAX,
-        integer=True,
-    )
-    normalized["spread_falloff"] = number_setting(
-        normalized, "spread_falloff", SPREAD_FALLOFF_MIN, SPREAD_FALLOFF_MAX
+    if normalized["average_window"] not in AVERAGE_WINDOWS:
+        raise LayerSettingsError("average_window is unsupported", field="average_window")
+    normalized["average_strength"] = number_setting(
+        normalized, "average_strength", AVERAGE_STRENGTH_MIN, AVERAGE_STRENGTH_MAX
     )
     normalized["auto_level_max_boost_db"] = number_setting(
         normalized, "auto_level_max_boost_db", MAX_BOOST_DB_MIN, MAX_BOOST_DB_MAX
@@ -1300,8 +1292,8 @@ def _settings_for_layer(
     settings.scaling.release_seconds = normalized["auto_level_release_seconds"]
     settings.scaling.max_boost_db = normalized["auto_level_max_boost_db"]
     settings.scaling.response_curve = normalized["response_curve"]
-    settings.smoothing.spread_radius = normalized["spread_radius"]
-    settings.smoothing.spread_falloff = normalized["spread_falloff"]
+    settings.smoothing.average_window = normalized["average_window"]
+    settings.smoothing.average_strength = normalized["average_strength"]
     settings.smoothing.rise_seconds = normalized["smoothing_rise_seconds"]
     settings.smoothing.fall_seconds = normalized["smoothing_fall_seconds"]
     return settings

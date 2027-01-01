@@ -112,11 +112,11 @@ Every layer's complete settings include `min_freq`, `max_freq`, `noise_floor_dbf
 max), and `weight_points` (see
 [configuration](configuration.md#sensitivitysettings)); bars are in full-scale units,
 with the floor in dBFS. Level settings, including max auto boost and the response
-curve (see [configuration](configuration.md#scalingsettings)), and column spread (see
+curve (see [configuration](configuration.md#scalingsettings)), and the rolling average (see
 [configuration](configuration.md#smoothingsettings)) are per layer and never split a
 projection, and so is `brightness`, which dims the layer's colors, peaks included
-(see [configuration](configuration.md#colorsettings)). Per layer, bars go through auto level, gain, the response curve, column
-spread, then rise/fall smoothing and peaks.
+(see [configuration](configuration.md#colorsettings)). Per layer, bars go through the rolling average, auto level, gain, the response
+curve, then rise/fall smoothing and peaks.
 Equivalent projection settings share one projected
 result; different ranges are projected from the same microphone block and the same
 full FFT instead of opening another capture stream. Every layer retains independent

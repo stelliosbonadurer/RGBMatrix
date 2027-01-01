@@ -45,6 +45,8 @@ Preconditions:
   (named `art 2`; Placement shows only for a smaller size). Finding a song needs audio.
 - **Album themes.** `journeys/fft-album-themes.mjs` opens the theme picker's Album Cover
   group, picks `album_skyline`, and reads the saved scene back.
+- **Rolling average.** `journeys/fft-rolling-average.mjs` sets `Rolling average (columns)` and the strength
+  that shows with it, and reads the saved scene back.
 - **Note themes.** `journeys/fft-note-themes.mjs` does the same for the Notes group and
   `notes_chord`, which must not ask for Song recognition.
 - **Theme rotation.** `journeys/fft-theme-rotation.mjs` turns Rotate themes on, picks, orders,

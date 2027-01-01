@@ -688,7 +688,7 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
                 "rotation_change": "rotation_enabled",
                 "rotation_seconds": "rotation_change",
                 "rotation_fade_seconds": "rotation_enabled",
-                "spread_falloff": "spread_radius",
+                "average_strength": "average_window",
                 "aggregation": "frequency_scale",
                 "floor_points": "frequency_scale",
                 "weight_points": "frequency_scale",
@@ -705,9 +705,10 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
                 "particle_interact": "particles_enabled",
             },
         )
-        # The one that names what hides it: the display's own colors.
+        # The two that name what hides them: the display's own colors, and no average.
         self.assertEqual(conditional.pop("rotation_enabled")["except"],
                          ["display_color_1", "display_color_2", "display_color_3", "display_color_4"])
+        self.assertEqual(conditional.pop("average_strength"), {"field": "average_window", "except": ["off"]})
         for name, condition in conditional.items():
             with self.subTest(field=name):
                 self.assertEqual(set(condition) - {"or"}, {"field", "values"})
@@ -733,10 +734,6 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
         )
         self.assertEqual(fields["dynamic_frozen"]["shown_when"]["or"],
                          {"field": "rotation_themes", "values": ["dynamic", "dynamic_lateral_gradient"]})
-        # Falloff shows for every radius but 0, which is off (D-039).
-        self.assertEqual(
-            fields["spread_falloff"]["shown_when"]["values"], list(range(1, 17))
-        )
 
     def test_weight_points_field_describes_its_items(self) -> None:
         fields = {
@@ -775,8 +772,7 @@ class CurveSpreadAggregationFieldTests(unittest.TestCase):
     def test_the_four_fields_have_their_bounds_defaults_and_groups(self) -> None:
         expected = {
             "response_curve": ("level", "number", 0.25, 4.0, 1.0),
-            "spread_radius": ("look", "integer", 0, 16, 0),
-            "spread_falloff": ("look", "number", 0.0, 1.0, 0.5),
+            "average_strength": ("look", "number", 0.0, 1.0, 1.0),
         }
         for name, (group, kind, low, high, default) in expected.items():
             with self.subTest(field=name):
@@ -795,11 +791,12 @@ class CurveSpreadAggregationFieldTests(unittest.TestCase):
 
     def test_bad_values_fail_naming_the_field(self) -> None:
         cases = (
-            ("spread_radius", 1.5),
-            ("spread_radius", 17),
-            ("spread_radius", -1),
-            ("spread_radius", True),
-            ("spread_falloff", 1.5),
+            ("average_window", "4"),
+            ("average_window", 5),
+            ("average_window", True),
+            ("average_window", ["5"]),
+            ("average_strength", 1.5),
+            ("average_strength", "1"),
             ("response_curve", 0.2),
             ("response_curve", 4.5),
             ("aggregation", "median"),
@@ -813,17 +810,14 @@ class CurveSpreadAggregationFieldTests(unittest.TestCase):
                     )
                 self.assertEqual(caught.exception.field, name)
 
-    def test_a_settings_file_radius_that_is_not_an_integer_fails(self) -> None:
-        # Review finding 1: the launch path must not truncate 1.5 or true to 1.
-        for bad in (1.5, True):
-            with self.subTest(spread_radius=bad):
-                settings = Settings()
-                settings.smoothing.spread_radius = bad
-                with self.assertRaises(LayerSettingsError) as caught:
-                    normalize_current_bars_settings(
-                        current_bars_settings_from_runtime(settings), DIRECT_OUTPUT_PATH
-                    )
-                self.assertEqual(caught.exception.field, "spread_radius")
+    def test_a_settings_file_window_that_is_not_there_fails(self) -> None:
+        settings = Settings()
+        settings.smoothing.average_window = 5
+        with self.assertRaises(LayerSettingsError) as caught:
+            normalize_current_bars_settings(
+                current_bars_settings_from_runtime(settings), DIRECT_OUTPUT_PATH
+            )
+        self.assertEqual(caught.exception.field, "average_window")
 
     def test_the_launch_layer_takes_the_settings_files_aggregation(self) -> None:
         settings = Settings()
@@ -845,13 +839,13 @@ class CurveSpreadAggregationFieldTests(unittest.TestCase):
         from core.layer_plan import _settings_for_layer
 
         normalized = normalize_current_bars_settings(
-            {**self.defaults, "response_curve": 0.5, "spread_radius": 3, "spread_falloff": 0.7},
+            {**self.defaults, "response_curve": 0.5, "average_window": "5", "average_strength": 0.7},
             DIRECT_OUTPUT_PATH,
         )
         settings = _settings_for_layer(Settings(), normalized)
         self.assertEqual(settings.scaling.response_curve, 0.5)
-        self.assertEqual(settings.smoothing.spread_radius, 3)
-        self.assertEqual(settings.smoothing.spread_falloff, 0.7)
+        self.assertEqual(settings.smoothing.average_window, "5")
+        self.assertEqual(settings.smoothing.average_strength, 0.7)
 
 
 class FrequencyScaleFieldTests(unittest.TestCase):

@@ -242,7 +242,7 @@ class SettingsReferenceTests(unittest.TestCase):
             "auto_level_headroom": auto, "auto_level_attack_seconds": auto,
             "auto_level_release_seconds": auto, "auto_level_max_boost_db": auto,
             "peak_color_mode": peaks, "peak_hold_seconds": peaks, "peak_fall_rate": peaks,
-            "spread_falloff": ("spread_radius", list(range(1, 17))),
+            "average_strength": ("average_window", ["off"]),
             "dynamic_cycle_speed": dynamic, "dynamic_frozen": dynamic,
             "particle_theme": ("particle_color", ["theme"]),
             **{name: ("rotation_enabled", [True]) for name in (

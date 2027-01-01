@@ -30,12 +30,14 @@ sys.modules["sounddevice"] = _sounddevice
 try:
     from config.settings import PeakSettings, ScalingSettings, SmoothingSettings  # noqa: E402
     from core.scaling import (  # noqa: E402
+        AVERAGE_WINDOWS,
         FIRST_STEP_SECONDS,
         FIXED_SCALE,
         MAX_BOOST_DB_DEFAULT,
         MAX_STEP_SECONDS,
         ScalingProcessor,
         min_scale,
+        rolling_average,
     )
 finally:
     if _prior_sounddevice is None:
@@ -325,13 +327,13 @@ class TimingTests(unittest.TestCase):
         np.testing.assert_array_equal(scaler.peak_heights, 0.0)  # floored
 
 
-def _shaper(*, curve: float = 1.0, radius: int = 0, falloff: float = 0.5) -> ScalingProcessor:
+def _shaper(*, curve: float = 1.0, window: str = "off", strength: float = 1.0) -> ScalingProcessor:
     """A scaler that passes bars through: gain/scale is exactly 1, no smoothing."""
     return ScalingProcessor(
         ScalingSettings(auto_level=False, gain=FIXED_SCALE, response_curve=curve),
         SmoothingSettings(
             rise_seconds=0.0, fall_seconds=0.0,
-            spread_radius=radius, spread_falloff=falloff,
+            average_window=window, average_strength=strength,
         ),
         PeakSettings(),
         WIDTH,
@@ -380,12 +382,11 @@ class ResponseCurveTests(unittest.TestCase):
         np.testing.assert_array_equal(peaks, presented)
 
 
-def _smoothed_shaper(*, curve: float = 1.0, radius: int = 0, rise: float = 0.0, fall: float = 0.0):
+def _smoothed_shaper(*, curve: float = 1.0, rise: float = 0.0, fall: float = 0.0):
     return ScalingProcessor(
         ScalingSettings(auto_level=False, gain=FIXED_SCALE, response_curve=curve),
         SmoothingSettings(
             rise_seconds=rise, fall_seconds=fall,
-            spread_radius=radius, spread_falloff=0.5,
         ),
         PeakSettings(),
         WIDTH,
@@ -393,7 +394,7 @@ def _smoothed_shaper(*, curve: float = 1.0, radius: int = 0, rise: float = 0.0, 
 
 
 class PipelineOrderTests(unittest.TestCase):
-    """Curve and spread run before rise/fall smoothing (D-019's pipeline)."""
+    """The curve runs before rise/fall smoothing (D-019's pipeline)."""
 
     def test_the_curve_comes_before_rise_smoothing(self) -> None:
         rise_seconds = 0.05
@@ -405,75 +406,67 @@ class PipelineOrderTests(unittest.TestCase):
         self.assertAlmostEqual(float(smoothed[3]), r * 0.5, places=6)
         self.assertGreater(abs(math.sqrt(r * 0.25) - r * 0.5), 0.05)
 
-    def test_spread_comes_before_fall_smoothing(self) -> None:
-        # Instant rise, half the distance per call falling.
-        step = 1.0 / 86.0
-        scaler = _smoothed_shaper(radius=1, fall=step / math.log(2.0))
-        scaler.process(_spike(6, 1.0), 0.0)
-        _presented, smoothed, _peaks = scaler.process(_spike(7, 0.6), step)
-        # Spread first: column 6 falls from 1.0 toward 0.6 × 0.5 = 0.3, to 0.65.
-        # Spread after smoothing would give max(0.5, 0.3) = 0.5.
-        self.assertAlmostEqual(float(smoothed[6]), 0.65, places=5)
-        self.assertAlmostEqual(float(smoothed[7]), 0.6, places=6)
 
+class RollingAverageTests(unittest.TestCase):
+    """ADR-0023: a weighted average across the columns, mixed with the bars."""
 
-class ColumnSpreadTests(unittest.TestCase):
-    """fft-level-controls D-019, D-039: a max-based spread in display terms."""
-
-    def test_radius_zero_changes_nothing(self) -> None:
+    def test_off_and_no_strength_change_nothing(self) -> None:
         bars = SHAPE[::-1].copy()
-        presented, _smoothed, _peaks = _shaper(radius=0, falloff=0.9).process(bars, 0.0)
-        np.testing.assert_array_equal(presented, bars)
+        for given in ({}, {"strength": 0.5}, {"window": "9", "strength": 0.0}):
+            with self.subTest(given):
+                presented, _smoothed, _peaks = _shaper(**given).process(bars, 0.0)
+                np.testing.assert_array_equal(presented, bars)
 
-    def test_a_lone_bar_lifts_its_neighbors_by_falloff_per_column(self) -> None:
-        presented, smoothed, peaks = _shaper(radius=2, falloff=0.5).process(_spike(10), 0.0)
+    def test_the_nearest_columns_count_most(self) -> None:
+        presented, smoothed, peaks = _shaper(window="3").process(_spike(10), 0.0)
         expected = np.zeros(WIDTH, dtype=np.float32)
-        expected[8:13] = (0.25, 0.5, 1.0, 0.5, 0.25)
-        np.testing.assert_array_equal(presented, expected)
-        np.testing.assert_array_equal(smoothed, expected)
-        np.testing.assert_array_equal(peaks, expected)
+        expected[9:12] = (0.25, 0.5, 0.25)
+        for shown in (presented, smoothed, peaks):
+            np.testing.assert_allclose(shown, expected, atol=1e-6)
 
-    def test_spread_does_not_wrap_at_the_edges(self) -> None:
-        for column, lit in ((0, range(0, 3)), (WIDTH - 1, range(WIDTH - 3, WIDTH))):
-            with self.subTest(column=column):
-                presented, _smoothed, _peaks = _shaper(radius=2, falloff=0.5).process(
-                    _spike(column), 0.0
-                )
-                self.assertEqual(set(np.flatnonzero(presented)), set(lit))
+    def test_every_window_is_as_wide_as_it_says(self) -> None:
+        for window in AVERAGE_WINDOWS[1:]:
+            with self.subTest(window):
+                matrix = rolling_average(WIDTH * 4, window, 1.0)
+                middle = matrix[WIDTH * 2]
+                self.assertEqual(np.count_nonzero(middle > 1e-6), int(window))
+                np.testing.assert_allclose(middle[1:], middle[1:][::-1], atol=1e-6)
 
-    def test_spread_is_a_max_so_the_tallest_column_is_unchanged(self) -> None:
-        bars = (SHAPE * np.float32(0.7))[::-1].copy()
-        bars[4] = 1.2
-        presented, _smoothed, _peaks = _shaper(radius=16, falloff=0.95).process(bars, 0.0)
-        self.assertEqual(float(presented.max()), float(bars.max()))
-        self.assertTrue(np.all(presented >= bars))
+    def test_strength_mixes_it_with_the_bar(self) -> None:
+        presented, _smoothed, _peaks = _shaper(window="3", strength=0.5).process(_spike(10), 0.0)
+        np.testing.assert_allclose(presented[9:12], (0.125, 0.75, 0.125), atol=1e-6)
 
-    def test_falloff_zero_lifts_nothing(self) -> None:
-        bars = SHAPE.copy()
-        presented, _smoothed, _peaks = _shaper(radius=4, falloff=0.0).process(bars, 0.0)
-        np.testing.assert_array_equal(presented, bars)
+    def test_even_bars_stay_as_they_are_to_the_edges(self) -> None:
+        even = np.full(WIDTH, 0.5, dtype=np.float32)
+        presented, _smoothed, _peaks = _shaper(window=AVERAGE_WINDOWS[-1]).process(even, 0.0)
+        np.testing.assert_allclose(presented, even, atol=1e-6)
 
-    def test_spread_runs_after_the_curve(self) -> None:
-        # (0.25 ** 0.5) × 0.5 = 0.25 one column away; the other order gives 0.354.
-        presented, _smoothed, _peaks = _shaper(curve=0.5, radius=1, falloff=0.5).process(
-            _spike(6, 0.25), 0.0
-        )
-        self.assertAlmostEqual(float(presented[6]), 0.5, places=6)
+    def test_it_does_not_wrap_at_the_edges(self) -> None:
+        for column, lit in ((0, {0, 1}), (WIDTH - 1, {WIDTH - 2, WIDTH - 1})):
+            with self.subTest(column):
+                presented, _smoothed, _peaks = _shaper(window="3").process(_spike(column), 0.0)
+                self.assertEqual(set(np.flatnonzero(presented > 1e-6)), lit)
+
+    def test_auto_level_fills_the_panel_with_the_averaged_bars(self) -> None:
+        # A lone bar is half as tall in the average, and is as tall as before on the panel.
+        scalers = [
+            ScalingProcessor(ScalingSettings(), SmoothingSettings(average_window=window), PeakSettings(), WIDTH)
+            for window in ("off", "3")
+        ]
+        tallest = [float(one.process(_spike(8, 0.1), 0.0)[0].max()) for one in scalers]
+        self.assertAlmostEqual(*tallest, places=5)
+        self.assertAlmostEqual(scalers[1].envelope, scalers[0].envelope / 4, places=7)
+
+    def test_it_comes_before_the_curve(self) -> None:
+        # (0.25 x 0.25) ** 0.5 one column away; the other order gives 0.125.
+        presented, _smoothed, _peaks = _shaper(curve=0.5, window="3").process(_spike(6, 0.25), 0.0)
         self.assertAlmostEqual(float(presented[7]), 0.25, places=6)
 
-    def test_auto_level_reads_the_input_not_the_spread_or_curve(self) -> None:
-        plain = _scaler()
-        shaped = ScalingProcessor(
-            ScalingSettings(response_curve=0.5),
-            SmoothingSettings(spread_radius=8, spread_falloff=0.9),
-            PeakSettings(),
-            WIDTH,
-        )
-        for step in range(20):
-            bars = SHAPE * (0.01 * (step % 5 + 1))
-            plain.process(bars, step / 86)
-            shaped.process(bars, step / 86)
-        self.assertEqual(plain.envelope, shaped.envelope)
+    def test_bars_of_the_other_number_type_work(self) -> None:
+        bars = _spike(5).astype(np.float64)
+        presented, _smoothed, _peaks = _shaper(window="3").process(bars, 0.0)
+        self.assertEqual(presented.dtype, np.float32)
+        self.assertAlmostEqual(float(presented[5]), 0.5, places=6)
 
 
 class HotPathTests(unittest.TestCase):
@@ -488,28 +481,21 @@ class HotPathTests(unittest.TestCase):
         self.assertIs(result[1], scaler.smoothed_bars)
         self.assertIs(result[2], scaler.peak_heights)
 
-    def test_curve_and_spread_keep_the_same_arrays_every_call(self) -> None:
-        scaler = _shaper(curve=0.5, radius=16, falloff=0.8)
+    def test_curve_and_average_keep_the_same_arrays_every_call(self) -> None:
+        scaler = _shaper(curve=0.5, window="33", strength=0.8)
         identities = None
         for step in range(5):
             result = scaler.process(SHAPE * (step + 1), step / 86)
             ids = tuple(id(array) for array in result)
             identities = identities or ids
             self.assertEqual(ids, identities)
-        # Every spread step reads and writes views of the processor's own arrays.
-        for _factor, source, target, scratch in scaler._spread_steps:
-            self.assertIs(source.base, scaler._normalized)
-            self.assertIs(target.base, scaler._spread)
-            self.assertIs(scratch.base, scaler._spread_scratch)
-        self.assertEqual(len(scaler._spread_steps), 2 * (WIDTH - 1))
 
-    def test_curve_and_spread_retain_no_memory_per_call(self) -> None:
+    def test_curve_and_average_retain_no_memory_per_call(self) -> None:
         # Criterion 9. tracemalloc catches growth per call (one kept 64-float array
-        # a call would be hundreds of KB here), not short-lived temporaries; the
-        # spread's views are built once (see the identity test above).
+        # a call would be hundreds of KB here), not short-lived temporaries.
         scaler = ScalingProcessor(
             ScalingSettings(response_curve=0.5),
-            SmoothingSettings(spread_radius=16, spread_falloff=0.8),
+            SmoothingSettings(average_window="33", average_strength=0.8),
             PeakSettings(enabled=True),
             WIDTH,
         )

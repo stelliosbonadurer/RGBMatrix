@@ -116,7 +116,7 @@ auto-level envelope, smoothing, peaks, and renderer state.
 | Frequency-bin layout, normalization, floors, and weights | [`core/analysis_plan.py`](my_programs/fft_program/core/analysis_plan.py) |
 | Analyzer/projection ownership and reuse | [`core/analyzer_registry.py`](my_programs/fft_program/core/analyzer_registry.py) |
 | Complete layer contract and validation | [`core/layer_plan.py`](my_programs/fft_program/core/layer_plan.py) |
-| Auto level, gain, response, spread, smoothing, and peaks | [`core/scaling.py`](my_programs/fft_program/core/scaling.py) |
+| Rolling average, auto level, gain, response, smoothing, and peaks | [`core/scaling.py`](my_programs/fft_program/core/scaling.py) |
 | Structure validation and frame-boundary activation | [`structural_control.py`](my_programs/fft_program/structural_control.py) |
 | Direct and Pillow output paths | [`core/output.py`](my_programs/fft_program/core/output.py) |
 
@@ -296,9 +296,19 @@ The floor is deliberately subtracted before weighting: raising a weight cannot m
 below-floor room noise reappear. Layout, interpolated values, normalization, and raw
 floors are compiled once when a structure is accepted, not recomputed every frame.
 
-### 5. Auto level, gain, response, and spread
+### 5. Rolling average, auto level, gain, and response
 
-Every layer processes its projected vector independently. Let
+Every layer processes its projected vector independently. With `average_window` $w$ on,
+each bar first becomes a centered weighted average across the columns, mixed with the bar
+itself by `average_strength` $q$:
+
+$$
+z_i \leftarrow (1-q)\,z_i + q\,\frac{\sum_j k_{j-i}\,z_j}{\sum_j k_{j-i}},
+\qquad k_d=\tfrac12+\tfrac12\cos\frac{2\pi d}{w+1},\quad |d|\le\tfrac{w-1}{2}.
+$$
+
+Both sums take only the columns on the panel, so bars don't sink at its edges. Auto level
+reads the averaged bars, so the panel stays as full. Let
 $L_t=(\max_i z_i)^2$. The auto-level envelope uses an asymmetric exponential step:
 
 $$
@@ -325,23 +335,13 @@ $$
 u_i=\left(z_i\frac{\texttt{gain}}{D_t}\right)^{\texttt{response_curve}}.
 $$
 
-Column spread raises neighboring columns by a maximum operation:
-
-$$
-v_i=\max_{|j-i|\le r}\left(u_j\,q^{|j-i|}\right),
-$$
-
-where $r$ is `spread_radius` and $q$ is `spread_falloff`. Radius zero disables it.
-Spread cannot lower the source column and does not affect the level tracked by auto
-level.
-
 ### 6. Motion, peaks, and drawing
 
 Rise/fall smoothing uses the same exponential fraction as auto level, with separate
-time constants selected according to the sign of $v_i-h_i$:
+time constants selected according to the sign of $u_i-h_i$:
 
 $$
-h_i \leftarrow h_i + \left(1-e^{-\Delta t/\tau}\right)(v_i-h_i).
+h_i \leftarrow h_i + \left(1-e^{-\Delta t/\tau}\right)(u_i-h_i).
 $$
 
 A zero time constant means an immediate step. Time steps are clamped to 0.25 s after
@@ -530,10 +530,12 @@ when it is switched back on.
 | `overflow` | boolean | `true` | On: loud bars wrap past the top in layered colors. Off: bars stop at the top. |
 | `bars` | boolean | `true` | Draw the bars. Turn off to show only the peak markers. |
 | `full` | boolean | `false` | Light the whole column, crossfading at the bar height. |
-| `spread_radius` | integer, 0-16 | `0` | How many columns to each side a bar lifts its neighbors toward its height. Higher spreads wider; 0 is off. |
-| `spread_falloff` | number, 0-1 | `0.5` | Fraction of a bar's visible height kept per column of distance, 0 to 1. Higher gives broader, flatter shoulders; 0 lifts nothing. Used only when `spread_radius` is 1-16. |
+| `average_window` | one of the choices below | `off` | Smooths the shape across the panel: each bar becomes the average of the columns around it, and the nearest count most. This is how many columns, the bar itself included. Wider is smoother, with less detail. |
+| `average_strength` | number, 0-1 (page: 0-100 %) | `1` | How much of each bar is the average. 100 % is all of it; 50 % is half the average and half the bar itself, so single peaks still stand out. Used only when `average_window` is not `off`. |
 
 The `theme` choices are `album`, `album_contrast`, `album_skyline`, `album_vivid`, `amethyst`, `aurora`, `autumn`, `blossom`, `display_color_1`, `display_color_2`, `display_color_3`, `display_color_4`, `dynamic`, `dynamic_lateral_gradient`, `forest`, `moonlight`, `notes`, `notes_chord`, `notes_each`, `ocean`, `rainbow`, `vice_city`, `vice_orange`, `vice_pink`, `vice_purple`, `vice_skyline`, `vice_teal`, `vu_meter`, and `warm`.
+
+The `average_window` choices are `off`, `3`, `5`, `7`, `9`, `11`, `13`, `17`, `21`, `25`, and `33`.
 <!-- END GENERATED fft-settings:look -->
 
 Besides the built-in choices above, a layer can name a custom theme by its `my_*` ID,
@@ -625,7 +627,7 @@ then represented by the public fields above. For completeness, its fields are:
 | `color` | `theme: "ocean"`; `brightness_boost: 1` | Become `theme` and per-layer `brightness`. |
 | `sensitivity` | `noise_floor_dbfs: -65`; `aggregation: "mean"`; default `weight_points`; one zero-offset `floor_points` point | Become the corresponding projection fields. |
 | `scaling` | `auto_level: true`; `headroom: 2`; `attack_seconds: 20`; `release_seconds: 10`; `gain: 1.5`; `max_boost_db: 68`; `response_curve: 1` | Become the seven public level fields. |
-| `smoothing` | `rise_seconds: 0.2`; `fall_seconds: 0.2`; `spread_radius: 0`; `spread_falloff: 0.5` | Become the four public smoothing/spread fields. |
+| `smoothing` | `rise_seconds: 0.2`; `fall_seconds: 0.2`; `average_window: "off"`; `average_strength: 1` | Become the four public smoothing and rolling-average fields. |
 | `shadow` | `enabled: false`; `decay_amount: 0.4`; `decay_interval: 3` | `enabled` becomes `shadow_enabled`. Decay amount and frame interval remain launch-wide settings-file values and are not live controls. |
 
 The settings loader supports the active fields above, but a raw layer structure is

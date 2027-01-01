@@ -247,12 +247,12 @@ export function calibratedFloorCurve(windows, positions, {marginDb = NOISE_CALIB
 export const emptyBars = layout => (layout ? layout.binCounts.filter(count => count === 0).length : 0);
 
 // The detail caption's hatching sentence (fft-frequency-projection D-020); '' with
-// no empty bar. The spread sentence only when spread can light them.
-export function hatchCaption(empty, bars, binHz, spreadRadius = 0) {
+// no empty bar. The last sentence only when the rolling average can light them.
+export function hatchCaption(empty, bars, binHz, averaged = false) {
   if (!(empty > 0)) return '';
   const text = `${empty} of ${bars} bars are hatched: each is narrower than the ${binHz.toFixed(1)} Hz ` +
     'spacing between FFT bins, so it holds no bin and measures nothing.';
-  return spreadRadius > 0 ? `${text} Spread can still light them on the panel from their neighbors.` : text;
+  return averaged ? `${text} The rolling average can still light them on the panel from their neighbors.` : text;
 }
 
 // ---- Positions and Hz under a scale (D-019) -------------------------------------

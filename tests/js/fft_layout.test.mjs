@@ -466,9 +466,9 @@ test('the hatching caption follows D-020', () => {
   const text = '45 of 64 bars are hatched: each is narrower than the 5.4 Hz spacing between FFT bins, ' +
     'so it holds no bin and measures nothing.';
   assert.equal(rules.hatchCaption(45, 64, 5.383), text);
-  assert.equal(rules.hatchCaption(45, 64, 5.383, 0), text);
-  assert.equal(rules.hatchCaption(45, 64, 5.383, 2),
-    `${text} Spread can still light them on the panel from their neighbors.`);
+  assert.equal(rules.hatchCaption(45, 64, 5.383, false), text);
+  assert.equal(rules.hatchCaption(45, 64, 5.383, true),
+    `${text} The rolling average can still light them on the panel from their neighbors.`);
 });
 
 test('the meter draws only for the running layout (fft-frequency-projection D-032)', () => {

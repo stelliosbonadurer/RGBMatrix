@@ -25,6 +25,10 @@ what replaced it.
 | [0017](0017-music-moves-the-colors.md) | The music shifts the color map, read from one small bar view | Accepted 2026-12-31 |
 | [0018](0018-big-moments-and-staying.md) | Big moments move the colors, and each effect comes back or stays | Accepted 2026-12-31 (extends 0017) |
 | [0019](0019-moods.md) | Moods save the colors and their movement without the layers | Accepted 2026-12-31 |
+| [0020](0020-big-moments-to-new-colors.md) | Big moments can go to new colors, by chance or to a mood | Accepted 2026-12-31 |
+| [0021](0021-beat.md) | The beat is followed as chances of tempo and place, and moves the colors a little | Accepted 2026-12-31 |
+| [0022](0022-colors-wander-or-jump.md) | The colors can wander or jump by themselves | Accepted 2026-12-31 |
+| [0023](0023-rolling-average.md) | A rolling average across the columns in place of the spread | Accepted 2026-12-31 |
 
 ## Conventions
 

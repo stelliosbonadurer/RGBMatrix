@@ -49,8 +49,8 @@
      "auto_level_release_seconds": 10.0,
      "auto_level_max_boost_db": 68.0,
      "response_curve": 1.0,
-     "spread_radius": 0,
-     "spread_falloff": 0.5,
+     "average_window": "off",
+     "average_strength": 1.0,
      "smoothing_rise_seconds": 0.2,
      "smoothing_fall_seconds": 0.2,
      "dynamic_cycle_speed": 0.06,
@@ -2482,45 +2482,46 @@
         "help": "Light the whole column, crossfading at the bar height."
        },
        {
-        "name": "spread_radius",
-        "label": "Spread (columns)",
+        "name": "average_window",
+        "label": "Rolling average (columns)",
         "group": "look",
-        "type": "integer",
-        "min": 0,
-        "max": 16,
-        "default": 0,
-        "help": "How many columns to each side a bar lifts its neighbors toward its height. Higher spreads wider; 0 is off."
+        "type": "choice",
+        "choices": [
+         "off",
+         "3",
+         "5",
+         "7",
+         "9",
+         "11",
+         "13",
+         "17",
+         "21",
+         "25",
+         "33"
+        ],
+        "default": "off",
+        "help": "Smooths the shape across the panel: each bar becomes the average of the columns around it, and the nearest count most. This is how many columns, the bar itself included. Wider is smoother, with less detail."
        },
        {
-        "name": "spread_falloff",
-        "label": "Spread falloff",
+        "name": "average_strength",
+        "label": "Average strength",
         "group": "look",
         "shown_when": {
-         "field": "spread_radius",
-         "values": [
-          1,
-          2,
-          3,
-          4,
-          5,
-          6,
-          7,
-          8,
-          9,
-          10,
-          11,
-          12,
-          13,
-          14,
-          15,
-          16
+         "field": "average_window",
+         "except": [
+          "off"
          ]
         },
         "type": "number",
         "min": 0.0,
         "max": 1.0,
-        "default": 0.5,
-        "help": "Fraction of a bar's visible height kept per column of distance, 0 to 1. Higher gives broader, flatter shoulders; 0 lifts nothing."
+        "default": 1.0,
+        "display": {
+         "scale": 100,
+         "unit": "%",
+         "step": 5
+        },
+        "help": "How much of each bar is the average. 100 % is all of it; 50 % is half the average and half the bar itself, so single peaks still stand out."
        },
        {
         "name": "shadow_enabled",

@@ -238,10 +238,10 @@ test('a layer saved before floor points fills the flat floor and nothing else (f
   assert.deepEqual({...settings, floor_points: undefined}, {...saved.settings, floor_points: undefined});
 });
 
-test('a layer saved before curve, spread, and aggregation fills their defaults and names them (fft-level-controls D-040)', () => {
+test('a layer saved before curve, rolling average, and aggregation fills their defaults and names them (fft-level-controls D-040)', () => {
   const structure = catalog.structure;
   const current = structure.layers[0].settings;
-  const added = ['response_curve', 'spread_radius', 'spread_falloff', 'aggregation'];
+  const added = ['response_curve', 'average_window', 'average_strength', 'aggregation'];
   const old = Object.fromEntries(Object.entries(current).filter(([name]) => !added.includes(name)));
   const saved = {...structure.layers[0], settings: {...old, gain: 2}};
   const content = {backend: structure.output_backend, layers: [saved]};
@@ -251,8 +251,8 @@ test('a layer saved before curve, spread, and aggregation fills their defaults a
   assert.deepEqual([...result.changes.filled].sort(), added.map(name => labels.get(name)).sort());
   const settings = result.layers[0].settings;
   assert.equal(settings.response_curve, 1);
-  assert.equal(settings.spread_radius, 0);
-  assert.equal(settings.spread_falloff, 0.5);
+  assert.equal(settings.average_window, 'off');
+  assert.equal(settings.average_strength, 1);
   assert.equal(settings.aggregation, 'mean');
   assert.equal(settings.gain, 2);
   assert.match(presets.reconcileNote('Warm bass', result.changes), /Response curve/);
