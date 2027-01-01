@@ -418,3 +418,27 @@ now gives OpenBLAS one thread.
 The swaps pass: the split no longer costs any. The analyses still fail the gate, at about two thirds of the target. Everything was
 53-55 °C and throttled `0x0`. A and B didn't gain from the change. Not measured: how much worse the split hears when it misses
 steps, as it was learned at 172 a second.
+
+**With less unseen work** (`347ff1b`): unpadded FFTs for the network, gains only for the frequencies shown, and no work for hidden
+layers and the unused default view. Same scene, settings, order, and readings. The service now counts every analysis that
+published bars; in these runs each one includes the shared one that was counted before.
+
+| | Analyses/s | Swap FPS | Slowest frame | CPU (100 % = a core) |
+|---|---:|---:|---:|---:|
+| A: the scene, 512 window | 168.1-170.4 | 133.3-134.0 | 15.6-22.2 ms | 90-93 % |
+| B: both visible layers with an overlapping 2048 window | 165.3-168.6 | 132.8-133.5 | 17.7-22.7 ms | 97-102 % |
+| C: B, one on the drums and one on the held sounds | 124.9-140.6 | 132.8-133.4 | 17.4-18.4 ms | 115-118 % |
+
+52-55 °C, throttled `0x0`. The swaps pass; the analyses still miss the gate of about 172. In C, next to the running visualizer, an
+analysis takes about 4.1 ms by itself: 1.5 in the 8192-point FFTs (the layers' 2048 window, and the 512 and 8192 ones that the
+colors read for loudness and notes), 1.2 in the split, and the rest in reading the bars.
+
+**What missed steps do to the split** (Mac, the 50 held-back songs, 2048 window, strength 50 %, steps left out by chance):
+
+| Steps missed | Drums: drums left | Drums: rest left | Likeness | Held: rest left | Held: drums left | Likeness |
+|---|---:|---:|---:|---:|---:|---:|
+| none | 51 % | 20 % | 0.79 | 86 % | 58 % | 0.91 |
+| a quarter | 49 % | 19 % | 0.77 | 87 % | 61 % | 0.91 |
+| half | 43 % | 17 % | 0.73 | 88 % | 66 % | 0.90 |
+
+On the Pi 18 to 27 % are missed in C. The user kept this version.
