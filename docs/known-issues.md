@@ -40,6 +40,9 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
   `scaling.sensitivity_scalar` or `overflow.multiplier` fails at startup with a
   `TypeError` naming the key (fft-level-controls M1); replace them with
   `scaling.gain` by hand.
+- `main.py` gives NumPy's math library one thread, but a script that runs the analysis another way doesn't. Set
+  `OPENBLAS_NUM_THREADS=1` before it imports NumPy, above all with several processes: on the Mac, six that rendered a layer
+  on the drums hadn't finished one 14 s song each after six minutes, and with one thread each took seconds.
 - In a `--telemetry-out` run, `analyzed_published_fraction` and `published_content_fps` count the
   primary default projection, which stays empty while no visible layer uses it. The live
   `published_content_fps` of the service counts every analysis that published bars. Unique FPS

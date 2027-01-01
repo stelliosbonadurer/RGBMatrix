@@ -32,6 +32,7 @@ defaults see the generated tables in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 | Automatic choice between log and linear | Deliberately not implemented |
 | Rolling average across the columns (`average_window`, `average_strength`) | Implemented: before auto level (ADR-0023) |
 | Column spread (max of the neighbors) | Removed 2026-12-31; the rolling average took its place |
+| Only the drums or only the held sounds (`sound_part`) | Implemented: per layer, best with a 2048 window (ADR-0024) |
 | A separately named overlap option | Dropped (fft-frequency-projection D-012) |
 | Per-bar noise floor curve and room calibration | Implemented: `floor_points`, Calibrate noise floor |
 
@@ -47,7 +48,8 @@ flowchart LR
     C --> D[Zero-pad to N]
     D --> E[Real FFT]
     E --> F[Magnitude spectrum]
-    F --> G[Frequency bars<br/>range + scale]
+    F --> S[Drums or held sounds<br/>optional]
+    S --> G[Frequency bars<br/>range + scale]
     G --> H[Aggregation<br/>mean / energy / max]
     H --> I[dBFS floor]
     I --> J[Frequency weighting]
@@ -93,6 +95,8 @@ behavior and interactions.
 
 | Stage | UI control | Default | Primary job |
 | --- | --- | ---: | --- |
+| Analysis | Listen to | Everything | Show the whole sound, only the drums, or only the held sounds |
+| Analysis | Split strength | 50 % | How much of the other part is cut |
 | Projection | Min Hz | 100 Hz | Left edge of the layer's spectrum |
 | Projection | Max Hz | 6,300 Hz | Right edge; cannot exceed Nyquist |
 | Projection | Frequency scale | `log` | Equal frequency ratios or equal hertz per bar |
@@ -200,6 +204,10 @@ latency.
 | Increase real block length \(M\) | Better true frequency separation | More latency; slower reaction; more work |
 | Decrease \(M\) | Faster reaction | Broader, less independent spectral features |
 | Increase only FFT length \(N\) | Denser, smoother frequency grid | More FFT work; no new captured information |
+
+Layers that listen to only the drums or only the held sounds need both: detail in frequency to part a kick from a bass note,
+and in time to part a hit from the notes around it. On 50 songs, \(M=2048\) (46 ms) split best of the five sizes, with 1024 and 4096 close
+([ADR-0024](../decisions/0024-drums-and-held-sounds.md#evidence)).
 
 ## 3. Why the Hann window exists
 
@@ -831,6 +839,7 @@ flowchart TD
 | Sample rate | Nyquist and FFT-grid spacing | Changes validity and empty-bar counts for every range |
 | Real block size | Captured duration and true frequency separation | Changes latency and window normalization |
 | FFT size | Coordinate spacing and FFT cost | May eliminate empty coordinate buckets without adding independent information |
+| Listen to, split strength | How much of each frequency is kept | Works best with a 2048 window; auto level raises a part at most 6 dB more than the whole sound, so it can stay low |
 | Min/max Hz | Selected spectrum and edge widths | Changes weighting-point Hz locations and auto-level input |
 | Linear/log scale | Edge placement | Changes empty bars, center frequencies, and weighting-point Hz locations |
 | Aggregation | Statistic inside each bar | Changes response to tones, broadband energy, leakage, and band width |
@@ -974,6 +983,18 @@ fall:         slower
 This can look exciting but makes neighboring bars and broadband noise visually
 dominant. It should not be interpreted as a precision analyzer.
 
+### A drums layer and a held sounds layer
+
+```text
+both layers:  Analysis "Overlapping windows", Window (samples) 2048
+drums:        Listen to "Drums", split strength 50 %, short rise and fall
+held sounds:  Listen to "Held sounds", split strength 50 %, slower fall
+```
+
+Use 2048 for both, whatever the Analyzer section's window is. The same window also lets them share one FFT. More than 50 %
+keeps the other part out better and takes more from the part you want. The held sounds still show over half of the drums'
+height at 50 %, so start with more there if the kick shows too much. Without drums in the music, the drums layer stays low.
+
 ## 25. Diagnosing common symptoms
 
 | Symptom | Likely cause | First controls to inspect |
@@ -987,6 +1008,7 @@ dominant. It should not be interpreted as a precision analyzer.
 | Quiet sections pump taller and shorter | Auto-level reference adapting | Auto-level attack/release, headroom, max boost |
 | Bars react slowly | Bar smoothing or a longer analysis window | Rise/fall seconds first; then capture design |
 | Bars are short even though audio is loud | High headroom, low gain, high curve, or auto-level history | Headroom, gain, response curve, auto-level attack |
+| A drums layer also shows voices or guitar, or misses hits | A window other than 2048, or a low split strength | Window (samples) to 2048, then split strength |
 | Display looks full but graph reports empty source bars | The rolling average is filling presentation gaps | This is expected; the graph reports source coverage |
 
 ## 26. What each proposed “fix” really buys

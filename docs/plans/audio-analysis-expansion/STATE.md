@@ -15,7 +15,7 @@ proposal's milestones. Where they differ, the records and the code hold.
 | Loudness, spectral centroid | Loudness and tone against the last seconds, for the colors | [ADR-0017](../../decisions/0017-music-moves-the-colors.md) |
 | Changes of section | Big moments, for the colors | [ADR-0018](../../decisions/0018-big-moments-and-staying.md) |
 | Beat and tempo | A beat tracker, for the colors | [ADR-0021](../../decisions/0021-beat.md) |
-| Harmonic/percussive separation | Layers that listen to the drums or the held sounds | [ADR-0024](../../decisions/0024-drums-and-held-sounds.md) |
+| Harmonic/percussive separation | Layers that listen to the drums or the held sounds, best with a 2048 window | [ADR-0024](../../decisions/0024-drums-and-held-sounds.md) |
 | Onsets, flux | Only in `music-signals`, tuned for Music automata; the beat tracker has its own rises in three bands | |
 
 ## Not built
@@ -34,6 +34,8 @@ proposal's milestones. Where they differ, the records and the code hold.
 
 ## Known risks and limits
 
+- The split is on the Pi and misses 18 to 27 % of its steps there in a scene with both parts, which hardly changes it on the Mac.
+  Next to save, if it's ever needed: the notes that the colors follow take an 8192-point FFT of their own in every analysis.
 - Drums and held sounds, the beat, and big moments with real music in a real room: only tried on the Mac with
   recordings and a made-up room. The cost of the beat isn't measured on the Pi; the
   split's is ([results](../../benchmarks/pi-check-results.md#drums-and-held-sounds)).

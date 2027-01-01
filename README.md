@@ -110,6 +110,8 @@ frequency grid; it does not replace the information provided by a longer window.
 
 A layer can also listen to only the drums or only the held sounds. A small network that learned the
 difference from songs with separate tracks then says how much of each part of the spectrum to keep.
+Give such a layer a window of 2048 samples of its own: it splits best
+([how to set it up](docs/guides/fft-math.md#a-drums-layer-and-a-held-sounds-layer)).
 
 Each layer divides its own `min_freq`-to-`max_freq` range into one bar per panel
 column. `log` spacing gives equal frequency ratios (similar musical intervals), while

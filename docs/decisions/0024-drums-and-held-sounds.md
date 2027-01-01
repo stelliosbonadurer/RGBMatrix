@@ -1,6 +1,6 @@
 # 0024: A bars layer can listen to only the drums or only the held sounds
 
-Status: Accepted 2026-12-31, tested on the Mac only
+Status: Accepted 2026-12-31; on the Pi since then, and kept by the user
 Source: user request; harmonic/percussive separation of [the analyzer proposal](../plans/audio-analysis-expansion/proposal.md)
 
 ## Context
@@ -17,6 +17,12 @@ what it called drums still had over half the height of everything else, and look
   newest 2048 and 512 samples, whose FFTs the layers' own analyses share ([ADR-0012](0012-analysis-per-layer.md)), and only
   sound that already played. It is about 45,000 numbers and plain NumPy.
 - **It changes the spectrum, not the bars**, so it works with every window, range, aggregation, and the notes. One network serves all layers.
+- **A layer that listens to a part should have a window of 2048 samples**: `analysis_method` `overlapping` and
+  `analysis_window` `2048`. Every window works, but this one splits best ([evidence](#evidence)): of the five sizes it keeps
+  the most of the drums in the drums bars and the least of them in the held sounds. 1024 and 4096 come close. The likely reason: 2048 samples are 46 ms.
+  512 (12 ms) put a kick and a bass note into the same few frequencies, and 8192 (186 ms) put a hit and the notes around it
+  into the same moment, and a gain for each frequency can't part what shares one. It is a recommendation, in the
+  setting's help, and not forced, so a layer keeps its window when `sound_part` changes.
 - **It runs only while a visible layer needs it**, and starts over after a gap of half a second.
 - **Auto level sees the whole sound too.** The result carries the whole sound's bars behind the part's, and a part is raised at most
   6 dB more than the whole would be. Else a drum layer would blow up what little gets through in a song without drums.
@@ -33,6 +39,8 @@ what it called drums still had over half the height of everything else, and look
 - NumPy's math library gets one thread in the whole program (`main.py`). With its default of three, the split kept almost three
   cores of the Pi busy and the analysis fell to half its rate. With one, the drawing keeps its rate and the analysis misses about a quarter of its
   steps in a scene with both parts, which hardly changes the split ([measurement](../benchmarks/pi-check-results.md#drums-and-held-sounds)).
+- For the same reason it does no unseen work: the network hears unpadded FFTs unless a layer already made the padded ones, its
+  gains are worked out only for the frequencies that a layer shows, and hidden layers get no bars.
 - How well it splits what the Pi's microphone hears isn't measured.
 
 ## Evidence
@@ -44,7 +52,9 @@ the real separate track (1 is exact).
 | Window | Drums: drums left | Drums: rest left | Likeness | Held: rest left | Held: drums left | Likeness |
 | --- | --- | --- | --- | --- | --- | --- |
 | 512 | 46 % | 21 % | 0.69 | 86 % | 64 % | 0.87 |
+| 1024 | 50 % | 21 % | 0.75 | 86 % | 60 % | 0.90 |
 | 2048 | 51 % | 20 % | 0.79 | 86 % | 58 % | 0.91 |
+| 4096 | 48 % | 20 % | 0.76 | 86 % | 62 % | 0.91 |
 | 8192 | 40 % | 20 % | 0.64 | 87 % | 70 % | 0.89 |
 | 2048, in a simulated room | 38 % | 16 % | 0.69 | 90 % | 72 % | 0.93 |
 
