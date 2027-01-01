@@ -8,10 +8,13 @@ algorithms and graph traversal.
 Open the Pi's web page on your phone, pick a program, adjust it, and send it to the
 panel. You don't need a keyboard, SSH, or a monitor.
 
+No Pi or panel? [Evolvi Studio](#evolvi-studio-run-it-on-a-computer) runs the same code
+on a computer.
+
 ## Features
 
 - **Evolvi Music visualizer.** One audio capture and one FFT per audio block, drawn as up
-  to eight stacked bar layers. Each layer has its own frequency range, weighting curve,
+  to 16 stacked layers. Each layer has its own frequency range, weighting curve,
   noise floor, and color theme.
 - **Phone control page.** Each program has its own page with edit-then-submit
   controls, a shared matrix settings panel (brightness, GPIO mapping, and so on), and
@@ -29,6 +32,51 @@ panel. You don't need a keyboard, SSH, or a monitor.
   for five seconds brings up the setup Wi-Fi on demand.
 - **Boot display.** At startup the panel shows the network name, the controller
   address, and a pairing code.
+- **Evolvi Studio.** A desktop app that shows the panel's picture on a computer screen and
+  compares two ways of analyzing the same sound.
+
+## Evolvi Studio: run it on a computer
+
+Evolvi Studio runs this repository's own code without a Pi or a panel. You need Python
+3.11 or newer and a browser:
+
+```bash
+git clone https://github.com/stelliosbonadurer/RGBMatrix.git
+cd RGBMatrix
+python3 studio/start.py        # macOS and Linux
+py studio\start.py             # Windows
+```
+
+You can also double-click `Evolvi Studio.command` (macOS) or `Evolvi Studio.bat` (Windows)
+in the `studio` folder. If NumPy or Pillow is missing, the first start installs both in
+`studio/.venv`, so it needs internet. The app opens in a window of its own if Chrome, Edge,
+Brave, or Chromium is installed, and otherwise in your usual browser. Close its pages to
+end it.
+
+It has two parts:
+
+- **Screen** shows what the panel would show, with the phone's control pages beside it.
+  1. Press **Play the demo track** or **Use the microphone**. Under **Sound** you can also
+     choose an audio file, or the computer's own sound where the browser can share it.
+  2. Change layers and colors in the controls, then press **Send update**, as on the phone.
+     **‹ Programs** leads to sorting, graph traversal, cellular automata, and the flight
+     tracker.
+  3. Under **Mixels**, choose how many squares the picture has: 16 to 512 a side, or **Fill
+     the screen**. **Shape** draws them as circles, squares with gaps, or flush squares.
+  4. For a TV or projector, press **Detach picture**, drag the new window there, and
+     double-click it for full screen. Keep the main window open.
+- **Lab** runs one recording through two analyzer setups, A and B.
+  1. Use the test track, open an audio file, or record.
+  2. For A and B, choose the analysis, the layer's settings, and the version of the code:
+     this folder, a worktree, a branch, or one of the last 25 commits.
+  3. Click the timeline to stop anywhere. Each side shows its picture, the sound in its
+     buffer, its spectrum, its bars, and the hits it detected.
+  4. **A against B**, at the bottom, compares their hits and the time each analysis takes.
+
+It has only been tried on macOS so far. Song recognition, Network Watcher, and the Pi's own
+settings aren't in it, and colors on a screen differ from those on LEDs. The
+[Studio's README](studio/README.md) has the details, and explains how to build it as a
+website.
 
 ## Hardware
 
@@ -287,6 +335,7 @@ FFT.
 | `my_programs/fft_program/` | The music visualizer and its docs (`docs/`) |
 | `my_programs/dsa_visualizations/` | Graph traversal |
 | `my_programs/cellular_automata/`, `my_programs/network_watcher/`, `my_programs/flight_tracker/` | Cellular automata, the LAN device watcher, and the flight tracker |
+| `studio/` | Evolvi Studio, the desktop app and website that run the panel's code on a computer |
 | `my_programs/` (other files) | Sorting and older standalone experiments |
 | `config/` | Launch defaults and matrix settings |
 | `deploy/` | systemd units, the Bluetooth audio bridge, onboard-audio settings |
