@@ -2,7 +2,8 @@
 
 The 12 notes are shared out among one to six factions, or each faction has a range of
 frequencies of its own (ADR-0026). Each has a theme. When a note or a range gets suddenly
-louder (``core/level_hits.py``), its faction gets a patch of new cells. They live by
+louder (``core/level_hits.py``), its faction gets a patch of new cells, or what it has
+saved up till then, as a burst of them (``core/burst_bank.py``, ADR-0027). They live by
 the Game of Life or Brian's Brain on one board (``core/faction_board.py``), where a child
 takes the color of one of its parents by chance. A cell shows its faction's theme: the top of
 it when new, down to the foot of it as it runs out of time.
@@ -36,6 +37,7 @@ from core.analysis_plan import (
     NOISE_FLOOR_DBFS_MIN,
 )
 from core.analyzer_registry import STANDARD_ANALYZER_TYPE
+from core.burst_bank import BurstBank, DrumHits, drum_hits_for
 from core.faction_board import (
     BRAIN,
     LIFE,
@@ -75,6 +77,7 @@ NOBODY = 0  # in note_factions: a note that feeds no faction
 CELL_SIZES = ("1", "2", "4")  # panel pixels; all divide the panel
 OWN_PLACE, ANYWHERE = "notes", "random"
 BY_NOTES, BY_RANGES = "notes", "ranges"
+EVERY_HIT, IN_BURSTS = "hits", "bursts"
 LOWEST_HZ, HIGHEST_HZ = 20.0, 20_000.0
 # Where the factions' ranges meet when nobody has set them, for each number of factions.
 # Three are bass, mid, and high.
@@ -173,6 +176,7 @@ def music_automata_settings_descriptor() -> dict[str, object]:
 
     by_notes = {"field": "based_on", "values": [BY_NOTES]}
     by_ranges = {"field": "based_on", "values": [BY_RANGES]}
+    in_bursts = {"field": "spawning", "values": [IN_BURSTS]}
     return {
         "groups": [
             {"id": "factions", "label": "Factions"},
@@ -225,6 +229,34 @@ def music_automata_settings_descriptor() -> dict[str, object]:
              "default": BRIGHTNESS_DEFAULT,
              "display": {"scale": 100, "unit": "%", "step": 5},
              "help": "Dims the cells. The panel's LED brightness still applies on top."},
+            {"name": "spawning", "label": "Spawning", "group": "spawns",
+             "type": "choice", "choices": [EVERY_HIT, IN_BURSTS], "default": EVERY_HIT,
+             "choice_labels": {EVERY_HIT: "Every hit", IN_BURSTS: "Save up and burst"},
+             "choice_help": {
+                 EVERY_HIT: "each note or range that gets suddenly louder gives a patch at once.",
+                 IN_BURSTS: "a faction saves up while its part of the music is loud, and lets it all out at once. Quiet parts save up little or nothing.",
+             },
+             "help": "When new cells come."},
+            {"name": "fill_seconds", "label": "Time to fill (s)", "group": "spawns",
+             "type": "number", "min": 0.25, "max": 30.0, "default": 3.0, "shown_when": in_bursts,
+             "help": "How long the loudest sound of the last minutes takes to fill a faction's bank. Quieter sound takes longer, and quiet sound empties it again."},
+            {"name": "burst_from", "label": "Fullness needed", "group": "spawns",
+             "type": "number", "min": 0.0, "max": 1.0, "default": 0.5, "shown_when": in_bursts,
+             "display": {"scale": 100, "unit": "%", "step": 5},
+             "help": "Nothing goes off before a bank is this full. Higher gives fewer and bigger bursts."},
+            {"name": "burst_patches", "label": "Patches in a full burst", "group": "spawns",
+             "type": "integer", "min": 1, "max": 16, "default": 8, "shown_when": in_bursts,
+             "help": "How many patches of new cells a full bank gives. A half full one gives half as many."},
+            {"name": "burst_on_drums", "label": "Drums set off all", "group": "spawns",
+             "type": "boolean", "default": True, "shown_when": in_bursts,
+             "help": "Once one faction is full enough, a kick or a snare sets them all off together, each with what it has saved."},
+            {"name": "burst_on_jump", "label": "Own jump sets it off", "group": "spawns",
+             "type": "boolean", "default": True, "shown_when": in_bursts,
+             "help": "A faction goes off when one of its notes, or its range, makes the jump below."},
+            {"name": "burst_loudness", "label": "Loudness sets it off", "group": "spawns",
+             "type": "number", "min": 0.0, "max": 1.0, "default": 0.0, "shown_when": in_bursts,
+             "display": {"scale": 100, "unit": "%", "step": 5},
+             "help": "A faction goes off when its part of the music gets this loud, 100 % being the loudest of the last minutes. At 0 loudness alone never does."},
             {"name": "jump_db", "label": "Jump needed (dB)", "group": "spawns",
              "type": "number", "min": 1.0, "max": 24.0, "default": 6.0, "shown_when": by_notes,
              "help": "How much louder than it usually is a note must get. Lower gives more new cells."},
@@ -233,7 +265,7 @@ def music_automata_settings_descriptor() -> dict[str, object]:
              "help": "How much louder than it usually is a range must get. Lower gives more new cells. It is less than for notes, as more sounds at once in a range."},
             {"name": "spawn_size", "label": "Size (pixels)", "group": "spawns",
              "type": "number", "min": 3.0, "max": 32.0, "default": 14.0,
-             "help": "How wide the patch of new cells of the biggest jump is. A small jump's is half as wide."},
+             "help": "How wide the patch of new cells of the biggest jump is. A small jump's is half as wide. In a burst all are this wide."},
             {"name": "place", "label": "Where", "group": "spawns",
              "type": "choice", "choices": [OWN_PLACE, ANYWHERE], "default": OWN_PLACE,
              "choice_labels": {OWN_PLACE: "Each has its place", ANYWHERE: "Anywhere"},
@@ -328,6 +360,9 @@ def normalize_music_automata_settings(
             choices = list_themes() if name.endswith("_theme") else field["choices"]
             if not isinstance(item, str) or item not in choices:
                 raise LayerSettingsError(f"{name} is not one of its choices", field=name)
+        elif kind == "boolean":
+            if not isinstance(item, bool):
+                raise LayerSettingsError(f"{name} must be true or false", field=name)
         else:
             item = number_setting(
                 value, name, field["min"], field["max"], integer=kind == "integer")
@@ -348,6 +383,7 @@ class MusicAutomataPresentation:
         height: int,
         clock: Callable[[], float],
         sample_rate: int,
+        drums: DrumHits | None = None,
         at_bottom: bool = False,
         seed: int | None = None,
     ) -> None:
@@ -382,6 +418,18 @@ class MusicAutomataPresentation:
             len(self._faction_of), jump, settings["noise_floor_dbfs"],
             int(window) / sample_rate, strong_db=strong, near_db=near,
         )
+        # Only for bursts. ``drums`` is what sets off all factions, if anything does.
+        self.drums = drums
+        self.bank = BurstBank(
+            self.factions, settings["fill_seconds"], settings["noise_floor_dbfs"]
+        ) if settings["spawning"] == IN_BURSTS else None
+        self._burst_from, self._burst_patches = settings["burst_from"], settings["burst_patches"]
+        self._burst_on_jump = settings["burst_on_jump"]
+        self._burst_loudness = settings["burst_loudness"]
+        self._members = [
+            [which for which, owner in enumerate(self._faction_of) if owner == faction]
+            for faction in range(self.factions)
+        ]
         self._spawn_size = settings["spawn_size"] / cell
         self._own_places = settings["place"] == OWN_PLACE
         self._credit = 0.0  # part of the next generation
@@ -407,11 +455,17 @@ class MusicAutomataPresentation:
         if gap is None or not 0.0 <= gap <= MAX_FRAME_SECONDS:
             # Hidden till now, or held up: what sounds already isn't a hit.
             self.hits.settle(levels)
+            if self.drums is not None:
+                self.drums.hear(None)
             seconds = 0.0 if gap is None else min(max(gap, 0.0), MAX_FRAME_SECONDS)
         else:
             seconds = gap
-            for which, strength in self.hits.hear(levels, seconds):
-                self.spawn(which, strength)
+            hits = self.hits.hear(levels, seconds)
+            if self.bank is not None:
+                self._save_up(self.bank, levels, hits, seconds)
+            else:
+                for which, strength in hits:
+                    self.spawn(which, strength)
         self._credit += seconds * self._speed
         steps = min(int(self._credit), MAX_STEPS_PER_FRAME)
         self._credit = min(self._credit - steps, 1.0)
@@ -419,6 +473,33 @@ class MusicAutomataPresentation:
             self.board.step()
         if steps:
             self._changed = True
+
+    def _save_up(
+        self, bank: BurstBank, levels: list[float], hits: list[tuple[int, float]], seconds: float
+    ) -> None:
+        """Fill the banks, and empty those that are set off."""
+        before = list(bank.loudness)
+        bank.hear([
+            math.sqrt(sum(levels[which] ** 2 for which in members)) for members in self._members
+        ], seconds)
+        # A drum sets off all of them as soon as one is full enough, so they fill up together.
+        drum = self.drums is not None and self.drums.hear(seconds) and (
+            max(bank.full) >= self._burst_from)
+        jumped = {self._faction_of[which] for which, _strength in hits} if self._burst_on_jump else ()
+        needed = self._burst_loudness
+        for faction, full in enumerate(bank.full):
+            loud = 0.0 < needed <= bank.loudness[faction] and before[faction] < needed
+            ready = full >= self._burst_from and (loud or faction in jumped)
+            if full > 0.0 and (drum or ready):
+                self.burst(faction, bank.take(faction))
+
+    def burst(self, faction: int, full: float) -> None:
+        """Patches in the places of a faction, as many as its bank was ``full``."""
+        members = self._members[faction]
+        if not members:
+            return
+        for _ in range(max(1, round(full * self._burst_patches))):
+            self.spawn(members[int(self.board.rng.integers(len(members)))], 1.0)
 
     def spawn(self, which: int, strength: float) -> None:
         """New cells for the faction of this note or range, if it has one."""
@@ -491,6 +572,11 @@ class MusicAutomataPresentation:
         self._credit = previous._credit
         if (previous._by_notes, len(previous._faction_of)) == (self._by_notes, len(self._faction_of)):
             self.hits.adopt(previous.hits)
+            if self.bank is not None and previous.bank is not None and (
+                    self.factions == previous.factions):
+                self.bank.adopt(previous.bank)
+            if self.drums is not None and previous.drums is not None:
+                self.drums.adopt(previous.drums)
             self._last = previous._last
         # Else the first frame takes what sounds as usual, as after a pause.
 
@@ -509,8 +595,13 @@ def _build_music_automata(context: LayerBuildContext) -> LayerTypeRuntime:
         themes = tuple(feeds.theme(name, settings["brightness"]) for name in names)
         # One entry for each faction there can be, so an edit finds the same ones.
         uses = (*themes, *(None,) * (MAX_FACTIONS - len(themes)))
+        drums = None
         try:
             feed = feeds.feed(definition, uses, names)
+            if definition.visible and settings["spawning"] == IN_BURSTS and settings["burst_on_drums"]:
+                drums = drum_hits_for(
+                    registry, definition.analyzer, audio, settings["noise_floor_dbfs"],
+                    definition.layer_id)
         except ValueError as exc:
             raise LayerPlanCompilationError(str(exc), layer_id=definition.layer_id) from exc
         presentation = MusicAutomataPresentation(
@@ -521,6 +612,7 @@ def _build_music_automata(context: LayerBuildContext) -> LayerTypeRuntime:
             height=context.height,
             clock=context.clock,
             sample_rate=registry.resolve(definition.analyzer).sample_rate,
+            drums=drums,
             at_bottom=visible[:1] == [definition.layer_id],
         )
         return LayerRuntimeComponents(

@@ -93,6 +93,14 @@ test('the notes show when it is based on them, and the ranges else', () => {
     ['Faction 1: 50 to 250 Hz', 'Faction 2: 250 to 2000 Hz', 'Faction 3: 2000 to 10000 Hz']);
 });
 
+test('what belongs to bursts shows only with them', () => {
+  const names = ['fill_seconds', 'burst_from', 'burst_patches', 'burst_on_drums', 'burst_on_jump', 'burst_loudness'];
+  const shown = spawning => names.filter(name => fft.isShown(field(name), {spawning}, descriptor.fields));
+  assert.equal(field('spawning').default, 'hits');
+  assert.deepEqual(shown('hits'), []);
+  assert.deepEqual(shown('bursts'), names);
+});
+
 test('the color of a faction is its theme where young cells are', () => {
   const stops = [{position: 1, color: [255, 255, 255]}, {position: 0, color: [0, 0, 0]}, {position: 0.5, color: [100, 0, 0]}];
   assert.equal(notes.factionColor(stops), '#934d4d');

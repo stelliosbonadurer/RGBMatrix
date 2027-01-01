@@ -1,6 +1,6 @@
 // fft-music-automata: add a Music automata layer, share its notes out, give a faction another
 // theme, send it to the running stand-in, and see it in Quick Change and a saved scene. Then
-// base it on frequency ranges, with one of its own and cells that never die of age.
+// base it on frequency ranges, with one of its own and cells that never die of age, and let it save up and burst.
 // See features/fft-layer-editor.md. It needs a running Evolvi Music:
 //
 //   bin/rgbm-fft-standin journeys/fft-music-automata.mjs --name fft-music-automata
@@ -114,6 +114,22 @@ export default async function (ctx) {
     const { settings: s } = (found.structure || found).layers.find((layer) => layer.layer_type === "music-automata");
     check(s.based_on === "ranges" && s.life_seconds === 0 && s.faction_ranges.length === 6 &&
       s.faction_ranges[0].low === 50 && s.faction_ranges[0].high === 120, JSON.stringify(s));
+    return layers;
+  });
+
+  await step("save up and burst", async () => {
+    await layers.locator("summary").filter({ hasText: /^New cells/ }).click();
+    const fullness = layers.getByLabel("Fullness needed (%)", { exact: true });
+    check(!(await fullness.isVisible()), "its settings show without it");
+    await layers.getByRole("combobox", { name: "Spawning", exact: true }).selectOption("bursts");
+    await fullness.fill("75");
+    await layers.getByLabel("Own jump sets it off", { exact: true }).uncheck();
+    check(await layers.getByLabel("Drums set off all", { exact: true }).isChecked(), "drums are off");
+    await page.getByRole("button", { name: "Send update" }).click();
+    await layers.locator(".layer-unsent:visible").first().waitFor({ state: "hidden" });
+    const found = (await api("/api/v1/runtime")).json;
+    const { settings: s } = (found.structure || found).layers.find((layer) => layer.layer_type === "music-automata");
+    check(s.spawning === "bursts" && s.burst_from === 0.75 && s.burst_on_jump === false && s.burst_on_drums === true, JSON.stringify(s));
     return layers;
   });
 

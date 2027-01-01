@@ -77,6 +77,7 @@ my_programs/fft_program/
 │   ├── faction_board.py    its board: Game of Life or Brian's Brain, with factions and a time to live
 │   ├── level_hits.py       when a note or a range gets suddenly louder
 │   ├── bands.py            the level of a few chosen frequency ranges
+│   ├── burst_bank.py       what Music automata save up for a burst, and the drums that set it off
 │   ├── theme_feed.py       gives a layer's themes the song, the notes, and the Mood Colors
 │   ├── clock_layer.py      clock layer type: time of day with format, zone, size, and placement
 │   ├── album_art_layer.py  album-art layer type: the playing song's cover, one SetImage per frame

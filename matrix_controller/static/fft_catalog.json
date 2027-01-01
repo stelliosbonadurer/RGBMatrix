@@ -3725,6 +3725,128 @@
         "help": "Dims the cells. The panel's LED brightness still applies on top."
        },
        {
+        "name": "spawning",
+        "label": "Spawning",
+        "group": "spawns",
+        "type": "choice",
+        "choices": [
+         "hits",
+         "bursts"
+        ],
+        "default": "hits",
+        "choice_labels": {
+         "hits": "Every hit",
+         "bursts": "Save up and burst"
+        },
+        "choice_help": {
+         "hits": "each note or range that gets suddenly louder gives a patch at once.",
+         "bursts": "a faction saves up while its part of the music is loud, and lets it all out at once. Quiet parts save up little or nothing."
+        },
+        "help": "When new cells come."
+       },
+       {
+        "name": "fill_seconds",
+        "label": "Time to fill (s)",
+        "group": "spawns",
+        "type": "number",
+        "min": 0.25,
+        "max": 30.0,
+        "default": 3.0,
+        "shown_when": {
+         "field": "spawning",
+         "values": [
+          "bursts"
+         ]
+        },
+        "help": "How long the loudest sound of the last minutes takes to fill a faction's bank. Quieter sound takes longer, and quiet sound empties it again."
+       },
+       {
+        "name": "burst_from",
+        "label": "Fullness needed",
+        "group": "spawns",
+        "type": "number",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5,
+        "shown_when": {
+         "field": "spawning",
+         "values": [
+          "bursts"
+         ]
+        },
+        "display": {
+         "scale": 100,
+         "unit": "%",
+         "step": 5
+        },
+        "help": "Nothing goes off before a bank is this full. Higher gives fewer and bigger bursts."
+       },
+       {
+        "name": "burst_patches",
+        "label": "Patches in a full burst",
+        "group": "spawns",
+        "type": "integer",
+        "min": 1,
+        "max": 16,
+        "default": 8,
+        "shown_when": {
+         "field": "spawning",
+         "values": [
+          "bursts"
+         ]
+        },
+        "help": "How many patches of new cells a full bank gives. A half full one gives half as many."
+       },
+       {
+        "name": "burst_on_drums",
+        "label": "Drums set off all",
+        "group": "spawns",
+        "type": "boolean",
+        "default": true,
+        "shown_when": {
+         "field": "spawning",
+         "values": [
+          "bursts"
+         ]
+        },
+        "help": "Once one faction is full enough, a kick or a snare sets them all off together, each with what it has saved."
+       },
+       {
+        "name": "burst_on_jump",
+        "label": "Own jump sets it off",
+        "group": "spawns",
+        "type": "boolean",
+        "default": true,
+        "shown_when": {
+         "field": "spawning",
+         "values": [
+          "bursts"
+         ]
+        },
+        "help": "A faction goes off when one of its notes, or its range, makes the jump below."
+       },
+       {
+        "name": "burst_loudness",
+        "label": "Loudness sets it off",
+        "group": "spawns",
+        "type": "number",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0,
+        "shown_when": {
+         "field": "spawning",
+         "values": [
+          "bursts"
+         ]
+        },
+        "display": {
+         "scale": 100,
+         "unit": "%",
+         "step": 5
+        },
+        "help": "A faction goes off when its part of the music gets this loud, 100 % being the loudest of the last minutes. At 0 loudness alone never does."
+       },
+       {
         "name": "jump_db",
         "label": "Jump needed (dB)",
         "group": "spawns",
@@ -3764,7 +3886,7 @@
         "min": 3.0,
         "max": 32.0,
         "default": 14.0,
-        "help": "How wide the patch of new cells of the biggest jump is. A small jump's is half as wide."
+        "help": "How wide the patch of new cells of the biggest jump is. A small jump's is half as wide. In a burst all are this wide."
        },
        {
         "name": "place",

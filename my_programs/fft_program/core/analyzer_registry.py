@@ -525,13 +525,16 @@ class AnalyzerRegistry:
         visible: bool = True,
         columns: int | None = None,
         bands: tuple[Band, ...] = (),
+        reader: str = "",
     ) -> _AnalyzerRuntime:
         """Resolve one layer range onto the shared capture owner.
 
         ``analysis`` is the layer's own, or None for the launch's (ADR-0012). A hidden
         layer gets an idle projection of its own, so showing it makes another.
         ``columns`` is for a reading that isn't drawn: how many values it has. With
-        ``bands`` each of them is the level of one range (ADR-0026).
+        ``bands`` each of them is the level of one range (ADR-0026). Only one reader at a
+        time can hold a result, so one that reads while a layer holds its own gives a
+        ``reader`` name, which keeps its projection apart from an equal one.
         """
         base = self._validate_shared_pipeline(definition)
         settings = dict(base)
@@ -547,6 +550,8 @@ class AnalyzerRegistry:
             key = (*key, "columns", columns)
         if bands:
             key = (*key, "bands", bands)
+        if reader:
+            key = (*key, "reader", reader)
         runtime = self._projection_runtimes.get(key)
         prepared = self._projection_prepared
         if runtime is None:

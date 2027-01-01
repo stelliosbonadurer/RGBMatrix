@@ -32,6 +32,7 @@ what replaced it.
 | [0024](0024-drums-and-held-sounds.md) | A bars layer can listen to only the drums or only the held sounds | Accepted 2026-12-31 |
 | [0025](0025-music-automata-factions.md) | Music automata are factions of cells on one board, fed by the notes | Accepted 2027-01-01 |
 | [0026](0026-automata-frequency-ranges.md) | Music automata can be based on frequency ranges, and cells can live forever | Proposed 2027-01-01 |
+| [0027](0027-automata-bursts.md) | Music automata can save up the music and let it out in bursts | Proposed 2027-01-01 |
 
 ## Conventions
 

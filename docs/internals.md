@@ -305,7 +305,7 @@ A layer is a `LayerDefinition(layer_id, layer_type, analyzer_id, visible, settin
 What a layer can read from the sound is listed in [analyzers.md](analyzers.md).
 Four layer types are registered (`core/layer_types.py`): `current-bars`, described
 here; `music-automata` (factions of cells on one board that the 12 notes or frequency ranges feed, `direct` only;
-[ADR-0025](decisions/0025-music-automata-factions.md), [ADR-0026](decisions/0026-automata-frequency-ranges.md)); `clock` (the time of day, `direct` only; it
+[ADR-0025](decisions/0025-music-automata-factions.md), [ADR-0026](decisions/0026-automata-frequency-ranges.md), [ADR-0027](decisions/0027-automata-bursts.md)); `clock` (the time of day, `direct` only; it
 leases `main-audio` because a layer must name an analyzer, and ignores the result); and
 `album-art` (the playing song's cover, `direct` only, below). `current-bars` settings (see
 `current_bars_settings_descriptor()`) cover presentation (theme, gradient, overflow,

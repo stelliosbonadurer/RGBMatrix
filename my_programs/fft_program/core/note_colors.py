@@ -149,7 +149,7 @@ def note_colors_for(registry: Any, definition: Any, audio: Any) -> NoteColors:
         "sound_part": EVERYTHING, "sound_part_strength": 0.0,
     }, audio)
     return NoteColors(registry.resolve_projection(
-        definition, _READING, analysis, columns=NOTE_COUNT))
+        definition, _READING, analysis, columns=NOTE_COUNT, reader="note colors"))
 
 
 __all__ = ["NoteColors", "blended_hue", "note_colors_for", "shares_of", "side_by_side"]

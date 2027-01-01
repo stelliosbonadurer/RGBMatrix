@@ -44,6 +44,7 @@ try:
         PRODUCTION_LAYER_TYPES,
         production_runtime_capabilities,
     )
+    from core.burst_bank import BurstBank  # noqa: E402
     from core.faction_board import ALIVE, BRAIN, DYING, LIFE, OFF, FactionBoard  # noqa: E402
     from core.music_automata import (  # noqa: E402
         MUSIC_AUTOMATA_LAYER_TYPE,
@@ -419,7 +420,8 @@ class SettingsTests(unittest.TestCase):
             ("note_factions", [1] * 11 + [True]), ("note_factions", [1] * 11 + [1.0]),
             ("note_factions", "1"), ("faction_6_theme", "no such theme"), ("rule", "seeds"),
             ("speed", 0.0), ("life_seconds", 61), ("life_seconds", -1), ("cell_size", 2), ("note_window", "1024"),
-            ("jump_db", float("nan")), ("based_on", "beat"), ("range_window", "256"),
+            ("jump_db", float("nan")), ("based_on", "beat"), ("spawning", "never"),
+            ("burst_on_drums", 1), ("burst_from", 1.5), ("fill_seconds", 0), ("burst_patches", 0), ("range_window", "256"),
             ("faction_ranges", even_ranges(3)[:5]), ("faction_ranges", [[50, 250]] * 6),
             ("faction_ranges", [{"low": 250, "high": 250}] * 6),
             ("faction_ranges", [{"low": 19, "high": 250}] * 6),
@@ -519,6 +521,166 @@ class RangeTests(unittest.TestCase):
             self.runtime.clock.now += 1 / FPS
             other.layers[-1].prepare(np.full(3, 0.1))
         self.assertEqual(spawned, [])
+
+
+def amplitude(db: float) -> float:
+    return 10.0 ** (db / 20.0)
+
+
+class BankTests(unittest.TestCase):
+    def hear(self, bank: BurstBank, levels: list[float], seconds: float) -> None:
+        for _ in range(round(seconds * FPS)):
+            bank.hear([amplitude(level) for level in levels], 1 / FPS)
+
+    def test_the_loudest_sound_fills_it_in_its_time_whatever_the_volume(self) -> None:
+        for db in (-10.0, -40.0):
+            bank = BurstBank(1, 3.0, -65.0)
+            self.hear(bank, [db], 5.0)
+            bank.take(0)
+            self.hear(bank, [db], 1.5)
+            self.assertAlmostEqual(bank.full[0], 0.5, delta=0.02)
+
+    def test_quiet_sound_and_silence_empty_it(self) -> None:
+        for db in (-25.0, -300.0):
+            bank = BurstBank(1, 3.0, -65.0)
+            self.hear(bank, [-10.0], 5.0)
+            self.assertEqual(bank.full[0], 1.0)
+            self.hear(bank, [db], 12.0)
+            self.assertEqual(bank.full[0], 0.0)
+
+    def test_a_long_quiet_part_stays_quiet(self) -> None:
+        bank = BurstBank(1, 3.0, -65.0)
+        self.hear(bank, [-10.0], 5.0)
+        self.hear(bank, [-25.0], 40.0)
+        self.assertEqual(bank.full[0], 0.0)
+
+    def test_silence_alone_never_fills_it(self) -> None:
+        bank = BurstBank(1, 0.25, -65.0)
+        self.hear(bank, [-300.0], 5.0)
+        self.assertEqual(bank.full[0], 0.0)
+
+    def test_each_is_measured_against_itself(self) -> None:
+        bank = BurstBank(2, 3.0, -65.0)
+        self.hear(bank, [-10.0, -40.0], 2.0)
+        self.assertGreater(bank.full[0], 0.3)
+        self.assertAlmostEqual(*bank.full, delta=0.1)
+
+    def test_odd_levels_read_as_silence(self) -> None:
+        bank = BurstBank(3, 3.0, -65.0)
+        for level in (float("nan"), float("inf"), -1.0):
+            bank.hear([level] * 3, 1 / FPS)
+        self.assertEqual(bank.full, [0.0] * 3)
+
+
+class BurstTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.runtime = _Runtime()
+
+    def bursting(self, drum: bool = False, **changes):
+        """A layer that saves up, with a drum that is hit when its ``hit`` says so."""
+        plan, state = layer(self.runtime, **{
+            "based_on": "ranges", "spawning": "bursts", "burst_on_drums": False, **changes})
+        bursts = []
+        state.burst = lambda faction, full: bursts.append((faction, full))
+        if drum:
+            state.drums = SimpleNamespace(
+                hit=False, hear=lambda elapsed: elapsed is not None and state.drums.hit)
+        self.runtime.clock.now += 1 / FPS
+        plan.layers[-1].prepare(np.zeros(3))
+        return plan, state, bursts
+
+    def frames(self, plan, levels: list[float], seconds: float) -> None:
+        for _ in range(round(seconds * FPS)):
+            self.runtime.clock.now += 1 / FPS
+            plan.layers[-1].prepare(np.array([amplitude(level) for level in levels]))
+
+    def test_a_jump_sets_off_its_own_faction_once_it_is_full_enough(self) -> None:
+        plan, state, bursts = self.bursting()
+        self.frames(plan, [-20, -20, -20], 1.0)
+        self.frames(plan, [-10, -20, -20], 0.5)
+        self.assertEqual(bursts, [])  # not full enough yet
+        self.frames(plan, [-20, -20, -20], 3.0)
+        self.assertEqual(bursts, [])  # full, and nothing jumps
+        self.frames(plan, [-10, -20, -20], 0.1)
+        ((faction, full),) = bursts
+        self.assertEqual(faction, 0)
+        self.assertGreaterEqual(full, 0.5)
+        self.assertLess(state.bank.full[0], 0.1)
+        self.assertGreater(state.bank.full[1], 0.5)
+
+    def test_a_drum_sets_off_all_together_as_soon_as_one_is_full_enough(self) -> None:
+        plan, state, bursts = self.bursting(drum=True, burst_on_jump=False)
+        state.drums.hit = True
+        self.frames(plan, [-20, -20, -300], 1.0)
+        self.assertEqual(bursts, [])
+        state.drums.hit = False
+        self.frames(plan, [-20, -20, -20], 1.0)
+        state.bank.full[2] = 0.2
+        state.drums.hit = True
+        self.frames(plan, [-20, -20, -20], 1 / FPS)
+        self.assertEqual([faction for faction, _full in bursts], [0, 1, 2])
+        self.assertAlmostEqual(bursts[2][1], 0.2, delta=0.02)
+        self.assertEqual(state.bank.full, [0.0] * 3)
+
+    def test_loudness_sets_it_off_when_it_is_reached(self) -> None:
+        plan, _state, bursts = self.bursting(burst_on_jump=False, burst_loudness=0.9)
+        self.frames(plan, [-20, -20, -20], 1.0)
+        self.frames(plan, [-24, -24, -24], 4.0)  # 78 %
+        self.assertEqual(bursts, [])
+        self.frames(plan, [-20, -24, -24], 1.0)
+        self.assertEqual([faction for faction, _full in bursts], [0])
+
+    def test_a_burst_has_as_many_patches_as_the_bank_was_full(self) -> None:
+        for based_on, members in (("notes", {4, 5, 6, 7}), ("ranges", {1})):
+            _plan, state = layer(
+                self.runtime, based_on=based_on, spawning="bursts", burst_patches=10)
+            spawned = []
+            state.spawn = lambda *hit: spawned.append(hit)
+            state.burst(1, 0.7)
+            self.assertEqual(len(spawned), 7)
+            self.assertLessEqual({which for which, _strength in spawned}, members)
+            state.burst(1, 0.01)
+            self.assertEqual(len(spawned), 8)
+        _plan, state = layer(self.runtime, note_factions=[1] * 12, spawning="bursts")
+        state.burst(1, 1.0)  # it has no notes
+        self.assertEqual(sum(sizes(state)), 0)
+
+    def test_drums_in_the_sound_set_it_off_and_only_then_is_it_heard(self) -> None:
+        time = np.arange(3 * SAMPLE_RATE) / SAMPLE_RATE
+        rng = np.random.default_rng(0)
+        since = time % 0.5
+        kick = np.sin(2 * np.pi * 55 * since + 3 * np.exp(-since * 40)) * np.exp(-since * 14)
+        snare = rng.standard_normal(len(time)) * np.exp(-since * 25) * 0.4
+        sound = 0.5 * np.where(time % 1.0 < 0.5, kick, snare)
+        plan, state = layer(
+            self.runtime, based_on="ranges", spawning="bursts", burst_on_jump=False, fill_seconds=0.5)
+        play(self.runtime, plan, sound)
+        self.assertGreater(sum(sizes(state)), 0)
+        for changes in ({"burst_on_drums": False}, {"spawning": "hits"}, {"visible": False}):
+            below = [self.runtime.bars]
+            _plan, state = layer(
+                self.runtime, below=below, **{"spawning": "bursts", **changes})
+            self.assertIsNone(state.drums)
+
+    def test_an_edit_keeps_what_is_saved_up(self) -> None:
+        plan, state, _bursts = self.bursting()
+        self.frames(plan, [-20, -20, -20], 1.0)
+        other, new = layer(self.runtime, based_on="ranges", spawning="bursts", burst_patches=3)
+        other.adopt_state_from(plan)
+        self.assertEqual(new.bank.full, state.bank.full)
+        other, new = layer(self.runtime, based_on="ranges", spawning="bursts", factions=2)
+        other.adopt_state_from(plan)
+        self.assertEqual(new.bank.full, [0.0, 0.0])
+
+    def test_two_readers_of_the_same_thing_do_not_stop_the_program(self) -> None:
+        # The layer's own reading is then just what the note themes read.
+        plan, _state = layer(
+            self.runtime, note_window="8192", noise_floor_dbfs=-80.0, faction_1_theme="notes")
+        play(self.runtime, plan, np.zeros(SAMPLE_RATE // 2))
+        plan, _state = layer(
+            self.runtime, based_on="ranges", spawning="bursts", sound_part="drums", factions=2,
+            faction_ranges=[{"low": 40.0, "high": 150.0}, {"low": 800.0, "high": 5000.0}] * 3)
+        play(self.runtime, plan, np.zeros(SAMPLE_RATE // 2))
 
 
 class StructureTests(unittest.TestCase):

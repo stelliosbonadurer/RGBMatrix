@@ -138,6 +138,7 @@ values, use or copy them, and release them. `definition` below is the layer's an
 | Loudness and tone, or big moments | Give 16 levels of 40 to 16000 Hz to a `Hearing` or `Moments` of your own. Both only do arithmetic on them. |
 | The moments a note gets suddenly louder | Give the 12 notes to a `LevelHits` of your own (`core/level_hits.py`) every frame, as `core/music_automata.py` does. |
 | The level of a few ranges of your own, and when they get louder | `resolve_projection(..., bands=...)` gives one level for each range (`core/bands.py`); a `LevelHits` finds the hits. `core/music_automata.py` does both ([ADR-0026](decisions/0026-automata-frequency-ranges.md)). |
+| When a kick or a snare is hit | `drum_hits_for` in `core/burst_bank.py`: about four in five are found, and about one in five it finds is wrong ([ADR-0027](decisions/0027-automata-bursts.md)). |
 | Band levels and hits | The analyzer `music-signals`, read through `SIGNAL_LAYOUT`. |
 
 Equal requests share one reading, so asking for what another layer already uses costs next to nothing. The Pi has little time left with both parts on, about 1.7 ms of
