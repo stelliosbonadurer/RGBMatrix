@@ -1,6 +1,6 @@
 # 0028: The generations of Music automata can come with the beat
 
-Status: Proposed 2027-01-01; on the Pi since then
+Status: Accepted 2027-01-01; on the Pi since then (`1de266a`)
 Source: user request of 2027-01-01; adds to [ADR-0025](0025-music-automata-factions.md) and [ADR-0027](0027-automata-bursts.md)
 
 ## Decision

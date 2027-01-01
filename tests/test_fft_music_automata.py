@@ -320,6 +320,58 @@ def level(**notes: float) -> list[float]:
     return [10.0 ** (notes[name] / 20.0) if name in notes else 0.0 for name in NOTE_NAMES]
 
 
+class FallingBoardTests(unittest.TestCase):
+    """A board with gravity: open at the top and the bottom."""
+
+    def soup(self, rule: str) -> FactionBoard:
+        board = FactionBoard(SIZE, SIZE, rule, np.random.default_rng(5), falling=True)
+        for spawn in range(40):
+            x, y = board.rng.random(2) * SIZE
+            board.spawn(spawn % 3, x, y, 12, 1000)
+        return board
+
+    def test_all_move_down_together_and_the_lowest_are_gone(self) -> None:
+        board = self.soup(LIFE)
+        before = [cells.copy() for cells in (board.state, board.faction, board.left)]
+        self.assertTrue(before[0][-3:].any())
+        board.fall(3)
+        for old, new in zip(before, (board.state, board.faction, board.left)):
+            np.testing.assert_array_equal(new[3:], old[:-3])
+            self.assertFalse(new[:3].any())
+        board.fall(SIZE + 5)
+        self.assertFalse(board.state.any())
+
+    def test_nothing_reaches_across_the_top_and_the_bottom(self) -> None:
+        for rule in (LIFE, BRAIN):
+            with self.subTest(rule=rule):
+                board = self.soup(rule)
+                board.state[[0, -1]] = board.rng.integers(0, 2, (2, SIZE))
+                board.left[[0, -1]] = 1000
+                for _ in range(20):
+                    # The plain rule on a higher board, whose own edges meet in empty rows.
+                    higher = np.pad(board.state, ((2, 2), (0, 0)))
+                    expected = reference_step(higher, rule)[2:-2]
+                    board.step()
+                    np.testing.assert_array_equal(board.state, expected)
+
+    def test_a_parent_is_never_across_the_edge(self) -> None:
+        for seed in range(20):
+            board = FactionBoard(SIZE, SIZE, LIFE, np.random.default_rng(seed), falling=True)
+            # Three of faction 1 around (0, 5), and two of faction 2 just across the edge.
+            board.state[[0, 1, 1], [4, 4, 5]] = board.state[-1, 5:7] = ALIVE
+            board.faction[:2], board.faction[-1] = 1, 2
+            board.left[[0, 1, -1]] = 9
+            board.step()
+            self.assertEqual((board.state[0, 5], board.faction[0, 5]), (ALIVE, 1))
+
+    def test_a_patch_at_an_edge_is_cut_off_there(self) -> None:
+        for y, rows in ((0, slice(8, None)), (SIZE - 1, slice(0, SIZE - 8))):
+            board = FactionBoard(SIZE, SIZE, LIFE, np.random.default_rng(1), falling=True)
+            board.spawn(0, 20, y, 12, 100)
+            self.assertTrue(board.state.any())
+            self.assertFalse(board.state[rows].any())
+
+
 class HitTests(unittest.TestCase):
     def hits(self, jump: float = 6.0) -> LevelHits:
         return LevelHits(12, jump, -65.0, 4096 / SAMPLE_RATE, strong_db=NOTE_STRONG_DB, near_db=NEAR_LOUDEST_DB)
@@ -885,6 +937,42 @@ class LayerTests(unittest.TestCase):
         self.assertEqual(sum(sizes(new)), 4)
         self.frames(other, level(), 2.2)
         self.assertEqual(sum(sizes(new)), 0)
+
+    def test_gravity_is_in_pixels_and_keeps_the_shape(self) -> None:
+        for size in ("1", "2", "4"):
+            with self.subTest(cell=size):
+                plan, state = layer(self.runtime, gravity=16.0, cell_size=size, life_seconds=0.0)
+                self.frames(plan, level(), 0.1)
+                state._fallen = 1e-6  # not just short of a row at the end
+                state.board.state[1:3, 4:6] = ALIVE
+                state.board.left[1:3, 4:6] = state._generations
+                self.frames(plan, level(), 2.0)
+                down, across = np.nonzero(state.board.state)
+                self.assertEqual((down.min(), down.max()), (1 + 32 // int(size), 2 + 32 // int(size)))
+                self.assertEqual((across.min(), across.max(), len(down)), (4, 5, 4))
+                self.frames(plan, level(), 2.5)  # and out, though no cell dies of age
+                self.assertEqual(sum(sizes(state)), 0)
+
+    def test_an_edit_can_turn_gravity_on_and_keeps_the_cells(self) -> None:
+        plan, state = layer(self.runtime, life_seconds=0.0)
+        self.frames(plan, level(), 0.1)
+        state.board.state[10:12, 4:6], state.board.left[10:12, 4:6] = ALIVE, state._generations
+        other, new = layer(self.runtime, life_seconds=0.0, gravity=20.0)
+        other.adopt_state_from(plan)
+        self.frames(other, level(), 0.99)
+        self.assertEqual(sum(sizes(new)), 4)
+        self.assertAlmostEqual(int(np.nonzero(new.board.state)[0].min()), 30, delta=1)
+
+    def test_along_the_top_each_has_a_column_of_its_own(self) -> None:
+        for changes, count in (({}, 12), ({"based_on": "ranges"}, 3)):
+            _plan, state = layer(self.runtime, place="top", gravity=10.0, **changes)
+            for which in range(count):
+                state.board.state.fill(0)
+                state.spawn(which, 1.0)
+                down, across = np.nonzero(state.board.state)
+                self.assertLessEqual(down.max(), 14)
+                off = (across - (which + 0.5) * SIZE / count + SIZE / 2) % SIZE - SIZE / 2
+                self.assertLess(abs(off.mean()), 0.3 * SIZE / count + 2)
 
     def on_beat(self, song: _Song, **changes):
         plan, state = layer(self.runtime, **{"pace": "beat", "beat_generations": 2, **changes})

@@ -1,6 +1,8 @@
 """A board of living cells that belong to factions: Conway's Game of Life or Brian's Brain.
 
-All factions share one wrapping board and one rule. What is different from the plain rules:
+All factions share one wrapping board and one rule. With ``falling`` its top and bottom are
+open instead: what ``fall`` moves past the bottom is gone. What is different from the plain
+rules:
 
 - A new cell belongs to the faction of one of its parents, chosen by chance. So the side
   with more parents there usually gets it, and where two colors meet, they fight.
@@ -13,7 +15,7 @@ The step works in buffers made once, as the Cellular Automata engine does: every
 touches is one contiguous run over rows of ``width + 2`` cells, the board plus two spare
 columns that stay off, so the neighbors are flat slices of one padded buffer. Named
 allocations: for each generation the births and their eight neighbors (up to a few hundred
-births), and for each spawn its small patch.
+births), for each spawn its small patch, and for each fall a copy of the board.
 """
 
 from __future__ import annotations
@@ -40,9 +42,10 @@ class FactionBoard:
         rule: str,
         rng: np.random.Generator | None = None,
         forever: int = 0,
+        falling: bool = False,
     ) -> None:
         self.width, self.height, self.rule = width, height, rule
-        self.forever = forever
+        self.forever, self.falling = forever, falling
         self.rng = rng if rng is not None else np.random.default_rng()
         row = width + 2
         cells = height * row
@@ -66,6 +69,8 @@ class FactionBoard:
         rows, columns = np.meshgrid(
             (np.arange(height + 2) - 1) % height, (np.arange(row) - 1) % width, indexing="ij")
         self._home = (rows * row + columns).ravel()
+        if falling:  # nothing is there: a spare cell, which is always off
+            self._home[:row] = self._home[-row:] = width
         self._count = np.zeros(cells, np.uint8)
         self._flags = np.zeros(cells, np.bool_)
         self._birth = np.zeros(cells, np.bool_)
@@ -78,8 +83,11 @@ class FactionBoard:
         birth, flags, count = self._birth, self._flags, self._count
         np.equal(state, ALIVE, out=living)
         padded = self._padded
-        padded[0, 1:-1] = padded[-2, 1:-1]
-        padded[-1, 1:-1] = padded[1, 1:-1]
+        if self.falling:
+            padded[0] = padded[-1] = OFF
+        else:
+            padded[0, 1:-1] = padded[-2, 1:-1]
+            padded[-1, 1:-1] = padded[1, 1:-1]
         padded[:, 0] = padded[:, -2]
         padded[:, -1] = padded[:, 1]
         views = self._neighbors
@@ -129,7 +137,11 @@ class FactionBoard:
         reach = np.arange(-int(size / 2.0), int(size / 2.0) + 1)
         inside = np.add.outer(reach * reach, reach * reach) <= (size / 2.0) ** 2
         down, across = np.nonzero(inside)
-        rows = (down + reach[0] + int(y)) % self.height
+        rows = down + reach[0] + int(y)
+        if self.falling:
+            on_board = (rows >= 0) & (rows < self.height)
+            rows, across = rows[on_board], across[on_board]
+        rows = rows % self.height
         columns = (across + reach[0] + int(x)) % self.width
         if self.rule == LIFE:
             self.state[rows, columns] = self.rng.random(len(rows)) < SPAWN_DENSITY
@@ -137,6 +149,13 @@ class FactionBoard:
             self.state[rows, columns] = self.rng.integers(OFF, DYING + 1, len(rows))
         self.faction[rows, columns] = faction
         self.left[rows, columns] = generations
+
+    def fall(self, rows: int) -> None:
+        """All cells move down; the top is empty then, and the lowest ones are gone."""
+        kept = max(0, self.height - rows)
+        for cells in (self.state, self.faction, self.left):
+            cells[self.height - kept:] = cells[:kept].copy()
+            cells[:self.height - kept] = 0
 
     def rescale(self, before: int, after: int) -> None:
         """Another number of generations stands for the same time: ``after`` for ``before``."""

@@ -1,6 +1,6 @@
 // fft-music-automata: add a Music automata layer, share its notes out, give a faction another
 // theme, send it to the running stand-in, and see it in Quick Change and a saved scene. Then
-// base it on frequency ranges, with one of its own and cells that never die of age, let it save up and burst, and step with the beat.
+// base it on frequency ranges, with one of its own and cells that never die of age, let it save up and burst, step with the beat, and rain.
 // See features/fft-layer-editor.md. It needs a running Evolvi Music:
 //
 //   bin/rgbm-fft-standin journeys/fft-music-automata.mjs --name fft-music-automata
@@ -153,6 +153,19 @@ export default async function (ctx) {
     const found = (await api("/api/v1/runtime")).json;
     const { settings: s } = (found.structure || found).layers.find((layer) => layer.layer_type === "music-automata");
     check(s.pace === "rush" && s.beat_generations === 8, JSON.stringify(s));
+    return layers;
+  });
+
+  await step("gravity, with new cells along the top", async () => {
+    const gravity = layers.getByLabel("Gravity (pixels/s)", { exact: true });
+    check((await gravity.inputValue()) === "0", await gravity.inputValue());
+    await gravity.fill("20");
+    await layers.getByRole("combobox", { name: "Where", exact: true }).selectOption({ label: "Along the top" });
+    await page.getByRole("button", { name: "Send update" }).click();
+    await layers.locator(".layer-unsent:visible").first().waitFor({ state: "hidden" });
+    const found = (await api("/api/v1/runtime")).json;
+    const { settings: s } = (found.structure || found).layers.find((layer) => layer.layer_type === "music-automata");
+    check(s.gravity === 20 && s.place === "top", JSON.stringify(s));
     return layers;
   });
 

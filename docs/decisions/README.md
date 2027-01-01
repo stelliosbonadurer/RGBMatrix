@@ -33,7 +33,8 @@ what replaced it.
 | [0025](0025-music-automata-factions.md) | Music automata are factions of cells on one board, fed by the notes | Accepted 2027-01-01 |
 | [0026](0026-automata-frequency-ranges.md) | Music automata can be based on frequency ranges, and cells can live forever | Accepted 2027-01-01 |
 | [0027](0027-automata-bursts.md) | Music automata can save up the music and let it out in bursts | Accepted 2027-01-01 |
-| [0028](0028-automata-on-the-beat.md) | The generations of Music automata can come with the beat | Proposed 2027-01-01 |
+| [0028](0028-automata-on-the-beat.md) | The generations of Music automata can come with the beat | Accepted 2027-01-01 |
+| [0029](0029-automata-gravity.md) | Gravity can move the cells of Music automata down, like rain | Proposed 2027-01-01 |
 
 ## Conventions
 

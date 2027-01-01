@@ -6,7 +6,8 @@ louder (``core/level_hits.py``), its faction gets a patch of new cells, or what 
 saved up till then, as a burst of them (``core/burst_bank.py``, ADR-0027). They live by
 the Game of Life or Brian's Brain on one board (``core/faction_board.py``), where a child
 takes the color of one of its parents by chance. The generations come at a set speed or
-with the beat (``core/beat_steps.py``, ADR-0028). A cell shows its faction's theme: the top of
+with the beat (``core/beat_steps.py``, ADR-0028), and gravity can move the whole board down
+like rain (ADR-0029). A cell shows its faction's theme: the top of
 it when new, down to the foot of it as it runs out of time.
 
 Each frame ``prepare`` feeds the themes, reads up to 12 numbers, and adds up the time; only a
@@ -78,7 +79,7 @@ DEFAULT_FACTIONS = 3
 DEFAULT_THEMES = (COLOR1, COLOR2, COLOR3, "warm", "forest", "blossom")
 NOBODY = 0  # in note_factions: a note that feeds no faction
 CELL_SIZES = ("1", "2", "4")  # panel pixels; all divide the panel
-OWN_PLACE, ANYWHERE = "notes", "random"
+OWN_PLACE, ALONG_TOP, ANYWHERE = "notes", "top", "random"
 BY_NOTES, BY_RANGES = "notes", "ranges"
 EVERY_HIT, IN_BURSTS = "hits", "bursts"
 SET_SPEED, WITH_BEAT, RUSHED = "speed", "beat", "rush"
@@ -243,6 +244,9 @@ def music_automata_settings_descriptor() -> dict[str, object]:
             {"name": "life_seconds", "label": "Cells die after (s)", "group": "automaton",
              "type": "number", "min": 0.0, "max": 60.0, "default": 6.0,
              "help": "How old new cells get, counted together with their children. They fade over this time, so the panel is dark this long after the music stops. At 0 no cell dies of age, only by the rule: shapes that hold together stay until others run into them."},
+            {"name": "gravity", "label": "Gravity (pixels/s)", "group": "automaton",
+             "type": "number", "min": 0.0, "max": 60.0, "default": 0.0,
+             "help": "How fast all cells fall, like rain. What reaches the bottom is gone. At 0 they stay where they are, and the board goes on from one edge to the other."},
             {"name": "cell_size", "label": "Cell size (pixels)", "group": "automaton",
              "type": "choice", "choices": list(CELL_SIZES), "default": "1",
              "help": "Smaller cells make a finer and busier board. Changing it starts an empty one."},
@@ -296,9 +300,15 @@ def music_automata_settings_descriptor() -> dict[str, object]:
              "type": "number", "min": 3.0, "max": 32.0, "default": 14.0,
              "help": "How wide the patch of new cells of the biggest jump is. A small jump's is half as wide. In a burst all are this wide."},
             {"name": "place", "label": "Where", "group": "spawns",
-             "type": "choice", "choices": [OWN_PLACE, ANYWHERE], "default": OWN_PLACE,
-             "choice_labels": {OWN_PLACE: "Each has its place", ANYWHERE: "Anywhere"},
-             "help": "Notes go across the panel in rows of four, from C at the top left to B at the bottom right. Ranges stand side by side, faction 1 at the left."},
+             "type": "choice", "choices": [OWN_PLACE, ALONG_TOP, ANYWHERE], "default": OWN_PLACE,
+             "choice_labels": {
+                 OWN_PLACE: "Each has its place", ALONG_TOP: "Along the top", ANYWHERE: "Anywhere"},
+             "choice_help": {
+                 OWN_PLACE: "notes go across the panel in rows of four, from C at the top left to B at the bottom right. Ranges stand side by side, faction 1 at the left.",
+                 ALONG_TOP: "notes stand side by side at the top, from C to B, and so do ranges. With gravity they rain down from there.",
+                 ANYWHERE: "a new place each time.",
+             },
+             "help": "Where on the panel new cells come."},
             *_listening_fields(),
             {"name": "note_window", "label": "Window (samples)", "group": "listening",
              "type": "choice", "choices": list(LAYER_ANALYSIS_WINDOWS[-3:]), "default": "4096",
@@ -428,7 +438,10 @@ class MusicAutomataPresentation:
         self._ages = settings["life_seconds"] > 0.0
         self._life_seconds = settings["life_seconds"] if self._ages else FADE_SECONDS
         self.board = FactionBoard(
-            width // cell, height // cell, settings["rule"], np.random.default_rng(seed))
+            width // cell, height // cell, settings["rule"], np.random.default_rng(seed),
+            falling=settings["gravity"] > 0.0)
+        self._fall_speed = settings["gravity"] / cell  # rows a second
+        self._fallen = 0.0  # part of the next row
         self._count_time(self._speed)
         self._by_notes = settings["based_on"] == BY_NOTES
         # Whose each level of the reading is, or None.
@@ -459,7 +472,7 @@ class MusicAutomataPresentation:
             for faction in range(self.factions)
         ]
         self._spawn_size = settings["spawn_size"] / cell
-        self._own_places = settings["place"] == OWN_PLACE
+        self._place = settings["place"]
         self._credit = 0.0  # part of the next generation
         self._off_seconds = 0.0  # for how long the cells' time has been counted at another rate
         self._last: float | None = None
@@ -508,6 +521,12 @@ class MusicAutomataPresentation:
         for _ in range(steps):
             self.board.step()
         if steps:
+            self._changed = True
+        self._fallen += seconds * self._fall_speed
+        rows = int(self._fallen)
+        if rows:
+            self._fallen -= rows
+            self.board.fall(rows)
             self._changed = True
 
     def _steps(self, now: float, seconds: float) -> int:
@@ -579,12 +598,15 @@ class MusicAutomataPresentation:
             return
         board = self.board
         x, y = board.rng.random(2).tolist()
-        if self._own_places:
-            across = _ACROSS if self._by_notes else self.factions
-            x = (which % across + 0.5 + SCATTER * (2.0 * x - 1.0)) / across
-            if self._by_notes:  # a range has the whole height
-                y = (which // across + 0.5 + SCATTER * (2.0 * y - 1.0)) / _DOWN
         size = self._spawn_size * (SMALLEST_SPAWN + (1.0 - SMALLEST_SPAWN) * strength)
+        if self._place != ANYWHERE:
+            in_rows = self._by_notes and self._place == OWN_PLACE
+            across = _ACROSS if in_rows else len(self._faction_of)
+            x = (which % across + 0.5 + SCATTER * (2.0 * x - 1.0)) / across
+            if in_rows:  # a range has the whole height
+                y = (which // across + 0.5 + SCATTER * (2.0 * y - 1.0)) / _DOWN
+            elif self._place == ALONG_TOP:
+                y = size / 2.0 / board.height
         board.spawn(faction, x * board.width, y * board.height, size, self._generations)
         self._changed = True
 
@@ -644,7 +666,7 @@ class MusicAutomataPresentation:
             if self.beats.follows:
                 self._count_time(self.beats.rate)
         np.minimum(self.board.left, self._generations, out=self.board.left)
-        self._credit = previous._credit
+        self._credit, self._fallen = previous._credit, previous._fallen
         if (previous._by_notes, len(previous._faction_of)) == (self._by_notes, len(self._faction_of)):
             self.hits.adopt(previous.hits)
             if self.bank is not None and previous.bank is not None and (

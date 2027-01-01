@@ -3737,6 +3737,16 @@
         "help": "How old new cells get, counted together with their children. They fade over this time, so the panel is dark this long after the music stops. At 0 no cell dies of age, only by the rule: shapes that hold together stay until others run into them."
        },
        {
+        "name": "gravity",
+        "label": "Gravity (pixels/s)",
+        "group": "automaton",
+        "type": "number",
+        "min": 0.0,
+        "max": 60.0,
+        "default": 0.0,
+        "help": "How fast all cells fall, like rain. What reaches the bottom is gone. At 0 they stay where they are, and the board goes on from one edge to the other."
+       },
+       {
         "name": "cell_size",
         "label": "Cell size (pixels)",
         "group": "automaton",
@@ -3967,14 +3977,21 @@
         "type": "choice",
         "choices": [
          "notes",
+         "top",
          "random"
         ],
         "default": "notes",
         "choice_labels": {
          "notes": "Each has its place",
+         "top": "Along the top",
          "random": "Anywhere"
         },
-        "help": "Notes go across the panel in rows of four, from C at the top left to B at the bottom right. Ranges stand side by side, faction 1 at the left."
+        "choice_help": {
+         "notes": "notes go across the panel in rows of four, from C at the top left to B at the bottom right. Ranges stand side by side, faction 1 at the left.",
+         "top": "notes stand side by side at the top, from C to B, and so do ranges. With gravity they rain down from there.",
+         "random": "a new place each time."
+        },
+        "help": "Where on the panel new cells come."
        },
        {
         "name": "sound_part",

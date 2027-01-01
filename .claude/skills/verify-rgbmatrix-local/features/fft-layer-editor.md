@@ -44,7 +44,7 @@ Preconditions:
 - **Music automata layer.** `journeys/fft-music-automata.mjs` (with `bin/rgbm-fft-standin`) adds one, moves notes between
   factions, changes how many there are and their themes, sends it, and loads it again. Then it bases
   the layer on frequency ranges, with a wrong one and one of its own, lets it save up and burst
-  with another drum jump, and has the generations come with the beat.
+  with another drum jump, has the generations come with the beat, and turns gravity on.
 - **Album art layer.** `journeys/fft-album-art-layer.mjs` does the same for `album-art`
   (named `art 2`; Placement shows only for a smaller size). Finding a song needs audio.
 - **Album themes.** `journeys/fft-album-themes.mjs` opens the theme picker's Album Cover
