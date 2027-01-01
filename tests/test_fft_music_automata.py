@@ -44,7 +44,9 @@ try:
         PRODUCTION_LAYER_TYPES,
         production_runtime_capabilities,
     )
-    from core.burst_bank import BurstBank  # noqa: E402
+    from core.beat_steps import LOST, RUSH_PART, BeatSteps  # noqa: E402
+    from core.beat_tracker import SURE, Beat, BeatClock  # noqa: E402
+    from core.burst_bank import BurstBank, DrumHits  # noqa: E402
     from core.faction_board import ALIVE, BRAIN, DYING, LIFE, OFF, FactionBoard  # noqa: E402
     from core.music_automata import (  # noqa: E402
         MUSIC_AUTOMATA_LAYER_TYPE,
@@ -288,6 +290,14 @@ class BoardTests(unittest.TestCase):
                 self.assertTrue(board.state.any())
                 if rule == LIFE:  # the other one's cells are all new
                     self.assertEqual(board.left[board.state > 0].min(), 1)
+
+    def test_rescaling_keeps_the_part_of_its_time_that_a_cell_has_left(self) -> None:
+        board = FactionBoard(8, 8, LIFE, np.random.default_rng(3))
+        board.left[0, :5] = (0, 1, 2, 30, 60)
+        board.rescale(60, 20)
+        self.assertEqual(board.left[0, :5].tolist(), [0, 1, 1, 10, 20])
+        board.rescale(20, 60_000)
+        self.assertEqual(board.left[0, 4], 60_000)
 
     def test_a_spawn_takes_a_round_place_and_wraps(self) -> None:
         board = FactionBoard(SIZE, SIZE, LIFE, np.random.default_rng(0))
@@ -662,6 +672,20 @@ class BurstTests(unittest.TestCase):
                 self.runtime, below=below, **{"spawning": "bursts", **changes})
             self.assertIsNone(state.drums)
 
+    def test_the_jump_of_a_drum_can_be_set(self) -> None:
+        for jump, hit in ((3.0, True), (9.0, False)):
+            _plan, state = layer(
+                self.runtime, based_on="ranges", spawning="bursts", drum_jump_db=jump)
+            self.assertIsInstance(state.drums, DrumHits)
+            sound = [-30.0, -30.0]
+            state.drums._view = SimpleNamespace(
+                get_fft_magnitudes=lambda: np.array([amplitude(db) for db in sound]),
+                release_fft_magnitudes=lambda: None)
+            state.drums.hear(None)
+            self.assertFalse(any(state.drums.hear(1 / FPS) for _ in range(60)))
+            sound[0] = -24.0
+            self.assertEqual(any(state.drums.hear(1 / FPS) for _ in range(30)), hit, jump)
+
     def test_an_edit_keeps_what_is_saved_up(self) -> None:
         plan, state, _bursts = self.bursting()
         self.frames(plan, [-20, -20, -20], 1.0)
@@ -681,6 +705,83 @@ class BurstTests(unittest.TestCase):
             self.runtime, based_on="ranges", spawning="bursts", sound_part="drums", factions=2,
             faction_ranges=[{"low": 40.0, "high": 150.0}, {"low": 800.0, "high": 5000.0}] * 3)
         play(self.runtime, plan, np.zeros(SAMPLE_RATE // 2))
+
+
+class _Song:
+    """A tracker that knows the beat of a song, which began at 0."""
+
+    def __init__(self, seconds: float = 0.5, confidence: float = 1.0) -> None:
+        self.seconds, self.confidence, self.song = seconds, confidence, 1
+        self.now = self.off = 0.0  # ``off``: how far its place is corrected, in beats
+        self.silent = False
+
+    def want(self) -> Beat | None:
+        if self.silent:
+            return None
+        place = self.now / self.seconds + self.off
+        return Beat(place, self.seconds, self.confidence, self.now, self.song)
+
+
+class BeatStepTests(unittest.TestCase):
+    def take(self, steps: BeatSteps, song: _Song, until: float) -> list[float]:
+        """When the generations come, up to a time."""
+        came = []
+        while song.now < until:
+            song.now += 1 / 128
+            came += [song.now] * steps.take(song.now)
+        return came
+
+    def test_each_beat_has_as_many_and_the_first_comes_with_it(self) -> None:
+        for per_beat in (1, 3, 4, 16):
+            for rush in (False, True):
+                with self.subTest(per_beat=per_beat, rush=rush):
+                    song = _Song()
+                    steps = BeatSteps(BeatClock(song), per_beat, rush)
+                    self.take(steps, song, 0.99)
+                    came = self.take(steps, song, 4.99)
+                    self.assertEqual(len(came), 8 * per_beat)
+                    firsts = np.array(came[::per_beat])
+                    np.testing.assert_allclose(firsts, 1.0 + 0.5 * np.arange(8), atol=0.01)
+                    lasts = np.array(came[per_beat - 1::per_beat]) - firsts
+                    length = 0.5 * (RUSH_PART if rush else 1.0) * (per_beat - 1) / per_beat
+                    np.testing.assert_allclose(lasts, length, atol=0.02)
+                    self.assertEqual(steps.rate, 2 * per_beat)
+
+    def test_it_follows_from_sure_until_it_is_lost(self) -> None:
+        song = _Song(confidence=(SURE + LOST) / 2)
+        steps = BeatSteps(BeatClock(song), 4, False)
+        self.assertEqual(self.take(steps, song, 2.0), [])
+        self.assertFalse(steps.follows)
+        song.confidence = SURE
+        self.take(steps, song, 3.0)
+        song.confidence = (SURE + LOST) / 2
+        self.assertEqual(len(self.take(steps, song, 4.0)), 8)
+        for lost in ({"confidence": LOST - 0.01}, {"silent": True}):
+            song.confidence, song.silent = SURE, False
+            self.take(steps, song, song.now + 0.1)
+            self.assertTrue(steps.follows)
+            vars(song).update(lost)
+            self.assertEqual(self.take(steps, song, song.now + 1.0), [])
+            self.assertFalse(steps.follows)
+
+    def test_a_corrected_place_never_repeats_generations(self) -> None:
+        song = _Song()
+        steps = BeatSteps(BeatClock(song), 4, False)
+        self.take(steps, song, 2.1)
+        song.off = -0.4
+        came = self.take(steps, song, 3.1)
+        self.assertGreater(came[0], 2.25)  # it waits
+        self.assertEqual(len(came), 7)  # the quarters from 4.25 to 5.75
+
+    def test_a_gap_or_another_song_is_not_caught_up(self) -> None:
+        song = _Song()
+        steps = BeatSteps(BeatClock(song), 16, False)
+        self.take(steps, song, 2.0)
+        song.now += 3.0
+        self.assertEqual(steps.take(song.now), 0)
+        song.song, song.off = 2, -0.5
+        self.assertEqual(steps.take(song.now), 0)
+        self.assertEqual(len(self.take(steps, song, song.now + 1.0)), 32)
 
 
 class StructureTests(unittest.TestCase):
@@ -784,6 +885,88 @@ class LayerTests(unittest.TestCase):
         self.assertEqual(sum(sizes(new)), 4)
         self.frames(other, level(), 2.2)
         self.assertEqual(sum(sizes(new)), 0)
+
+    def on_beat(self, song: _Song, **changes):
+        plan, state = layer(self.runtime, **{"pace": "beat", "beat_generations": 2, **changes})
+        state.beats.clock.tracker = song
+        steps = []
+        state.board.step = lambda: steps.append(self.runtime.clock.now)
+        return plan, state, steps
+
+    def beats(self, plan, song: _Song, seconds: float) -> None:
+        for _ in range(round(seconds * FPS)):
+            song.now = self.runtime.clock.now + 1 / FPS
+            self.frames(plan, level(), 1 / FPS)
+
+    def test_with_the_beat_it_steps_on_it_and_at_the_set_speed_without_one(self) -> None:
+        song = _Song(confidence=0.0)
+        plan, state, steps = self.on_beat(song)
+        self.beats(plan, song, 2.0)
+        self.assertAlmostEqual(len(steps), 24, delta=1)
+        self.assertEqual(state._generations, 12 * 6)
+        song.confidence = 1.0
+        self.beats(plan, song, 1.0)
+        state.spawn(0, 1.0)
+        steps.clear()
+        self.beats(plan, song, 3.0)
+        self.assertAlmostEqual(len(steps), 12, delta=1)
+        apart = np.array(steps) % 0.25
+        self.assertLess(np.minimum(apart, 0.25 - apart).max(), 0.02)
+        self.assertEqual(state._generations, 4 * 6)  # as many seconds as before
+        self.assertEqual(state.board.left.max(), 4 * 6)
+        song.silent = True
+        steps.clear()
+        self.beats(plan, song, 2.0)
+        self.assertAlmostEqual(len(steps), 24, delta=1)
+        self.assertEqual(state.board.left.max(), 12 * 6)
+
+    def test_a_tempo_that_wavers_does_not_change_the_cells_time(self) -> None:
+        song = _Song()
+        plan, state, _steps = self.on_beat(song)
+        self.beats(plan, song, 1.0)
+        self.assertEqual(state._generations, 24)
+        for _ in range(10):
+            song.seconds = 0.25
+            self.beats(plan, song, 0.1)
+            song.seconds = 0.5
+            self.beats(plan, song, 0.1)
+            self.assertEqual(state._generations, 24)
+        song.seconds = 0.25
+        self.beats(plan, song, 1.0)
+        self.assertEqual(state._generations, 48)
+
+    def test_an_edit_goes_on_with_the_beat(self) -> None:
+        song = _Song()
+        plan, _state, _steps = self.on_beat(song)
+        self.beats(plan, song, 2.0)
+        other, new = layer(self.runtime, pace="rush", beat_generations=4)
+        new.beats.clock.tracker = song
+        other.adopt_state_from(plan)
+        self.assertTrue(new.beats.follows)
+        self.assertEqual(new._generations, 8 * 6)
+
+    def test_the_beat_is_only_followed_by_a_visible_layer_that_wants_it(self) -> None:
+        for changes, follows in (({}, False), ({"pace": "beat"}, True), ({"pace": "rush"}, True),
+                                 ({"pace": "beat", "visible": False}, False)):
+            _plan, state = layer(self.runtime, below=[self.runtime.bars], **changes)
+            self.assertEqual(state.beats is not None, follows, changes)
+        self.runtime.processor.beats = None  # a capture that it doesn't suit
+        plan, state = layer(self.runtime, pace="beat")
+        self.assertIsNone(state.beats)
+        self.frames(plan, level(), 0.5)
+
+    def test_a_beat_in_the_sound_reaches_the_board(self) -> None:
+        from tests.test_fft_beat import drums
+        self.runtime.processor.beats.clock = self.runtime.clock
+        plan, state = layer(self.runtime, pace="beat", beat_generations=1)
+        play(self.runtime, plan, drums(120, 9))
+        self.assertTrue(state.beats.follows)
+        steps, step = [], state.board.step
+        state.board.step = lambda: (steps.append(self.runtime.clock.now), step())
+        play(self.runtime, plan, drums(120, 4))  # the 18 beats before end where these begin
+        self.assertAlmostEqual(len(steps), 8, delta=1)
+        apart = (np.array(steps) - 9.0) % 0.5
+        self.assertLess(np.minimum(apart, 0.5 - apart).max(), 0.08)
 
     def test_a_long_gap_is_short_and_what_then_sounds_is_no_hit(self) -> None:
         plan, state = layer(self.runtime, speed=8.0)

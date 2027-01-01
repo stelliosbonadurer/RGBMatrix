@@ -1,6 +1,6 @@
 // fft-music-automata: add a Music automata layer, share its notes out, give a faction another
 // theme, send it to the running stand-in, and see it in Quick Change and a saved scene. Then
-// base it on frequency ranges, with one of its own and cells that never die of age, and let it save up and burst.
+// base it on frequency ranges, with one of its own and cells that never die of age, let it save up and burst, and step with the beat.
 // See features/fft-layer-editor.md. It needs a running Evolvi Music:
 //
 //   bin/rgbm-fft-standin journeys/fft-music-automata.mjs --name fft-music-automata
@@ -126,12 +126,33 @@ export default async function (ctx) {
     check(!(await layers.getByLabel("Patches per hit", { exact: true }).isVisible()), "what is for hits still shows");
     await fullness.fill("75");
     await layers.getByLabel("Own jump sets it off", { exact: true }).uncheck();
-    check(await layers.getByLabel("Drums set off all", { exact: true }).isChecked(), "drums are off");
+    const drums = layers.getByLabel("Drums set off all", { exact: true });
+    const drumJump = layers.getByLabel("Drum jump needed (dB)", { exact: true });
+    check(await drums.isChecked(), "drums are off");
+    await drums.uncheck();
+    check(!(await drumJump.isVisible()), "the drums' jump shows without them");
+    await drums.check();
+    check((await drumJump.inputValue()) === "9", await drumJump.inputValue());
+    await drumJump.fill("6");
     await page.getByRole("button", { name: "Send update" }).click();
     await layers.locator(".layer-unsent:visible").first().waitFor({ state: "hidden" });
     const found = (await api("/api/v1/runtime")).json;
     const { settings: s } = (found.structure || found).layers.find((layer) => layer.layer_type === "music-automata");
-    check(s.spawning === "bursts" && s.hit_patches === 6 && s.burst_from === 0.75 && s.burst_on_jump === false && s.burst_on_drums === true, JSON.stringify(s));
+    check(s.spawning === "bursts" && s.hit_patches === 6 && s.burst_from === 0.75 && s.burst_on_jump === false && s.burst_on_drums === true && s.drum_jump_db === 6, JSON.stringify(s));
+    return layers;
+  });
+
+  await step("generations with the beat", async () => {
+    const perBeat = layers.getByLabel("Generations per beat", { exact: true });
+    check(!(await perBeat.isVisible()), "it shows at a set speed");
+    await layers.getByRole("combobox", { name: "Generations come", exact: true }).selectOption("rush");
+    await perBeat.fill("8");
+    check(await layers.getByLabel("Speed (generations/s)", { exact: true }).isVisible(), "the speed without a beat");
+    await page.getByRole("button", { name: "Send update" }).click();
+    await layers.locator(".layer-unsent:visible").first().waitFor({ state: "hidden" });
+    const found = (await api("/api/v1/runtime")).json;
+    const { settings: s } = (found.structure || found).layers.find((layer) => layer.layer_type === "music-automata");
+    check(s.pace === "rush" && s.beat_generations === 8, JSON.stringify(s));
     return layers;
   });
 

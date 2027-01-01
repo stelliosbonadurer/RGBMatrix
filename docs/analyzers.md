@@ -12,7 +12,7 @@ authoritative; the reasons are in the linked decision records, and the math is i
 | [Notes](#notes) | Level of each of the 12 notes, C to B | Bars, colors, Music automata | 172 | Made sound |
 | [Loudness and tone](#loudness-and-tone) | How much louder and brighter than the last seconds | Colors | Up to 60 | Made sound |
 | [Big moments](#big-moments) | An event: a drop, or a louder passage | Colors, theme rotation | At most one in 8 s | Made sound |
-| [Beat and tempo](#beat-and-tempo) | Place in the beat, its length, and a confidence | Colors | 86 | 898 recordings, clean and in a made-up room |
+| [Beat and tempo](#beat-and-tempo) | Place in the beat, its length, and a confidence | Colors, Music automata | 86 | 898 recordings, clean and in a made-up room |
 | [Band levels and hits](#band-levels-and-hits) | Level and hits of bass, mid, and treble | Nothing now | 172 | Made sound |
 
 172 a second is the default step of 256 samples at 44.1 kHz; a step of 512 gives 86. "Made sound" is generated in the tests, so
@@ -134,11 +134,11 @@ values, use or copy them, and release them. `definition` below is the layer's an
 | A few levels of a range | `registry.resolve_projection(definition, settings, columns=16)`. `settings` are the seven range, floor, and weight settings; `_READING` in `core/color_motion.py` is an example. |
 | The same with its own window, or only the drums or held sounds | The same call with `analysis=layer_analysis(...)`, which takes a bars layer's analysis settings. **With a part the array is twice as long:** first the part's values, then the whole sound's. |
 | The 12 notes | `columns=12` and the scale `notes`, as `note_colors_for` in `core/note_colors.py` does. |
-| The beat | `registry.resolve(definition).beats`, which can be missing. Keep a `BeatClock` on it and call its `update` every frame: asking keeps the tracker running. |
+| The beat | `registry.resolve(definition).beats`, which can be missing. Keep a `BeatClock` on it and call its `update` every frame: asking keeps the tracker running. `BeatSteps` (`core/beat_steps.py`) counts even steps in each beat. |
 | Loudness and tone, or big moments | Give 16 levels of 40 to 16000 Hz to a `Hearing` or `Moments` of your own. Both only do arithmetic on them. |
 | The moments a note gets suddenly louder | Give the 12 notes to a `LevelHits` of your own (`core/level_hits.py`) every frame, as `core/music_automata.py` does. |
 | The level of a few ranges of your own, and when they get louder | `resolve_projection(..., bands=...)` gives one level for each range (`core/bands.py`); a `LevelHits` finds the hits. `core/music_automata.py` does both ([ADR-0026](decisions/0026-automata-frequency-ranges.md)). |
-| When a kick or a snare is hit | `drum_hits_for` in `core/burst_bank.py`: about four in five are found, and about one in five it finds is wrong ([ADR-0027](decisions/0027-automata-bursts.md)). |
+| When a kick or a snare is hit | `drum_hits_for` in `core/burst_bank.py`: about four in five are found, and about one in five it finds is wrong. Another jump finds more, or fewer wrong ones ([scores](decisions/0028-automata-on-the-beat.md#evidence)). |
 | Band levels and hits | The analyzer `music-signals`, read through `SIGNAL_LAYOUT`. |
 
 Equal requests share one reading, so asking for what another layer already uses costs next to nothing. The Pi has little time left with both parts on, about 1.7 ms of

@@ -44,7 +44,6 @@ output lock (web-control-refactor D-061) and quick-items D-008 with nothing to d
 
 The new layer is built ([ADR-0025](decisions/0025-music-automata-factions.md)). Ideas that came up with it, none asked for yet:
 
-- **Generations on the beat**, so the whole board steps with the music. `BeatClock` has what it needs.
 - **Big moments shake the board:** a wave of new cells for all factions, or a clean start.
 - **[Drum hits](#more-to-hear-in-the-sound)** as a faction of their own. Since [ADR-0027](decisions/0027-automata-bursts.md) a kick or a snare can set off all factions.
 

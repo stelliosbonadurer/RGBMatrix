@@ -3677,6 +3677,46 @@
         "help": "How the cells live."
        },
        {
+        "name": "pace",
+        "label": "Generations come",
+        "group": "automaton",
+        "type": "choice",
+        "choices": [
+         "speed",
+         "beat",
+         "rush"
+        ],
+        "default": "speed",
+        "choice_labels": {
+         "speed": "At a set speed",
+         "beat": "With the beat",
+         "rush": "In a rush on each beat"
+        },
+        "choice_help": {
+         "speed": "always as many in a second.",
+         "beat": "spread evenly over each beat, so faster songs have faster cells.",
+         "rush": "all at once as the beat comes, and then the board holds still until the next one."
+        },
+        "help": "When the cells take their next step. It takes 4 to 6 seconds of music to find the beat."
+       },
+       {
+        "name": "beat_generations",
+        "label": "Generations per beat",
+        "group": "automaton",
+        "type": "integer",
+        "min": 1,
+        "max": 16,
+        "default": 4,
+        "shown_when": {
+         "field": "pace",
+         "values": [
+          "beat",
+          "rush"
+         ]
+        },
+        "help": "At 120 BPM, 4 make 8 a second. With few of them the beat is easier to see. If a song is taken for half or twice as fast as it is, change this to make up for it."
+       },
+       {
         "name": "speed",
         "label": "Speed (generations/s)",
         "group": "automaton",
@@ -3684,7 +3724,7 @@
         "min": 1.0,
         "max": 60.0,
         "default": 12.0,
-        "help": "How many generations pass in a second."
+        "help": "How many generations pass in a second. With the beat, this is the speed while no beat is known."
        },
        {
         "name": "life_seconds",
@@ -3826,6 +3866,22 @@
          ]
         },
         "help": "Once one faction is full enough, a kick or a snare sets them all off together, each with what it has saved."
+       },
+       {
+        "name": "drum_jump_db",
+        "label": "Drum jump needed (dB)",
+        "group": "spawns",
+        "type": "number",
+        "min": 1.0,
+        "max": 24.0,
+        "default": 9.0,
+        "shown_when": {
+         "field": "burst_on_drums",
+         "values": [
+          true
+         ]
+        },
+        "help": "How much louder than it usually is a kick or a snare must get. Lower hears softer drums too, and more often takes another sound for one."
        },
        {
         "name": "burst_on_jump",

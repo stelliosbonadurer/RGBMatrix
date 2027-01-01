@@ -1,6 +1,6 @@
 # 0027: Music automata can save up the music and let it out in bursts
 
-Status: Proposed 2027-01-01; on the Pi since then (`980c3f7`)
+Status: Accepted 2027-01-01; on the Pi since then (`980c3f7`)
 Source: user request of 2027-01-01; adds to [ADR-0025](0025-music-automata-factions.md) and [ADR-0026](0026-automata-frequency-ranges.md)
 
 ## Context
@@ -20,6 +20,7 @@ new cells when it is quiet, and large bursts: activity is saved up, and a drum, 
   trigger, a faction's own jump, and its loudness can each be switched off; loudness is off at first.
 - **A drum is a jump of 9 dB in the kick (40 to 150 Hz) or the snare (800 to 5000 Hz)** of the drums part of the sound
   ([ADR-0024](0024-drums-and-held-sounds.md)), in a reading of its own with a window of 2048 and the split at 50 %.
+  The jump is a setting since [ADR-0028](0028-automata-on-the-beat.md).
 - **A burst is a number of patches**, eight for a full bank, in the faction's places, all as wide as "Size".
 - **A second reader of a result names itself** (`reader` in `core/analyzer_registry.py`), because only one can hold a result at a time. Before, a note
   theme on a layer with a window of 8192 and a floor of -80 dBFS would have stopped the program.

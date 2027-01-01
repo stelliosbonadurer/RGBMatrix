@@ -73,9 +73,11 @@ a frequency range gets suddenly louder, the faction that has it gets a patch of 
 - **Automaton:** the Game of Life, where cells settle into small still and blinking shapes, or Brian's Brain, where everything keeps moving. Also the
   speed, how long cells last, and their size. Cells fade over their time, so the panel is dark that long after the music stops.
   At "Cells die after" 0 they never die of age, and shapes that hold together stay.
+  - **With the beat:** "Generations come" can also be with the beat, spread evenly over it, or in a rush on each beat, with the board still until the next. "Generations per beat" says how
+    many. It takes 4 to 6 seconds of music to find the beat; until then, and in music without a clear one, the set speed counts.
 - **New cells:** "Spawning" is either every hit, with one or more patches for each, or save up and burst. Then each faction saves up while its part of the music is loud, and a drum, or a
   jump of its own, lets it all out at once: a few large bursts, and next to nothing when it is quiet. "Time to fill" and "Fullness needed" set how often,
-  and "Patches in a full burst" and "Size" how large. Also how much louder than usual a note or range must get, how big a patch is, and where it lands: each note at its own place, from C at the top left
+  and "Patches in a full burst" and "Size" how large. A lower "Drum jump needed" hears softer drums, and takes more other sounds for one. Also how much louder than usual a note or range must get, how big a patch is, and where it lands: each note at its own place, from C at the top left
   to B at the bottom right, and ranges side by side from the left, or anywhere.
 - **Listening:** a drum sounds in every note and most ranges at once, so it gives most factions new cells. Set "Listen to" to the held sounds for less of that. A shorter window hears notes
   sooner but mixes up neighbors, and the noise floor keeps a quiet room dark.

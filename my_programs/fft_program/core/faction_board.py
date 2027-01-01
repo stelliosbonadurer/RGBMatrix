@@ -138,6 +138,14 @@ class FactionBoard:
         self.faction[rows, columns] = faction
         self.left[rows, columns] = generations
 
+    def rescale(self, before: int, after: int) -> None:
+        """Another number of generations stands for the same time: ``after`` for ``before``."""
+        left = self._left
+        scaled = np.rint(left * (after / before))
+        np.clip(scaled, 1, MAX_GENERATIONS, out=scaled)
+        scaled[left == 0] = 0
+        np.copyto(left, scaled, casting="unsafe")
+
     def adopt(self, previous: "FactionBoard", factions: int) -> None:
         """Keep the cells of the factions that are still there, on a board of the same size."""
         if (previous.width, previous.height) != (self.width, self.height):

@@ -1,6 +1,6 @@
 # 0026: Music automata can be based on frequency ranges, and cells can live forever
 
-Status: Proposed 2027-01-01; on the Pi since then (`4b9c742`)
+Status: Accepted 2027-01-01; on the Pi since then (`4b9c742`)
 Source: user requests of 2027-01-01; adds to [ADR-0025](0025-music-automata-factions.md)
 
 ## Decision

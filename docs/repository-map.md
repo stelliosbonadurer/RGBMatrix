@@ -69,7 +69,7 @@ my_programs/fft_program/
 │   ├── color_drift.py      the colors wander or jump by themselves
 │   ├── sound_parts.py      tells drums from held sounds, for the layers that listen to one of them
 │   ├── sound_parts_table.py generated: the numbers it learned (`tools/sound_parts.py learn`)
-│   ├── beat_tracker.py     the tempo and the beat of the sound, and the clock that counts them for the colors
+│   ├── beat_tracker.py     the tempo and the beat of the sound, and the clock that counts them
 │   ├── beat_table.py       generated: what sound does at each place in a beat (`tools/beats.py learn`)
 │   ├── layer_analysis.py   a bars layer's own analysis: its settings, and FFTs shared by size
 │   ├── music_signals.py    music-signals analyzer, which no layer uses now: detector, signal catalog, SIGNAL_LAYOUT
@@ -78,6 +78,7 @@ my_programs/fft_program/
 │   ├── level_hits.py       when a note or a range gets suddenly louder
 │   ├── bands.py            the level of a few chosen frequency ranges
 │   ├── burst_bank.py       what Music automata save up for a burst, and the drums that set it off
+│   ├── beat_steps.py       when their generations come, in time with the beat
 │   ├── theme_feed.py       gives a layer's themes the song, the notes, and the Mood Colors
 │   ├── clock_layer.py      clock layer type: time of day with format, zone, size, and placement
 │   ├── album_art_layer.py  album-art layer type: the playing song's cover, one SetImage per frame

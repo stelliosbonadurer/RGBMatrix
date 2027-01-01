@@ -5,7 +5,8 @@ frequencies of its own (ADR-0026). Each has a theme. When a note or a range gets
 louder (``core/level_hits.py``), its faction gets a patch of new cells, or what it has
 saved up till then, as a burst of them (``core/burst_bank.py``, ADR-0027). They live by
 the Game of Life or Brian's Brain on one board (``core/faction_board.py``), where a child
-takes the color of one of its parents by chance. A cell shows its faction's theme: the top of
+takes the color of one of its parents by chance. The generations come at a set speed or
+with the beat (``core/beat_steps.py``, ADR-0028). A cell shows its faction's theme: the top of
 it when new, down to the foot of it as it runs out of time.
 
 Each frame ``prepare`` feeds the themes, reads up to 12 numbers, and adds up the time; only a
@@ -37,7 +38,9 @@ from core.analysis_plan import (
     NOISE_FLOOR_DBFS_MIN,
 )
 from core.analyzer_registry import STANDARD_ANALYZER_TYPE
-from core.burst_bank import BurstBank, DrumHits, drum_hits_for
+from core.beat_steps import BeatSteps
+from core.beat_tracker import BeatClock
+from core.burst_bank import DRUM_JUMP_DB, BurstBank, DrumHits, drum_hits_for
 from core.faction_board import (
     BRAIN,
     LIFE,
@@ -78,6 +81,7 @@ CELL_SIZES = ("1", "2", "4")  # panel pixels; all divide the panel
 OWN_PLACE, ANYWHERE = "notes", "random"
 BY_NOTES, BY_RANGES = "notes", "ranges"
 EVERY_HIT, IN_BURSTS = "hits", "bursts"
+SET_SPEED, WITH_BEAT, RUSHED = "speed", "beat", "rush"
 LOWEST_HZ, HIGHEST_HZ = 20.0, 20_000.0
 # Where the factions' ranges meet when nobody has set them, for each number of factions.
 # Three are bass, mid, and high.
@@ -91,6 +95,9 @@ RANGE_EDGES = (
 )
 
 MAX_STEPS_PER_FRAME = 8
+# The beat's length always wavers a little, and sometimes between two tempos. The cells' time is
+# counted again once it has been off by more than this part for so long.
+RATE_CHANGE, RATE_SECONDS = 0.1, 0.5
 # A longer gap (a hidden layer shown again, a stall) counts as this much time.
 MAX_FRAME_SECONDS = 0.25
 SMALLEST_SPAWN = 0.5  # the weakest hit's patch, as a part of the strongest one's
@@ -178,6 +185,7 @@ def music_automata_settings_descriptor() -> dict[str, object]:
     by_ranges = {"field": "based_on", "values": [BY_RANGES]}
     in_bursts = {"field": "spawning", "values": [IN_BURSTS]}
     at_hits = {"field": "spawning", "values": [EVERY_HIT]}
+    on_beat = {"field": "pace", "values": [WITH_BEAT, RUSHED]}
     return {
         "groups": [
             {"id": "factions", "label": "Factions"},
@@ -216,9 +224,22 @@ def music_automata_settings_descriptor() -> dict[str, object]:
                  BRAIN: "a cell is born with two neighbors, lives for one generation, and glows for one more. Always on the move.",
              },
              "help": "How the cells live."},
+            {"name": "pace", "label": "Generations come", "group": "automaton",
+             "type": "choice", "choices": [SET_SPEED, WITH_BEAT, RUSHED], "default": SET_SPEED,
+             "choice_labels": {
+                 SET_SPEED: "At a set speed", WITH_BEAT: "With the beat", RUSHED: "In a rush on each beat"},
+             "choice_help": {
+                 SET_SPEED: "always as many in a second.",
+                 WITH_BEAT: "spread evenly over each beat, so faster songs have faster cells.",
+                 RUSHED: "all at once as the beat comes, and then the board holds still until the next one.",
+             },
+             "help": "When the cells take their next step. It takes 4 to 6 seconds of music to find the beat."},
+            {"name": "beat_generations", "label": "Generations per beat", "group": "automaton",
+             "type": "integer", "min": 1, "max": 16, "default": 4, "shown_when": on_beat,
+             "help": "At 120 BPM, 4 make 8 a second. With few of them the beat is easier to see. If a song is taken for half or twice as fast as it is, change this to make up for it."},
             {"name": "speed", "label": "Speed (generations/s)", "group": "automaton",
              "type": "number", "min": 1.0, "max": 60.0, "default": 12.0,
-             "help": "How many generations pass in a second."},
+             "help": "How many generations pass in a second. With the beat, this is the speed while no beat is known."},
             {"name": "life_seconds", "label": "Cells die after (s)", "group": "automaton",
              "type": "number", "min": 0.0, "max": 60.0, "default": 6.0,
              "help": "How old new cells get, counted together with their children. They fade over this time, so the panel is dark this long after the music stops. At 0 no cell dies of age, only by the rule: shapes that hold together stay until others run into them."},
@@ -254,6 +275,10 @@ def music_automata_settings_descriptor() -> dict[str, object]:
             {"name": "burst_on_drums", "label": "Drums set off all", "group": "spawns",
              "type": "boolean", "default": True, "shown_when": in_bursts,
              "help": "Once one faction is full enough, a kick or a snare sets them all off together, each with what it has saved."},
+            {"name": "drum_jump_db", "label": "Drum jump needed (dB)", "group": "spawns",
+             "type": "number", "min": 1.0, "max": 24.0, "default": DRUM_JUMP_DB,
+             "shown_when": {"field": "burst_on_drums", "values": [True]},
+             "help": "How much louder than it usually is a kick or a snare must get. Lower hears softer drums too, and more often takes another sound for one."},
             {"name": "burst_on_jump", "label": "Own jump sets it off", "group": "spawns",
              "type": "boolean", "default": True, "shown_when": in_bursts,
              "help": "A faction goes off when one of its notes, or its range, makes the jump below."},
@@ -388,6 +413,7 @@ class MusicAutomataPresentation:
         clock: Callable[[], float],
         sample_rate: int,
         drums: DrumHits | None = None,
+        beats: BeatSteps | None = None,
         at_bottom: bool = False,
         seed: int | None = None,
     ) -> None:
@@ -398,15 +424,12 @@ class MusicAutomataPresentation:
         self._cell = cell = int(settings["cell_size"])
         self._at_bottom = at_bottom and Image is not None
         self._speed = settings["speed"]
-        ages = settings["life_seconds"] > 0.0
-        self._generations = min(MAX_GENERATIONS, max(
-            2, round(settings["speed"] * (settings["life_seconds"] if ages else FADE_SECONDS))))
-        # A cell with more left than this is in its flash.
-        self._flash_over = self._generations - max(1, round(settings["speed"] * FLASH_SECONDS))
+        self.beats = beats  # none: always at the set speed
+        self._ages = settings["life_seconds"] > 0.0
+        self._life_seconds = settings["life_seconds"] if self._ages else FADE_SECONDS
         self.board = FactionBoard(
-            width // cell, height // cell, settings["rule"], np.random.default_rng(seed),
-            # Only spawns flash, also when each child starts anew.
-            forever=0 if ages else max(1, self._flash_over))
+            width // cell, height // cell, settings["rule"], np.random.default_rng(seed))
+        self._count_time(self._speed)
         self._by_notes = settings["based_on"] == BY_NOTES
         # Whose each level of the reading is, or None.
         self._faction_of: list[int | None] = [
@@ -438,12 +461,22 @@ class MusicAutomataPresentation:
         self._spawn_size = settings["spawn_size"] / cell
         self._own_places = settings["place"] == OWN_PLACE
         self._credit = 0.0  # part of the next generation
+        self._off_seconds = 0.0  # for how long the cells' time has been counted at another rate
         self._last: float | None = None
         self._colors = np.zeros((MAX_FACTIONS, len(_AGES), 3))
         self._colors_due = -np.inf
         self._changed = True
         self._image: Any = None
         self._pixels: list[tuple[int, int, int, int, int]] = []
+
+    def _count_time(self, rate: float) -> None:
+        """Count the cells' time in generations, of which there are now ``rate`` a second."""
+        self._rate = rate
+        self._generations = min(MAX_GENERATIONS, max(2, round(rate * self._life_seconds)))
+        # A cell with more left than this is in its flash.
+        self._flash_over = self._generations - max(1, round(rate * FLASH_SECONDS))
+        # Only spawns flash, also when each child starts anew.
+        self.board.forever = 0 if self._ages else max(1, self._flash_over)
 
     # ---- Each frame --------------------------------------------------------------
 
@@ -471,13 +504,37 @@ class MusicAutomataPresentation:
             else:
                 for which, strength in hits:
                     self.hit(which, strength)
-        self._credit += seconds * self._speed
-        steps = min(int(self._credit), MAX_STEPS_PER_FRAME)
-        self._credit = min(self._credit - steps, 1.0)
+        steps = self._steps(now, seconds)
         for _ in range(steps):
             self.board.step()
         if steps:
             self._changed = True
+
+    def _steps(self, now: float, seconds: float) -> int:
+        """How many generations come in this frame."""
+        beats, rate = self.beats, self._speed
+        due = 0 if beats is None else beats.take(now)
+        if beats is not None and beats.follows:
+            rate = beats.rate
+        else:
+            self._credit += seconds * self._speed
+            due = int(self._credit)
+            self._credit = min(self._credit - min(due, MAX_STEPS_PER_FRAME), 1.0)
+        if abs(rate - self._rate) <= RATE_CHANGE * self._rate:
+            self._off_seconds = 0.0
+        else:
+            self._off_seconds += seconds
+            if self._off_seconds >= RATE_SECONDS:
+                self._off_seconds = 0.0
+                self._change_rate(rate)
+        return min(due, MAX_STEPS_PER_FRAME)
+
+    def _change_rate(self, rate: float) -> None:
+        """Another tempo: the cells keep the part of their time that they have left."""
+        before = self._generations
+        self._count_time(rate)
+        self.board.rescale(before, self._generations)
+        self._changed = True
 
     def _save_up(
         self, bank: BurstBank, levels: list[float], hits: list[tuple[int, float]], seconds: float
@@ -582,6 +639,10 @@ class MusicAutomataPresentation:
             return
         self.feed.adopt(previous.feed)
         self.board.adopt(previous.board, self.factions)
+        if self.beats is not None and previous.beats is not None:
+            self.beats.adopt(previous.beats)
+            if self.beats.follows:
+                self._count_time(self.beats.rate)
         np.minimum(self.board.left, self._generations, out=self.board.left)
         self._credit = previous._credit
         if (previous._by_notes, len(previous._faction_of)) == (self._by_notes, len(self._faction_of)):
@@ -609,13 +670,18 @@ def _build_music_automata(context: LayerBuildContext) -> LayerTypeRuntime:
         themes = tuple(feeds.theme(name, settings["brightness"]) for name in names)
         # One entry for each faction there can be, so an edit finds the same ones.
         uses = (*themes, *(None,) * (MAX_FACTIONS - len(themes)))
-        drums = None
+        drums = beats = None
+        if definition.visible and settings["pace"] != SET_SPEED:
+            tracker = getattr(registry.resolve(definition.analyzer), "beats", None)
+            if tracker is not None:  # some captures have none
+                beats = BeatSteps(
+                    BeatClock(tracker), settings["beat_generations"], settings["pace"] == RUSHED)
         try:
             feed = feeds.feed(definition, uses, names)
             if definition.visible and settings["spawning"] == IN_BURSTS and settings["burst_on_drums"]:
                 drums = drum_hits_for(
                     registry, definition.analyzer, audio, settings["noise_floor_dbfs"],
-                    definition.layer_id)
+                    definition.layer_id, settings["drum_jump_db"])
         except ValueError as exc:
             raise LayerPlanCompilationError(str(exc), layer_id=definition.layer_id) from exc
         presentation = MusicAutomataPresentation(
@@ -627,6 +693,7 @@ def _build_music_automata(context: LayerBuildContext) -> LayerTypeRuntime:
             clock=context.clock,
             sample_rate=registry.resolve(definition.analyzer).sample_rate,
             drums=drums,
+            beats=beats,
             at_bottom=visible[:1] == [definition.layer_id],
         )
         return LayerRuntimeComponents(

@@ -25,8 +25,8 @@ FORGET_DB = 0.1  # a second: how fast the loudest fades, so a long quiet part st
 AVERAGE_SECONDS = 0.5  # of the loudness that fills a bank
 QUIET = 0.4  # of the loudness, from 0 to 1: a bank fills above this, and empties below
 
-# On 32 songs with separate tracks these find 80 % of the real drums' kicks and snares, and
-# 78 % of what they find is one.
+# On 32 songs with separate tracks these, with the jump, find 80 % of the real drums' kicks and
+# snares, and 78 % of what they find is one.
 DRUM_BANDS = ((40.0, 150.0), (800.0, 5000.0))  # the kick, and the snare
 DRUM_JUMP_DB = 9.0
 DRUM_WINDOW = 2048
@@ -91,10 +91,12 @@ class DrumHits:
 
     __slots__ = ("_hits", "_view")
 
-    def __init__(self, view: Any, floor_dbfs: float, sample_rate: int) -> None:
+    def __init__(
+        self, view: Any, floor_dbfs: float, sample_rate: int, jump_db: float = DRUM_JUMP_DB
+    ) -> None:
         self._view = view
         self._hits = LevelHits(
-            len(DRUM_BANDS), DRUM_JUMP_DB, floor_dbfs, DRUM_WINDOW / sample_rate,
+            len(DRUM_BANDS), jump_db, floor_dbfs, DRUM_WINDOW / sample_rate,
             strong_db=RANGE_STRONG_DB)
 
     def hear(self, elapsed: float | None) -> bool:
@@ -117,7 +119,8 @@ class DrumHits:
 
 
 def drum_hits_for(
-    registry: Any, definition: Any, audio: Any, floor_dbfs: float, reader: str
+    registry: Any, definition: Any, audio: Any, floor_dbfs: float, reader: str,
+    jump_db: float = DRUM_JUMP_DB,
 ) -> DrumHits:
     """The drums for the layer called ``reader``; raises ValueError without them."""
     analysis = layer_analysis({
@@ -127,7 +130,7 @@ def drum_hits_for(
     view = registry.resolve_projection(
         definition, {**_DRUM_READING, "noise_floor_dbfs": floor_dbfs}, analysis,
         columns=len(DRUM_BANDS), bands=DRUM_BANDS, reader=f"drums of {reader}")
-    return DrumHits(view, floor_dbfs, registry.resolve(definition).sample_rate)
+    return DrumHits(view, floor_dbfs, registry.resolve(definition).sample_rate, jump_db)
 
 
-__all__ = ["BurstBank", "DrumHits", "drum_hits_for"]
+__all__ = ["DRUM_JUMP_DB", "BurstBank", "DrumHits", "drum_hits_for"]
