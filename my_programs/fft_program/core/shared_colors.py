@@ -14,6 +14,7 @@ from typing import Any
 from core.color_motion import (
     BEAT_DELAY_MAX, BEAT_HUE, BEAT_MOVES, MOMENTS_TO, RETURN_SECONDS_DEFAULT, RETURN_SECONDS_MAX, RETURN_SECONDS_MIN, TURN, ColorMotion,
 )
+from core.color_drift import DRIFTS, OFF, SPEED_DEFAULT, SPEED_MAX, SPEED_MIN, WAIT_DEFAULT, WAIT_MAX, WAIT_MIN
 from core.setting_checks import LayerSettingsError, exact_fields, number_setting
 from themes import get_theme, list_themes
 from themes.album import AlbumTheme
@@ -140,6 +141,10 @@ MUSIC_DEFAULTS: dict[str, object] = {
     "music_beat": False, "music_beat_moves": BEAT_HUE, "music_beat_amount": 0.5, "music_beat_delay_ms": 0.0,
     "music_return_seconds": RETURN_SECONDS_DEFAULT,
 }
+# The colors wander or jump by themselves (``color_drift.py``).
+DRIFT_DEFAULTS: dict[str, object] = {
+    "drift": OFF, "drift_speed": SPEED_DEFAULT, "drift_jump_seconds": WAIT_DEFAULT, "drift_jump_random": False,
+}
 
 # The moods a big moment can go to: copies, so a scene needs no saved ones (ADR-0020).
 MAX_MUSIC_MOODS, MAX_MOOD_NAME = 8, 64
@@ -154,7 +159,7 @@ def default_shared_colors() -> dict[str, object]:
         "top": SAME, "top_distance": DISTANCE, "top_white": 1.0, "blend": list(EVEN),
         "own_blends": list(LINKED), "bottom_dim": 0.0,
         "scheme": NEIGHBORS, "distance": DISTANCE, "complement": False, "angles": list(ANGLES),
-        **MUSIC_DEFAULTS, "music_moods": [], **ROTATION_DEFAULTS, "rotation_themes": [],
+        **DRIFT_DEFAULTS, **MUSIC_DEFAULTS, "music_moods": [], **ROTATION_DEFAULTS, "rotation_themes": [],
     }
 
 
@@ -162,7 +167,7 @@ SHARED_COLOR_NAMES = frozenset(default_shared_colors())
 # What can be steered while the colors come from the map, together a ``Look``.
 LOOK_NAMES = ("points", "top", "top_distance", "top_white", "blend", "own_blends", "bottom_dim", "scheme", "distance", "complement", "angles")
 _PLACED = ("points", "top", "top_distance", "top_white", "blend", "own_blends", "bottom_dim", "angles")  # of those, what has no field
-_PLACED += tuple(MUSIC_DEFAULTS)
+_PLACED += (*DRIFT_DEFAULTS, *MUSIC_DEFAULTS)
 
 
 def shared_colors_descriptor() -> dict[str, object]:
@@ -218,7 +223,7 @@ def normalize_shared_colors(value: Mapping[str, object]) -> dict[str, object]:
     if not isinstance(value, Mapping):
         raise LayerSettingsError("colors must be an object")
     # Scenes from before these lack them.
-    settings = {"top_white": 1.0, "bottom_dim": 0.0, "blend": list(EVEN), "own_blends": list(LINKED), **MUSIC_DEFAULTS, **value}
+    settings = {"top_white": 1.0, "bottom_dim": 0.0, "blend": list(EVEN), "own_blends": list(LINKED), **DRIFT_DEFAULTS, **MUSIC_DEFAULTS, **value}
     exact_fields(settings, SHARED_COLOR_NAMES, "colors")
     if not isinstance(settings["source"], str) or settings["source"] not in SOURCES:
         raise LayerSettingsError("source must be one of " + ", ".join(SOURCES), field="source")
@@ -231,13 +236,15 @@ def normalize_shared_colors(value: Mapping[str, object]) -> dict[str, object]:
     settings["music_influence"] = number_setting(settings, "music_influence", 0.0, 1.0)
     settings["music_return_seconds"] = number_setting(
         settings, "music_return_seconds", RETURN_SECONDS_MIN, RETURN_SECONDS_MAX)
+    settings["drift_speed"] = number_setting(settings, "drift_speed", SPEED_MIN, SPEED_MAX)
+    settings["drift_jump_seconds"] = number_setting(settings, "drift_jump_seconds", WAIT_MIN, WAIT_MAX)
     settings["music_beat_amount"] = number_setting(settings, "music_beat_amount", 0.0, 1.0)
     settings["music_beat_delay_ms"] = number_setting(settings, "music_beat_delay_ms", -BEAT_DELAY_MAX, BEAT_DELAY_MAX)
-    for name, choices in (("music_hue", MUSIC_HUES), ("music_moments_to", MOMENTS_TO), ("music_beat_moves", BEAT_MOVES)):
+    for name, choices in (("music_hue", MUSIC_HUES), ("music_moments_to", MOMENTS_TO), ("music_beat_moves", BEAT_MOVES), ("drift", DRIFTS)):
         if not isinstance(settings[name], str) or settings[name] not in choices:
             raise LayerSettingsError(f"{name} must be one of " + ", ".join(choices), field=name)
     settings["music_moods"] = _moods(settings["music_moods"])
-    for name, default in MUSIC_DEFAULTS.items():
+    for name, default in {**DRIFT_DEFAULTS, **MUSIC_DEFAULTS}.items():
         if isinstance(default, bool) and not isinstance(settings[name], bool):
             raise LayerSettingsError(f"{name} must be a boolean", field=name)
     check_rotation(settings)

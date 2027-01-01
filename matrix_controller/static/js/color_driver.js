@@ -55,7 +55,7 @@ const [POINT_TRACK, PART_TRACK] = [136, 108]; // the bars' two colors outside, t
 const [POINT_REACH, PART_REACH] = [20, 16];
 
 const wheel = createWheel($('wheel'), $('marks'), $('legend'));
-const trail = createTrail(); // of Mood 1, while the music moves it
+const trail = createTrail(); // of Mood 1, while the music moves it or it drifts
 const steers = () => !$('display').hidden; // or the wheel makes a theme
 
 const elapsedOf = move => move.elapsed + (performance.now() - receivedAt) / 1000;
@@ -1013,7 +1013,7 @@ async function start() {
   let ticks = 0;
   poll(250, async () => {
     ticks += 1;
-    if (ticks % 4 === 0 || music.isListening()) await load();
+    if (ticks % 4 === 0 || music.isMoving()) await load();
   });
 }
 start();

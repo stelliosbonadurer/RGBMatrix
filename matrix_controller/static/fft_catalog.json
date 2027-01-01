@@ -149,6 +149,10 @@
     50.0,
     180.0
    ],
+   "drift": "off",
+   "drift_speed": 6.0,
+   "drift_jump_seconds": 10.0,
+   "drift_jump_random": false,
    "music_influence": 0.0,
    "music_loudness": true,
    "music_loudness_returns": true,
@@ -3785,6 +3789,10 @@
       50.0,
       180.0
      ],
+     "drift": "off",
+     "drift_speed": 6.0,
+     "drift_jump_seconds": 10.0,
+     "drift_jump_random": false,
      "music_influence": 0.0,
      "music_loudness": true,
      "music_loudness_returns": true,

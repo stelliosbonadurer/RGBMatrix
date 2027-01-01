@@ -66,5 +66,6 @@ test('its description says the colors and what the music does', () => {
   assert.match(moods.describe({...colors, scheme: 'triad'}), /· Triad · the music moves nothing$/);
   assert.match(moods.describe({...colors, music_influence: 0.5, music_hue: 'notes', music_moments: true}), /music 50 %: loudness, notes and big moments$/);
   assert.match(moods.describe({...colors, music_influence: 0.5, music_loudness: false, music_tone: false, music_beat: true}), /music 50 %: beat$/);
+  assert.match(moods.describe({...colors, drift: 'wander'}), /the music moves nothing · wanders$/);
   assert.equal(moods.describe({...colors, source: 'theme'}, 'Ocean'), 'Ocean · Adjacent');
 });

@@ -20,6 +20,9 @@ const PARTS = {
 };
 const BEAT_RATES = [0.5, 1, 2]; // how the page can correct the tempo
 const BLINK_MS = 350; // the dot blinks at most this often
+const DRIFT_SPEEDS = [1, 2, 3, 4, 6, 9, 12, 18, 24, 36, 60]; // degrees a second
+const DRIFT_WAITS = [1, 2, 3, 4, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300]; // seconds
+const spanOf = seconds => (seconds < 90 ? `${Math.round(seconds)} s` : `${Math.round(seconds / 6) / 10} min`);
 const METERS = ['loudness', 'tone'];
 const radios = name => document.querySelectorAll(`#music input[name="${name}"]`);
 const pick = (name, value) => radios(name).forEach(input => { input.checked = input.value === value; });
@@ -81,7 +84,32 @@ export function createMusic({change, freeze, countBeat, allMoods}) {
   }
   $('freeze').addEventListener('click', () => freeze(!report.frozen));
 
-  const isOn = () => report?.source === 'map' && (colors.music_influence > 0 || report.frozen);
+  // Each slider goes over its list, as a few seconds matter more among the short times.
+  const DRIFT_SLIDERS = [['drift-speed', 'drift_speed', DRIFT_SPEEDS], ['drift-wait', 'drift_jump_seconds', DRIFT_WAITS]];
+  for (const input of document.querySelectorAll('input[name="drift"]')) {
+    input.addEventListener('change', () => change({drift: input.value}, 0));
+  }
+  for (const [id, setting, values] of DRIFT_SLIDERS) {
+    $(id).max = String(values.length - 1);
+    $(id).addEventListener('input', ({target}) => change({[setting]: values[Number(target.value)]}, wait));
+  }
+  $('drift-random').addEventListener('change', ({target}) => change({drift_jump_random: target.checked}, 0));
+
+  function drawDrift() {
+    for (const input of document.querySelectorAll('input[name="drift"]')) input.checked = input.value === colors.drift;
+    $('drift-wander').hidden = colors.drift !== 'wander';
+    $('drift-jump').hidden = colors.drift !== 'jump';
+    for (const [id, setting, values] of DRIFT_SLIDERS) {
+      const near = values.reduce((best, one) => (Math.abs(one - colors[setting]) < Math.abs(best - colors[setting]) ? one : best));
+      $(id).value = String(values.indexOf(near));
+    }
+    const [speed, seconds] = [colors.drift_speed, colors.drift_jump_seconds];
+    $('drift-speed-value').textContent = `${Math.round(speed * 10) / 10}° a second, once round in ${spanOf(360 / speed)}`;
+    $('drift-wait-value').textContent = `${colors.drift_jump_random ? 'up to ' : ''}${spanOf(seconds)}`;
+    $('drift-random').checked = colors.drift_jump_random;
+  }
+
+  const isOn = () => report?.source === 'map' && (colors.music_influence > 0 || colors.drift !== 'off' || report.frozen);
   const target = () => (isOn() ? report.shift : NONE);
   const far = name => Math.abs(target()[name] - shift[name]) > NEAR[name];
   const gliding = () => far('hue') || far('strength');
@@ -154,7 +182,7 @@ export function createMusic({change, freeze, countBeat, allMoods}) {
 
   return {
     isOn,
-    isListening: () => Boolean(report?.heard),
+    isMoving: () => Boolean(report?.heard) || isOn(),
     gliding,
     // Where the shift is now, between two reports.
     shiftNow() {
@@ -162,6 +190,9 @@ export function createMusic({change, freeze, countBeat, allMoods}) {
       const part = 1 - Math.exp((glidedAt - now) / GLIDE_MS);
       glidedAt = now;
       const to = target();
+      // The same hue a whole turn away: nothing moved.
+      const turns = Math.round((to.hue - shift.hue) / 360);
+      if (turns) shift = {...shift, hue: shift.hue + 360 * turns};
       shift = gliding() ? {hue: shift.hue + (to.hue - shift.hue) * part,
         strength: shift.strength + (to.strength - shift.strength) * part} : to;
       return shift;
@@ -196,6 +227,7 @@ export function createMusic({change, freeze, countBeat, allMoods}) {
       $('music-by-tone').hidden = colors.music_hue !== 'tone';
       $('music-hue-help').textContent = HUES[colors.music_hue];
       drawBeat(isUsed);
+      drawDrift();
       const to = colors.music_moments_to;
       pick('moments-to', to);
       for (const input of radios('moments-to')) input.disabled = !colors.music_moments;

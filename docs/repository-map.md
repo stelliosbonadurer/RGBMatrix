@@ -65,6 +65,7 @@ my_programs/fft_program/
 │   ├── layer_types.py      PRODUCTION_LAYER_TYPES (current-bars, music-automata, clock, album-art), production capabilities
 │   ├── frequency_windows.py  the per_frequency method: five FFTs blended by frequency
 │   ├── notes.py            the 12 notes in a spectrum, for bars or any other reader
+│   ├── color_drift.py      the colors wander or jump by themselves
 │   ├── beat_tracker.py     the tempo and the beat of the sound, and the clock that counts them for the colors
 │   ├── beat_table.py       generated: what sound does at each place in a beat (`tools/beats.py learn`)
 │   ├── layer_analysis.py   a bars layer's own analysis: its settings, and FFTs shared by size

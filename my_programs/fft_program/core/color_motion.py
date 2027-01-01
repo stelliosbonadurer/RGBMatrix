@@ -4,7 +4,7 @@ Louder is bolder. The hue leans with the tone, brighter to warmer, or toward the
 note's color. A big moment, such as a drop, makes the colors jump, or go to new ones or to a
 mood (ADR-0020). Each of the three either comes back to the place where the colors were put, or
 stays where the music took it. On each beat the colors can make a short move and ease back, and
-a big moment waits for the beat.
+a big moment waits for the beat. Without any music they can wander or jump (``color_drift.py``).
 
 One ``ColorMotion`` serves all the layers of a plan. At most every ``STEP_SECONDS`` it reads
 a small bar view of the launch's spectrum. The frames between only compare a time.
@@ -20,6 +20,7 @@ from typing import Any
 
 from core.analysis_plan import AGGREGATION_BAND_ENERGY, FREQUENCY_SCALE_LOG
 from core.beat_tracker import BeatClock
+from core.color_drift import ColorDrift
 from themes.color_map import (
     COOL_HUE, FITTING, RANDOM, STILL, WARM_HUE, ColorMap, Look, Shift, point_of, same_look, scattered, shuffled, switched,
     turn_between, turned_round,
@@ -230,6 +231,8 @@ class ColorMotion:
         self._placed = shown.state.placed
         self.steady: Shift = shown.shift  # the map's shift without the pulse
         self._jump, self._drift = 0.0, 0.0  # degrees, and the seconds left of the way back
+        self._wander = ColorDrift(settings, pick)
+        self._bottom = shown.state.bottom
 
     def listen(self, registry: Any, definition: Any, *, moments: bool = False) -> None:
         """Ask for the reading, once for all layers. It lasts as long as the plan."""
@@ -265,6 +268,8 @@ class ColorMotion:
         self._pulse, self._pulse_way = previous._pulse, previous._pulse_way
         self._pulsed_at, self._pulse_seconds = previous._pulsed_at, previous._pulse_seconds
         self._waits_until = previous._waits_until
+        self._wander.adopt(previous._wander)
+        self._bottom = previous._bottom
         if self.beats is not None and previous.beats is not None:
             self.beats.adopt(previous.beats)
 
@@ -275,7 +280,7 @@ class ColorMotion:
 
     def update(self, now: float) -> None:
         if now < self._next or (self.view is None and not (
-            self._strength or self._turn or self._drift or self._back or self._pulse != STILL
+            self._strength or self._turn or self._drift or self._back or self._pulse != STILL or self._wander.moves
         )):
             return
         elapsed = min(0.25, now - self._last)
@@ -357,9 +362,12 @@ class ColorMotion:
                 self._from[0], self._strength = here[0], 0.0
             if not self._hue_returns:
                 self._from[1], self._turn = here[1], 0.0
+            # After a cut to another color it is there at once.
+            self._wander.start_over(at_once=state.bottom is not self._bottom and state.bottom.part(now) >= 1.0)
+        self._bottom = state.bottom
         if abs(self._turn) > 180.0 and (self._hue_returns or not self.by_notes):
             self._turn = turn_between(0.0, self._turn)  # it had walked round the wheel: back the shorter way
-        jump = self._jumped(now, elapsed, jumps)
+        jump = self._jumped(now, elapsed, jumps) + self._wander.step(elapsed)
         base = self._map.state.bottom.at(now)[0][0] + jump
         strength = turn = 0.0
         if self.view is not None:

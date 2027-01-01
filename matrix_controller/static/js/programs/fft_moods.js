@@ -68,5 +68,5 @@ export function describe(colors, themeName) {
   const by = [colors.music_loudness && 'loudness', colors.music_tone && (colors.music_hue === 'notes' ? 'notes' : 'tone'),
     colors.music_beat && 'beat', colors.music_moments && 'big moments'].filter(Boolean);
   const part = Math.round(colors.music_influence * 100);
-  return `${map.describe(colors)} · ${part && by.length ? `music ${part} %: ${joined(by)}` : 'the music moves nothing'}`;
+  return `${map.describe(colors)} · ${part && by.length ? `music ${part} %: ${joined(by)}` : 'the music moves nothing'}${{wander: ' · wanders', jump: ' · jumps'}[colors.drift] || ''}`;
 }

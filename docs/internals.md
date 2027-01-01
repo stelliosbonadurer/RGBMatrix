@@ -496,6 +496,7 @@ With the beat's pulse on, or big moments that wait for a beat, `ColorMotion` als
 ([ADR-0021](decisions/0021-beat.md)). It asks the capture's one `BeatTracker` (`core/beat_tracker.py`) for the beat,
 which keeps that running in the analysis worker, and counts on between two results. The pulse is part of the map's shift, but
 not of `ColorMotion.steady`, which the page gets.
+`ColorMotion` also adds the angle of a `ColorDrift` ([ADR-0022](decisions/0022-colors-wander-or-jump.md)), which needs no sound.
 Adding a theme means defining it (a class, or a `color_stop_theme(...)` in
 `palettes.py`) and registering it in `themes/registry.py`; `test_fft_catalog` then
 prints the command that regenerates the page catalog. Only the FFT process validates theme names (`core/layer_plan.py`); the

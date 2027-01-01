@@ -52,6 +52,32 @@
           <button id="home" class="button secondary" type="button">Reset</button>
           <button id="freeze" class="button secondary" type="button" hidden></button>
         </div>
+        <div class="wheel-only drift">
+          <div class="field-head"><span class="field-label">Change by themselves</span><button type="button" class="tip-button" aria-label="About changing by themselves" aria-controls="drift-help"></button></div>
+          <div id="drift-help" class="field-help tip-text">
+            <p><b>Wander:</b> the colors glide round the wheel at the speed you set, and turn back at random places.</p>
+            <p><b>Jump:</b> they jump to random places on the wheel, every few seconds or at random times.</p>
+            <p>Both work with or without music. All the colors turn together, so the scheme and the shades stay. Your dots stay too; the small ones show the panel now. A new pick or Reset starts from there again, and Freeze holds the colors as they are.</p>
+          </div>
+          <div class="picks" role="radiogroup" aria-label="The colors change by themselves">
+            <label><input type="radio" name="drift" value="off"> <span>Off</span></label>
+            <label><input type="radio" name="drift" value="wander"> <span>Wander</span></label>
+            <label><input type="radio" name="drift" value="jump"> <span>Jump</span></label>
+          </div>
+          <div id="drift-wander" class="field driver-slider" hidden>
+            <div class="field-head"><label class="field-label" for="drift-speed">Speed</label><span id="drift-speed-value" class="meta"></span></div>
+            <input id="drift-speed" type="range" step="1">
+            <p class="music-ends field-help"><span>Slower</span> <span>Faster</span></p>
+          </div>
+          <div id="drift-jump" hidden>
+            <div class="field driver-slider">
+              <div class="field-head"><label class="field-label" for="drift-wait">Jump every</label><span id="drift-wait-value" class="meta"></span></div>
+              <input id="drift-wait" type="range" step="1">
+            </div>
+            <div class="driver-switch"><label for="drift-random">At random times</label><button type="button" class="tip-button" aria-label="About random times" aria-controls="drift-random-help"></button><input id="drift-random" class="switch" type="checkbox"></div>
+            <p id="drift-random-help" class="field-help">Each wait is a different one, from 1 second up to the time above.</p>
+          </div>
+        </div>
         <fieldset class="driver-choice">
           <legend class="field-label">Scheme</legend>
           <div id="schemes" class="dials"></div>
