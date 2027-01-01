@@ -52,6 +52,7 @@ from core.analyzer_registry import (
 from core.layer_analysis import (
     LAYER_ANALYSIS_FIELDS,
     LAYER_ANALYSIS_SETTING_NAMES,
+    NOISE_FLOOR_FROM_FIELD,
     layer_analysis,
 )
 from core.output import (
@@ -156,6 +157,7 @@ CURRENT_BARS_SETTING_NAMES = frozenset({
     "dynamic_frozen",
     "min_freq",
     "max_freq",
+    "noise_floor_from",
     "noise_floor_dbfs",
     "aggregation",
     "weight_points",
@@ -672,6 +674,7 @@ def current_bars_settings_from_runtime(
         "dynamic_frozen": bool(getattr(theme, "frozen", False)),
         "min_freq": float(settings.frequency.active_min_freq),
         "max_freq": float(settings.frequency.active_max_freq),
+        "noise_floor_from": NOISE_FLOOR_FROM_FIELD["default"],
         "noise_floor_dbfs": float(settings.sensitivity.noise_floor_dbfs),
         "aggregation": str(settings.sensitivity.aggregation),
         "weight_points": weight_points_document(settings.sensitivity.weight_points),
@@ -819,6 +822,7 @@ def current_bars_settings_descriptor() -> dict[str, object]:
                  "notes": "12 bars, C to B, each adding up its note in every octave of the range. A note's overtones light other notes a little.",
              },
              "help": "How the bars divide the range. Weighting and floor points are placed along the log or linear scale; Notes uses neither."},
+            {**NOISE_FLOOR_FROM_FIELD, "group": "range"},
             {"name": "noise_floor_dbfs", "label": "Base floor (dBFS)", "group": "range",
              "type": "number", "min": NOISE_FLOOR_DBFS_MIN, "max": NOISE_FLOOR_DBFS_MAX,
              "default": NOISE_FLOOR_DBFS_DEFAULT,
@@ -1005,7 +1009,7 @@ def normalize_current_bars_settings(
                 normalized, name, field["min"], field["max"],
                 integer=field["type"] == "integer",
             )
-    for field in LAYER_ANALYSIS_FIELDS:
+    for field in (*LAYER_ANALYSIS_FIELDS, NOISE_FLOOR_FROM_FIELD):
         name = field["name"]
         if field["type"] == "number":
             normalized[name] = number_setting(normalized, name, field["min"], field["max"])

@@ -10,9 +10,10 @@ import {foldTip, h, withTip} from './ui.js';
 
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
-// `run()` is the running FFT's {runId, source}, or null. `apply(readings, bands)` sets the
-// layers' floors on the Pi and resolves to {changed, missed, unstable, undo}: how many, the
-// names of those it couldn't read, whether the background changed, and what puts the old floors back.
+// `run()` is the running FFT's {runId, source}, or null. `apply(readings)` sets the
+// layers' floors on the Pi and resolves to {changed, own, missed, unstable, undo}: how many, how many
+// keep their own, the names of those it couldn't read, whether the background changed, and what puts
+// the old floors back.
 export function createNoiseFloor({run, apply, changed}) {
   let rooms = {}; // audio source -> {bands, measured_at}
   let busy = false;
@@ -25,11 +26,12 @@ export function createNoiseFloor({run, apply, changed}) {
   const note = h('p', {className: 'field-help', role: 'status'});
   const help = h('ul', {className: 'field-help help-list'},
     h('li', {}, 'Stop the music and keep the room quiet. It listens for ten seconds.'),
-    h('li', {}, `Every layer, hidden ones too, gets the floor that fits its own range, ${NOISE_CALIBRATION_MARGIN_DB} dB above the noise. ` +
+    h('li', {}, `Every layer with its floor "From the room", hidden ones too, gets the floor that fits its own range, ${NOISE_CALIBRATION_MARGIN_DB} dB above the noise. ` +
       'This goes to the panel at once, without Send update. Your other unsent changes stay unsent.'),
     h('li', {}, 'Frequency bars get a curve. Notes and Music automata have one number for everything they hear, so their loudest noise sets it.'),
-    h('li', {}, 'The room is saved on the Pi for each audio source, and layers you add start with a floor made from it. ' +
-      'Scenes and saved layers keep the floor they were saved with.'));
+    h('li', {}, 'The room is saved on the Pi for each audio source. Layers and scenes you load get a floor made from it, ' +
+      'and so does a layer whose range or window you change.'),
+    h('li', {}, 'A layer with "My own" floor keeps it.'));
   const element = h('section', {className: 'panel noise-floor'},
     withTip(h('h2', {className: 'section-title'}, 'Noise floor'), foldTip('Noise floor', help)), help,
     h('div', {className: 'calibration-buttons'}, button, undoButton), note);
@@ -92,14 +94,15 @@ export function createNoiseFloor({run, apply, changed}) {
     const before = rooms[source];
     const bands = rules.roomFrom(readings);
     try {
-      const done = await apply(readings, bands);
+      const done = await apply(readings);
       const saved = await save(source, bands);
       say([
         `Done. ${done.changed} ${done.changed === 1 ? 'layer has' : 'layers have'} a new floor on the panel.`,
+        done.own ? `${done.own} ${done.own === 1 ? 'keeps its' : 'keep their'} own.` : '',
         done.unstable ? 'The background changed significantly meanwhile. Try again while the room is quiet.' : '',
         done.missed.length ? `No sound was read for ${done.missed.join(', ')}, which kept the old one.` : '',
-        saved ? 'New layers start with this room\'s noise.'
-          : 'The room couldn\'t be saved on the Pi, so only layers added before you leave this page start with it.',
+        saved ? 'Layers and scenes you load get floors for this room.'
+          : 'The room couldn\'t be saved on the Pi, so layers and scenes get floors for it only until you leave this page.',
       ].filter(Boolean).join(' '), saved && !done.missed.length && !done.unstable ? '' : 'warning');
       undo = async () => {
         await done.undo();
@@ -141,7 +144,7 @@ export function createNoiseFloor({run, apply, changed}) {
   return {
     element,
     refresh,
-    // Never throws: without the saved room, new layers start with the usual floor.
+    // Never throws: without the saved room, layers keep the floor they come with.
     async load() {
       rooms = (await api.roomNoise().catch(() => null))?.rooms || {};
       refresh();
@@ -160,6 +163,6 @@ export function createNoiseFloor({run, apply, changed}) {
       if (undo) say('');
       undo = null;
     },
-    bands: source => rooms[source]?.bands || null,
+    room: source => rooms[source] || null,
   };
 }

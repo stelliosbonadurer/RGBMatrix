@@ -81,7 +81,7 @@ Built from the user's ideas of 2026-12-30 ([history](history.md#evolvi-music-sou
   little, as a color at full strength can't get bolder.
 - **`notes_chord` looks like a rainbow** on frequency bars, with the places where colors meet moving. The user left it for now.
 
-To respect: shared settings belong beside the layers, as a bars layer already uses 53 of its 64 settings. Themes that run up and across can't blend, and dip through dark. Color on the beat moves hue, not brightness, and
+To respect: shared settings belong beside the layers, as a bars layer already uses 54 of its 64 settings. Themes that run up and across can't blend, and dip through dark. Color on the beat moves hue, not brightness, and
 large changes stay under three a second, for photosensitive viewers.
 
 ## Send descriptions once, not with every status

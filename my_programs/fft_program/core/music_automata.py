@@ -50,7 +50,9 @@ from core.faction_board import (
     RULES,
     FactionBoard,
 )
-from core.layer_analysis import LAYER_ANALYSIS_FIELDS, LAYER_ANALYSIS_WINDOWS, layer_analysis
+from core.layer_analysis import (
+    LAYER_ANALYSIS_FIELDS, LAYER_ANALYSIS_WINDOWS, NOISE_FLOOR_FROM_FIELD, layer_analysis,
+)
 from core.layer_plan import (
     BRIGHTNESS_DEFAULT,
     BRIGHTNESS_MAX,
@@ -318,6 +320,7 @@ def music_automata_settings_descriptor() -> dict[str, object]:
              "type": "choice", "choices": list(LAYER_ANALYSIS_WINDOWS), "default": "2048",
              "shown_when": by_ranges,
              "help": "Shorter hears a hit sooner; longer keeps narrow low ranges apart better."},
+            {**NOISE_FLOOR_FROM_FIELD, "group": "listening"},
             {"name": "noise_floor_dbfs", "label": "Noise floor (dBFS)", "group": "listening",
              "type": "number", "min": NOISE_FLOOR_DBFS_MIN, "max": NOISE_FLOOR_DBFS_MAX,
              "default": NOISE_FLOOR_DBFS_DEFAULT,

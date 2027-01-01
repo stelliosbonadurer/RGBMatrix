@@ -417,7 +417,7 @@ const SECTION_KEYS_MAX = 16;
 export const BARS_RANGE_PARTS = Object.freeze([
   {id: 'range', label: 'Range', fields: ['min_freq', 'max_freq', 'frequency_scale', 'aggregation'],
     help: 'Which frequencies the bars cover, and how the FFT bins in each bar combine.'},
-  {id: 'floor', label: 'Noise floor', fields: ['noise_floor_dbfs', 'floor_points'],
+  {id: 'floor', label: 'Noise floor', fields: ['noise_floor_from', 'noise_floor_dbfs', 'floor_points'],
     help: 'Background level removed from every bar first, so the panel stays dark in a quiet room.'},
   {id: 'weighting', label: 'Weighting', fields: ['weight_points'],
     help: 'Boosts or cuts frequency bands against each other. It changes the balance, not the ' +

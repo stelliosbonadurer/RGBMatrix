@@ -1,4 +1,4 @@
-// The room's noise and what it makes of a layer's noise floor (ADR-0030). Pure, so
+// The room's noise and what it makes of a layer's noise floor (ADR-0030, ADR-0031). Pure, so
 // node --test covers it; fft_noise_floor.js listens, sends, and draws.
 //
 // A reading is GET /api/v1/runtime/noise: `room` as [hz, decibels in 1 Hz] pairs over the
@@ -20,6 +20,13 @@ const STEPS = 48; // parts a range is added up in
 const decibels = power => 10 * Math.log10(power);
 const power = level => 10 ** (level / 10);
 const has = (descriptor, name) => Boolean(descriptor?.fields?.some(field => field.name === name));
+
+// The layer keeps the floor that was set by hand, whatever the room.
+export const ownFloor = settings => settings[GRAPH_FIELDS.floorFrom] === 'own';
+
+const FLOOR_FIELDS = [GRAPH_FIELDS.floor, GRAPH_FIELDS.floorPoints];
+export const floorOf = settings => Object.fromEntries(
+  FLOOR_FIELDS.filter(name => Object.hasOwn(settings, name)).map(name => [name, settings[name]]));
 
 // What a layer's floor is: 'curve' for frequency bars, 'flat' for notes and for the ranges
 // of Music automata, which share one number, or null for a layer without one.
@@ -70,12 +77,16 @@ export function roomFrom(readings) {
   });
 }
 
-// The samples that the layer's analysis hears a frequency with; `analyzer` is the page's launch settings.
-function windowAt(hz, settings, analyzer, sampleRate) {
+// The [method, window, cycles] of the layer's own analysis, or the shared one from the page's launch settings.
+function analysisOf(settings, analyzer) {
   const own = settings.analysis_method && settings.analysis_method !== 'shared';
-  const [method, samples, cycles] = own
-    ? [settings.analysis_method, settings.analysis_window, settings.window_cycles]
+  return own ? [settings.analysis_method, settings.analysis_window, settings.window_cycles]
     : [analyzer.method, analyzer.window, analyzer.cycles];
+}
+
+// The samples that the layer's analysis hears a frequency with.
+function windowAt(hz, settings, analyzer, sampleRate) {
+  const [method, samples, cycles] = analysisOf(settings, analyzer);
   return method === 'per_frequency' ? Math.min(LONGEST_WINDOW, Number(cycles) * sampleRate / hz) : Number(samples);
 }
 
@@ -118,12 +129,26 @@ export function estimatedFloor(bands, layer, descriptor, context, analyzer) {
   return floorFrom([levels], kind, settings, context)?.floor ?? null;
 }
 
-// Whether two settings of a layer have the same levels before the floor, so that one floor fits both.
+// The same for any two layers of a type with the same levels before the floor, so that one floor
+// fits both. `analyzer` is the launch settings, with the audio source.
 const HEARING = [
-  GRAPH_FIELDS.min, GRAPH_FIELDS.max, GRAPH_FIELDS.scale, 'aggregation', 'analysis_method', 'analysis_window',
-  'window_cycles', 'based_on', 'factions', 'faction_ranges', 'note_window', 'range_window',
+  GRAPH_FIELDS.min, GRAPH_FIELDS.max, GRAPH_FIELDS.scale, 'aggregation', 'based_on', 'factions', 'faction_ranges',
+  'note_window', 'range_window',
 ];
-export const hearsTheSame = (a, b) => HEARING.every(name => JSON.stringify(a[name]) === JSON.stringify(b[name]));
+export const hearing = (settings, analyzer) => JSON.stringify([
+  analyzer.source, analysisOf(settings, analyzer), HEARING.map(name => settings[name] ?? null)]);
+
+// The floor that a layer has from the room, or null where it stays as it is: it's the layer's own, or no
+// room was measured. `running` is {layers, analyzer}, what runs and with which launch settings. Where one
+// of those hears the same, its floor is taken: that one was measured.
+export function roomFloor(layer, descriptor, {running, bands, context, analyzer}) {
+  const {settings, layer_type: type} = layer;
+  if (ownFloor(settings) || !floorKind(descriptor, settings)) return null;
+  const heard = hearing(settings, analyzer);
+  const same = running?.layers.find(other => other.layer_type === type && !ownFloor(other.settings) &&
+    hearing(other.settings, running.analyzer) === heard);
+  return same ? floorOf(same.settings) : estimatedFloor(bands, layer, descriptor, context, analyzer);
+}
 
 // A day and time in the phone's own words, for when the room was measured.
 export const measuredAt = (seconds, now = new Date()) => {

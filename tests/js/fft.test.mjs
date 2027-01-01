@@ -43,7 +43,7 @@ test('the catalog has the shape the page reads', () => {
   const groups = fft.settingGroups(descriptor);
   assert.deepEqual(groups.map(group => group.label), ['Analysis', 'Range & weighting', 'Level', 'Look', 'Peaks', 'Motion', 'Dynamic theme', 'Particles']);
   assert.deepEqual(groups[0].fields.map(field => field.label), ['Listen to', 'Split strength', 'Analysis', 'Window (samples)', 'Detail against speed']);
-  assert.deepEqual(groups[1].fields.map(field => field.label), ['Min Hz', 'Max Hz', 'Bars show', 'Base floor (dBFS)', 'Floor points', 'Bar aggregation', 'Weighting points']);
+  assert.deepEqual(groups[1].fields.map(field => field.label), ['Min Hz', 'Max Hz', 'Bars show', 'Floor', 'Base floor (dBFS)', 'Floor points', 'Bar aggregation', 'Weighting points']);
   assert.deepEqual(groups[2].fields.map(field => field.label), ['Auto level', 'Headroom', 'Attack (s)', 'Release (s)', 'Max auto boost (dB)', 'Gain', 'Response curve']);
   assert.deepEqual(groups[3].fields.map(field => field.label).slice(-2), ['Rolling average (columns)', 'Average strength']);
   // The default layer is every descriptor default.
@@ -135,7 +135,7 @@ test('the eight descriptor groups become the five authoring sections without los
   const sections = fft.layerSections(descriptor);
   assert.deepEqual(sections.map(section => section.label), ['Analysis', 'Range & weighting', 'Level', 'Appearance', 'Particles']);
   assert.deepEqual(sections[0].fields.map(field => field.name), ['sound_part', 'sound_part_strength', 'analysis_method', 'analysis_window', 'window_cycles']);
-  assert.deepEqual(sections[1].fields.map(field => field.group), Array(7).fill('range'));
+  assert.deepEqual(sections[1].fields.map(field => field.group), Array(8).fill('range'));
   assert.deepEqual(sections[2].fields.map(field => field.group), Array(7).fill('level'));
   assert.deepEqual([...new Set(sections[3].fields.map(field => field.group))], ['look', 'peaks', 'motion', 'dynamic']);
   assert.deepEqual(sections.flatMap(section => section.fields.map(field => field.name)).sort(),

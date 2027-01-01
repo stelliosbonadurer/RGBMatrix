@@ -281,7 +281,8 @@ Then open `http://raspberrypi.local:8080` from a phone on the same network.
   Nothing reaches the panel until you submit.
 - **FFT page:** add, reorder, hide, or edit layers. Drag the points on a layer's graph
   to shape its weighting. **Calibrate noise floor** listens to the quiet room for 10 seconds
-  and sets the noise floor of every layer, also of those you add later. Save or
+  and sets the noise floor of every layer, also of those you add or load later, unless a
+  layer has its own. Save or
   load scenes, and save or add layers. Under **Analyzer**, pair a Bluetooth phone and
   switch between the mic and Bluetooth.
 - **No known network:** join the `Evolvi-RGB-XXXX` Wi-Fi and open

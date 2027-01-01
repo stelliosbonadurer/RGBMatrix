@@ -36,6 +36,7 @@ what replaced it.
 | [0028](0028-automata-on-the-beat.md) | The generations of Music automata can come with the beat | Accepted 2027-01-01 |
 | [0029](0029-automata-gravity.md) | Gravity can move the cells of Music automata down, like rain | Proposed 2027-01-01 |
 | [0030](0030-one-noise-floor-calibration.md) | One button measures the room and sets every layer's noise floor at once | Proposed 2027-01-01 |
+| [0031](0031-noise-floor-from-the-room.md) | A layer's noise floor comes from the room, unless it has its own | Proposed 2027-01-01 |
 
 ## Conventions
 

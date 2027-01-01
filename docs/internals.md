@@ -295,16 +295,20 @@ each for `NOISE_CALIBRATION_SECONDS` (10 s):
 
 - **Calibrate noise floor**, a box of its own on the Layers page
   ([ADR-0030](decisions/0030-one-noise-floor-calibration.md); `static/js/fft_noise_floor.js`, rules in
-  `static/js/programs/fft_room.js`), does all running layers, hidden ones too, and sends their floors at once. It polls
+  `static/js/programs/fft_room.js`), does all running layers with `noise_floor_from` at `room`, hidden ones too, and sends their floors at once. It polls
   `GET /api/v1/runtime/noise`, which reads each projection's meter once, however many layers
   share it, and the room's level in 60 bands of its own (`AudioProcessor.read_room`), a `band_energy` projection
   made at the first read and idle 2 s after the last. Then it sends one `structure.set` made from
   the running snapshot with only the floors changed, so the draft's other changes stay unsent,
   and saves the room (`matrix_controller/room_noise.py`). Frequency bars get a curve; notes layers and Music automata
-  one number, from the loudest of what they hear. `addLayer` gives a new layer
-  the floor that `estimatedFloor` works out from the saved room. A background that changed meanwhile gives a warning, as with Calibrate layer.
-- **Calibrate layer**, in a bars layer's Noise floor section, reads the `levels` meter and writes an
+  one number, from the loudest of what they hear. A background that changed meanwhile gives a warning, as with Calibrate layer.
+- **Calibrate layer**, in the Noise floor section of a bars layer with its own floor, reads the `levels` meter and writes an
   **unsent draft** to fine-tune (auto-noise-floor D-001). It needs an exact running-layer mapping.
+
+A layer's floor is From the room or My own
+([ADR-0031](decisions/0031-noise-floor-from-the-room.md)). `fitRoomFloors` in `static/js/fft_editor.js` runs before each redraw and
+writes the draft's floors From the room: `roomFloor` takes the floor of a running layer that `hearing` says hears
+the same, or `estimatedFloor` works one out from the saved room. The program ignores `noise_floor_from`.
 
 Because several new floor projections can make the next `structure.set` slow, that action
 alone gets the 5 s transport timeout and 4 s transaction deadline (D-010).

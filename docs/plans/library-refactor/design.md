@@ -56,7 +56,8 @@ Details:
 
 - A layer's floor has a choice: **From the room** (the default) or **My own**. Dragging the curve or typing a number makes it My own.
 - From the room: the page works the floor out from the room that was saved for the audio source ([ADR-0030](../../decisions/0030-one-noise-floor-calibration.md)),
-  when a scene or a layer is loaded and when its range or window changes. Without a saved room it is the usual -65 dB.
+  when a scene or a layer is loaded and when its range or window changes. Without a saved room the floor stays as it came: -65 dB for a new layer.
+- Where a running layer hears the same, its floor is used instead, as that one was measured. So loading the scene that runs changes nothing.
 - "Calibrate noise floor" measures each running layer, as now, and saves the room. The floors it sets aren't an edit.
 - A saved layer keeps the choice, and the numbers only for My own.
 - The FFT program gets plain numbers, as now, and one more setting that only says which choice it was. That makes 54 of a bars layer's 64 settings.
@@ -65,8 +66,10 @@ Details:
 
 ## How it is stored
 
-- **One file** with one revision holds scenes, layers, and moods, so that deleting a layer and giving its scenes their own version is one write. It has a new name; the
+- **One file** with one revision holds scenes, layers, and moods, so that deleting a layer and giving its scenes their own version is one write. The
   old files are left alone until M6. Themes stay in their own file, which the FFT program reads.
+- **The new code gets the plain, lasting names** (D-014): `library.json`, the module `library`, the route `/api/v1/library`, and the page `/library`. Where an old file, route, or
+  test already has the best name, the old one gets "old" in its name until M6 deletes it. Nothing new is named around something that is going away.
 - **Items have an ID that never changes**, so renaming breaks nothing. Each has a name, one folder or none, and a revision. Scenes may have a description.
 - **A scene's layer** is `{name, visible, from, own}`. `from` is the saved layer's ID or null. `own` is the type and settings, or null when it follows. The mood is `{from, own}`.
 - **The running scene is stored on the Pi too:** which scene it came from, and which saved item each layer and the mood came from. So every phone, and both pages, show the same state. The pages
@@ -104,6 +107,10 @@ Proposed with the design, and confirmed by the user on the same day:
 - **D-011** Scene thumbnails are drawn from the settings. They are the part to drop first if they cost too much on a phone.
 - **D-012** The built-in Default scene stays, and can't be changed or deleted.
 - **D-013** Custom themes are kept in the purge.
+
+By the user, later on the same day:
+
+- **D-014** The new parts get good names at once, and what is on its way out is renamed where it's in the way. The saved files on the Pi aren't renamed: the old program needs them if it's put back.
 
 ## What could go wrong
 

@@ -57,6 +57,7 @@
      "dynamic_frozen": false,
      "min_freq": 100.0,
      "max_freq": 6300.0,
+     "noise_floor_from": "room",
      "noise_floor_dbfs": -65.0,
      "aggregation": "mean",
      "weight_points": [
@@ -2747,6 +2748,26 @@
         "help": "How the bars divide the range. Weighting and floor points are placed along the log or linear scale; Notes uses neither."
        },
        {
+        "name": "noise_floor_from",
+        "label": "Floor",
+        "type": "choice",
+        "choices": [
+         "room",
+         "own"
+        ],
+        "default": "room",
+        "choice_labels": {
+         "room": "From the room",
+         "own": "My own"
+        },
+        "choice_help": {
+         "room": "Calibrate noise floor sets it, and it follows this layer's range and window.",
+         "own": "it stays as you set it here, in every room."
+        },
+        "help": "Changing the floor by hand makes it My own.",
+        "group": "range"
+       },
+       {
         "name": "noise_floor_dbfs",
         "label": "Base floor (dBFS)",
         "group": "range",
@@ -4076,6 +4097,26 @@
          ]
         },
         "help": "Shorter hears a hit sooner; longer keeps narrow low ranges apart better."
+       },
+       {
+        "name": "noise_floor_from",
+        "label": "Floor",
+        "type": "choice",
+        "choices": [
+         "room",
+         "own"
+        ],
+        "default": "room",
+        "choice_labels": {
+         "room": "From the room",
+         "own": "My own"
+        },
+        "choice_help": {
+         "room": "Calibrate noise floor sets it, and it follows this layer's range and window.",
+         "own": "it stays as you set it here, in every room."
+        },
+        "help": "Changing the floor by hand makes it My own.",
+        "group": "listening"
        },
        {
         "name": "noise_floor_dbfs",

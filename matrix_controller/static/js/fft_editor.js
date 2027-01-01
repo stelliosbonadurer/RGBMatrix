@@ -532,6 +532,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const removeSelected = h('button', {type: 'button', className: 'button secondary small'}, 'Remove point');
     const restore = h('button', {type: 'button', className: 'button secondary small',
       title: `Put back the ${field.label || field.name} a new layer gets`}, 'Restore default');
+    const changedByHand = field.name === fftLayout.GRAPH_FIELDS.floorPoints ? () => floorByHand(uid) : edited;
     let entries = [];
     let range = null;
     let scale = 'log';
@@ -550,8 +551,8 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       const message = h('p', {className: 'field-error point-error', role: 'alert', hidden: true});
       const item = {id: ++serial, position, value, hint, remove, message,
         element: h('div', {className: 'point-row'}, position, hint, value, remove, message)};
-      position.addEventListener('input', edited);
-      value.addEventListener('input', edited);
+      position.addEventListener('input', changedByHand);
+      value.addEventListener('input', changedByHand);
       remove.addEventListener('click', () => removeEntry(item.id));
       item.element.addEventListener('focusin', () => select(item.id));
       return item;
@@ -614,7 +615,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       entries.splice(index, 1);
       if (selectedId === id) selectedId = null;
       relabel();
-      edited();
+      changedByHand();
     }
 
     // By position, once typing ends (R3), so a row never moves under the cursor.
@@ -649,7 +650,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       entries.push(item);
       if (!sortEntries()) place();
       selectedId = item.id;
-      edited();
+      changedByHand();
     });
     removeSelected.addEventListener('click', () => {
       if (selectedId !== null) removeEntry(selectedId);
@@ -786,6 +787,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const shapes = new Map(); // a weighting shape's id -> its button
     const shifts = new Map(); // 1 up and left, -1 down and right -> its button
     let calibrator = null;
+    let roomNote = null; // which room the floor is from
     const body = h('div', {className: 'layer-body', id: bodyId, hidden: true},
       h('div', {className: 'fields'}, nameField.element), layerError);
     const sectionList = fft.layerSections(descriptor);
@@ -837,6 +839,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         } else {
           const shared = descriptor.fields.filter(other => other.count_field === field.name).map(other => other.name);
           const onInput = field.name === fftLayout.GRAPH_FIELDS.scale ? () => scaleEdited(uid)
+            : field.name === fftLayout.GRAPH_FIELDS.floor ? () => floorByHand(uid)
             : shared.length ? () => factionsEdited(uid, field.name, shared) : edited;
           const control = createSetting(field, layer.settings?.[field.name], {
             onInput, choices: colorRules.plainChoices(info),
@@ -846,6 +849,11 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
           boxFor(field).append(control.element);
         }
       }
+      const from = section.fields.find(field => field.name === fftLayout.GRAPH_FIELDS.floorFrom);
+      if (from) {
+        roomNote = h('p', {className: 'field-help'});
+        fields.get(from.name).element.append(roomNote);
+      }
       // A calibration sets the floor's curve too, which only the bars have.
       if (section.fields.some(field => field.name === fftLayout.GRAPH_FIELDS.floorPoints)) {
         const button = h('button', {type: 'button', className: 'button secondary small',
@@ -853,11 +861,10 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
         const note = h('p', {className: 'field-help', role: 'status'},
           'Keep the room quiet: it listens for 10 seconds.');
         button.addEventListener('click', () => calibrateNoiseFloor(uid));
-        // First in the Noise floor part: calibrate, then fine-tune below.
-        const box = parts.get('floor')?.fieldsBox || container;
+        // Over the numbers: calibrate, then fine-tune below.
         const element = h('div', {className: 'noise-floor-calibration'},
           h('div', {className: 'calibration-buttons'}, button), note);
-        box.prepend(element);
+        fields.get(fftLayout.GRAPH_FIELDS.floor).element.before(element);
         calibrator = {element, button, note};
       }
       const weighting = section.fields.find(field => field.name === fftLayout.GRAPH_FIELDS.points);
@@ -879,7 +886,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       sections.push({id: section.id, element: disclosure, fields: section.fields.map(field => field.name)});
       body.append(disclosure);
     }
-    const graph = attachGraph(fields, pointLists);
+    const graph = attachGraph(fields, pointLists, uid);
     const saver = presetControls.layerSaver(uid); // D-070
     body.append(saver.element);
 
@@ -891,7 +898,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const row = {
       uid, layer_type: layer.layer_type, analyzer_id: layer.analyzer_id, descriptor, extraSettings,
       element, handle, title, unsent, visibleInput, chevron, swatch, summary, up, down, remove, body, layerError,
-      nameField, fields, pointLists, partElements, sections, graph, saver, calibrator, shapes, shifts, shifted: null, graphGood: null,
+      nameField, fields, pointLists, partElements, sections, graph, saver, calibrator, roomNote, roomFit: null, shapes, shifts, shifted: null, graphGood: null,
       memoryName: String(layer.layer_id ?? '').trim(),
       // The scale at the last refresh: what a scale switch converts from (D-014).
       scaleShown: layer.settings?.[fftLayout.GRAPH_FIELDS.scale],
@@ -912,7 +919,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   // (side by side), the detail graph below them, and the floor graph in Noise
   // floor, which the floor points list follows (fft-frequency-projection D-031).
   // Point callbacks name their list: 'weight' or 'floor'.
-  function attachGraph(fields, pointLists) {
+  function attachGraph(fields, pointLists, uid) {
     const names = fftLayout.GRAPH_FIELDS;
     const min = fields.get(names.min);
     const max = fields.get(names.max);
@@ -934,10 +941,12 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       },
       onFloor(value) {
         floor.write(value);
+        keepFloor(uid);
         changed();
       },
       onPoint(kind, id, values) {
         listOf(kind)?.setPoint(id, values);
+        if (kind === 'floor') keepFloor(uid);
         changed();
       },
       onSelect: (kind, id) => listOf(kind)?.select(id),
@@ -1269,10 +1278,6 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
 
   // ---- Every floor from one reading of the room (ADR-0030) ------------------------
 
-  const FLOOR_FIELDS = [fftLayout.GRAPH_FIELDS.floor, fftLayout.GRAPH_FIELDS.floorPoints];
-  const floorOf = settings => Object.fromEntries(
-    FLOOR_FIELDS.filter(name => hasOwn(settings, name)).map(name => [name, settings[name]]));
-
   function writeFloor(uid, floor) {
     const row = rows.get(uid);
     row.fields.get(fftLayout.GRAPH_FIELDS.floor)?.write(floor[fftLayout.GRAPH_FIELDS.floor]);
@@ -1299,15 +1304,40 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       ({...layer, settings: {...layer.settings, ...floors.get(layer.uid)}}))};
   }
 
-  // The Noise floor box: the running layers' floors from what each heard. Here a layer that
-  // isn't sent yet, or hears something else than the one that runs, gets one from the room.
-  async function applyRoom(readings, bands) {
+  // Each layer with its floor from the room gets it again after every edit: as the one that runs
+  // and hears the same, or made from the room (ADR-0031). So it follows the range, window, and source.
+  function fitRoomFloors() {
+    if (busy || !info) return;
+    const draft = readDraft();
+    const room = noise.room(analyzer.source);
+    for (const layer of draft.layers) {
+      const row = rows.get(layer.uid);
+      if (Object.keys(draft.errors.get(layer.uid)).some(name => name !== 'layer_id')) continue;
+      const key = JSON.stringify([roomRules.ownFloor(layer.settings), roomRules.hearing(layer.settings, analyzer), contextText(draft.context)]);
+      if (row.roomFit?.key !== key || row.roomFit.room !== room || row.roomFit.layers !== baseline.layers) {
+        row.roomFit = {key, room, layers: baseline.layers, floor: roomRules.roomFloor(layer, row.descriptor, {
+          running: {layers: baseline.layers, analyzer: baseline.heardWith}, bands: room?.bands, context: draft.context, analyzer})};
+      }
+      const {floor} = row.roomFit;
+      if (!floor || Object.keys(floor).every(name => sameJson(floor[name], layer.settings[name]))) continue;
+      writeFloor(layer.uid, floor);
+    }
+  }
+
+  // The Noise floor box: the running layers' floors from what each heard. The draft's layers
+  // follow in the next redraw.
+  async function applyRoom(readings) {
     const running = binContextOf(liveStructure.bin_layout, false);
     const floors = new Map();
     const missed = [];
+    let own = 0;
     let unstable = false;
     for (const layer of baseline.layers) {
       const descriptor = descriptorOf(layer.layer_type);
+      if (roomRules.ownFloor(layer.settings)) {
+        own += 1;
+        continue;
+      }
       const fit = roomRules.measuredFloor(readings, layer, descriptor, running);
       if (fit) {
         floors.set(layer.uid, fit.floor);
@@ -1315,25 +1345,19 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       } else if (roomRules.floorKind(descriptor, layer.settings)) missed.push(layer.layer_id);
     }
     const before = new Map(baseline.layers.filter(layer => floors.has(layer.uid))
-      .map(layer => [layer.uid, floorOf(layer.settings)]));
+      .map(layer => [layer.uid, roomRules.floorOf(layer.settings)]));
+    const drawn = new Map(readDraft().layers.map(layer => [layer.uid, roomRules.floorOf(layer.settings)]));
     if (floors.size) await sendFloors(floors);
-    const draft = readDraft();
-    const drawn = new Map(); // what each row had
-    for (const layer of draft.layers) {
-      const applied = baseline.layers.find(item => item.uid === layer.uid);
-      const floor = applied && roomRules.hearsTheSame(applied.settings, layer.settings) ? floors.get(layer.uid)
-        : roomRules.estimatedFloor(bands, layer, descriptorOf(layer.layer_type), draft.context, analyzer);
-      if (!floor) continue;
-      drawn.set(layer.uid, floorOf(layer.settings));
-      writeFloor(layer.uid, floor);
-    }
     return {
       changed: floors.size,
+      own,
       missed,
       unstable,
       async undo() {
         if (before.size) await sendFloors(before);
-        for (const [uid, floor] of drawn) if (rows.has(uid)) writeFloor(uid, floor);
+        for (const {uid, settings} of readDraft().layers) {
+          if (drawn.has(uid) && !roomRules.ownFloor(settings)) writeFloor(uid, drawn.get(uid));
+        }
       },
     };
   }
@@ -1385,9 +1409,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     if (!descriptor || order.length >= fft.maxLayers(info)) return;
     const names = readDraft().layers.map(layer => layer.layer_id);
     const settingsOfType = fft.defaultSettings(descriptor);
-    // It starts with the floor for this room, when one was measured (ADR-0030).
-    const floor = roomRules.estimatedFloor(noise.bands(analyzer.source), {settings: settingsOfType}, descriptor, binContextNow(), analyzer);
-    const {settings, replaced} = fft.lockLayer({...settingsOfType, ...floor}, descriptor, backend);
+    const {settings, replaced} = fft.lockLayer(settingsOfType, descriptor, backend);
     insertLayer({
       layer_id: fft.freeName(layerType, names),
       layer_type: layerType,
@@ -1527,10 +1549,16 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     setInfo(structure, live);
     const reconciled = presetRules.reconcile(
       {backend: structure.output_backend, layers: structure.layers, colors: structure.colors}, structure);
+    const heardWith = fft.analyzerPart(baseline);
     baseline = {
-      ...fft.analyzerPart(baseline),
+      ...heardWith,
+      heardWith, // stays when a relaunch changes the others, until its layers come
       backend: reconciled.backend,
-      layers: reconciled.layers.map(layer => ({...layer, uid: nextUid()})),
+      layers: reconciled.layers.map(layer => ({...layer, uid: nextUid(), settings: live ? layer.settings : {
+        ...layer.settings,
+        ...roomRules.roomFloor(layer, descriptorOf(layer.layer_type),
+          {bands: noise.room(heardWith.source)?.bands, context: binContextNow(), analyzer: heardWith}),
+      }})),
       colors: reconciled.colors ?? null,
     };
   }
@@ -1785,6 +1813,15 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     const list = rows.get(uid)?.pointLists.get(name);
     if (!points || !list) return;
     list.write(points);
+    if (name === fftLayout.GRAPH_FIELDS.floorPoints) keepFloor(uid);
+    edited();
+  }
+
+  // A floor set by hand is the layer's own from then on (ADR-0031).
+  const keepFloor = uid => rows.get(uid)?.fields.get(fftLayout.GRAPH_FIELDS.floorFrom)?.write('own');
+
+  function floorByHand(uid) {
+    keepFloor(uid);
     edited();
   }
 
@@ -1934,6 +1971,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   }
 
   function refresh() {
+    fitRoomFloors();
     const draft = readDraft();
     contextKey = contextText(draft.context);
     const changes = fft.draftChanges(baseline, draft);
@@ -2011,12 +2049,15 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       row.nameField.setError(errors.layer_id || null);
       row.nameField.setDisabled(busy);
 
+      const byHand = !row.roomNote || roomRules.ownFloor(layer.settings);
       const shownByName = {};
       for (const field of row.descriptor?.fields || []) {
         const fieldErrors = Object.fromEntries(Object.entries(errors).filter(([key]) =>
           key === field.name || key.startsWith(`${field.name}[`)));
         // A field with an error shows even when its condition hides it.
-        const shown = fft.isShown(field, layer.settings, row.descriptor.fields) || Object.keys(fieldErrors).length > 0;
+        // The floor's points are for changing it by hand.
+        const shown = Object.keys(fieldErrors).length > 0 || (fft.isShown(field, layer.settings, row.descriptor.fields) &&
+          (field.name !== fftLayout.GRAPH_FIELDS.floorPoints || byHand));
         shownByName[field.name] = shown;
         const changed = Boolean(base) && !sameJson(base.settings?.[field.name], layer.settings[field.name]);
         if (field.type === 'points') {
@@ -2049,7 +2090,13 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       const asNotes = row.scaleShown === fftLayout.NOTES;
       if (row.partElements.has('weighting')) row.partElements.get('weighting').hidden = asNotes;
       if (row.graph) row.graph.floor.hidden = asNotes;
-      if (row.calibrator) row.calibrator.element.hidden = asNotes;
+      if (row.calibrator) row.calibrator.element.hidden = asNotes || !byHand;
+      if (row.roomNote) {
+        const room = noise.room(analyzer.source);
+        row.roomNote.hidden = byHand;
+        row.roomNote.textContent = room ? `The room as measured ${roomRules.measuredAt(room.measured_at)}.`
+          : 'No room is measured yet, so this floor stays as it is.';
+      }
       if (row.graph) row.graph.render(graphModel(row, layer, locked, draft.context));
       // After the graph, so the range it converts over is this refresh's (D-035):
       // enabled unless the curve is already the default; a list with errors isn't.
@@ -2098,9 +2145,9 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
       lastStatus = status;
       const listing = presetControls.load(); // the preset list, alongside the catalog; never throws
       song.load();
-      noise.load();
+      const room = noise.load();
       bluetooth.load(); // once on page open (D-065); redraws the analyzer row when it answers
-      catalog = await api.fftCatalog();
+      [catalog] = await Promise.all([api.fftCatalog(), room]); // the default layer's floor is from the room
       setInfo(catalog.structure, false);
       const running = status?.visualization_id === fft.id && (status.state === 'running' || status.state === 'starting');
       const launched = running ? status.parameters || {} : {};

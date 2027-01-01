@@ -105,11 +105,39 @@ test('digital silence and a loud room stay inside what a floor can be', () => {
   for (const none of [null, undefined, []]) assert.equal(estimate(layer('current-bars'), 'current-bars', none), null);
 });
 
-test('one floor fits two settings only when they hear the same', () => {
+test('one floor fits two layers only when they hear the same', () => {
+  const same = (a, b, launch = analyzer) => rules.hearing(a, analyzer) === rules.hearing(b, launch);
   const {settings} = layer('music-automata');
-  assert.ok(rules.hearsTheSame(settings, {...settings, speed: 20, noise_floor_dbfs: -40}));
-  assert.ok(!rules.hearsTheSame(settings, {...settings, faction_ranges: []}));
+  assert.ok(same(settings, {...settings, speed: 20, noise_floor_dbfs: -40, noise_floor_from: 'own'}));
+  assert.ok(!same(settings, {...settings, faction_ranges: []}));
   const bars = layer('current-bars').settings;
-  assert.ok(rules.hearsTheSame(bars, {...bars, weight_points: [], floor_points: []}));
-  assert.ok(!rules.hearsTheSame(bars, {...bars, max_freq: 200}));
+  assert.ok(same(bars, {...bars, weight_points: [], floor_points: []}));
+  assert.ok(!same(bars, {...bars, max_freq: 200}));
+  // The shared window counts for a layer that uses it, and the source for all.
+  const longer = {...analyzer, window: 4096};
+  const own = {...bars, analysis_method: 'overlapping', analysis_window: '2048'};
+  assert.ok(!same(bars, bars, longer));
+  assert.ok(same(own, own, longer));
+  assert.ok(!same(own, own, {...analyzer, source: 'bluetooth'}));
+});
+
+test('a floor from the room is the running layer\'s where that hears the same, or made for it', () => {
+  const type = 'current-bars';
+  const item = changes => ({...layer(type, changes), layer_type: type});
+  const measured = {noise_floor_dbfs: -71, floor_points: [{position: 0, offset_db: 2}]};
+  const room = {bands: flatRoom(-110), context, analyzer, running: {layers: [item(measured)], analyzer}};
+  const floor = (changes, extra = {}) => rules.roomFloor(item(changes), descriptor(type), {...room, ...extra});
+  const made = estimate(layer(type), type, flatRoom(-110));
+  assert.equal(fft.defaultSettings(descriptor(type)).noise_floor_from, 'room');
+  assert.deepEqual(floor({gain: 2}), measured);
+  assert.deepEqual(floor({max_freq: 200}), estimate(layer(type, {max_freq: 200}), type, flatRoom(-110)));
+  // What runs was measured with another window, has its own floor, or is another type.
+  assert.deepEqual(floor({}, {running: {layers: [item(measured)], analyzer: {...analyzer, window: 4096}}}), made);
+  assert.deepEqual(floor({}, {running: {layers: [item({...measured, noise_floor_from: 'own'})], analyzer}}), made);
+  assert.deepEqual(floor({}, {running: {layers: [{...item(measured), layer_type: 'music-automata'}], analyzer}}), made);
+  assert.deepEqual(floor({}, {running: undefined}), made);
+  // It stays as it is: its own, or no room was measured.
+  assert.equal(floor({noise_floor_from: 'own'}), null);
+  assert.equal(floor({max_freq: 200}, {bands: undefined}), null);
+  assert.equal(rules.roomFloor({...layer('clock'), layer_type: 'clock'}, descriptor('clock'), room), null);
 });

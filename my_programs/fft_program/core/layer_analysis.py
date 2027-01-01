@@ -67,6 +67,18 @@ LAYER_ANALYSIS_FIELDS: tuple[dict[str, Any], ...] = (
      "shown_when": {"field": "analysis_method", "values": [PER_FREQUENCY]},
      "help": "How many periods of a frequency its window holds. More tells nearby notes apart better but reacts later."},
 )
+# Who sets a layer's noise floor. The program takes the numbers as they are; the page works
+# them out from the room's noise, or leaves them alone (ADR-0031).
+NOISE_FLOOR_FROM_FIELD: dict[str, Any] = {
+    "name": "noise_floor_from", "label": "Floor", "type": "choice",
+    "choices": ["room", "own"], "default": "room",
+    "choice_labels": {"room": "From the room", "own": "My own"},
+    "choice_help": {
+        "room": "Calibrate noise floor sets it, and it follows this layer's range and window.",
+        "own": "it stays as you set it here, in every room.",
+    },
+    "help": "Changing the floor by hand makes it My own.",
+}
 LAYER_ANALYSIS_SETTING_NAMES = tuple(field["name"] for field in LAYER_ANALYSIS_FIELDS)
 
 
@@ -211,6 +223,7 @@ __all__ = [
     "LAYER_ANALYSIS_SETTING_NAMES",
     "LayerAnalysis",
     "LayerAnalysisRunner",
+    "NOISE_FLOOR_FROM_FIELD",
     "SHARED",
     "SharedSpectra",
     "launch_analysis",

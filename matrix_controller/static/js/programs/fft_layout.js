@@ -12,6 +12,7 @@ export const GRAPH_FIELDS = Object.freeze({
   min: 'min_freq',
   max: 'max_freq',
   scale: 'frequency_scale',
+  floorFrom: 'noise_floor_from',
   floor: 'noise_floor_dbfs',
   floorPoints: 'floor_points',
   points: 'weight_points',

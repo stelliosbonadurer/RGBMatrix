@@ -123,7 +123,7 @@ class PageAssetTests(unittest.TestCase):
             self.assertEqual(route, f"/static/{filename}")
 
     def test_module_imports_and_page_references_resolve_to_routes(self) -> None:
-        import_pattern = re.compile(r"""(?:from|import)\s*\(?\s*['"]([^'"]+)['"]""")
+        import_pattern = re.compile(r"""(?<!_)(?:from|import)\s*\(?\s*['"]([^'"]+)['"]""")
         found = 0
         for route, (filename, content_type) in STATIC_ASSETS.items():
             if "javascript" not in content_type:
