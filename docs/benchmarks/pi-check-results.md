@@ -442,3 +442,29 @@ colors read for loudness and notes), 1.2 in the split, and the rest in reading t
 | half | 43 % | 17 % | 0.73 | 88 % | 66 % | 0.90 |
 
 On the Pi 18 to 27 % are missed in C. The user kept this version.
+
+**Through the Pi's microphone** (`347ff1b`, 2026-12-31). 16 of the 50 held-back songs, spread evenly from the worst to the
+best score, played on a Bluetooth speaker in a quiet room: each as the mix, as only the drums, and as everything but the drums,
+at the same gain. The Pi recorded with `arecord` at 44.1 kHz, with the visualizer stopped, and the split was scored afterwards on
+the Pi. It heard the recorded mix, and the two separate recordings were the truth. Same 16 songs in every row, 2048 window:
+
+| | Strength | Drums: drums left | Drums: rest left | Likeness | Held: rest left | Held: drums left | Likeness |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Clean files | 50 % | 50 % | 19 % | 0.78 | 88 % | 60 % | 0.93 |
+| Simulated room | 50 % | 36 % | 15 % | 0.69 | 91 % | 74 % | 0.95 |
+| **Microphone** | 50 % | 42 % | 16 % | 0.73 | 90 % | 67 % | 0.92 |
+| Clean files | 100 % | 39 % | 11 % | 0.75 | 82 % | 49 % | 0.91 |
+| Microphone | 100 % | 32 % | 9 % | 0.65 | 85 % | 57 % | 0.91 |
+
+- Without a split, the recorded mix has a likeness of 0.56 to the drums and 0.87 to the rest.
+- By song, the drums' likeness runs from 0.21 to 0.93, median 0.78. The four songs with the lowest scores on clean files fall from 0.59
+  to 0.44 on average, and the other 12 from 0.85 to 0.83.
+- By window at 50 %, 512 to 8192: 0.63, 0.69, 0.73, 0.73, 0.63. So 2048 and 4096 are level here.
+- Above 2500 Hz, 43 % of the rest stays in the drum bars, against 36 % on clean files.
+- The music was about 29 dB over the room's noise in a level test with one song, and no recording clipped (highest peak -21 dBFS). The
+  separate recordings add up to the mix (likeness 0.97 to 0.99), and 16 times the level gives the same scores.
+- Limits: one speaker, place, volume, and quiet room. These are the scores of the split, without the noise floor, the auto level, or missed
+  steps. Bluetooth moved the timing within some songs by up to 9 ms, which may cost the short windows a little.
+
+**Noise floor** in the same quiet room, set by the page's Calibrate all: of the bars' peak readings over 10 seconds, 61 % were over
+the old floor (-78 dBFS with one point) and 2 % over the calibrated curve.
