@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 try:
@@ -180,6 +184,33 @@ class PartLevelTests(unittest.TestCase):
         self.assertEqual(after.scale, part.scale)
         after.process(np.full(WIDTH, 0.001, np.float32), 0.01)
         self.assertEqual(after.whole_envelope, 0.0)
+
+
+class MathThreadsTests(unittest.TestCase):
+    """More threads took the Pi's cores from the drawing and made no analysis faster."""
+
+    PROBE = """
+import os, runpy, sys
+class Stop:
+    def find_spec(self, name, path=None, target=None):
+        if name == "numpy":
+            print("threads", os.environ.get("OPENBLAS_NUM_THREADS"), flush=True)
+            os._exit(0)
+sys.meta_path.insert(0, Stop())
+runpy.run_path(sys.argv[1])
+"""
+
+    def threads(self, **environment: str) -> str:
+        main = Path(__file__).resolve().parents[1] / "my_programs/fft_program/main.py"
+        clean = {name: value for name, value in os.environ.items() if name != "OPENBLAS_NUM_THREADS"}
+        return subprocess.run([sys.executable, "-c", self.PROBE, str(main)], env={**clean, **environment},
+                              capture_output=True, text=True, timeout=30, check=True).stdout.strip()
+
+    def test_numpy_loads_with_one_math_thread(self) -> None:
+        self.assertEqual(self.threads(), "threads 1")
+
+    def test_a_measurement_can_set_another_number(self) -> None:
+        self.assertEqual(self.threads(OPENBLAS_NUM_THREADS="3"), "threads 3")
 
 
 if __name__ == "__main__":

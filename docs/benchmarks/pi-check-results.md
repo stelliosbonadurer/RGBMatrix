@@ -378,3 +378,31 @@ at a new song with real music. The user kept this version.
 `20261231T032948Z-b8f9ef0`. The user's nine layers, restored after it with one visible and no
 parts, read 134.1 swap FPS and 115.3 unique FPS, slowest frame 15.6 ms: one reading. Not
 measured: layers with parts, or a shared theme that moves. The user kept this version.
+
+## Drums and held sounds
+
+(Pi, 2026-12-31, `1aba2d1`.) Gate, set before the runs: with the split, about 172 analyses/s and at most 10 % fewer
+swaps than the same windows without it. The user's scene of six layers with two visible, launched through the web
+service with the live USB microphone in an uncontrolled room, in the order A B C C B A; each run read twice from the service's
+status, from 25 s after launch:
+
+| | Analyses/s | Swap FPS | Slowest frame | CPU (100 % = a core) |
+|---|---:|---:|---:|---:|
+| A: the scene, 512 window | 168.3-170.5 | 133.6-134.8 | 15.6-18.1 ms | 96-97 % |
+| B: both visible layers with an overlapping 2048 window | 159.6-164.7 | 132.8-134.0 | 19.0-19.7 ms | 106-107 % |
+| C: B, one on the drums and one on the held sounds | 87.3-91.4 | 117.4-130.6 | 28.4-32.3 ms | 292-296 % |
+
+C failed the gate. Single analyses of made-up sound, with the visualizer stopped, OpenBLAS at one and at three threads (two
+runs each, medians of the analysis):
+
+| | 1 thread | 3 threads |
+|---|---:|---:|
+| 512 window, no split | 398-417 µs | 438-462 µs |
+| 512, drums | 2209-2246 µs | 2323-2327 µs |
+| 2048, no split | 448-492 µs | 475-481 µs |
+| 2048, drums and held | 2608-2622 µs | 2656-2669 µs |
+| A window per frequency, held | 3655-3860 µs | 3928-3971 µs |
+
+Next to the running visualizer, 2048 with drums and held took 3215-3363 µs with one thread and 4401-4814 µs with three, and its
+processor time was 1.0 and 2.3 times the clock time. So the three threads gained nothing and took the cores that draw. `main.py`
+now gives OpenBLAS one thread.

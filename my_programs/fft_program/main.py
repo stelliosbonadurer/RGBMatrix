@@ -23,6 +23,11 @@ import signal
 import threading
 from typing import cast
 
+# Before anything imports NumPy, which reads this only once. The matrices here are
+# small: on the Pi, more threads made no analysis faster, but kept the cores busy that
+# draw (ADR-0024). One that is already set stays, for measurements.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
 # Ensure the fft_program package is importable
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 

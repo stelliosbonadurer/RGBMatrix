@@ -35,6 +35,7 @@ proposal's milestones. Where they differ, the records and the code hold.
 ## Known risks and limits
 
 - Drums and held sounds, the beat, and big moments with real music in a real room: only tried on the Mac with
-  recordings and a made-up room. The cost of the beat and of the split isn't measured on the Pi.
+  recordings and a made-up room. The cost of the beat isn't measured on the Pi; the
+  split's is ([results](../../benchmarks/pi-check-results.md#drums-and-held-sounds)).
 - The split's numbers were learned from songs for non-commercial, educational use (ADR-0024).
 - The notes can't name the notes of a dense mix; overtones light others.
