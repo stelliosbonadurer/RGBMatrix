@@ -1334,6 +1334,65 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .library-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
 .library-actions > .preset-form { flex: 1; }
 
+/* The Library page (docs/plans/library-refactor/design.md). */
+#find {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--bg);
+  font-size: 16px; /* 16px stops iOS from zooming into the field */
+}
+.library-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.library-tabs button {
+  min-height: 48px;
+  padding: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.library-tabs small { display: block; font-size: 12px; }
+.library-tabs [aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); }
+.library-items { display: grid; gap: 6px; }
+.library-make { justify-self: end; font-size: 14px; }
+.library-folder > summary { align-items: center; min-height: 44px; }
+.library-cards { display: grid; gap: 8px; padding-bottom: 8px; }
+.library-card:has([aria-expanded="true"]) { border-color: rgb(77 231 255 / 45%); }
+.library-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.library-card-head + .library-card-body { gap: 10px; }
+.scene-picture, .library-swatch { flex: none; width: 64px; border-radius: 6px; background-color: #000; }
+.scene-picture { height: 64px; image-rendering: pixelated; }
+.library-swatch { height: 40px; }
+.library-dot { flex: none; width: 24px; height: 24px; border-radius: 6px; background-color: #262b3a; }
+.on-now { border-color: rgb(101 245 165 / 50%); color: var(--green); }
+.library-text { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.library-parts { display: grid; margin: 0; padding: 0; list-style: none; }
+.library-parts li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 7px 0; border-top: 1px solid var(--line); }
+.library-parts li:first-child { border-top: 0; }
+.library-part { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
+.library-parts .saved-state { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.library-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.library-more > summary { min-height: 40px; align-items: center; }
+
 /* Cellular automata pattern editor (cellular-automata M4, D-026). Dragging on the
    board paints, so it opts out of touch scrolling; the rest of the page scrolls. */
 .ca-editor .ca-mode-line { margin: 4px 0 10px; }

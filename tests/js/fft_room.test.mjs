@@ -25,14 +25,13 @@ const estimate = (item, type, bands, launch = analyzer) =>
   rules.estimatedFloor(bands, item, descriptor(type), context, launch);
 
 test('bars get a curve, notes and Music automata one number, and other layers none', () => {
-  assert.equal(rules.floorKind(descriptor('current-bars'), layer('current-bars').settings), 'curve');
-  assert.equal(rules.floorKind(descriptor('current-bars'), {frequency_scale: 'notes'}), 'flat');
-  assert.equal(rules.floorKind(descriptor('music-automata'), layer('music-automata').settings), 'flat');
+  assert.equal(rules.floorKind(descriptor('current-bars')), 'curve');
+  for (const type of ['notes', 'music-automata']) assert.equal(rules.floorKind(descriptor(type)), 'flat');
   for (const type of ['clock', 'album-art']) {
-    assert.equal(rules.floorKind(descriptor(type), layer(type).settings), null);
+    assert.equal(rules.floorKind(descriptor(type)), null);
     assert.equal(estimate(layer(type), type, flatRoom(-100)), null);
   }
-  assert.equal(rules.floorKind(undefined, {}), null);
+  assert.equal(rules.floorKind(undefined), null);
 });
 
 test('a running layer gets its floor from its own levels', () => {

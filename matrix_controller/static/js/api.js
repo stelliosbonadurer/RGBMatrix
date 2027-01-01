@@ -96,6 +96,8 @@ export const api = {
     request('PATCH', `/api/v1/library/${kind}/${id}`, {...changes, expected_revision: expectedRevision}),
   deleteItem: (kind, id, expectedRevision) =>
     request('DELETE', `/api/v1/library/${kind}/${id}`, {expected_revision: expectedRevision}),
+  // Puts back what the last delete took, while nothing was saved since.
+  restoreLibrary: expectedRevision => request('POST', '/api/v1/library/restore', {expected_revision: expectedRevision}),
   panelLinks: () => request('GET', '/api/v1/library/panel'),
   savePanelLinks: links => request('PUT', '/api/v1/library/panel', links),
   // Evolvi Music presets saved on the Pi (D-063, D-071). Each change carries the

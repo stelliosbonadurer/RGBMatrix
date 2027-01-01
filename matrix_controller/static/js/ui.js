@@ -276,11 +276,13 @@ export function toast(text, undo = null) {
 
 // A question in the page. The answer is true, or the text of its field when it has a `name` to
 // start with; null when it is cancelled. `trouble(text)` says what is wrong with a name, or ''.
+// `label` is the field's, and `offered` are texts that it suggests.
 let askCounter = 0;
-export function ask({title, body = [], yes, name = null, trouble = () => ''}) {
+export function ask({title, body = [], yes, name = null, label = 'Name', offered = [], trouble = () => ''}) {
   return new Promise(resolve => {
     const id = `ask-${++askCounter}`;
-    const input = name === null ? null : h('input', {type: 'text', 'aria-label': 'Name', 'aria-describedby': `${id}-trouble`, autocomplete: 'off'});
+    const input = name === null ? null : h('input', {type: 'text', 'aria-label': label, 'aria-describedby': `${id}-trouble`, autocomplete: 'off',
+      list: offered.length ? `${id}-offered` : null});
     if (input) input.value = name;
     const problem = h('p', {className: 'field-error', id: `${id}-trouble`, role: 'alert', hidden: true});
     const answer = value => {
@@ -294,7 +296,8 @@ export function ask({title, body = [], yes, name = null, trouble = () => ''}) {
       problem.hidden = !wrong;
       if (wrong) input.focus();
       else answer(input ? input.value.trim() : true);
-    }}, h('h2', {id}, title), ...body, input, problem, h('div', {className: 'form-actions'},
+    }}, h('h2', {id}, title), ...body, input,
+    offered.length ? h('datalist', {id: `${id}-offered`}, ...offered.map(value => h('option', {value}))) : null, problem, h('div', {className: 'form-actions'},
       h('button', {type: 'button', className: 'link-button', onClick: () => answer(null)}, 'Cancel'),
       h('button', {type: 'submit', className: 'button primary small'}, yes)));
     const dialog = h('dialog', {className: 'ask', 'aria-labelledby': id, onCancel: () => answer(null)}, form);

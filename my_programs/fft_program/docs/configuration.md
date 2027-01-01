@@ -181,19 +181,23 @@ window does. Background noise reads differently between windows, so check the no
 after changing one. Layers share the FFTs of windows they have in common, so an analysis
 never runs more than five.
 
-### Notes
+### Notes layers
 
-Set **Bars show** to **Notes (C to B)** in a bars layer's Range & weighting section. Its 12
-bars are the notes of the scale, each adding up that note in every octave between Min Hz
-and Max Hz. Themes, peaks, particles, and levels work as usual.
+Add a layer of the type **Notes**. **Show as** chooses how:
 
-- It listens with overlapping 8192-sample windows unless the layer's Analysis section says
-  otherwise. Shorter windows react faster but mix up neighboring notes, and so does a window
-  per frequency.
-- For guitar, a range of about 80 to 2000 Hz keeps the notes and drops much of the rest.
-- A note's overtones light other notes a little, the fifth above it most. Drums light all of
-  them. Below about 200 Hz two neighboring notes at once can run together.
-- Only the base noise floor applies: raise it if bars move in a quiet room.
+| Show as | What it does | Its settings |
+| --- | --- | --- |
+| Grid of letters | 12 letters, C to B. A note's letter lights up when it is hit, and fades | Fade, Brightness at rest |
+| Bars | 12 bars, C to B, as high as each note is loud | Gradient, Overflow, Gain, Fall |
+| Music staff | Each note comes in at the right when it is hit, and moves left | Speed, Brightness at rest |
+
+- The grid and the bars put all octaves of a note together. The staff goes from C2 to C6; a note beyond that stands in the nearest octave.
+- All notes on the staff are quarter notes, as their length isn't known, and black keys are always sharps.
+- **Jump needed** is how much louder than usual a note must get to count as hit. Lower shows more notes, and more wrong ones.
+- A drum sounds in all notes at once. With **Listen to** at held sounds, drums count much less.
+- For a melody without the bass, raise **Min Hz** to about 200. For guitar, 80 to 2000 Hz fits.
+- A shorter **Window** reacts faster but mixes up neighboring low notes.
+- A note's overtones light other notes a little, the fifth above it most. Two notes an octave apart that start together show as the lower one on the staff.
 
 ### USB mic blocks
 
@@ -218,7 +222,7 @@ frequency_scale: str = 'log' # How bars divide the range: 'log' or 'linear'
 ```
 
 `frequency_scale` is the launch layer's scale; at runtime each layer has its own
-(Bars show on the FFT page). `log` (the default) gives each bar the
+(Spacing on the Layers page). `log` (the default) gives each bar the
 same musical interval, so bass bars are narrow and treble bars wide. `linear` gives
 each bar the same number of Hz. The program never picks or switches the scale for
 you. A narrow log range can have bars with no FFT bin in them, because the bass bars
@@ -546,43 +550,28 @@ On the Evolvi Music page:
 The mood has the same on the **Colors** page: its name and state are over the wheel, and the buttons below its settings. What the
 music does to the colors is no edit. When it took them elsewhere, **Save as new** keeps them where they are now.
 
-What is saved this way is in `library.json`; the Library page doesn't show it yet, and still has the older scenes and saved layers.
+What is saved this way is in `library.json` on the Pi.
 
 ### Library
 
-The bar at the top of the Evolvi Music pages has **Layers** (the main page), **Colors** (the
-Color Driver), and **Library**, which opens `/fft-library`. With unsent edits, the main page
-asks before leaving. The library
-lists, each in categories that open and close on their own:
+The bar at the top of the Evolvi Music pages has **Layers** (the main page), **Colors**, and **Library** (`/library`). The Library
+has four tabs, **Scenes**, **Layers**, **Moods**, and **Themes**, each in folders that close, with a search in names, folders, and
+descriptions. A card has a small picture; open, it says what a scene holds, or what follows or uses a layer, a mood, or a theme.
 
-- **Scenes**: the built-in Default, then every saved scene;
-- **Layers**: every saved layer;
-- **Themes**: every built-in and custom theme with its badge. A custom theme also shows
-  its ID, because names may repeat.
+- **Load** shows a scene on the panel at once, with the room's floors. It asks first when the scene that is there has changes that aren't
+  saved. With Evolvi Music stopped, the button starts it with the scene.
+- **Add to this scene** puts a saved layer on top of what runs, and **Use now** changes its mood.
+- Each of the three has an **Undo** for ten seconds, which also brings back changes that weren't saved.
+- Under **More** are **Rename**, **Folder**, **Duplicate**, and **Delete**, and a scene's **Description**, all with an Undo. Names and folders
+  can change freely, as scenes follow a layer or mood by its ID.
+- Deleting a layer or mood leaves every scene looking the same: those that followed it get a version of their own. Deleting a scene keeps
+  its layers and mood. The scene on the panel can't be deleted.
+- **On now** marks what the panel has. The built-in **Default** scene can be loaded, and not changed.
+- A theme's card leads to the Theme creator, where custom themes are changed and deleted. Deleting one names what uses it first.
 
-A scene or layer card shows its category, description, output, and layers (top first, each
-with its theme badge). Opening a layer lists its settings in the editor's three
-sections, only those that apply to its values; **changed** marks a value that
-differs from the default. A theme card shows its category, axis, color stops, and
-overflow colors; a built-in drawn by code shows its badge instead of a color list.
+The pictures are drawn on the phone from the settings, on made-up sound; they aren't what the panel shows at the moment.
 
-Saved scenes, saved layers, and custom themes have **Change category…** and
-**Delete…**; Default and built-in themes are read-only. Each change uses the record's
-current revision: if it was changed or deleted elsewhere first, the library says so,
-re-reads, and changes nothing. Deleting a scene also clears this browser's
-remembered loaded scene when it is that one. Deleting a custom theme first lists
-the scenes and saved layers whose layers use it; they are kept and switch to
-the default theme when loaded, and a running Evolvi Music keeps the theme until it next
-launches. When the saved scenes and layers or the custom-themes file can't be read, that section
-shows why and offers no changes. An unusable custom-themes file can be removed on
-the Color Driver page; an unusable scene and layer store is never overwritten and must be
-repaired operationally.
-
-The two pages keep up with each other: a change saved on one is announced to the
-other open tabs of this browser. The library re-reads either saved section; Music
-FFT re-reads scenes and layers, and its existing poll follows custom-theme file changes. Each
-page also re-reads when it is shown again. The Evolvi Music page never changes its
-draft for this; its open categories are remembered apart from the library's.
+The older scenes, saved layers, and moods are still at `/fft-library`, until they are cleared out.
 
 ## Multiple Standard Views
 

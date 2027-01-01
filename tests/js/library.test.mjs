@@ -68,3 +68,11 @@ test('a state says what it follows', () => {
   const text = (from, own) => rules.stateText(library, 'layers', {from, own});
   assert.deepEqual([text('l1', null), text('l1', edited), text(null, edited)], ['Linked · Bass', 'Edited · Bass', 'Only in this scene']);
 });
+
+test('a search looks in names, folders, and descriptions', () => {
+  const items = [{name: 'Bass', folder: 'Loud'}, {name: 'Desk', folder: '', description: 'Calm and LOUD'}, {name: 'Rain', folder: 'Cells'}];
+  assert.deepEqual(names(rules.search(items, ' loud ')), ['Bass', 'Desk']);
+  assert.deepEqual(names(rules.search(items, 'rain')), ['Rain']);
+  assert.equal(rules.search(items, '').length, 3);
+  assert.equal(rules.search(items, 'bassloud').length, 0); // not across two of them
+});

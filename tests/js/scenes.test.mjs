@@ -98,3 +98,39 @@ test('the draft of a scene has its links, without layers of a type that is gone'
   assert.equal(draft.colors.music_moods.length, 1);
   assert.equal(scenes.sceneDraft(library, {...scene, mood: null}, info).colors.source, info.capabilities.colors.fields.find(({name}) => name === 'source').default);
 });
+
+test('what runs is a scene with its links worked out, and the built-in one is its own', () => {
+  const layers = [{...bars({gain: 2}), layer_id: ' low ', visible: true}, {...bars({gain: 7}), layer_id: 'high', visible: false}];
+  const now = scenes.sceneOf(library, info, {backend: BACKEND, layers, colors: at(40)},
+    {mood: 'm2', layer: ({layer_id: name}) => (name === ' low ' ? 'l1' : undefined)}, same);
+  assert.deepEqual(now.layers.map(link => [link.name, link.visible, rules.stateOf(link)]), [['low', true, 'linked'], ['high', false, 'own']]);
+  assert.equal(rules.stateOf(now.mood), 'edited');
+  const builtIn = scenes.defaultScene(library, info, info);
+  assert.deepEqual([builtIn.layers.map(rules.stateOf), rules.stateOf(builtIn.mood)], [['own'], 'own']);
+  assert.ok(rules.sameScene(library, builtIn, scenes.defaultScene(library, info, info), same));
+});
+
+test('a theme is used where it shows: not behind a switch that is off, nor by colors from the wheel', () => {
+  const saved = {
+    layers: [{name: 'shows', ...keep(bars({theme: 'aurora'}))}, {name: 'off', ...keep(bars({particle_theme: 'aurora', rotation_themes: ['aurora']}))},
+      {name: 'rotates', ...keep(bars({rotation_enabled: true, rotation_themes: ['warm', 'aurora']}))}],
+    moods: [{name: 'wheel', colors: colors({theme: 'aurora'})}, {name: 'theme', colors: colors({source: 'theme', theme: 'aurora'})},
+      {name: 'rotation off', colors: colors({source: 'theme', rotation_themes: ['aurora']})}],
+    scenes: [{name: 'follows', layers: [{from: 'l1', own: null}], mood: {from: 'm1', own: null}},
+      {name: 'own', layers: [{from: 'l1', own: bars({theme: 'aurora'})}], mood: null},
+      {name: 'own mood', layers: [], mood: {from: null, own: {colors: colors({source: 'theme', theme: 'aurora'})}}}],
+  };
+  const uses = scenes.themeUses(saved, 'aurora', info);
+  assert.deepEqual(Object.values(uses).map(items => items.map(({name}) => name)), [['shows', 'rotates'], ['theme'], ['own', 'own mood']]);
+});
+
+test('a layer has the stops of its themes, with Color 1 to 4 from the mood', () => {
+  const ocean = [{position: 0, color: [0, 0, 9]}, {position: 1, color: [9, 9, 9]}];
+  const find = scenes.stopsWith(at(40), info, () => ocean);
+  assert.equal(find('ocean'), ocean);
+  assert.notDeepEqual(find('display_color_1'), ocean);
+  assert.deepEqual(scenes.themeOf(bars({theme: 'ocean'}), info), ['ocean']);
+  assert.deepEqual(scenes.themeOf({layer_type: 'gone', settings: {theme: 'ocean'}}, info), []);
+  const automata = {layer_type: 'music-automata', settings: fft.defaultSettings(fft.descriptorFor(info, 'music-automata'))};
+  assert.deepEqual(scenes.themeOf(automata, info), ['display_color_1', 'display_color_2', 'display_color_3']);
+});

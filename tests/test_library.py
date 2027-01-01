@@ -129,6 +129,23 @@ class StoreTests(unittest.TestCase):
         self.delete("scenes", follows)
         self.assertEqual((self.revision(), len(self.store.snapshot()["scenes"])), (revision + 1, 1))
 
+    def test_a_delete_can_be_taken_back_until_the_next_change(self) -> None:
+        night = self.add("moods", "Night", mood())
+        desert = self.add("moods", "Desert", mood(night))
+        self.add("scenes", "Party", scene(mood=link(night)))
+        restore = lambda **more: self.store.restore({"expected_revision": self.revision(), **more})
+        self.refused("nothing_to_restore", restore)
+        before = self.store.snapshot()
+        self.delete("moods", night)
+        self.refused("revision_conflict", self.store.restore, {"expected_revision": before["revision"]})
+        self.refused("invalid_library_item", lambda: restore(name="Night"))
+        self.assertEqual(restore(), {"revision": before["revision"] + 2})
+        self.assertEqual(self.store.snapshot(), {**before, "revision": before["revision"] + 2})
+        self.refused("nothing_to_restore", restore)  # only once
+        self.delete("moods", desert)
+        self.change("moods", night, name="Dusk")
+        self.refused("nothing_to_restore", restore)
+
     def test_a_version_of_its_own_that_is_the_same_follows_again(self) -> None:
         bass, dusk = self.add("layers", "Bass", layer()), self.add("moods", "Dusk", mood())
         party = self.add("scenes", "Party", scene(link(bass, layer(gain=3.0)), link(None, layer(gain=3.0)),
@@ -305,12 +322,16 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(self.refused(f"/layers/{bass}", method="DELETE", payload={"expected_revision": 1}, **token), 409)
         self.assertEqual(self.request(f"{self.PATH}/layers/{bass}", method="DELETE",
                                       payload={"expected_revision": 2}, **token)[1], {"revision": 3, "deleted": bass})
+        self.assertEqual(self.request(f"{self.PATH}/restore", method="POST", payload={"expected_revision": 3}, **token)[1],
+                         {"revision": 4})
+        self.assertEqual(store.snapshot()["layers"][0]["id"], bass)
+        self.assertEqual(self.refused("/restore", method="POST", payload={"expected_revision": 4}, **token), 409)
 
     def test_refusals(self) -> None:
         store = store_in(self)
         self.serve(store)
         good = {"expected_revision": 0, "name": "Bass", **layer()}
-        for path, method in (("", "GET"), ("/panel", "GET"), ("/panel", "PUT"), ("/layers", "POST"),
+        for path, method in (("", "GET"), ("/panel", "GET"), ("/panel", "PUT"), ("/layers", "POST"), ("/restore", "POST"),
                              (f"/layers/{MISSING}", "PATCH"), (f"/layers/{MISSING}", "DELETE")):
             with self.subTest(path=path, method=method):
                 payload = None if method == "GET" else good
@@ -326,7 +347,7 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(self.refused("/layers", method="POST", payload={}, token="secret-token"), 400)
         self.assertEqual(store.snapshot()["revision"], 0)
         _, index = self.request("/api/v1")
-        for route in ("GET /api/v1/library", "PUT /api/v1/library/panel", "PATCH /api/v1/library/{kind}/{id}"):
+        for route in ("GET /api/v1/library", "POST /api/v1/library/restore", "PUT /api/v1/library/panel", "PATCH /api/v1/library/{kind}/{id}"):
             self.assertIn(route, index["endpoints"])
 
     def test_without_a_library(self) -> None:

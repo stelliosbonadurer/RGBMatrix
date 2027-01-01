@@ -32,7 +32,7 @@ Themes control the colors used to render the visualization.
 | `album_skyline` | The cover's main colors across columns | Covers with several colors |
 | `notes` | The color of the strongest note playing now, dark → bright | Following the melody or bass |
 | `notes_chord` | Each note playing now side by side, wider when louder | Seeing what a chord is made of |
-| `notes_each` | The 12 note colors left to right, C to B | Bars that show notes |
+| `notes_each` | The 12 note colors left to right, C to B | Notes layers, which begin with it |
 
 The `album*` themes change with each song, over about a second, with or without an
 album-art layer. They need ShazamIO on the Pi and the Song recognition switch (under
@@ -47,8 +47,8 @@ fifths: C red, G orange, D yellow, A lime, E green, B cyan, F♯ light blue, C�
 indigo, D♯ violet, A♯ magenta, F pink. Notes a fifth apart sound related and look related.
 `notes` and `notes_chord` follow the music, mostly there 0.3 s after a note starts, need no
 internet or switch, and keep their last colors through silence and drums. They show
-`ocean` until the first note. `notes_each` doesn't move; it needs **Bars show** set to
-Notes. Why it works this way:
+`ocean` until the first note. `notes_each` doesn't move; it is for
+Notes layers. Why it works this way:
 [ADR-0014](../../../docs/decisions/0014-color-from-notes.md).
 
 The `vice_*` themes use the GTA VI Miami-sunset palette (approximate hex values in

@@ -28,7 +28,7 @@ export function createNoiseFloor({run, apply, changed}) {
     h('li', {}, 'Stop the music and keep the room quiet. It listens for ten seconds.'),
     h('li', {}, `Every layer with its floor "From the room", hidden ones too, gets the floor that fits its own range, ${NOISE_CALIBRATION_MARGIN_DB} dB above the noise. ` +
       'This goes to the panel at once, without Send update. Your other unsent changes stay unsent.'),
-    h('li', {}, 'Frequency bars get a curve. Notes and Music automata have one number for everything they hear, so their loudest noise sets it.'),
+    h('li', {}, 'Frequency Bars get a curve. Notes and Music Automata have one number for everything they hear, so their loudest noise sets it.'),
     h('li', {}, 'The room is saved on the Pi for each audio source. Layers and scenes you load get a floor made from it, ' +
       'and so does a layer whose range or window you change.'),
     h('li', {}, 'A layer with "My own" floor keeps it.'));

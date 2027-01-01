@@ -1,6 +1,6 @@
 # 0013: Notes are a shared spectrum reading, shown first as bars
 
-Status: Accepted 2026-12-30
+Status: Accepted 2026-12-30; the choice in a bars layer is replaced by [ADR-0032](0032-notes-layer-type.md)
 Source: user request (notes as an alternative to frequencies, and later for colors and
 other layers)
 

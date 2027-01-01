@@ -40,7 +40,7 @@ export function needsSong(layer, info, colors = null) {
 export const QUESTION = 'This needs song recognition, which is off. While a layer that uses it shows, ' +
   'the Pi sends Shazam a fingerprint of the sound (not a recording) about once a minute. Turn it on?';
 
-export const HELP = 'Lets the Pi name the playing song, for album art layers, album themes, and theme rotations that change at a new song. ' +
+export const HELP = 'Lets the Pi name the playing song, for Album Art layers, album themes, and theme rotations that change at a new song. ' +
   'It only works while a layer that uses it shows: then the Pi sends Shazam a fingerprint of the ' +
   'sound (not a recording) about once a minute, and gets the cover from Apple.';
 

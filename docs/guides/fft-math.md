@@ -30,7 +30,7 @@ bars. Everything else that is read from the sound, such as the beat, is in [anal
 | --- | --- |
 | Logarithmic frequency bars | Implemented; the default |
 | Linear frequency bars | Implemented: per-layer `frequency_scale` |
-| The 12 notes in place of frequencies | Implemented: `frequency_scale` `notes` (ADR-0013) |
+| The 12 notes in place of frequencies | Implemented: the Notes layer type (ADR-0013, ADR-0032) |
 | Overlapping windows, and a window per frequency | Implemented: `analysis_method`, for all layers or one (ADR-0012) |
 | Automatic choice between log and linear | Deliberately not implemented |
 | Rolling average across the columns (`average_window`, `average_strength`) | Implemented: before auto level (ADR-0023) |

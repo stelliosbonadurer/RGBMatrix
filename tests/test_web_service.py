@@ -317,6 +317,12 @@ class WebServiceTests(unittest.TestCase):
         self.assertIn('id="library-presets"', body)
         self.assertEqual(headers["Content-Security-Policy"], PAGE_CONTENT_SECURITY_POLICY)
 
+        status, headers, body = self.request_raw("/library")
+        self.assertEqual(status, 200)
+        self.assertIn('src="/static/js/library.js"', body)
+        self.assertIn('href="/programs/fft"', body)
+        self.assertEqual(headers["Content-Security-Policy"], PAGE_CONTENT_SECURITY_POLICY)
+
         # ADR-0016: steering has its own page.
         status, headers, body = self.request_raw("/color-driver")
         self.assertEqual(status, 200)
@@ -341,6 +347,7 @@ class WebServiceTests(unittest.TestCase):
             "/static/js/",
             "/telemetry/",
             "/fft-library/",
+            "/library/",
             "/color-driver/",
             "/static/fft_library.html",
             "/index.html",

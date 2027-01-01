@@ -106,13 +106,13 @@ export function moveTheme(names, index, delta) {
   return next;
 }
 
-// The layer's own Theme field. It alone carries choice_metadata; every theme field has
-// the same choices.
+// The Theme field that says what the themes look like. Of the built-in types only Frequency
+// Bars have it, as the snapshot has no room for it twice; every theme field has the same choices.
 function themeField(descriptor) {
-  return (descriptor?.fields || []).find(field => field.name === 'theme' && field.type === 'choice') || null;
+  return (descriptor?.fields || []).find(field => field.name === 'theme' && field.type === 'choice' && field.choice_metadata) || null;
 }
 
-// That one, or the first theme field of a type without a Theme, such as Music automata.
+// That one, or the first theme field of a type without it, such as Notes.
 const anyThemeField = descriptor => themeField(descriptor) || (descriptor?.fields || []).find(isThemeField) || null;
 
 // The structure with every layer type's Theme choices extended by custom metadata,

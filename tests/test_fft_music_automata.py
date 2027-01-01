@@ -1108,7 +1108,7 @@ class LayerTests(unittest.TestCase):
             pictures.append(canvas.pixels)
             self.assertEqual(len(canvas.pixels), 4 * np.count_nonzero(state.board.state))
         self.assertEqual(*pictures)
-        self.assertTrue(state._pixels)  # one by one over the bars
+        self.assertTrue(state.painter.pixels)  # one by one over the bars
 
     def test_the_mood_colors_reach_the_cells(self) -> None:
         plan = self.runtime.commit(

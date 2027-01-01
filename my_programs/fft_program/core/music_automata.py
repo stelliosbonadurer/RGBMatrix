@@ -25,11 +25,6 @@ from typing import Any, Callable
 
 import numpy as np  # type: ignore
 
-try:
-    from PIL import Image
-except ModuleNotFoundError:  # the browser demo has none
-    Image = None  # type: ignore[assignment]
-
 from core.analysis_plan import (
     AGGREGATION_BAND_ENERGY,
     FREQUENCY_SCALE_DEFAULT,
@@ -67,6 +62,7 @@ from core.layer_plan import (
 from core.level_hits import NEAR_LOUDEST_DB, NOTE_STRONG_DB, RANGE_STRONG_DB, LevelHits
 from core.notes import NOTE_COUNT, NOTE_NAMES
 from core.output import DIRECT_OUTPUT_PATH
+from core.picture_painter import PicturePainter
 from core.runtime_graph import thaw_settings
 from core.setting_checks import exact_fields, number_setting
 from core.theme_feed import ThemeFeed
@@ -435,7 +431,7 @@ class MusicAutomataPresentation:
         self._themes = themes
         self._clock = clock
         self._cell = cell = int(settings["cell_size"])
-        self._at_bottom = at_bottom and Image is not None
+        self.painter = PicturePainter(at_bottom)
         self._speed = settings["speed"]
         self.beats = beats  # none: always at the set speed
         self._ages = settings["life_seconds"] > 0.0
@@ -482,8 +478,6 @@ class MusicAutomataPresentation:
         self._colors = np.zeros((MAX_FACTIONS, len(_AGES), 3))
         self._colors_due = -np.inf
         self._changed = True
-        self._image: Any = None
-        self._pixels: list[tuple[int, int, int, int, int]] = []
 
     def _count_time(self, rate: float) -> None:
         """Count the cells' time in generations, of which there are now ``rate`` a second."""
@@ -639,24 +633,11 @@ class MusicAutomataPresentation:
     def draw(self, canvas: Any) -> None:
         if self._changed:
             self._changed = False
-            self._make_picture()
-        if self._at_bottom:
-            canvas.SetImage(self._image, 0, 0)
-            return
-        set_pixel = canvas.SetPixel
-        for pixel in self._pixels:
-            set_pixel(*pixel)
-
-    def _make_picture(self) -> None:
-        picture = self.picture()
-        if self._cell > 1:
-            picture = picture.repeat(self._cell, axis=0).repeat(self._cell, axis=1)
-        if self._at_bottom:
-            self._image = Image.fromarray(picture, "RGB")
-            return
-        # Only the lit ones, so the layers below show around them.
-        rows, columns = np.nonzero(picture.any(axis=2))
-        self._pixels = np.column_stack((columns, rows, picture[rows, columns])).tolist()
+            picture = self.picture()
+            if self._cell > 1:
+                picture = picture.repeat(self._cell, axis=0).repeat(self._cell, axis=1)
+            self.painter.take(picture)
+        self.painter.draw(canvas)
 
     def adopt_state(self, previous: object) -> None:
         """Keep a surviving layer's cells and its sense of the music (D-007)."""
@@ -762,6 +743,7 @@ def _build_music_automata(context: LayerBuildContext) -> LayerTypeRuntime:
 
 MUSIC_AUTOMATA = LayerType(
     layer_type=MUSIC_AUTOMATA_LAYER_TYPE,
+    label="Music Automata",
     analyzer_types=frozenset({STANDARD_ANALYZER_TYPE}),
     output_backends=frozenset({DIRECT_OUTPUT_PATH}),
     descriptor=music_automata_settings_descriptor,

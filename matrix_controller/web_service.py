@@ -93,6 +93,7 @@ SONG_RECOGNITION_PATH = "/api/v1/song-recognition"
 # the panel shows. The presets, moods, and fft-library routes below make way for it.
 LIBRARY_PATH = "/api/v1/library"
 LIBRARY_PANEL_PATH = "/api/v1/library/panel"
+LIBRARY_RESTORE_PATH = "/api/v1/library/restore"
 # The saved moods, the Mood Colors without layers (ADR-0019): read or replaced whole.
 MOODS_PATH = "/api/v1/moods"
 # The room's noise (ADR-0030): what a running FFT hears of it now, and the one saved last.
@@ -107,6 +108,7 @@ FFT_LIBRARY_THEMES = ("fft", "themes")
 # The Library page (fft-authoring-workflow D-012, M7 part b); its data needs
 # the paired session, the page itself is public like the other pages.
 FFT_LIBRARY_PAGE = "/fft-library"
+LIBRARY_PAGE = "/library"
 # Phones probe these to detect a captive portal. They answer whatever the Host, as
 # the probe names the OS vendor's host, and redirect to an absolute setup URL.
 CAPTIVE_PROBE_PATHS = frozenset(
@@ -160,6 +162,8 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/color_wheel.js": ("js/color_wheel.js", _JAVASCRIPT),
     "/static/js/theme_maker.js": ("js/theme_maker.js", _JAVASCRIPT),
     "/static/js/fft_graph.js": ("js/fft_graph.js", _JAVASCRIPT),
+    "/static/js/library.js": ("js/library.js", _JAVASCRIPT),
+    "/static/js/panel.js": ("js/panel.js", _JAVASCRIPT),
     "/static/js/library_client.js": ("js/library_client.js", _JAVASCRIPT),
     "/static/js/saved_item.js": ("js/saved_item.js", _JAVASCRIPT),
     "/static/js/scene_controls.js": ("js/scene_controls.js", _JAVASCRIPT),
@@ -176,6 +180,7 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/fft_noise_floor.js": ("js/fft_noise_floor.js", _JAVASCRIPT),
     "/static/js/programs/fft_room.js": ("js/programs/fft_room.js", _JAVASCRIPT),
     "/static/js/programs/library.js": ("js/programs/library.js", _JAVASCRIPT),
+    "/static/js/programs/scene_picture.js": ("js/programs/scene_picture.js", _JAVASCRIPT),
     "/static/js/programs/scenes.js": ("js/programs/scenes.js", _JAVASCRIPT),
     "/static/js/programs/fft_moods.js": ("js/programs/fft_moods.js", _JAVASCRIPT),
     "/static/js/programs/fft_presets.js": ("js/programs/fft_presets.js", _JAVASCRIPT),
@@ -568,7 +573,9 @@ def build_handler(
                 self._send_page("home.html")
             elif path == "/telemetry":
                 self._send_page("telemetry.html")
-            elif path == FFT_LIBRARY_PAGE:
+            elif path == LIBRARY_PAGE:
+                self._send_page("library.html")
+            elif path == FFT_LIBRARY_PAGE:  # the old one, until nothing is saved there any more
                 self._send_page("fft_library.html")
             elif path == COLOR_DRIVER_PAGE:
                 self._send_page("color_driver.html")
@@ -738,6 +745,7 @@ def build_handler(
                         "endpoints": [
                             "GET /",
                             "GET /programs/{visualization_id}",
+                            f"GET {LIBRARY_PAGE}",
                             f"GET {FFT_LIBRARY_PAGE}",
                             f"GET {COLOR_DRIVER_PAGE}",
                             "GET /api/v1/visualizations",
@@ -777,6 +785,7 @@ def build_handler(
                             "PUT /api/v1/song-recognition",
                             f"PUT {LIBRARY_PANEL_PATH}",
                             f"POST {LIBRARY_PATH}/{{kind}}",
+                            f"POST {LIBRARY_RESTORE_PATH}",
                             f"PATCH {LIBRARY_PATH}/{{kind}}/{{id}}",
                             f"DELETE {LIBRARY_PATH}/{{kind}}/{{id}}",
                             f"PUT {MOODS_PATH}",
@@ -1353,6 +1362,8 @@ def build_handler(
                     # Pages ask for this every few seconds, and read the library when it changed.
                     links = panel_links.snapshot() if method == "GET" else panel_links.replace(payload)
                     result = {**links, "library_revision": library.revision()}
+                elif method == "POST" and path == LIBRARY_RESTORE_PATH:
+                    result = library.restore(payload)
                 elif method == "POST" and kind in LIBRARY_KINDS and path == f"{LIBRARY_PATH}/{kind}":
                     result, status = library.create(kind, payload), HTTPStatus.CREATED
                 elif method in ("PATCH", "DELETE") and kind in LIBRARY_KINDS and item_id:

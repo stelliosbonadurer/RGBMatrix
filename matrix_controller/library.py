@@ -128,6 +128,7 @@ class LibraryStore:
         self._id_factory = id_factory
         self._lock = threading.Lock()
         self._revision: int | None = None  # as last read or written
+        self._deleted: tuple[int, dict[str, Any]] | None = None  # the revision that a delete made, and what was before
 
     def revision(self) -> int:
         """Cheap enough to ask every second: the file is only read the first time."""
@@ -173,11 +174,27 @@ class LibraryStore:
         with self._lock:
             library, fields = self._start_locked(payload)
             self._only(fields, ())
+            before = copy.deepcopy(library)
             item = self._find(library, kind, item_id)
             library[kind].remove(item)
             if kind != "scenes":
                 self._unlink(library, kind, item)
-            return {"revision": self._save_locked(library)["revision"], "deleted": item_id}
+            revision = self._save_locked(library)["revision"]
+            self._deleted = revision, before
+            return {"revision": revision, "deleted": item_id}
+
+    def restore(self, payload: Any) -> dict[str, Any]:
+        """Put back what the last delete took, with its ID and every link to it. Only while nothing
+        was saved since, and until this service restarts."""
+
+        with self._lock:
+            library, fields = self._start_locked(payload)
+            self._only(fields, ())
+            if self._deleted is None or self._deleted[0] != library["revision"]:
+                raise LibraryError("nothing_to_restore", "the library was saved since the delete",
+                                   HTTPStatus.CONFLICT)
+            before = self._deleted[1]
+            return {"revision": self._save_locked({**before, "revision": library["revision"]})["revision"]}
 
     @staticmethod
     def _unlink(library: dict[str, Any], kind: str, item: Mapping[str, Any]) -> None:

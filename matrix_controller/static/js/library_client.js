@@ -75,6 +75,10 @@ export function createLibraryClient(changed) {
       return {id, undo: () => write(() => api.deleteItem(kind, id, library.revision))};
     },
     change, // the reply undoes it
+    async remove(kind, id) { // and so does this one
+      await write(() => api.deleteItem(kind, id, library.revision));
+      return () => write(() => api.restoreLibrary(library.revision));
+    },
     // Which saved items this run's scene, layers, and mood are from: {scene, layers: {name: id}, mood}.
     links: linksOf,
     saveLinks: (runId, links) => save({...NO_LINKS, ...links, run_id: runId}),

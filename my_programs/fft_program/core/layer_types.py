@@ -10,9 +10,10 @@ from core.album_art_layer import ALBUM_ART
 from core.clock_layer import CLOCK
 from core.layer_plan import CURRENT_BARS, LayerType, runtime_capabilities
 from core.music_automata import MUSIC_AUTOMATA
+from core.notes_layer import NOTES
 
 PRODUCTION_LAYER_TYPES: tuple[LayerType, ...] = (
-    CURRENT_BARS, MUSIC_AUTOMATA, CLOCK, ALBUM_ART,
+    CURRENT_BARS, NOTES, MUSIC_AUTOMATA, CLOCK, ALBUM_ART,
 )
 
 

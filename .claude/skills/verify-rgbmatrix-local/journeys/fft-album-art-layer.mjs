@@ -12,7 +12,7 @@ export default async function (ctx) {
 
   await step("add an album-art layer", async () => {
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
-    await layers.locator("select").filter({ hasText: "music-automata" }).first().selectOption("album-art");
+    await layers.locator("select").filter({ hasText: "Music Automata" }).first().selectOption("album-art");
     // It needs Song recognition, which asks; fft-song-recognition covers the switch.
     ctx.answerDialogs = "dismiss";
     await layers.getByRole("button", { name: "+ Add layer" }).click();

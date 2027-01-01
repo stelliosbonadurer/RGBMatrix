@@ -45,6 +45,7 @@ JS_RULES = (
     ("'/programs/'", f"'{TOKEN}programs/'"),
     ("`/programs/", f"`{TOKEN}programs/"),
     ("'/fft-library'", f"'{TOKEN}fft-library'"),
+    ("'/library'", f"'{TOKEN}library'"),
     ("'/color-driver'", f"'{TOKEN}color-driver'"),
     ("'/static/", f"'{TOKEN}static/"),
 )

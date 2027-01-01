@@ -114,7 +114,7 @@ bin/rgbm-browser shot /programs/fft --name fft-page [--run <run-id>]
 Pages: `/` (home: what's playing, program list, matrix settings),
 `/programs/<id>` for each registered program (`system_info`, `fft`, `sorts`,
 `graph_traversal`, `cellular_automata`, `network_watcher`), `/network-watcher` (scanning is
-off in local runs), `/programs/network_watcher/display`, `/fft-library`, and `/setup` (Wi-Fi; its network calls fail on the
+off in local runs), `/programs/network_watcher/display`, `/library`, and `/setup` (Wi-Fi; its network calls fail on the
 Mac because there is no network helper). Locate controls by role and accessible name
 from the `.aria.yml` snapshot (for example `button "+ Add layer"`,
 `button "Save as new"`, `combobox "Output"`), never by coordinates or CSS position.

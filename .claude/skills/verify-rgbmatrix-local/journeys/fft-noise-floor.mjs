@@ -27,7 +27,7 @@ export default async function (ctx) {
     return floor + before.offset_db + part * (after.offset_db - before.offset_db);
   };
   const add = async (type) => {
-    await layers.locator("select").filter({ hasText: "music-automata" }).first().selectOption(type);
+    await layers.locator("select").filter({ hasText: "Music Automata" }).first().selectOption(type);
     await layers.getByRole("button", { name: "+ Add layer" }).click();
   };
   const send = async () => {

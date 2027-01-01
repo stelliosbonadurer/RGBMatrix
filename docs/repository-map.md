@@ -63,9 +63,9 @@ my_programs/fft_program/
 │   ├── layer_plan.py       LayerType, current-bars, OrderedLayerPlan, ActiveLayerPlan
 │   ├── shared_colors.py    the document's `colors`: settings, checks, and the plan's one rotation
 │   ├── setting_checks.py   checks that layers and shared colors use alike
-│   ├── layer_types.py      PRODUCTION_LAYER_TYPES (current-bars, music-automata, clock, album-art), production capabilities
+│   ├── layer_types.py      PRODUCTION_LAYER_TYPES (current-bars, notes, music-automata, clock, album-art), production capabilities
 │   ├── frequency_windows.py  the per_frequency method: five FFTs blended by frequency
-│   ├── notes.py            the 12 notes in a spectrum, for bars or any other reader
+│   ├── notes.py            the 12 notes, or each key, in a spectrum, for any reader
 │   ├── color_drift.py      the colors wander or jump by themselves
 │   ├── sound_parts.py      tells drums from held sounds, for the layers that listen to one of them
 │   ├── sound_parts_table.py generated: the numbers it learned (`tools/sound_parts.py learn`)
@@ -73,6 +73,8 @@ my_programs/fft_program/
 │   ├── beat_table.py       generated: what sound does at each place in a beat (`tools/beats.py learn`)
 │   ├── layer_analysis.py   a bars layer's own analysis: its settings, and FFTs shared by size
 │   ├── music_signals.py    music-signals analyzer, which no layer uses now: detector, signal catalog, SIGNAL_LAYOUT
+│   ├── notes_layer.py      notes layer type: a grid of letters, bars, or a music staff
+│   ├── picture_painter.py  puts a layer's own picture on the panel
 │   ├── music_automata.py   music-automata layer type: factions of cells that notes or frequency ranges feed
 │   ├── faction_board.py    its board: Game of Life or Brian's Brain, with factions and a time to live
 │   ├── level_hits.py       when a note or a range gets suddenly louder
@@ -149,7 +151,8 @@ matrix_controller/
     ├── program.html            one page for every program (/programs/<id>)
     ├── telemetry.html          read-only FPS-period history (/telemetry)
     ├── color_driver.html      Colors: steer and save the Mood Colors, or make a theme (/color-driver)
-    ├── fft_library.html        Library: scenes, saved layers, themes (/fft-library)
+    ├── library.html            Library: saved scenes, layers, and moods, and the themes (/library)
+    ├── fft_library.html        the old one, for what was saved before (/fft-library)
     ├── network_watch.html      devices on the network, panel display controls (/network-watcher)
     ├── app.css                 the one stylesheet
     ├── fft_catalog.json        FFT layer catalog for the page while FFT is stopped

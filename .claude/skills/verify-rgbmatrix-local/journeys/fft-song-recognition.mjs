@@ -25,7 +25,7 @@ export default async function (ctx) {
     if (!(await toggle.isVisible())) await analyzer.locator("> summary").click();
   };
   const addArt = async () => {
-    await layers.locator("select").filter({ hasText: "album-art" }).first().selectOption("album-art");
+    await layers.locator("select").filter({ hasText: "Album Art" }).first().selectOption("album-art");
     await layers.getByRole("button", { name: "+ Add layer" }).click();
   };
 

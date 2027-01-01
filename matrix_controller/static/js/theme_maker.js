@@ -9,8 +9,9 @@ import {announceSaved, onSaved, onShownAgain} from './fft_saved_assets.js';
 import {badgeTile, categoryDisclosures, categoryMemory} from './fft_theme_picker.js';
 import * as map from './programs/color_map.js';
 import * as themes from './programs/fft_themes.js';
+import {themeUses} from './programs/scenes.js';
 import * as maker from './programs/theme_maker.js';
-import {foldTip, guardLeaving, h, showBanner, showMessage} from './ui.js';
+import {ask, foldTip, guardLeaving, h, showBanner, showMessage} from './ui.js';
 
 const $ = id => document.getElementById(`theme-${id}`);
 const part = document.getElementById('theme'); // hidden while the wheel steers the display
@@ -639,9 +640,19 @@ const save = () => working(async () => {
   say(`Saved ${theme.display_name}. Layers can pick it now; Evolvi Music shows it from its next launch.`);
 }, 'Could not save the theme.');
 
-const remove = () => {
+// What gets the default theme when this one is deleted.
+async function usesOf(theme) {
+  const [library, catalog] = await Promise.all([api.library(), api.fftCatalog()]).catch(() => []);
+  if (!library) return [h('p', {}, 'Layers and scenes that use it get the default theme.')];
+  const {scenes, layers, moods} = themeUses(library, theme, catalog.structure);
+  const names = [...layers.map(one => `${one.name} (layer)`), ...moods.map(one => `${one.name} (mood)`), ...scenes.map(one => `${one.name} (scene)`)];
+  return names.length ? [h('p', {}, 'These use it and get the default theme:'), h('ul', {className: 'ask-list'}, ...names.map(one => h('li', {}, one)))]
+    : [h('p', {}, 'Nothing saved uses it.')];
+}
+
+const remove = async () => {
   const name = meta.display_name || meta.name;
-  if (!window.confirm(`Delete theme ${name}? Layers and scenes that use it get the default theme.`)) return;
+  if (!await ask({title: `Delete theme ${name}?`, body: await usesOf(meta.name), yes: 'Delete'})) return;
   working(async () => {
     await change(document => maker.withoutTheme(document, meta.name));
     openNew();

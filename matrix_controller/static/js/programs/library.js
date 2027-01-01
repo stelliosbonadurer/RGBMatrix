@@ -22,6 +22,12 @@ export function followed(library, scene) {
   });
 }
 
+// The items with this text in their name, folder, or description.
+export function search(items, text) {
+  const wanted = folded(text);
+  return items.filter(({name, folder, description = ''}) => `${name}\n${folder}\n${description}`.toLowerCase().includes(wanted));
+}
+
 const linksOf = (scene, kind) => (kind === 'layers' ? scene.layers : scene.mood ? [scene.mood] : []);
 
 // Where a saved layer or mood is used: `following`, the scenes that an Update changes; `edited`, those
@@ -83,6 +89,7 @@ export function sameScene(library, saved, now, same) {
 
 // ---- Names ----------------------------------------------------------------------------------
 
+export const KINDS = ['scenes', 'layers', 'moods'];
 export const ONE = {scenes: 'scene', layers: 'layer', moods: 'mood'};
 export const NAME_MAX = 64; // as in library.py
 

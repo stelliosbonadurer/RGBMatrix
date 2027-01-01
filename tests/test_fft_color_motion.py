@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 import unittest
 
 try:
@@ -472,6 +473,7 @@ class SwitchTests(_Playing):
         return plan.colors.map.state
 
     def test_it_goes_to_another_mood_each_time_and_stays(self) -> None:
+        random.seed(1)  # eight picks by chance leave one of the three out now and then
         moods = [self.mood("Cold", 250.0), self.mood("Warm", 40.0, "tetrad"), self.mood("Green", 140.0)]
         plan = self.start("moods", music_moods=moods, music_moments_return=False)
         seen = []

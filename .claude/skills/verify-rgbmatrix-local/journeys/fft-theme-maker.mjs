@@ -283,8 +283,12 @@ export default async function (ctx) {
 
   await step("delete one", async () => {
     await button("Delete").click();
+    const question = page.locator("dialog.ask");
+    await question.getByText("Delete theme Late?").waitFor();
+    await question.getByText("Nothing saved uses it.").waitFor();
+    await question.getByRole("button", { name: "Delete", exact: true }).click();
     await message("Deleted Late.");
-    check(ctx.dialogs.at(-1).message.startsWith("Delete theme Late?") && (await saved()).length === 2 && (await tiles()).length === 3, ctx.dialogs.at(-1).message);
+    check((await saved()).length === 2 && (await tiles()).length === 3, "it's still there");
     return page.locator("#theme-tiles");
   });
 

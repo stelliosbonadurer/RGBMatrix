@@ -120,6 +120,8 @@ class LayerCapability:
         compare=False,
         repr=False,
     )
+    # What the pages call the type. Without one they show `layer_type`.
+    label: str = field(default="", compare=False)
     # Not published: the snapshot and catalog carry only the descriptor.
     settings_normalizer: LayerSettingsNormalizer | None = field(
         default=None,
@@ -385,6 +387,7 @@ def runtime_capabilities_to_dict(
         "layer_types": [
             {
                 "layer_type": capability.layer_type,
+                **({"label": capability.label} if capability.label else {}),
                 "analyzer_types": sorted(capability.analyzer_types),
                 "output_backends": sorted(capability.output_backends),
                 "settings": dict(capability.settings_descriptor),

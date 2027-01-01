@@ -51,7 +51,7 @@ LAYER_ANALYSIS_FIELDS: tuple[dict[str, Any], ...] = (
          "separate": "Separate windows", PER_FREQUENCY: "Window per frequency",
      },
      "choice_help": {
-         SHARED: "uses the Analyzer section's method and window. Notes are the exception: they always use overlapping 8192 windows, which they need to tell neighbors apart.",
+         SHARED: "uses the Analyzer section's method and window.",
          "overlapping": "this layer's own window length, analyzed after every step.",
          "separate": "its own window length, each window all new sound. Long ones move in visible steps.",
          PER_FREQUENCY: "long windows for bass and short ones for treble, with its own detail against speed.",

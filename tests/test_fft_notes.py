@@ -1,4 +1,4 @@
-"""The 12 notes in a spectrum, and the bars that show them (ADR-0013)."""
+"""The 12 notes and the keys in a spectrum (ADR-0013, ADR-0032)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ if str(FFT_ROOT) not in sys.path:
     sys.path.insert(0, str(FFT_ROOT))
 
 # First: it imports the FFT core with a stand-in for sounddevice.
-from tests.test_fft_layer_analysis import _Runtime, _test_input, choice, processor  # noqa: E402
+from tests.test_fft_layer_analysis import choice, processor  # noqa: E402
 from config.settings import AudioSettings  # noqa: E402
 from core.analysis_plan import (  # noqa: E402
     AnalysisPlanValidationError, StandardAnalysisCandidate, compile_standard_analysis_plan,
@@ -25,7 +25,7 @@ from core.analysis_plan import (  # noqa: E402
 )
 from core.audio import AudioProcessor  # noqa: E402
 from core.layer_analysis import LayerAnalysis, layer_analysis  # noqa: E402
-from core.notes import NOTE_NAMES, NoteMap, note_columns  # noqa: E402
+from core.notes import KeyMap, NOTE_NAMES, NoteMap, note_columns  # noqa: E402
 
 RATE = 44_100
 FFT = 8192
@@ -103,6 +103,33 @@ class NoteMapTests(unittest.TestCase):
         self.assertEqual(len(levels(tone(440.0), low=439, high=441)), 12)  # hardly a bin
 
 
+class KeyMapTests(unittest.TestCase):
+    def keys(self, samples: np.ndarray, columns: int = 49) -> np.ndarray:
+        levels = np.ones(columns)
+        KeyMap(RATE, FFT, 20, 6300, columns).fill(spectrum(samples), levels)
+        return levels * spectrum_scale(np.hanning(FFT))
+
+    def test_every_key_from_c2_to_c6_has_its_column(self) -> None:
+        for midi in range(36, 85):
+            levels = self.keys(tone(hertz(midi), 0.5))
+            self.assertEqual(int(np.argmax(levels)), midi - 36)
+            self.assertAlmostEqual(levels.max(), 0.5, delta=0.03)
+
+    def test_a_key_beyond_the_ends_goes_to_the_nearest_of_its_name(self) -> None:
+        for midi, column in ((28, 4), (35, 11), (85, 37), (96, 48), (97, 37)):  # E1 B1 C#6 C7 C#7
+            self.assertEqual(int(np.argmax(self.keys(tone(hertz(midi), 0.5)))), column, midi)
+        self.assertEqual(int(np.argmax(self.keys(tone(hertz(60), 0.5), 12))), 0)
+        with self.assertRaises(ValueError):
+            KeyMap(RATE, FFT, 20, 6300, 11)
+
+    def test_folded_they_are_the_12_notes(self) -> None:
+        sound = tone(110.0, 0.3, partials=8) + tone(330.0, 0.2, partials=4)
+        keys = np.append(self.keys(sound), np.zeros(11)).reshape(-1, 12)
+        np.testing.assert_allclose(
+            np.sqrt((keys**2).sum(axis=0)), list(levels(sound, low=20).values()), rtol=1e-6)
+        self.assertEqual(float(self.keys(np.zeros(FFT)).max()), 0.0)
+
+
 class NoteBarsTests(unittest.TestCase):
     def test_the_bars_are_equal_and_centered(self) -> None:
         for columns, wide in ((12, 1), (32, 2), (64, 4), (128, 9)):
@@ -148,24 +175,6 @@ class NoteWindowTests(unittest.TestCase):
             layer_analysis({**notes, "analysis_method": "separate", "analysis_window": "4096"}, audio),
             LayerAnalysis(4096, 4096))
         self.assertIsNone(layer_analysis({**notes, "frequency_scale": "log"}, audio))
-
-    def test_a_layer_shows_the_note_that_plays(self) -> None:
-        with _test_input():
-            runtime = _Runtime()
-        owner = runtime.processor
-        settings = {**runtime.bars["settings"], "frequency_scale": "notes", "smoothing_rise_seconds": 0.0}
-        plan_ = runtime.commit([{**runtime.bars, "layer_id": "notes", "settings": settings}])
-        size = owner.audio_settings.callback_size
-        time = np.arange(size * 200) / RATE
-        for block in (0.2 * np.sin(2 * np.pi * hertz(55) * time)).astype(np.float32).reshape(200, size):
-            owner._audio_callback(block.reshape(-1, 1), size, None, None)
-            owner._process_latest_samples_once()
-            frame = plan_.begin_frame() if hasattr(plan_, "begin_frame") else plan_
-            frame.prepare_frame()
-        lit, note = note_columns(64)
-        bars = plan_.layers[0].smoothed_bars()
-        self.assertEqual(set(note[bars[lit] > 0.1].tolist()), {NOTE_NAMES.index("G")})
-        self.assertEqual(float(np.delete(bars, lit).max()), 0.0)
 
 
 class NoteReadingTests(unittest.TestCase):

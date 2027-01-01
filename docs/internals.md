@@ -117,7 +117,7 @@ repository root to `sys.path`.
 | Level meter | `core/level_meter.py` | `LevelMeter`: one projection's pre-floor peak and running sum since the last `levels` read, armed for 2 s by each read; `level_bars()` converts to dBFS (fft-frequency-projection D-016). |
 | Analyzer ownership | `core/analyzer_registry.py` | `AnalyzerRegistry`: one capture/transform owner, deduplicated per-layer projection views, and the `PreparedProjectionPlan` commit/rollback transaction. Not consulted per frame. |
 | Layer execution | `core/layer_plan.py` | `current-bars` layer type, settings descriptor and normalization, `compile_current_bars_layer_plan()`, `OrderedLayerPlan` (frame execution), `ActiveLayerPlan` (frame-boundary swap). |
-| Layer types | `core/layer_types.py`, `core/music_automata.py`, `core/clock_layer.py`, `core/album_art_layer.py` | `PRODUCTION_LAYER_TYPES` and `production_runtime_capabilities()` (the snapshot's catalog); `music-automata`: factions of cells fed by a reading of its own, of the 12 notes or of one range for each faction, direct backend only; `clock`: the time of day, laid out only when its text changes and replayed as `SetPixel` calls, direct backend only; `album-art`: the playing song's cover, direct backend only. |
+| Layer types | `core/layer_types.py`, `core/notes_layer.py`, `core/music_automata.py`, `core/clock_layer.py`, `core/album_art_layer.py` | `PRODUCTION_LAYER_TYPES` and `production_runtime_capabilities()` (the snapshot's catalog); `notes`: a grid or a staff that goes by the hits of a reading of its own, or a bars layer's own bars, direct backend only; `music-automata`: factions of cells fed by a reading of its own, of the 12 notes or of one range for each faction, direct backend only; `clock`: the time of day, laid out only when its text changes and replayed as `SetPixel` calls, direct backend only; `album-art`: the playing song's cover, direct backend only. |
 | Output backends | `core/output.py` + `visualizers/` | `direct` (`BarsUnifiedVisualizer`, then `draw_peaks`: native `DrawLine` for bars of one color and gradients that run one way, as the theme's `gradient_axis` says; `SetPixel` for the rest, for bars with shadows, and on any other canvas) or `pillow-bulk` (one reusable Pillow image, one `SetImage` per frame). Chosen by `RGBMATRIX_FFT_OUTPUT_PATH` at startup or by a structure document's `output_backend`. |
 | Particles | `core/particles.py` | `ParticleField`: a bars layer's optional particles, stepped in `prepare` from the smoothed bars in fixed buffers and drawn last, `direct` only. None is built with `particles_enabled` off. `ParticlePool`: one per plan; settles contacts among the visible layers with `particle_interact` on, after the last of them has moved. With `particle_radius` above 1, `_pile` settles balls in Python instead, for the layer or its whole pool, from lists made each frame. |
 | Scaling | `core/scaling.py` | `ScalingProcessor`: auto level, gain, rise/fall smoothing, peaks, all in seconds. One per layer. |
@@ -300,7 +300,7 @@ each for `NOISE_CALIBRATION_SECONDS` (10 s):
   share it, and the room's level in 60 bands of its own (`AudioProcessor.read_room`), a `band_energy` projection
   made at the first read and idle 2 s after the last. Then it sends one `structure.set` made from
   the running snapshot with only the floors changed, so the draft's other changes stay unsent,
-  and saves the room (`matrix_controller/room_noise.py`). Frequency bars get a curve; notes layers and Music automata
+  and saves the room (`matrix_controller/room_noise.py`). Frequency Bars get a curve; Notes and Music Automata
   one number, from the loudest of what they hear. A background that changed meanwhile gives a warning, as with Calibrate layer.
 - **Calibrate layer**, in the Noise floor section of a bars layer with its own floor, reads the `levels` meter and writes an
   **unsent draft** to fine-tune (auto-noise-floor D-001). It needs an exact running-layer mapping.
@@ -317,8 +317,9 @@ alone gets the 5 s transport timeout and 4 s transaction deadline (D-010).
 
 A layer is a `LayerDefinition(layer_id, layer_type, analyzer_id, visible, settings)`.
 What a layer can read from the sound is listed in [analyzers.md](analyzers.md).
-Four layer types are registered (`core/layer_types.py`): `current-bars`, described
-here; `music-automata` (factions of cells on one board that the 12 notes or frequency ranges feed, `direct` only;
+Five layer types are registered (`core/layer_types.py`), each with the `label` that the pages show
+(Frequency Bars, Notes, Music Automata, Clock, Album Art): `current-bars`, described
+here; `notes` (the 12 notes as a grid of letters, bars, or a music staff, `direct` only; [ADR-0032](decisions/0032-notes-layer-type.md)); `music-automata` (factions of cells on one board that the 12 notes or frequency ranges feed, `direct` only;
 [ADR-0025](decisions/0025-music-automata-factions.md), [ADR-0026](decisions/0026-automata-frequency-ranges.md), [ADR-0027](decisions/0027-automata-bursts.md), [ADR-0028](decisions/0028-automata-on-the-beat.md), [ADR-0029](decisions/0029-automata-gravity.md)); `clock` (the time of day, `direct` only; it
 leases `main-audio` because a layer must name an analyzer, and ignores the result); and
 `album-art` (the playing song's cover, `direct` only, below). `current-bars` settings (see
@@ -361,9 +362,9 @@ Identities are deliberately separate (fft-modular-runtime M7 D-001/D-002):
 - **transform**: Hann, `block_size`, `fft_size`. The launch has exactly one
   (`AnalyzerRegistry` rejects a second); a layer's own analysis adds its window's, on the same
   capture ([ADR-0012](decisions/0012-analysis-per-layer.md)).
-- **notes**: `frequency_scale: notes` makes a projection read the 12 notes (`core/notes.py`,
-  [ADR-0013](decisions/0013-notes.md)) instead of dividing its range. For the bare values,
-  ask `create_projection` for 12 columns.
+- **notes**: a projection whose `frequency_scale` is `notes` reads the 12 notes (`core/notes.py`,
+  [ADR-0013](decisions/0013-notes.md)) instead of dividing its range, and with `keys` every key from C2 up. For the bare values,
+  ask for 12 columns, or one for each key. Neither is a choice of a bars layer.
 - **projection**: the seven range/weight settings above and the analysis they read. These
   are per-layer, not analyzers. Equivalent projections deduplicate to one `AudioProjection`. The
   primary projection always exists and is never removed.

@@ -180,11 +180,11 @@ before launching the replacement.
 - `matrix_controller/static/`: `home.html`, `program.html`, `app.css`, and the ES
   modules under `js/` (`api`, `model` (pure logic), `ui`, `home`, `program`,
   `file_editor`, the FFT page's `fft_editor`, `fft_graph`, `scene_controls`, and
-  `fft_bluetooth_controls`, its and the Colors page's `library_client` and `saved_item`, the Library's `fft_library`, the shared
+  `fft_bluetooth_controls`, its and the Colors page's `library_client` and `saved_item`, the Library's `library` and `panel` (what it puts on the panel), the old one's `fft_library`, the shared
   `fft_saved_assets` announcements,
   and the pure `programs/graph_traversal`, `programs/fft`, `programs/fft_layout`,
-  `programs/library`, `programs/scenes`, `programs/fft_presets`, `programs/fft_library`, and `programs/fft_bluetooth`), plus
-  `fft_catalog.json` and the `fft_library.html` page. Assets have literal routes in
+  `programs/library`, `programs/scenes`, `programs/scene_picture`, `programs/fft_presets`, `programs/fft_library`, and `programs/fft_bluetooth`), plus
+  `fft_catalog.json` and the `library.html` page. Assets have literal routes in
   `STATIC_ASSETS`; HTML pages have explicit `do_GET` routes.
 - `matrix_controller/bluetooth.py`: `BluetoothController` (pairing window, pending
   request, device actions), the source catalog, a fake backend, and the lazy
@@ -215,7 +215,8 @@ GET /api/v1/status
 GET /api/v1/matrix-settings
 GET /api/v1/programs/{visualization_id}/files/{name}
 GET /  and  GET /programs/{visualization_id}   (pages; unknown IDs are 404)
-GET /fft-library                               (the Library page; its data needs pairing)
+GET /library                                   (the Library page)
+GET /fft-library                               (the old one, for what was saved before; its data needs pairing)
 GET /network-watcher                           (devices on the network; its data needs pairing)
 ```
 
@@ -530,13 +531,14 @@ PUT /api/v1/song-recognition   {enabled}  -> {enabled, state}
 ### Library
 
 Every saved scene, layer, and mood, with the links between them (the [Library refactor](../plans/library-refactor/design.md)). The Layers and
-Colors pages save here. The Library page still shows the presets and moods below, until this takes their place.
+Colors pages save here, and the Library page shows it. The presets and moods below are only on the old page.
 
 ```text
 GET    /api/v1/library               -> {revision, scenes, layers, moods}
 POST   /api/v1/library/{kind}        {expected_revision, name, folder?, ...content} -> {revision, item}
 PATCH  /api/v1/library/{kind}/{id}   {expected_revision, name?, folder?, ...content?} -> {revision, item}
 DELETE /api/v1/library/{kind}/{id}   {expected_revision} -> {revision, deleted}
+POST   /api/v1/library/restore       {expected_revision} -> {revision}
 GET    /api/v1/library/panel         -> {run_id, scene, layers: {name: id}, mood, library_revision}
 PUT    /api/v1/library/panel         {run_id, scene, layers, mood} -> the same as GET
 ```
@@ -547,6 +549,8 @@ PUT    /api/v1/library/panel         {run_id, scene, layers, mood} -> the same a
 - All need control access. Every change is for the whole library's revision; a mismatch is 409 `revision_conflict` with `current_revision`. A taken name is 409
   `name_conflict`, a bad request 400 `invalid_library_item`, and an unknown ID 404 `not_found`.
 - Deleting a layer or mood gives the scenes that followed it a version of their own, in the same write. A mood that is gone also leaves the `moods` of others.
+- `restore` puts back what the last delete took, with its ID and every link to it. It answers 409 `nothing_to_restore` once anything else was saved or the
+  service restarted.
 - At most 64 of each kind. A layer has at most 8 KB, a mood 4 KB, a scene 64 KB. The running FFT checks the values when they are sent to it.
 - Storage: `$RGBMATRIX_STATE_DIR/library.json` (`--library-file`), `{version: 1, revision, scenes, layers, moods}`, mode 0600, replaced atomically. A file that
   can't be used answers 503 `library_unavailable` and is never rewritten; fix or move it by hand.
@@ -557,7 +561,7 @@ PUT    /api/v1/library/panel         {run_id, scene, layers, mood} -> the same a
 ### Moods
 
 The display's shared colors and how the music moves them, saved without layers
-([ADR-0019](../decisions/0019-moods.md)). Only the Library page reads them now; the Colors page uses the library above.
+([ADR-0019](../decisions/0019-moods.md)). Only the old Library page reads them now; the Colors page uses the library above.
 
 ```text
 GET /api/v1/moods                               -> {revision, moods: [{name, colors}]}

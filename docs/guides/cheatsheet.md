@@ -40,7 +40,7 @@ curl --fail --silent http://127.0.0.1:8080/api/v1/status
 
 Pages: `/` (now playing, programs, matrix settings), `/programs/<id>` (`fft`, `sorts`,
 `graph_traversal`, `cellular_automata`, `network_watcher`, `system_info`),
-`/fft-library`, `/telemetry`, and `/setup`.
+`/library`, `/telemetry`, and `/setup`.
 
 Print the boot pairing code: `cd ~/rgb_Matrix && python3 -m matrix_controller.boot_code`.
 

@@ -16,7 +16,7 @@ export default async function (ctx) {
     await layers.getByRole("button", { name: "current-bars", exact: true }).click();
     await layers.locator("summary").filter({ hasText: "Appearance" }).click();
     await layers.getByRole("button", { name: /^Theme ocean/ }).click();
-    const group = layers.getByText("Notes", { exact: true }).first();
+    const group = layers.locator("summary").filter({ hasText: /^Notes/ }).first();
     await group.waitFor();
     if (!(await layers.locator('input[value="notes"]').first().isVisible())) await group.click();
     for (const name of ["notes", "notes_chord", "notes_each"]) {

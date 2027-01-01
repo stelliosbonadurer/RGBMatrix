@@ -11,7 +11,7 @@ export default async function ({ page, step, check, api, base, run }) {
 
   await step("add a clock layer", async () => {
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
-    await layers.locator("select").filter({ hasText: "music-automata" }).first().selectOption("clock");
+    await layers.locator("select").filter({ hasText: "Music Automata" }).first().selectOption("clock");
     await layers.getByRole("button", { name: "+ Add layer" }).click();
     await layers.getByRole("button", { name: "Close clock 2" }).waitFor();
     check(await layers.getByText("2 of 16").isVisible(), "count is not 2 of 16");

@@ -396,6 +396,7 @@ def _build_clock(context: LayerBuildContext) -> LayerTypeRuntime:
 
 CLOCK = LayerType(
     layer_type=CLOCK_LAYER_TYPE,
+    label="Clock",
     analyzer_types=frozenset({STANDARD_ANALYZER_TYPE}),
     output_backends=frozenset({DIRECT_OUTPUT_PATH}),
     descriptor=clock_settings_descriptor,

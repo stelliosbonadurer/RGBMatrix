@@ -39,7 +39,7 @@ from config.weighting import (
     weight_points_document,
 )
 from core.bands import Band, BandMap
-from core.notes import NoteMap
+from core.notes import KeyMap, NoteMap
 
 
 STANDARD_ANALYSIS_SCHEMA_VERSION = 1
@@ -56,9 +56,12 @@ AGGREGATION_DEFAULT = AGGREGATION_MEAN
 # user picks one; nothing chooses or switches it automatically (D-001).
 FREQUENCY_SCALE_LOG = "log"
 FREQUENCY_SCALE_LINEAR = "linear"
-# Not a division of the range: the 12 notes, all octaves of the range together (ADR-0013).
+FREQUENCY_SCALES = (FREQUENCY_SCALE_LOG, FREQUENCY_SCALE_LINEAR)
+# Not divisions of the range, and no choice of a bars layer: the 12 notes, all octaves of
+# the range together (ADR-0013), and every key from C2 up by itself (ADR-0032).
 FREQUENCY_SCALE_NOTES = "notes"
-FREQUENCY_SCALES = (FREQUENCY_SCALE_LOG, FREQUENCY_SCALE_LINEAR, FREQUENCY_SCALE_NOTES)
+FREQUENCY_SCALE_KEYS = "keys"
+NOTE_SCALES = (FREQUENCY_SCALE_NOTES, FREQUENCY_SCALE_KEYS)
 FREQUENCY_SCALE_DEFAULT = FREQUENCY_SCALE_LOG
 
 # The noise floor's bounds and default, in dBFS (D-017, D-030, D-033). -65 was kept
@@ -165,7 +168,7 @@ class StandardAnalysisCandidate:
             )
         if (
             not isinstance(self.frequency_scale, str)
-            or self.frequency_scale not in FREQUENCY_SCALES
+            or self.frequency_scale not in (*FREQUENCY_SCALES, *NOTE_SCALES)
         ):
             raise AnalysisPlanValidationError(
                 f"frequency_scale must be one of {', '.join(FREQUENCY_SCALES)}"
@@ -225,7 +228,7 @@ class StandardAnalysisPlan:
     ended. So the bars that have bins, ``lit``, cut the spectrum's ``span`` at
     ``cuts``, and one ``reduceat`` combines them all. ``counts`` are their bin counts.
 
-    With ``reading`` set, it fills the bars instead, with the 12 notes or with ranges of
+    With ``reading`` set, it fills the bars instead, with the notes or with ranges of
     their own, and none of those are used; the weights are then only the scale, and the
     floor is the same for every bar.
     """
@@ -241,7 +244,7 @@ class StandardAnalysisPlan:
     counts: np.ndarray
     spectrum_scale: float = 1.0
     aggregation: str = AGGREGATION_DEFAULT
-    reading: NoteMap | BandMap | None = None
+    reading: NoteMap | KeyMap | BandMap | None = None
 
 
 def spectrum_scale(window: np.ndarray) -> float:
@@ -389,20 +392,21 @@ def projection_layout(
 def _compile_reading_plan(
     candidate: StandardAnalysisCandidate, sample_rate: int
 ) -> StandardAnalysisPlan:
-    """The plan for the 12 notes, or for ranges of their own.
+    """The plan for the notes, or for ranges of their own.
 
     A note is a peak's level, so it has mean and max's full-scale constant; a range is band
     energy. The weight and floor curves place things along one range, which neither has, so
     only the base floor applies.
     """
     window = np.hanning(candidate.block_size)
-    reading: NoteMap | BandMap
+    reading: NoteMap | KeyMap | BandMap
     if candidate.bands:
         reading = BandMap(sample_rate, candidate.fft_size, candidate.bands)
         aggregation = AGGREGATION_BAND_ENERGY
     else:
+        kind = KeyMap if candidate.frequency_scale == FREQUENCY_SCALE_KEYS else NoteMap
         try:
-            reading = NoteMap(
+            reading = kind(
                 sample_rate, candidate.fft_size, candidate.min_freq, candidate.max_freq,
                 candidate.num_bins,
             )
@@ -448,7 +452,7 @@ def compile_standard_analysis_plan(
             f"max_freq must not exceed the {nyquist:g} Hz Nyquist frequency"
         )
 
-    if candidate.bands or candidate.frequency_scale == FREQUENCY_SCALE_NOTES:
+    if candidate.bands or candidate.frequency_scale in NOTE_SCALES:
         return _compile_reading_plan(candidate, sample_rate)
 
     layout = projection_layout(
@@ -539,6 +543,7 @@ __all__ = [
     "FREQUENCY_SCALE_DEFAULT",
     "FREQUENCY_SCALE_LINEAR",
     "FREQUENCY_SCALE_LOG",
+    "FREQUENCY_SCALE_KEYS",
     "FREQUENCY_SCALE_NOTES",
     "NOISE_FLOOR_DBFS_DEFAULT",
     "NOISE_FLOOR_DBFS_MAX",

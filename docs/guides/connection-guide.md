@@ -112,7 +112,7 @@ show the shared values read-only.
 
 Evolvi Music's page adds the layer editor, scenes and saved layers, custom themes, the
 noise-floor calibration, and Bluetooth phone controls; the Library
-(`/fft-library`) manages saved scenes, layers, and themes.
+(`/library`) has the saved scenes, layers, and moods, and the themes.
 
 The pairing code is still created at every boot and shown on the matrix by
 Connection Info (the SSID, the controller IP and port, and the code), ready for when

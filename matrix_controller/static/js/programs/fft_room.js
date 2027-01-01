@@ -7,7 +7,7 @@
 // levels are worked out from the room.
 
 import {
-  GRAPH_FIELDS, NOISE_CALIBRATION_PERCENTILE, NOTES, calibratedFloorCurve, interp, projectionLayout,
+  GRAPH_FIELDS, NOISE_CALIBRATION_PERCENTILE, calibratedFloorCurve, interp, projectionLayout,
 } from './fft_layout.js';
 
 const LONGEST_WINDOW = 8192;
@@ -15,6 +15,7 @@ const HANN_BINS = 1.5; // how wide one FFT bin of a Hann window hears, in bins o
 const MEAN_DB = -1.05; // the mean level of noise, under its root mean square
 const NOTES_DB = -1; // the peaks that the notes read, against all of the noise
 const OVERTONES_FROM_HZ = 1000; // core/notes.py: above it notes count less
+const KEY = 2 ** (1 / 12); // from one key to the next
 const STEPS = 48; // parts a range is added up in
 
 // How much of a tone a Hann window hears this many of its bins away: [bins, part], adding up to 1.
@@ -38,11 +39,11 @@ const FLOOR_FIELDS = [GRAPH_FIELDS.floor, GRAPH_FIELDS.floorPoints];
 export const floorOf = settings => Object.fromEntries(
   FLOOR_FIELDS.filter(name => Object.hasOwn(settings, name)).map(name => [name, settings[name]]));
 
-// What a layer's floor is: 'curve' for frequency bars, 'flat' for notes and for the ranges
-// of Music automata, which share one number, or null for a layer without one.
-export function floorKind(descriptor, settings) {
+// What a layer's floor is: 'curve' for Frequency Bars, 'flat' for Notes and Music Automata,
+// where everything heard shares one number, or null for a layer without one.
+export function floorKind(descriptor) {
   if (!has(descriptor, GRAPH_FIELDS.floor)) return null;
-  return has(descriptor, GRAPH_FIELDS.floorPoints) && settings[GRAPH_FIELDS.scale] !== NOTES ? 'curve' : 'flat';
+  return has(descriptor, GRAPH_FIELDS.floorPoints) ? 'curve' : 'flat';
 }
 
 // One layer's floor settings from its levels in each reading, by the rule of "Calibrate layer", and
@@ -67,7 +68,7 @@ function floorFrom(readings, kind, settings, context) {
 
 // {floor, unstable} for a layer that runs, or null.
 export function measuredFloor(readings, layer, descriptor, context) {
-  const kind = floorKind(descriptor, layer.settings);
+  const kind = floorKind(descriptor);
   return kind && floorFrom(readings.map(reading => reading.layers?.[layer.layer_id]), kind, layer.settings, context);
 }
 
@@ -103,7 +104,7 @@ function windowAt(hz, settings, analyzer, sampleRate) {
 // The floor for a layer that hasn't run, from the saved room's `bands`; null without a floor or a room.
 export function estimatedFloor(bands, layer, descriptor, context, analyzer) {
   const {settings} = layer;
-  const kind = floorKind(descriptor, settings);
+  const kind = floorKind(descriptor);
   if (!kind || !bands?.length) return null;
   const xp = bands.map(([hz]) => Math.log(hz));
   const fp = bands.map(([, level]) => level);
@@ -117,12 +118,22 @@ export function estimatedFloor(bands, layer, descriptor, context, analyzer) {
   };
   const notes = (low, high) =>
     energy(low, high, hz => Math.min(1, OVERTONES_FROM_HZ / hz) ** 2) - decibels(12) + NOTES_DB;
+  const keys = ({min_freq: low, max_freq: high, note_window: window}) => {
+    const bin = context.sampleRate / Number(window);
+    const found = [];
+    for (let hz = low * KEY ** 0.5; hz < high; hz *= KEY) {
+      const half = Math.max(hz * (KEY ** 0.5 - 1), bin * HANN_BINS / 2); // no key is narrower than one bin hears
+      found.push(energy(Math.max(1, hz - half), hz + half, at => Math.min(1, OVERTONES_FROM_HZ / at) ** 2) + NOTES_DB);
+    }
+    return found;
+  };
   let levels;
   if (has(descriptor, 'faction_ranges')) {
     levels = settings.based_on === 'notes' ? [notes(80, 2000)]
       : settings.faction_ranges.slice(0, settings.factions).map(({low, high}) => energy(low, high));
   } else if (kind === 'flat') {
-    levels = [notes(settings.min_freq, settings.max_freq)];
+    // The staff hears every key by itself, so the loudest key's noise sets its floor.
+    levels = settings.display === 'staff' ? keys(settings) : [notes(settings.min_freq, settings.max_freq)];
   } else {
     const layout = projectionLayout(settings.min_freq, settings.max_freq, settings.weight_points,
       context.sampleRate, context.fftSize, context.numBars, settings.frequency_scale);
@@ -145,7 +156,7 @@ export function estimatedFloor(bands, layer, descriptor, context, analyzer) {
 // fits both. `analyzer` is the launch settings, with the audio source.
 const HEARING = [
   GRAPH_FIELDS.min, GRAPH_FIELDS.max, GRAPH_FIELDS.scale, 'aggregation', 'based_on', 'factions', 'faction_ranges',
-  'note_window', 'range_window',
+  'note_window', 'range_window', 'display',
 ];
 export const hearing = (settings, analyzer) => JSON.stringify([
   analyzer.source, analysisOf(settings, analyzer), HEARING.map(name => settings[name] ?? null)]);
@@ -155,7 +166,7 @@ export const hearing = (settings, analyzer) => JSON.stringify([
 // of those hears the same, its floor is taken: that one was measured.
 export function roomFloor(layer, descriptor, {running, bands, context, analyzer}) {
   const {settings, layer_type: type} = layer;
-  if (ownFloor(settings) || !floorKind(descriptor, settings)) return null;
+  if (ownFloor(settings) || !floorKind(descriptor)) return null;
   const heard = hearing(settings, analyzer);
   const same = running?.layers.find(other => other.layer_type === type && !ownFloor(other.settings) &&
     hearing(other.settings, running.analyzer) === heard);

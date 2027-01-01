@@ -252,6 +252,7 @@
    "layer_types": [
     {
      "layer_type": "current-bars",
+     "label": "Frequency Bars",
      "analyzer_types": [
       "standard-fft-magnitudes"
      ],
@@ -358,7 +359,7 @@
          "per_frequency": "Window per frequency"
         },
         "choice_help": {
-         "shared": "uses the Analyzer section's method and window. Notes are the exception: they always use overlapping 8192 windows, which they need to tell neighbors apart.",
+         "shared": "uses the Analyzer section's method and window.",
          "overlapping": "this layer's own window length, analyzed after every step.",
          "separate": "its own window length, each window all new sound. Long ones move in visible steps.",
          "per_frequency": "long windows for bass and short ones for treble, with its own detail against speed."
@@ -2726,26 +2727,23 @@
        },
        {
         "name": "frequency_scale",
-        "label": "Bars show",
+        "label": "Spacing",
         "group": "range",
         "type": "choice",
         "choices": [
          "log",
-         "linear",
-         "notes"
+         "linear"
         ],
         "default": "log",
         "choice_labels": {
-         "log": "Frequencies (log)",
-         "linear": "Frequencies (linear)",
-         "notes": "Notes (C to B)"
+         "log": "Logarithmic",
+         "linear": "Linear"
         },
         "choice_help": {
          "log": "each bar covers the same musical interval, so bass bars are narrow and treble bars wide.",
-         "linear": "each bar covers the same number of Hz.",
-         "notes": "12 bars, C to B, each adding up its note in every octave of the range. A note's overtones light other notes a little."
+         "linear": "each bar covers the same number of Hz."
         },
-        "help": "How the bars divide the range. Weighting and floor points are placed along the log or linear scale; Notes uses neither."
+        "help": "How the bars divide the range. Weighting and floor points are placed along the same scale."
        },
        {
         "name": "noise_floor_from",
@@ -2781,13 +2779,6 @@
         "name": "floor_points",
         "label": "Floor points",
         "group": "range",
-        "shown_when": {
-         "field": "frequency_scale",
-         "values": [
-          "log",
-          "linear"
-         ]
-        },
         "type": "points",
         "min_items": 1,
         "max_items": 16,
@@ -2821,13 +2812,6 @@
         "name": "aggregation",
         "label": "Bar aggregation",
         "group": "range",
-        "shown_when": {
-         "field": "frequency_scale",
-         "values": [
-          "log",
-          "linear"
-         ]
-        },
         "type": "choice",
         "choices": [
          "mean",
@@ -2841,13 +2825,6 @@
         "name": "weight_points",
         "label": "Weighting points",
         "group": "range",
-        "shown_when": {
-         "field": "frequency_scale",
-         "values": [
-          "log",
-          "linear"
-         ]
-        },
         "type": "points",
         "min_items": 1,
         "max_items": 16,
@@ -3221,7 +3198,347 @@
      }
     },
     {
+     "layer_type": "notes",
+     "label": "Notes",
+     "analyzer_types": [
+      "standard-fft-magnitudes"
+     ],
+     "output_backends": [
+      "direct"
+     ],
+     "settings": {
+      "groups": [
+       {
+        "id": "display",
+        "label": "Display"
+       },
+       {
+        "id": "listening",
+        "label": "Listening"
+       }
+      ],
+      "fields": [
+       {
+        "name": "display",
+        "label": "Show as",
+        "group": "display",
+        "type": "choice",
+        "choices": [
+         "grid",
+         "bars",
+         "staff"
+        ],
+        "default": "grid",
+        "choice_labels": {
+         "grid": "Grid of letters",
+         "bars": "Bars",
+         "staff": "Music staff"
+        },
+        "choice_help": {
+         "grid": "12 letters, C at the top left to B at the bottom right. A note's letter lights up when it's hit, and fades.",
+         "bars": "12 bars, C to B, as high as each note is loud.",
+         "staff": "each note comes in at the right when it's hit, and moves left. The treble clef is at the top and the bass clef below it."
+        },
+        "help": "The grid and the bars put all octaves of a note together."
+       },
+       {
+        "name": "theme",
+        "label": "Theme",
+        "group": "display",
+        "type": "choice",
+        "choices": [
+         "album",
+         "album_contrast",
+         "album_skyline",
+         "album_vivid",
+         "amethyst",
+         "aurora",
+         "autumn",
+         "blossom",
+         "display_color_1",
+         "display_color_2",
+         "display_color_3",
+         "display_color_4",
+         "dynamic",
+         "dynamic_lateral_gradient",
+         "forest",
+         "moonlight",
+         "notes",
+         "notes_chord",
+         "notes_each",
+         "ocean",
+         "rainbow",
+         "vice_city",
+         "vice_orange",
+         "vice_pink",
+         "vice_purple",
+         "vice_skyline",
+         "vice_teal",
+         "vu_meter",
+         "warm"
+        ],
+        "default": "notes_each",
+        "help": "The notes' colors. notes_each gives each of the 12 its own. A theme that goes across the panel is spread from C to B."
+       },
+       {
+        "name": "brightness",
+        "label": "Layer brightness",
+        "group": "display",
+        "type": "number",
+        "min": 0.1,
+        "max": 1.0,
+        "default": 1.0,
+        "display": {
+         "scale": 100,
+         "unit": "%",
+         "step": 5
+        },
+        "help": "Dims the layer. The panel's LED brightness still applies on top."
+       },
+       {
+        "name": "fade_seconds",
+        "label": "Fade (s)",
+        "group": "display",
+        "type": "number",
+        "min": 0.1,
+        "max": 10.0,
+        "default": 1.0,
+        "shown_when": {
+         "field": "display",
+         "values": [
+          "grid"
+         ]
+        },
+        "help": "How long a letter takes to go out after its note was hit."
+       },
+       {
+        "name": "scroll_speed",
+        "label": "Speed (pixels/s)",
+        "group": "display",
+        "type": "number",
+        "min": 4.0,
+        "max": 60.0,
+        "default": 16.0,
+        "shown_when": {
+         "field": "display",
+         "values": [
+          "staff"
+         ]
+        },
+        "help": "How fast the notes move left. Faster spreads them out; slower shows more of the song at once."
+       },
+       {
+        "name": "rest_brightness",
+        "label": "Brightness at rest",
+        "group": "display",
+        "type": "number",
+        "min": 0.0,
+        "max": 0.5,
+        "default": 0.2,
+        "shown_when": {
+         "field": "display",
+         "values": [
+          "grid",
+          "staff"
+         ]
+        },
+        "display": {
+         "scale": 100,
+         "unit": "%",
+         "step": 5
+        },
+        "help": "How bright the letters that aren't lit are, or the lines of the staff. At 0 they are dark."
+       },
+       {
+        "name": "gradient",
+        "label": "Gradient",
+        "group": "display",
+        "type": "boolean",
+        "default": false,
+        "shown_when": {
+         "field": "display",
+         "values": [
+          "bars"
+         ]
+        },
+        "help": "On: each pixel gets its own color along the bar. Off: one color per bar."
+       },
+       {
+        "name": "overflow",
+        "label": "Overflow",
+        "group": "display",
+        "type": "boolean",
+        "default": true,
+        "shown_when": {
+         "field": "display",
+         "values": [
+          "bars"
+         ]
+        },
+        "help": "On: loud bars wrap past the top in layered colors. Off: bars stop at the top."
+       },
+       {
+        "name": "gain",
+        "label": "Gain",
+        "group": "display",
+        "type": "number",
+        "min": 0.1,
+        "max": 10.0,
+        "default": 1.5,
+        "shown_when": {
+         "field": "display",
+         "values": [
+          "bars"
+         ]
+        },
+        "help": "How high the bars go. They follow the music's recent loudness by themselves."
+       },
+       {
+        "name": "smoothing_fall_seconds",
+        "label": "Fall (s)",
+        "group": "display",
+        "type": "number",
+        "min": 0.0,
+        "max": 5.0,
+        "default": 0.2,
+        "shown_when": {
+         "field": "display",
+         "values": [
+          "bars"
+         ]
+        },
+        "help": "How slowly the bars come down. Higher leaves a longer tail; 0 is instant."
+       },
+       {
+        "name": "sound_part",
+        "label": "Listen to",
+        "group": "listening",
+        "type": "choice",
+        "choices": [
+         "everything",
+         "drums",
+         "held"
+        ],
+        "default": "everything",
+        "choice_labels": {
+         "everything": "Everything",
+         "drums": "Drums",
+         "held": "Held sounds"
+        },
+        "choice_help": {
+         "everything": "the whole sound.",
+         "drums": "kick, snare, cymbals, and other short hits. Without drums the bars stay low.",
+         "held": "voices, bass, chords, and melodies."
+        },
+        "help": "Which part of the music the notes are read from. A drum sounds in all 12 notes at once. The split is a good guess: some of the other part always gets through."
+       },
+       {
+        "name": "sound_part_strength",
+        "label": "Split strength",
+        "group": "listening",
+        "type": "number",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5,
+        "display": {
+         "scale": 100,
+         "unit": "%",
+         "step": 5
+        },
+        "shown_when": {
+         "field": "sound_part",
+         "except": [
+          "everything"
+         ]
+        },
+        "help": "More keeps the other part out better, but also takes more from the part you want. 0 % is the whole sound."
+       },
+       {
+        "name": "min_freq",
+        "label": "Min Hz",
+        "group": "listening",
+        "type": "number",
+        "min": 20.0,
+        "max": 8000.0,
+        "default": 80.0,
+        "help": "Lower sound is left out. Raise it to about 200 to follow a melody and not the bass."
+       },
+       {
+        "name": "max_freq",
+        "label": "Max Hz",
+        "group": "listening",
+        "type": "number",
+        "min": 20.0,
+        "max": 8000.0,
+        "default": 2000.0,
+        "help": "Higher sound is left out. Up there most of it is overtones, which belong to other notes than the one played."
+       },
+       {
+        "name": "note_window",
+        "label": "Window (samples)",
+        "group": "listening",
+        "type": "choice",
+        "choices": [
+         "2048",
+         "4096",
+         "8192"
+        ],
+        "default": "4096",
+        "help": "Longer tells neighboring notes apart better, but hears a new one later: 2048 is the fastest, and mixes up low notes."
+       },
+       {
+        "name": "jump_db",
+        "label": "Jump needed (dB)",
+        "group": "listening",
+        "type": "number",
+        "min": 1.0,
+        "max": 24.0,
+        "default": 6.0,
+        "shown_when": {
+         "field": "display",
+         "values": [
+          "grid",
+          "staff"
+         ]
+        },
+        "help": "How much louder than it usually is a note must get to count as hit. Lower shows more notes, and more wrong ones."
+       },
+       {
+        "name": "noise_floor_from",
+        "label": "Floor",
+        "type": "choice",
+        "choices": [
+         "room",
+         "own"
+        ],
+        "default": "room",
+        "choice_labels": {
+         "room": "From the room",
+         "own": "My own"
+        },
+        "choice_help": {
+         "room": "Calibrate noise floor sets it, and it follows this layer's range and window.",
+         "own": "it stays as you set it here, in every room."
+        },
+        "help": "Changing the floor by hand makes it My own.",
+        "group": "listening"
+       },
+       {
+        "name": "noise_floor_dbfs",
+        "label": "Noise floor (dBFS)",
+        "group": "listening",
+        "type": "number",
+        "min": -120.0,
+        "max": -20.0,
+        "default": -65.0,
+        "help": "Sound below this counts as silence. Raise it if notes show in a quiet room."
+       }
+      ]
+     }
+    },
+    {
      "layer_type": "music-automata",
+     "label": "Music Automata",
      "analyzer_types": [
       "standard-fft-magnitudes"
      ],
@@ -4133,6 +4450,7 @@
     },
     {
      "layer_type": "clock",
+     "label": "Clock",
      "analyzer_types": [
       "standard-fft-magnitudes"
      ],
@@ -4337,6 +4655,7 @@
     },
     {
      "layer_type": "album-art",
+     "label": "Album Art",
      "analyzer_types": [
       "standard-fft-magnitudes"
      ],

@@ -20,7 +20,7 @@ export default async function (ctx) {
   const count = layers.getByLabel("Number of factions", { exact: true });
   await step("a new layer has three factions of four notes", async () => {
     await page.goto(base + "/programs/fft", { waitUntil: "networkidle" });
-    await layers.locator("select").filter({ hasText: "music-automata" }).first().selectOption("music-automata");
+    await layers.locator("select").filter({ hasText: "Music Automata" }).first().selectOption("music-automata");
     await layers.getByRole("button", { name: "+ Add layer" }).click();
     await layers.getByRole("button", { name: "Close automata 2" }).waitFor();
     check((await factions()) === "111122223333", await factions());

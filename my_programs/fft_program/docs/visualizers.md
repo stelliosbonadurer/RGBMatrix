@@ -1,7 +1,7 @@
 # Visualizers Guide
 
-Evolvi Music draws up to 16 layers on top of each other, each of one of four types: bars (`current-bars`),
-[Music automata](#music-automata-layer), a [clock](#clock-layer), and [album art](#album-art-layer). What they can react to is
+Evolvi Music draws up to 16 layers on top of each other, each of one of five types: Frequency Bars (`current-bars`),
+[Notes](configuration.md#notes-layers), [Music automata](#music-automata-layer), a [clock](#clock-layer), and [album art](#album-art-layer). What they can react to is
 listed in [What Evolvi Music can hear](../../../docs/analyzers.md).
 
 ## Display Modes

@@ -10,7 +10,7 @@ import * as scenes from './programs/scenes.js';
 import {createSavedItem} from './saved_item.js';
 import {h, plural} from './ui.js';
 
-const LIBRARY_PAGE = '/fft-library';
+const LIBRARY_PAGE = '/library';
 let counter = 0;
 
 // `host` is the editor:
@@ -92,29 +92,14 @@ export function createSceneControls(host) {
       same = scenes.comparer(library, info, draft.backend);
     }
     layerUids = draft.layers.map(({uid}) => uid);
-    now = {
-      output_backend: draft.backend,
-      layers: draft.layers.map(layer => {
-        const from = links.layers.get(layer.uid) ?? null;
-        const content = scenes.layerContent(layer, info, draft.backend,
-          {unlocked: host.unlocked(layer.uid), saved: from && rules.find(library, 'layers', from)});
-        return {name: String(layer.layer_id).trim(), visible: layer.visible, ...rules.linkTo(library, 'layers', from, content, same)};
-      }),
-      mood: draft.colors ? rules.linkTo(library, 'moods', links.mood, scenes.moodContent(library, host.colors(draft), info), same) : null,
-    };
+    now = scenes.sceneOf(library, info, {...draft, colors: draft.colors && host.colors(draft)},
+      {mood: links.mood, layer: ({uid}) => links.layers.get(uid)}, same, ({uid}) => host.unlocked(uid));
   }
 
   const linkOf = uid => now?.layers[layerUids.indexOf(uid)] ?? null;
   const savedScene = () => (links.scene ? rules.find(client.library, 'scenes', links.scene) : null);
-  function isDefault() {
-    const {structure} = host.catalog();
-    return rules.sameScene(client.library, {
-      output_backend: structure.output_backend,
-      layers: structure.layers.map(layer => ({name: layer.layer_id, visible: layer.visible, from: null,
-        own: scenes.layerContent(layer, host.info(), structure.output_backend)})),
-      mood: structure.colors ? {from: null, own: scenes.moodContent(client.library, structure.colors, host.info())} : null,
-    }, now, same);
-  }
+  const isDefault = () =>
+    rules.sameScene(client.library, scenes.defaultScene(client.library, host.catalog().structure, host.info()), now, same);
 
   function keep() {
     const back = host.keep();

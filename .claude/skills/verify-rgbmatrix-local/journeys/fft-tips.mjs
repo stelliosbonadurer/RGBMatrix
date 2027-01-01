@@ -137,7 +137,7 @@ export default async function (ctx) {
   });
 
   await step("Colors and Library have that button too", async () => {
-    for (const [path, name] of [["/color-driver", "the wheel"], ["/fft-library", "the library"]]) {
+    for (const [path, name] of [["/color-driver", "the wheel"], ["/library", "the Library"]]) {
       await page.goto(base + path);
       const all = page.getByRole("button", { name: "All help on this page", exact: true });
       for (const open of ["true", "false"]) {
@@ -150,8 +150,8 @@ export default async function (ctx) {
   });
 
   await step("Library, and a program that keeps its help open", async () => {
-    await page.goto(base + "/fft-library");
-    await toggles("the library", "built-ins are read-only");
+    await page.goto(base + "/library");
+    await toggles("the Library", "change the panel at once");
     await page.goto(base + "/programs/cellular_automata");
     await page.locator(".field-help").first().waitFor();
     check((await page.locator(".tip-button:visible").count()) === 0 && (await long()).length > 0, "other programs fold their help");

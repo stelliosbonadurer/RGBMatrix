@@ -8,7 +8,7 @@
 // last one draws on top and is the top row of the list (D-054).
 
 import {parseValue, sameValue} from '../model.js';
-import {FREQUENCY_SCALES, NOTES, convertPoints, hzAt} from './fft_layout.js';
+import {FREQUENCY_SCALES, convertPoints, hzAt} from './fft_layout.js';
 
 export const id = 'fft';
 
@@ -23,6 +23,10 @@ export const STALE_MESSAGE =
 export function layerTypes(structure) {
   return structure?.capabilities?.layer_types || [];
 }
+
+// What the pages call a type: its ID for one that has no name.
+export const typeLabel = (structure, layerType) =>
+  layerTypes(structure).find(item => item.layer_type === layerType)?.label || String(layerType);
 
 export function descriptorFor(structure, layerType) {
   return layerTypes(structure).find(item => item.layer_type === layerType)?.settings || null;
@@ -865,8 +869,7 @@ export function layerSummary(layer, labelOf = id => id) {
   const settings = layer.settings || {};
   const lines = [];
   if (Number.isFinite(settings.min_freq) && Number.isFinite(settings.max_freq)) {
-    const range = `${formatHz(settings.min_freq)}–${formatHz(settings.max_freq)}`;
-    lines.push(settings.frequency_scale === NOTES ? `Notes, ${range}` : range);
+    lines.push(`${formatHz(settings.min_freq)}–${formatHz(settings.max_freq)}`);
   }
   if (typeof settings.theme === 'string') lines.push(labelOf(settings.theme));
   if (Number.isInteger(settings.factions)) lines.push(`${settings.factions} faction${settings.factions === 1 ? '' : 's'}`);

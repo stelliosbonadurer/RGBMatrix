@@ -12,6 +12,7 @@ const TOKEN = /__PHONE__\//g;
 const PAGES = {
   '': 'home.html',
   'fft-library': 'fft_library.html',
+  library: 'library.html',
   'color-driver': 'color_driver.html',
   telemetry: 'telemetry.html',
   setup: 'setup_demo.html',

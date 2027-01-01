@@ -230,6 +230,7 @@ def _build_album_art(context: LayerBuildContext) -> LayerTypeRuntime:
 
 ALBUM_ART = LayerType(
     layer_type=ALBUM_ART_LAYER_TYPE,
+    label="Album Art",
     analyzer_types=frozenset({STANDARD_ANALYZER_TYPE}),
     output_backends=frozenset({DIRECT_OUTPUT_PATH}),
     descriptor=album_art_settings_descriptor,

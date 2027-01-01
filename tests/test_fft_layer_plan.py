@@ -690,9 +690,6 @@ class CurrentBarsDescriptorTests(unittest.TestCase):
                 "rotation_seconds": "rotation_change",
                 "rotation_fade_seconds": "rotation_enabled",
                 "average_strength": "average_window",
-                "aggregation": "frequency_scale",
-                "floor_points": "frequency_scale",
-                "weight_points": "frequency_scale",
                 "particle_count": "particles_enabled",
                 "particle_radius": "particles_enabled",
                 "particle_color": "particles_enabled",
@@ -861,13 +858,13 @@ class FrequencyScaleFieldTests(unittest.TestCase):
         self.descriptor_fields = current_bars_settings_descriptor()["fields"]
         self.defaults = current_bars_settings_from_runtime(Settings())
 
-    def test_the_descriptor_offers_log_linear_and_notes_after_max_hz(self) -> None:
+    def test_the_descriptor_offers_log_and_linear_after_max_hz(self) -> None:
         names = [field["name"] for field in self.descriptor_fields]
         self.assertEqual(names.index("frequency_scale"), names.index("max_freq") + 1)
         field = self.descriptor_fields[names.index("frequency_scale")]
         self.assertEqual(
             (field["label"], field["group"], field["type"], field["choices"], field["default"]),
-            ("Bars show", "range", "choice", ["log", "linear", "notes"], "log"),
+            ("Spacing", "range", "choice", ["log", "linear"], "log"),
         )
         # The help explains each and recommends none (D-001).
         self.assertEqual(set(field["choice_help"]), set(field["choices"]))
@@ -880,7 +877,7 @@ class FrequencyScaleFieldTests(unittest.TestCase):
     def test_the_launch_default_is_log_and_every_choice_validates(self) -> None:
         self.assertEqual(Settings().frequency.frequency_scale, "log")
         self.assertEqual(self.defaults["frequency_scale"], "log")
-        for scale in ("log", "linear", "notes"):
+        for scale in ("log", "linear"):
             with self.subTest(scale=scale):
                 normalized = normalize_current_bars_settings(
                     {**self.defaults, "frequency_scale": scale}, DIRECT_OUTPUT_PATH
@@ -888,7 +885,7 @@ class FrequencyScaleFieldTests(unittest.TestCase):
                 self.assertEqual(normalized["frequency_scale"], scale)
 
     def test_bad_values_fail_naming_the_field(self) -> None:
-        for bad in ("Log", "logarithmic", "", 1, None, True, ["log"]):
+        for bad in ("Log", "logarithmic", "notes", "", 1, None, True, ["log"]):
             with self.subTest(value=bad):
                 with self.assertRaises(LayerSettingsError) as caught:
                     normalize_current_bars_settings(

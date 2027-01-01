@@ -539,7 +539,7 @@ export default async function (ctx) {
     await page.unroute("**/api/v1/runtime/colors");
     await go.waitFor();
     check((await left.inputValue()) === "10", "a lost connection dropped it");
-    await page.goto(base + "/fft-library", { waitUntil: "networkidle" });
+    await page.goto(base + "/library", { waitUntil: "networkidle" });
     await page.goto(base + "/color-driver", { waitUntil: "networkidle" });
     await go.waitFor();
     check((await left.inputValue()) === "10" && (await go.innerText()) === picked, await left.inputValue());

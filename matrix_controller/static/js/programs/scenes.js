@@ -2,12 +2,14 @@
 // layer and a mood keep when they are saved, when two of them show the same, and the draft that a
 // saved one makes. No DOM here. `info` is a structure with its capabilities.
 
+import {partStops} from './color_map.js';
 import * as fft from './fft.js';
-import {reconcileColors} from './fft_colors.js';
+import {partThemes, reconcileColors} from './fft_colors.js';
 import {alike, bare} from './fft_moods.js';
 import {contentKey, reconcile, reconcileLayer} from './fft_presets.js';
 import {floorOf, ownFloor} from './fft_room.js';
-import {find, followed} from './library.js';
+import {THEME_FIELDS, THEME_LIST_FIELD} from './fft_themes.js';
+import {find, followed, linkTo} from './library.js';
 
 // ---- A layer ----------------------------------------------------------------------------------
 
@@ -90,6 +92,59 @@ export function comparer(library, info, backend) {
 }
 
 // ---- A scene ----------------------------------------------------------------------------------------
+
+// What a page or the panel has, {backend, layers, colors}, as a scene with its links worked out. `links`
+// is {mood, layer(layer)}, the saved ones that they are from; `unlocked(layer)` as in layerContent.
+export function sceneOf(library, info, {backend, layers, colors}, links, same, unlocked = () => undefined) {
+  return {
+    output_backend: backend,
+    layers: layers.map(layer => {
+      const from = links.layer(layer) ?? null;
+      const content = layerContent(layer, info, backend, {unlocked: unlocked(layer), saved: from && find(library, 'layers', from)});
+      return {name: String(layer.layer_id).trim(), visible: layer.visible, ...linkTo(library, 'layers', from, content, same)};
+    }),
+    mood: colors ? linkTo(library, 'moods', links.mood, moodContent(library, colors, info), same) : null,
+  };
+}
+
+// The Default scene, which is built in: what the FFT shows when it's launched with nothing.
+export const defaultScene = (library, {output_backend, layers, colors}, info) =>
+  sceneOf(library, info, {backend: output_backend, layers, colors}, {mood: null, layer: () => null});
+
+// ---- Where a theme is used ----------------------------------------------------------------------------
+
+function themesOfLayer({layer_type, settings}, info) {
+  const fields = fft.descriptorFor(info, layer_type)?.fields ?? [];
+  return fields.filter(({name}) => [...THEME_FIELDS, THEME_LIST_FIELD].includes(name)).filter(field => fft.isShown(field, settings, fields))
+    .flatMap(({name}) => settings[name] ?? []);
+}
+const themesOfMood = ({colors}) => (colors.source === 'map' ? []
+  : [colors.theme, ...(colors.rotation_enabled ? colors.rotation_themes : [])]);
+
+// The saved layers, moods, and scenes that show a theme: a scene only for what is its own.
+export function themeUses(library, theme, info) {
+  const inLayer = one => themesOfLayer(one, info).includes(theme);
+  const inMood = one => themesOfMood(one).includes(theme);
+  return {
+    layers: library.layers.filter(inLayer),
+    moods: library.moods.filter(inMood),
+    scenes: library.scenes.filter(({layers, mood}) => layers.some(({own}) => own && inLayer(own)) || Boolean(mood?.own && inMood(mood.own))),
+  };
+}
+
+// The theme that stands for a layer: its own, its first faction's, or none.
+export function themeOf({layer_type, settings}, info) {
+  const fields = fft.descriptorFor(info, layer_type)?.fields ?? [];
+  return THEME_FIELDS.filter(name => fields.some(field => field.name === name && fft.isShown(field, settings, fields)))
+    .map(name => settings[name]).filter(Boolean);
+}
+
+// The stops of any theme with these colors: Color 1 to 4 come from the wheel or Color 1's theme.
+// `stopsOf(theme)` are the others'.
+export function stopsWith(colors, info, stopsOf) {
+  const parts = colors ? partStops(colors, stopsOf(colors.theme)) : [];
+  return theme => parts[partThemes(info).indexOf(theme)] ?? stopsOf(theme);
+}
 
 // The draft of a saved scene: reconcile's {backend, layers, replaced, changes, colors}, with the saved
 // layer that each of `layers` is from in `from`.

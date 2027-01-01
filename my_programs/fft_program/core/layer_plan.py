@@ -707,7 +707,6 @@ CURRENT_BARS_SETTING_GROUPS = (
     {"id": "particles", "label": "Particles"},
 )
 _WHEN_PEAKS = {"field": "peak_enabled", "values": [True]}
-_WHEN_FREQUENCIES = {"field": "frequency_scale", "values": ["log", "linear"]}
 _WHEN_AUTO_LEVEL = {"field": "auto_level", "values": [True]}
 _WHEN_AVERAGE = {"field": "average_window", "except": [AVERAGE_OFF]}
 _DYNAMIC_THEMES = ["dynamic", "dynamic_lateral_gradient"]
@@ -810,25 +809,23 @@ def current_bars_settings_descriptor() -> dict[str, object]:
             {"name": "max_freq", "label": "Max Hz", "group": "range",
              "type": "number", "min": 1.0, "max": 24000.0, "default": 6300.0,
              "help": "Highest frequency in Hz shown by the rightmost bar. It must be above Min Hz and at most half the sample rate."},
-            {"name": "frequency_scale", "label": "Bars show", "group": "range",
+            {"name": "frequency_scale", "label": "Spacing", "group": "range",
              "type": "choice", "choices": list(FREQUENCY_SCALES),
              "default": FREQUENCY_SCALE_DEFAULT,
              "choice_labels": {
-                 "log": "Frequencies (log)", "linear": "Frequencies (linear)", "notes": "Notes (C to B)",
+                 "log": "Logarithmic", "linear": "Linear",
              },
              "choice_help": {
                  "log": "each bar covers the same musical interval, so bass bars are narrow and treble bars wide.",
                  "linear": "each bar covers the same number of Hz.",
-                 "notes": "12 bars, C to B, each adding up its note in every octave of the range. A note's overtones light other notes a little.",
              },
-             "help": "How the bars divide the range. Weighting and floor points are placed along the log or linear scale; Notes uses neither."},
+             "help": "How the bars divide the range. Weighting and floor points are placed along the same scale."},
             {**NOISE_FLOOR_FROM_FIELD, "group": "range"},
             {"name": "noise_floor_dbfs", "label": "Base floor (dBFS)", "group": "range",
              "type": "number", "min": NOISE_FLOOR_DBFS_MIN, "max": NOISE_FLOOR_DBFS_MAX,
              "default": NOISE_FLOOR_DBFS_DEFAULT,
              "help": "Level subtracted from every bar before weighting, in dB below full scale. Raise it (toward -20) if bars move with no audio; lower it (toward -120) to show quieter sound. The floor points shape it per bar; Calibrate noise floor sets both from the room."},
             {"name": "floor_points", "label": "Floor points", "group": "range",
-             "shown_when": dict(_WHEN_FREQUENCIES),
              "type": "points",
              "min_items": MIN_FLOOR_POINTS, "max_items": MAX_FLOOR_POINTS,
              "item_fields": [
@@ -845,11 +842,9 @@ def current_bars_settings_descriptor() -> dict[str, object]:
              ],
              "help": "Noise floor curve: each bar's floor is the base floor plus the offset at its position, linear between points and flat beyond the first and last, kept between -120 and -20 dBFS. One point at 0 dB is a flat floor. Points are sorted by position, and two points can't share one."},
             {"name": "aggregation", "label": "Bar aggregation", "group": "range",
-             "shown_when": dict(_WHEN_FREQUENCIES),
              "type": "choice", "choices": list(AGGREGATIONS), "default": AGGREGATION_DEFAULT,
              "help": "How the FFT bins in one bar combine: mean (their average), band_energy (their total energy, so wide treble bars read higher), or max (the loudest bin). Each reads a full-scale tone as 0 dBFS in a bar that holds the tone."},
             {"name": "weight_points", "label": "Weighting points", "group": "range",
-             "shown_when": dict(_WHEN_FREQUENCIES),
              "type": "points",
              "min_items": MIN_WEIGHT_POINTS, "max_items": MAX_WEIGHT_POINTS,
              "item_fields": [
@@ -1102,6 +1097,7 @@ class LayerType:
     """
 
     layer_type: str
+    label: str  # what the pages call it
     analyzer_types: frozenset[str]
     output_backends: frozenset[str]
     descriptor: Callable[[], dict[str, object]]
@@ -1116,6 +1112,7 @@ class LayerType:
 
         return LayerCapability(
             layer_type=self.layer_type,
+            label=self.label,
             analyzer_types=self.analyzer_types,
             output_backends=self.output_backends,
             settings_validator=validate,
@@ -1284,6 +1281,72 @@ def _presentation_objects(
     return settings, visualizer
 
 
+def bars_presentation(
+    context: LayerBuildContext,
+    definition: CompiledLayerDefinition,
+    normalized: Mapping[str, object],
+    particle_pool: ParticlePool,
+) -> _CurrentBarsPresentation:
+    """One layer's bars, from a bars layer's complete settings. Notes make them too."""
+
+    feeds = context.theme_feeds
+    layer_settings, layer_visualizer = _presentation_objects(
+        normalized, context.settings, context.width, context.height, context.shared_colors
+    )
+    particles = particle_field(normalized, context.width, context.height)
+    # A hidden layer isn't prepared, so the pool would wait for it forever.
+    if particles is not None and definition.visible and normalized["particle_interact"]:
+        particle_pool.add(particles)
+    shown_themes = set(rotation_names(normalized))
+    rotates = len(shown_themes) > 1
+    particle_theme = None
+    if particles is not None and normalized["particle_color"] == "theme":
+        name = str(normalized["particle_theme"])
+        shown_themes.add(name)
+        particle_theme = feeds.theme(name, float(normalized["brightness"]))  # type: ignore[arg-type]
+    try:
+        feed = feeds.feed(
+            definition,
+            (layer_visualizer.theme, particle_theme),
+            shown_themes,
+            str(normalized["rotation_change"]) if rotates else None,
+        )
+    except ValueError as exc:
+        raise LayerPlanCompilationError(str(exc), layer_id=definition.layer_id) from exc
+    return _CurrentBarsPresentation(
+        ScalingProcessor(
+            scaling_settings=layer_settings.scaling,
+            smoothing_settings=layer_settings.smoothing,
+            peak_settings=layer_settings.peak,
+            num_bins=context.width,
+        ),
+        layer_visualizer,
+        layer_settings,
+        context.clock,
+        particles,
+        str(normalized["particle_color"]),
+        particle_theme,
+        feed,
+    )
+
+
+def _bars_components(
+    presentation: _CurrentBarsPresentation, draw: Callable[[Any], None]
+) -> LayerRuntimeComponents:
+    return LayerRuntimeComponents(
+        presentation_state=presentation,
+        prepare=presentation.prepare,
+        draw=draw,
+        smoothed_bars=presentation.smoothed_bars,
+    )
+
+
+def direct_bars(presentation: _CurrentBarsPresentation, height: int) -> LayerRuntimeComponents:
+    """The bars drawn on the canvas itself."""
+
+    return _bars_components(presentation, _DirectBarsExecutor(presentation, height).draw)
+
+
 def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
     """The bars factory, its projection resolver, and pillow-bulk's shared image."""
 
@@ -1291,12 +1354,10 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
     settings = context.settings
     width = context.width
     height = context.height
-    clock = context.clock
     analyzer_registry = context.analyzer_registry
 
     particle_pool = ParticlePool()  # this plan's interacting particles
     shared_colors = context.shared_colors
-    feeds = context.theme_feeds
 
     shared_output = None
     if graph.output_backend == PILLOW_BULK_OUTPUT_PATH:
@@ -1334,66 +1395,16 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
             thaw_settings(definition.settings),
             output_backend,
         )
-        layer_settings, layer_visualizer = _presentation_objects(
-            normalized,
-            settings,
-            width,
-            height,
-            shared_colors,
-        )
-        particles = particle_field(normalized, width, height)
-        # A hidden layer isn't prepared, so the pool would wait for it forever.
-        if particles is not None and definition.visible and normalized["particle_interact"]:
-            particle_pool.add(particles)
-        shown_themes = set(rotation_names(normalized))
-        rotates = len(shown_themes) > 1
-        particle_theme = None
-        if particles is not None and normalized["particle_color"] == "theme":
-            name = str(normalized["particle_theme"])
-            shown_themes.add(name)
-            particle_theme = feeds.theme(name, float(normalized["brightness"]))  # type: ignore[arg-type]
-        try:
-            feed = feeds.feed(
-                definition,
-                (layer_visualizer.theme, particle_theme),
-                shown_themes,
-                str(normalized["rotation_change"]) if rotates else None,
-            )
-        except ValueError as exc:
-            raise LayerPlanCompilationError(str(exc), layer_id=definition.layer_id) from exc
-        presentation = _CurrentBarsPresentation(
-            ScalingProcessor(
-                scaling_settings=layer_settings.scaling,
-                smoothing_settings=layer_settings.smoothing,
-                peak_settings=layer_settings.peak,
-                num_bins=width,
-            ),
-            layer_visualizer,
-            layer_settings,
-            clock,
-            particles,
-            str(normalized["particle_color"]),
-            particle_theme,
-            feed,
-        )
+        presentation = bars_presentation(context, definition, normalized, particle_pool)
         if output_backend == DIRECT_OUTPUT_PATH:
-            executor = _DirectBarsExecutor(presentation, height)
-        elif output_backend == PILLOW_BULK_OUTPUT_PATH:
-            assert shared_output is not None
-            executor = _PillowBulkBarsExecutor(
-                presentation,
-                shared_output,
-            )
-        else:
+            return direct_bars(presentation, height)
+        if output_backend != PILLOW_BULK_OUTPUT_PATH:
             raise LayerPlanCompilationError(
                 f"unsupported current bars backend {output_backend!r}"
             )
-        return LayerRuntimeComponents(
-            presentation_state=presentation,
-            prepare=presentation.prepare,
-            draw=executor.draw,
-            smoothed_bars=presentation.smoothed_bars,
-        )
+        assert shared_output is not None
+        return _bars_components(
+            presentation, _PillowBulkBarsExecutor(presentation, shared_output).draw)
 
     def projection_analyzer(definition: CompiledLayerDefinition) -> Any:
         normalized = normalize_current_bars_settings(
@@ -1431,6 +1442,7 @@ def _build_current_bars(context: LayerBuildContext) -> LayerTypeRuntime:
 
 CURRENT_BARS = LayerType(
     layer_type=CURRENT_BARS_LAYER_TYPE,
+    label="Frequency Bars",
     analyzer_types=frozenset({STANDARD_ANALYZER_TYPE}),
     output_backends=frozenset({DIRECT_OUTPUT_PATH, PILLOW_BULK_OUTPUT_PATH}),
     descriptor=current_bars_settings_descriptor,

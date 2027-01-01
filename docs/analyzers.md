@@ -9,7 +9,7 @@ authoritative; the reasons are in the linked decision records, and the math is i
 | --- | --- | --- | --- | --- |
 | [Spectrum](#spectrum) | Level of each of up to 64 frequency ranges | Bars | 172 | Made sound |
 | [Drums or held sounds](#drums-or-held-sounds) | The same levels, of only that part | Bars | 172; 125–141 on the Pi with both parts | 50 songs, and 16 through the Pi's microphone |
-| [Notes](#notes) | Level of each of the 12 notes, C to B | Bars, colors, Music automata | 172 | Made sound |
+| [Notes](#notes) | Level of each of the 12 notes, C to B, or of each key from C2 to C6 | Notes layers, colors, Music Automata | 172 | Made sound |
 | [Loudness and tone](#loudness-and-tone) | How much louder and brighter than the last seconds | Colors | Up to 60 | Made sound |
 | [Big moments](#big-moments) | An event: a drop, or a louder passage | Colors, theme rotation | At most one in 8 s | Made sound |
 | [Beat and tempo](#beat-and-tempo) | Place in the beat, its length, and a confidence | Colors, Music automata | 86 | 898 recordings, clean and in a made-up room |
@@ -68,12 +68,12 @@ and song recognition gives the [playing album](decisions/0011-song-lookups-from-
 
 ### Notes
 
-*`core/notes.py`, [ADR-0013](decisions/0013-notes.md); colors: `core/note_colors.py`, [ADR-0014](decisions/0014-color-from-notes.md)*
+*`core/notes.py`, [ADR-0013](decisions/0013-notes.md); colors: `core/note_colors.py`, [ADR-0014](decisions/0014-color-from-notes.md); Notes layers: `core/notes_layer.py`, [ADR-0032](decisions/0032-notes-layer-type.md)*
 
-- **Gives:** 12 levels, C to B, all octaves together. For the colors also one hue, the strongest note's, on the circle of fifths.
-- **Delay:** it needs a long window, 8192 samples by default, so it trails the sound by more than the bars do. A color is halfway to a new note after 0.16 s.
+- **Gives:** 12 levels, C to B, all octaves together, or 49 levels, one for each key from C2 to C6. For the colors also one hue, the strongest note's, on the circle of fifths.
+- **Delay:** it needs a long window, 8192 samples for the colors and 4096 by default for layers, so it trails the sound by more than the bars do. A color is halfway to a new note after 0.16 s.
 - **Limits:** overtones light other notes, mostly the fifth, and drums light all 12 a little. The bass often decides the strongest note. It names no
-  chord or key, and doesn't know the octave.
+  chord or key. By keys, an overtone looks like a note of its own; leaving out what is hit together with a lower key it belongs to removes about nine in ten of the wrong hits.
 - **Cost:** on the Mac about 60 µs more for each step, 20 of them for the notes and the rest for the long window.
 
 ### Loudness and tone
@@ -134,6 +134,7 @@ values, use or copy them, and release them. `definition` below is the layer's an
 | A few levels of a range | `registry.resolve_projection(definition, settings, columns=16)`. `settings` are the seven range, floor, and weight settings; `_READING` in `core/color_motion.py` is an example. |
 | The same with its own window, or only the drums or held sounds | The same call with `analysis=layer_analysis(...)`, which takes a bars layer's analysis settings. **With a part the array is twice as long:** first the part's values, then the whole sound's. |
 | The 12 notes | `columns=12` and the scale `notes`, as `note_colors_for` in `core/note_colors.py` does. |
+| Every key from C2 up by itself | As many `columns` as keys, at least 12, and the scale `keys`, as `core/notes_layer.py` does for its staff. |
 | The beat | `registry.resolve(definition).beats`, which can be missing. Keep a `BeatClock` on it and call its `update` every frame: asking keeps the tracker running. `BeatSteps` (`core/beat_steps.py`) counts even steps in each beat. |
 | Loudness and tone, or big moments | Give 16 levels of 40 to 16000 Hz to a `Hearing` or `Moments` of your own. Both only do arithmetic on them. |
 | The moments a note gets suddenly louder | Give the 12 notes to a `LevelHits` of your own (`core/level_hits.py`) every frame, as `core/music_automata.py` does. |

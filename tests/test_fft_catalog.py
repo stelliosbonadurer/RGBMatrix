@@ -127,8 +127,10 @@ class CatalogTests(unittest.TestCase):
             structure["analyzers"][0]["settings"],
             {"sample_rate": 44_100, "fft_size": 8192, "block_size": 512},
         )
-        layer_type, automata, clock, album_art = capabilities["layer_types"]
+        layer_type, notes_type, automata, clock, album_art = capabilities["layer_types"]
         self.assertEqual(layer_type["layer_type"], "current-bars")
+        self.assertEqual((notes_type["layer_type"], notes_type["label"]), ("notes", "Notes"))
+        self.assertEqual([group["id"] for group in notes_type["settings"]["groups"]], ["display", "listening"])
         self.assertEqual(automata["layer_type"], "music-automata")
         self.assertEqual(automata["analyzer_types"], ["standard-fft-magnitudes"])
         self.assertEqual(automata["output_backends"], ["direct"])

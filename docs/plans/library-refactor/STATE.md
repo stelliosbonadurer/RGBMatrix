@@ -11,6 +11,12 @@ Updated 2027-01-01.
 - M4 is built and tested on the Mac, not on the Pi. The Layers page has the scene box, the Colors page the mood's line, and both the same three buttons
   (`scene_controls.js`, `color_moods.js`, `saved_item.js`, `library_client.js`, and the rules in `programs/scenes.js`). The running FFT reports `picked`, the look someone
   last chose, so that the music never marks a mood as edited.
-- For now "Load another" opens the old Library page, which can't load from the new store. That comes with M5, so M4 to M6 go to the Pi together.
+- M5 is built and tested on the Mac, not on the Pi: `/library` (`library.js`; `panel.js` puts things on the panel; `programs/scene_picture.js` draws the
+  pictures). The Undo of a delete is one write on the Pi, `POST /api/v1/library/restore`, which puts back the same IDs and links. The Theme creator names what
+  uses a theme before it's deleted. The scene box on the Layers page has no picture: it's beside the real panel.
+- The old page is still at `/fft-library`, with no link to it, until M6.
+- Asked for while M5 was built, and built and tested on the Mac, not on the Pi: the layer types are called Frequency Bars, Notes, Music Automata, Clock, and Album
+  Art (the stored IDs are the same), and Notes is a layer type of its own ([ADR-0032](../../decisions/0032-notes-layer-type.md)). A bars layer can't show notes any
+  more, and a scene that has one is refused. It goes to the Pi with M4 to M6.
 - A test of random colors (`test_fft_color_motion`) failed by chance now and then, as it compared whole degrees. It compares hundredths now.
-- Next: M5, the Library page.
+- Next: M6, the clear-out, then M4 to M6 to the Pi together.

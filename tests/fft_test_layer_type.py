@@ -133,6 +133,7 @@ def _build_test_dots(context: LayerBuildContext) -> LayerTypeRuntime:
 
 TEST_DOTS = LayerType(
     layer_type=TEST_DOTS_LAYER_TYPE,
+    label="Test dots",
     analyzer_types=frozenset({STANDARD_ANALYZER_TYPE}),
     output_backends=frozenset({DIRECT_OUTPUT_PATH}),
     descriptor=test_dots_settings_descriptor,
@@ -233,6 +234,7 @@ def _build_test_signals(context: LayerBuildContext) -> LayerTypeRuntime:
 
 TEST_SIGNALS = LayerType(
     layer_type=TEST_SIGNALS_LAYER_TYPE,
+    label="Test signals",
     analyzer_types=frozenset({MUSIC_SIGNALS_ANALYZER_TYPE}),
     output_backends=frozenset({DIRECT_OUTPUT_PATH}),
     descriptor=test_signals_settings_descriptor,

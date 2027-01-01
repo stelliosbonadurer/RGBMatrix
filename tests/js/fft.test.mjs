@@ -38,12 +38,14 @@ test('the catalog has the shape the page reads', () => {
   const facts = fft.analyzerFacts(structure, catalog.assumed_until_launch);
   assert.deepEqual([facts.sampleRate, facts.fftSize, facts.blockSize], [44100, 8192, 512]);
   assert.ok(facts.assumed.has('sample_rate'));
-  assert.deepEqual(fft.layerTypes(structure).map(item => item.layer_type), ['current-bars', 'music-automata', 'clock', 'album-art']);
+  assert.deepEqual(fft.layerTypes(structure).map(item => item.layer_type), ['current-bars', 'notes', 'music-automata', 'clock', 'album-art']);
+  assert.deepEqual(['current-bars', 'clock', 'unheard-of'].map(type => fft.typeLabel(structure, type)),
+    ['Frequency Bars', 'Clock', 'unheard-of']);
   const descriptor = fft.descriptorFor(structure, 'current-bars');
   const groups = fft.settingGroups(descriptor);
   assert.deepEqual(groups.map(group => group.label), ['Analysis', 'Range & weighting', 'Level', 'Look', 'Peaks', 'Motion', 'Dynamic theme', 'Particles']);
   assert.deepEqual(groups[0].fields.map(field => field.label), ['Listen to', 'Split strength', 'Analysis', 'Window (samples)', 'Detail against speed']);
-  assert.deepEqual(groups[1].fields.map(field => field.label), ['Min Hz', 'Max Hz', 'Bars show', 'Floor', 'Base floor (dBFS)', 'Floor points', 'Bar aggregation', 'Weighting points']);
+  assert.deepEqual(groups[1].fields.map(field => field.label), ['Min Hz', 'Max Hz', 'Spacing', 'Floor', 'Base floor (dBFS)', 'Floor points', 'Bar aggregation', 'Weighting points']);
   assert.deepEqual(groups[2].fields.map(field => field.label), ['Auto level', 'Headroom', 'Attack (s)', 'Release (s)', 'Max auto boost (dB)', 'Gain', 'Response curve']);
   assert.deepEqual(groups[3].fields.map(field => field.label).slice(-2), ['Rolling average (columns)', 'Average strength']);
   // The default layer is every descriptor default.
