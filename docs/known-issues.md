@@ -13,14 +13,14 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
 
 - One capture per process. Never open a second `InputStream` for the same device. A layer's
   own analysis reads the same capture, at the same step
-  ([ADR-0012](decisions/0012-analysis-per-layer.md)). The launch's analysis always runs,
-  even when no layer reads it.
+  ([ADR-0012](decisions/0012-analysis-per-layer.md)). The launch's analysis
+  stops while nothing reads it.
 - Music automata's hit detection was tuned at a 512-sample window. Overlapping windows
   change less from one to the next, so long windows hide short hits. On the synthetic
   track (Mac), treble hits found of 149: 127 at 512, 110 at 1024, 104 at 2048, 9 at
   4096, 0 at 8192; the `separate` analysis method found 34 and 8 at the last two. Bass stays at 57–58
-  of 58. Those runs and its tests use a 512-sample step, not the default 256. Not fixed: that layer is an exploratory step, and new analyzers should
-  choose their own window.
+  of 58. Those runs and its tests use a 512-sample step, not the default 256. Not fixed: that layer will be
+  [made anew](roadmap.md#music-automata-from-the-ground-up).
 - Four layer types: `current-bars`, `music-automata`, `clock`, and `album-art` (the
   last three `direct` only). Ranges are
   per-layer projection settings, not separate analyzers
@@ -47,13 +47,6 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
   primary default projection, which stays empty while no visible layer uses it. The live
   `published_content_fps` of the service counts every analysis that published bars. Unique FPS
   and result age follow the first visible bars layer's own range.
-- Measured on the Pi (M7, 2026-11-22): two projections miss the ~9.9 ms refresh
-  about 35% of frames, against about 8% for two layers on one projection. Swap FPS
-  was 78.5 (`direct`) and 71.4 (`pillow-bulk`), below the 90 target; the user
-  accepted it visually. A per-bar Python loop in the analysis was the main cost: at
-  `5d579bf` three projections took 7.0 ms of every 11.6 ms block on the Pi, and three
-  layers ran at 64 FPS against 84–92 for one. One call now combines all the bars
-  (191 to 6 µs for three on the Mac); the Pi hasn't been measured since.
 - With default weights (0.45→10) and the retired noise floor 0.3 (after weighting), a
   2–6.3 kHz projection rarely cleared the floor on noise-like content. Since
   fft-level-controls M3 the floor is −65 dBFS before weighting, which is higher than
@@ -134,7 +127,7 @@ adds one. Deferred fixes that have a write-up link to the [roadmap](roadmap.md).
   appears with Trust and Connect); the backend doesn't check device class or
   profiles.
 - Dropped matrix children keep supplementary gid 0
-  ([quick-items M6](plans/quick-items/SCOPE.md#m6-dropped-root-group)).
+  ([roadmap](roadmap.md#asked-for-by-the-user-not-built)).
 
 ## Web-service and network-control limits
 

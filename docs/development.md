@@ -497,10 +497,11 @@ validation, or boxing ([L-004](lessons.md#l-004-keep-bulk-data-as-arrays-validat
 and gate it on the Pi early
 ([L-008](lessons.md#l-008-passing-tests-dont-prove-performance-gate-on-hardware-early)).
 
-**Another FFT transform (window, size, cadence).** Not supported by one
-`AudioProcessor`. Start from the
-[shared-capture pending item](roadmap.md#several-fft-transforms);
-never open a second stream.
+**Something new to read from the sound.** First see whether an existing reading gives it
+([analyzers.md](analyzers.md#reading-one-from-a-layer)). Else compute it in the analysis worker, from the one
+capture and the spectra in `SharedSpectra` (`core/layer_analysis.py`), only while a visible layer asks; never open a
+second stream. Windows are a layer's setting (`WINDOW_SIZES` in `core/frequency_windows.py`); the step is common to all.
+Add it to analyzers.md.
 
 **A managed visualization.** Add `ParameterSpec`s in
 `matrix_controller/definitions.py` (and to `application_parameters()`), a

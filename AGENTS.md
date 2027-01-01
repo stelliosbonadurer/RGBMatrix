@@ -14,7 +14,7 @@ and fix the doc.
 | --- | --- | --- |
 | Control plane: HTTP service, phone pages, one supervised child | `matrix_controller/` | [ARCHITECTURE.md](ARCHITECTURE.md), [docs/internals.md](docs/internals.md) |
 | Network plane: root helper, setup AP, recovery button | `matrix_network/` | [docs/operations/network-fallback.md](docs/operations/network-fallback.md) |
-| Evolvi Music runtime (layers, projections, backends) | `my_programs/fft_program/` | [docs/internals.md](docs/internals.md#fft-runtime-module-ownership) |
+| Evolvi Music runtime (layers, projections, backends) | `my_programs/fft_program/` | [docs/internals.md](docs/internals.md#fft-runtime-module-ownership), [docs/analyzers.md](docs/analyzers.md) (what it can hear) |
 | Other managed programs | `my_programs/` (sorts, graph traversal, cellular automata, network watcher, system info) | [docs/programs.md](docs/programs.md) |
 | Pi deploy/check, FFT layer tool | `tools/pi/`, `tools/fft_layers.py` | [docs/development.md](docs/development.md#pi-cycle-scripts) |
 | Config, deploy assets, tests | `config/`, `deploy/`, `tests/` | [docs/repository-map.md](docs/repository-map.md) |
@@ -29,7 +29,8 @@ Read on demand, not up front:
 - [docs/benchmarks/](docs/benchmarks/README.md): Pi measurements, failed optimizations included.
 - [docs/operations/](docs/operations/web-service.md): web service and Pi deployment;
   Bluetooth in [`my_programs/fft_program/docs/bluetooth_audio.md`](my_programs/fft_program/docs/bluetooth_audio.md).
-- [docs/plans/](docs/plans/README.md): the active project; [docs/roadmap.md](docs/roadmap.md): deferred ideas (not approved work).
+- [docs/history.md](docs/history.md): every finished project in a few lines, decisions still in force, and ideas the user dropped;
+  [docs/roadmap.md](docs/roadmap.md): what is left (not approved work); [docs/plans/](docs/plans/README.md): the active projects.
 - [docs/guides/](docs/guides/fft-math.md): FFT math explainer, connection guide, cheatsheet.
 
 ## Begin every task

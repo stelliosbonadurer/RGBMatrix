@@ -1,7 +1,7 @@
 # 0017: The music shifts the color map, read from one small bar view
 
 Status: Accepted 2026-12-31, runs on the Pi since `68d43cf`
-Source: user request; part A of [the music moves the colors](../plans/colors-and-themes/music-moves-colors.md)
+Source: user request; part A of [the music moves the colors](../history.md#evolvi-music-sound-and-colors-2026-12-27-to-12-31)
 
 ## Context
 

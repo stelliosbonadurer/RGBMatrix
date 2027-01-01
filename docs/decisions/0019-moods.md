@@ -1,7 +1,7 @@
 # 0019: Moods save the colors and their movement without the layers
 
-Status: Accepted 2026-12-31, tested on the Mac only
-Source: user request; "Saved looks" in the [colors plan](../plans/colors-and-themes/proposal.md)
+Status: Accepted 2026-12-31; on the Pi since then, but tested and measured on the Mac only
+Source: user request; "Saved looks" in the [colors plan](../history.md#evolvi-music-sound-and-colors-2026-12-27-to-12-31)
 
 ## Context
 

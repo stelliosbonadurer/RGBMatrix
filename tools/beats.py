@@ -3,7 +3,7 @@
 
 Both need folders with recordings and, for each one, a text file of the same name ending in
 ``.beats``, whose lines start with the seconds of a beat. Neither sound nor marks are in this
-repository; docs/plans/colors-and-themes/music-moves-colors.md says which were used. It runs on a
+repository; docs/benchmarks/2026-12-31-beat.md says which were used. It runs on a
 computer with ``ffmpeg``, not on the Pi, and feeds the program's own ``AudioProcessor``.
 
     .venv/bin/python tools/beats.py learn FOLDER   # writes core/beat_table.py

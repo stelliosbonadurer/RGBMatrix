@@ -295,12 +295,14 @@ reads raw pre-floor levels (D-002), needs an exact running-layer mapping, and wa
 when the background was unstable. Layers that share a projection share one meter, so
 Calibrate all reads one layer per group (D-009). Because several new floor
 projections can make the next `structure.set` slow, that action alone gets the 5 s
-transport timeout and 4 s transaction deadline (D-010). The thresholds are estimates,
-not yet checked against the Pi's microphone.
+transport timeout and 4 s transaction deadline (D-010). The thresholds are estimates. With the Pi's
+microphone in one quiet room, 2 % of the peak readings were over the calibrated curve
+([measurement](benchmarks/pi-check-results.md#drums-and-held-sounds)).
 
 ## Layers, projections, and structure changes
 
 A layer is a `LayerDefinition(layer_id, layer_type, analyzer_id, visible, settings)`.
+What a layer can read from the sound is listed in [analyzers.md](analyzers.md).
 Four layer types are registered (`core/layer_types.py`): `current-bars`, described
 here; `music-automata` (three Brian's Brain colonies reading the `music-signals`
 analyzer's vector, `direct` only); `clock` (the time of day, `direct` only; it

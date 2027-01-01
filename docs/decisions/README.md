@@ -11,7 +11,7 @@ what replaced it.
 | [0003](0003-one-capture-one-transform.md) | One audio capture and one FFT per process; ranges are per-layer projections | Accepted 2026-11-22; amended by 0012 |
 | [0004](0004-direct-backend-default.md) | `direct` is the default backend; `pillow-bulk` is explicit and deprecated | Accepted 2026-11-19; amended 2026-12-16 |
 | [0005](0005-whole-structure-updates.md) | FFT changes are whole `structure.set` documents applied between frames | Accepted 2026-11-23 |
-| [0006](0006-lan-control-access.md) | Visualization control is open on the trusted LAN until a security update | Accepted 2026-11-23; revisit in quick-items M5 |
+| [0006](0006-lan-control-access.md) | Visualization control is open on the trusted LAN until a security update | Accepted 2026-11-23; revised 2026-12-27 |
 | [0007](0007-pi-deploys-by-commit.md) | The Pi runs exact commits deployed from the Mac; checks gate from the Mac's tools | Accepted 2026-11-20 |
 | [0008](0008-docs-in-source-repo.md) | Agent docs, plans, and workflows live in this repository; `devgit` is retired | Accepted 2026-12-22 (supersedes the 2026-11-20 companion-repo split) |
 | [0009](0009-private-program-files.md) | Personal data reaches a program only through a private program file, never argv or the status | Accepted 2026-12-27 |
@@ -20,7 +20,7 @@ what replaced it.
 | [0012](0012-analysis-per-layer.md) | A bars layer can choose its own analysis, on the one capture; at most five FFTs per tick | Accepted 2026-12-30 (amends 0003) |
 | [0013](0013-notes.md) | The 12 notes are one shared reading of a spectrum; a bars layer shows them as a projection | Accepted 2026-12-30 |
 | [0014](0014-color-from-notes.md) | Themes can follow the notes, with hues round the circle of fifths | Accepted 2026-12-30 |
-| [0015](0015-shared-colors.md) | Layers can share one set of colors by taking a part: main, support, or accent | Accepted 2026-12-30 |
+| [0015](0015-shared-colors.md) | Layers can share one set of colors by taking a part: Mood 1 to Mood 4 | Accepted 2026-12-30 |
 | [0016](0016-color-map-steering.md) | Colors can come from a color map with schemes, steered with a small message | Accepted 2026-12-30 (an exception to 0005) |
 | [0017](0017-music-moves-the-colors.md) | The music shifts the color map, read from one small bar view | Accepted 2026-12-31 |
 | [0018](0018-big-moments-and-staying.md) | Big moments move the colors, and each effect comes back or stays | Accepted 2026-12-31 (extends 0017) |
@@ -39,9 +39,8 @@ what replaced it.
 - Number sequentially; never renumber. To reverse a decision, add a new record and
   set the old one's status to `Superseded by NNNN`.
 - Citations like "web-control-refactor D-015" name a numbered decision in a project's
-  records. Projects finished before 2026-12-22 live in the history of the retired
-  `RGBMatrix_Agents` repository (private); the ADRs here summarize the ones still in
-  force.
+  records, which are only in git history. [history.md](../history.md) says where, and lists the
+  ones still in force that have no ADR.
 
 Template:
 

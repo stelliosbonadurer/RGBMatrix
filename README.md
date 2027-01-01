@@ -113,6 +113,9 @@ difference from songs with separate tracks then says how much of each part of th
 Give such a layer a window of 2048 samples of its own: it splits best
 ([how to set it up](docs/guides/fft-math.md#a-drums-layer-and-a-held-sounds-layer)).
 
+Beside the spectrum, it follows the 12 notes, loudness and tone, big moments such as a drop, and the beat and tempo.
+[What Evolvi Music can hear](docs/analyzers.md) lists them all, with their limits.
+
 Each layer divides its own `min_freq`-to-`max_freq` range into one bar per panel
 column. `log` spacing gives equal frequency ratios (similar musical intervals), while
 `linear` spacing gives equal Hz widths. A bar combines its FFT bins with `mean`,
@@ -147,6 +150,7 @@ The FFT controls fall into these groups:
 | Group | Main parameters |
 | --- | --- |
 | Launch | `audio_source`, `analysis_window`, `analysis_method`, `analysis_step`, `window_cycles` |
+| Analysis of a layer | `analysis_method`, `analysis_window`, `window_cycles`, `sound_part`, `sound_part_strength` |
 | Range and projection | `min_freq`, `max_freq`, `frequency_scale`, `aggregation`, `noise_floor_dbfs`, `floor_points`, `weight_points` |
 | Level | `gain`, `response_curve`, `auto_level`, headroom, attack, release, maximum boost |
 | Look | theme, layer brightness, gradient, overflow, bars/full mode, rolling average across the columns |
@@ -161,9 +165,12 @@ path.
 | Program | ID | What it shows |
 | --- | --- | --- |
 | Connection info | `system_info` | Wi-Fi name, controller address, and pairing code. Shown at boot. |
-| Evolvi Music | `fft` | Layered spectrum bars from the mic or a Bluetooth phone |
+| Evolvi Music | `fft` | Layered spectrum bars, colors that follow the music, album art, and a clock, from the mic or a Bluetooth phone |
 | Sorting algorithms | `sorts` | Animated sorts, one at a time or in a random loop |
 | Graph traversal | `graph_traversal` | BFS, DFS, Dijkstra, components, and Prim/Kruskal on a seeded planar graph |
+| Cellular automata | `cellular_automata` | Life-like rules, Brian's Brain, Wireworld, Langton's Ant, and more, with a board editor on the phone |
+| Network Watcher | `network_watcher` | How many devices are on the network, and a card when one joins |
+| Flight Tracker | `flight_tracker` | The flights near home, one at a time |
 
 ## Setting up a Pi
 
@@ -284,7 +291,7 @@ FFT.
 | `config/` | Launch defaults and matrix settings |
 | `deploy/` | systemd units, the Bluetooth audio bridge, onboard-audio settings |
 | `ARCHITECTURE.md` | System architecture, FFT math, and the complete FFT parameter reference |
-| `docs/` | Development, operations, decisions, benchmarks, plans ([AGENTS.md](AGENTS.md) is the map) |
+| `docs/` | Development, operations, decisions, benchmarks, and [what has been done](docs/history.md) ([AGENTS.md](AGENTS.md) is the map) |
 | `tools/` | Pi deploy/check cycle and the FFT layer tool |
 | `tests/` | Hardware-free Python and page JavaScript tests |
 | `rpi-rgb-led-matrix/` | A local checkout of the matrix library, ignored by git |

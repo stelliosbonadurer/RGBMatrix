@@ -7,7 +7,7 @@ source is authoritative for anything finer.
 
 | Path | Role | Notes |
 | --- | --- | --- |
-| `python3 -m matrix_controller.web_service` | Managed HTTP API and phone UI | Creates/reuses the boot code, launches connection info, controls the six-entry allowlist, and proxies FFT live control. |
+| `python3 -m matrix_controller.web_service` | Managed HTTP API and phone UI | Creates/reuses the boot code, launches connection info, controls the seven-entry allowlist, and proxies FFT live control. |
 | `python3 -m matrix_controller.boot_code` | Pairing code reader | Prints the six-digit code shown on the matrix for the current boot. |
 | `python3 -m matrix_network.service` | Privileged network helper | NetworkManager known-network/fallback-AP policy behind a local Unix socket. Run by systemd as root. |
 | `python3 -m matrix_network.recovery_input` | Physical recovery watcher | `gpiomon` plus a five-second GPIO 19 hold requests the setup AP. Run by systemd as root. |
@@ -42,7 +42,7 @@ selection order: `--python`, `RGBMATRIX_PYTHON`, one of two historical
 
 ## FFT package
 
-Runtime flow and ownership: [internals.md](internals.md#fft-runtime-module-ownership).
+Runtime flow and ownership: [internals.md](internals.md#fft-runtime-module-ownership). What it can hear: [analyzers.md](analyzers.md).
 
 ```text
 my_programs/fft_program/
@@ -94,7 +94,7 @@ my_programs/fft_program/
 │   ├── color_stops.py      data-driven color-stop theme type (lookup table per instance)
 │   ├── palettes.py         color-stop built-ins: six vice_* and five Default themes
 │   ├── rotation.py         theme rotation, a layer's or the shared one: when it changes, and the fade
-│   ├── parts.py            the shared colors' support and accents, worked out from one theme
+│   ├── parts.py            Moods 1 to 4 of the shared colors, worked out from one theme
 │   ├── harmony.py          the schemes: where the parts' hues and the bars' top color lie
 │   ├── color_map.py        the color map: its look, how it moves, and the theme it gives
 │   ├── oklab.py            OKLab colors without NumPy
@@ -118,7 +118,7 @@ matrix_controller/
 ├── controller_config.py  strict versioned launch-default loader
 ├── schema.py             immutable parameter/visualization contracts and validation
 ├── definitions.py        matrix, FFT, sorts, graph traversal, cellular automata, network watcher parameters
-├── registry.py           explicit six-entry product allowlist
+├── registry.py           explicit seven-entry product allowlist
 ├── supervisor.py         one-child state machine, process-group teardown, runtime proxy
 ├── runtime_transport.py  per-run Unix-socket protocol, client, FrameBoundaryRuntimeBridge
 ├── frame_rate.py        live sampler, private period writer, bounded public history reader

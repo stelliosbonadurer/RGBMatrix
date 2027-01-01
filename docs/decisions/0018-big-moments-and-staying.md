@@ -1,7 +1,7 @@
 # 0018: Big moments move the colors, and each effect comes back or stays
 
 Status: Accepted 2026-12-31. On the Pi since `be7e9ae`, where the user found it good
-Source: user request; part B of [the music moves the colors](../plans/colors-and-themes/music-moves-colors.md)
+Source: user request; part B of [the music moves the colors](../history.md#evolvi-music-sound-and-colors-2026-12-27-to-12-31)
 
 ## Context
 

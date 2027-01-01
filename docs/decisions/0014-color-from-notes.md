@@ -1,7 +1,7 @@
 # 0014: Themes can follow the notes, with hues round the circle of fifths
 
 Status: Accepted 2026-12-30
-Source: user request; step 1 of the [colors and themes plan](../plans/colors-and-themes/proposal.md)
+Source: user request; step 1 of the [colors and themes plan](../history.md#evolvi-music-sound-and-colors-2026-12-27-to-12-31)
 
 ## Context
 

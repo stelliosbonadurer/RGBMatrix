@@ -109,6 +109,9 @@ noise floors, weighting curves, level behavior, and themes. Layers with the same
 and projection settings share the same projected result; every layer still owns its own
 auto-level envelope, smoothing, peaks, and renderer state.
 
+Everything that is read from the sound, with its limits and how a layer gets it, is listed in
+[docs/analyzers.md](docs/analyzers.md).
+
 | Responsibility | Source |
 | --- | --- |
 | Startup and render loop | [`main.py`](my_programs/fft_program/main.py) |

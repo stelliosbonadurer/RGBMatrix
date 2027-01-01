@@ -1,4 +1,4 @@
-# Pi check results, 2026-11-21 to 2026-12-30
+# Pi check results, 2026-11-21 to 2026-12-31
 
 Numbers from routine Pi checks and small measurements after the modular runtime was
 built. Most are **report-only**: they came from a check meant to prove a commit runs,

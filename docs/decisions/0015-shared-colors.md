@@ -1,7 +1,7 @@
 # 0015: Layers can share one set of colors, by taking a part of it
 
 Status: Accepted 2026-12-30
-Source: user request; step 3 of the [colors and themes plan](../plans/colors-and-themes/proposal.md)
+Source: user request; step 3 of the [colors and themes plan](../history.md#evolvi-music-sound-and-colors-2026-12-27-to-12-31)
 
 ## Context
 

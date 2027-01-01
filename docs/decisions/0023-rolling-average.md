@@ -1,6 +1,6 @@
 # 0023: A rolling average across the columns in place of the spread
 
-Status: Accepted 2026-12-31, tested on the Mac only
+Status: Accepted 2026-12-31; on the Pi since then, but tested and measured on the Mac only
 Source: user request
 
 ## Context

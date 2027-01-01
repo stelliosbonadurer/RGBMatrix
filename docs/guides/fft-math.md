@@ -22,13 +22,16 @@ audio window.
 ## Implementation status
 
 Written while the frequency-projection project was being designed (2026-11) and
-updated on 2026-12-22. The runtime is authoritative; for exact current contracts and
-defaults see the generated tables in [ARCHITECTURE.md](../../ARCHITECTURE.md).
+updated on 2026-12-31. The runtime is authoritative; for exact current contracts and
+defaults see the generated tables in [ARCHITECTURE.md](../../ARCHITECTURE.md). This guide covers the path from sound to
+bars. Everything else that is read from the sound, such as the beat, is in [analyzers.md](../analyzers.md).
 
 | Capability | Status |
 | --- | --- |
 | Logarithmic frequency bars | Implemented; the default |
 | Linear frequency bars | Implemented: per-layer `frequency_scale` |
+| The 12 notes in place of frequencies | Implemented: `frequency_scale` `notes` (ADR-0013) |
+| Overlapping windows, and a window per frequency | Implemented: `analysis_method`, for all layers or one (ADR-0012) |
 | Automatic choice between log and linear | Deliberately not implemented |
 | Rolling average across the columns (`average_window`, `average_strength`) | Implemented: before auto level (ADR-0023) |
 | Column spread (max of the neighbors) | Removed 2026-12-31; the rolling average took its place |

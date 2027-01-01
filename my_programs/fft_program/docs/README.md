@@ -63,6 +63,7 @@ to quit a direct run.
 - [Themes Guide](themes.md) - Available themes and how to create custom ones
 - [Visualizers Guide](visualizers.md) - Display modes and creating new ones
 - [Architecture](../../../ARCHITECTURE.md) and [runtime internals](../../../docs/internals.md) - Code structure for developers
+- [What it can hear](../../../docs/analyzers.md) - Every analysis, its limits, and how a layer reads it
 - [FFT math guide](../../../docs/guides/fft-math.md) - Sampling, windows, projections, and every layer control explained
 - [Benchmarks](../../../docs/benchmarks/README.md) - Performance measurements and lessons
 - [Troubleshooting](troubleshooting.md) - Common issues and solutions
@@ -70,14 +71,17 @@ to quit a direct run.
 
 ## Features
 
-- **Real-time FFT** - Audio spectrum analysis with configurable frequency ranges
-- **18 Color Themes** - ocean (default), warm, forest, autumn, rainbow, two dynamic themes, six `vice_*` Miami themes, and five Default color-stop themes (blossom, amethyst, aurora, vu_meter, moonlight), plus custom `my_*` themes ([themes.md](themes.md))
+- **Real-time FFT** - Frequency ranges, windows, and noise floors set per layer
+- **More than the spectrum** - Drums apart from held sounds, the 12 notes, loudness and tone, big moments, and the beat ([what it can hear](../../../docs/analyzers.md))
+- **Four kinds of layers** - Bars, Music automata, a clock, and album art, up to 16 at a time ([visualizers.md](visualizers.md))
+- **Shared colors** - Mood Colors that match across layers, are steered from the phone, and can move with the music
+- **18 Color Themes** - ocean (default), warm, forest, autumn, rainbow, two dynamic themes, six `vice_*` Miami themes, and five Default color-stop themes (blossom, amethyst, aurora, vu_meter, moonlight), plus four from the playing album's cover, three that follow the notes, and custom `my_*` themes ([themes.md](themes.md))
 - **Overflow Mode** - Bars stack with different colors when audio is loud
 - **Gradient Toggle** - Per-pixel gradients or uniform bar colors
 - **Peak Indicators** - Floating dots that show recent peak levels
 - **Shadow Mode** - Trailing fade effect on bars
 - **Adaptive Scaling** - Automatic gain control for consistent visuals
-- **Bounded Analysis Worker** - Publishes only the newest complete 64-bin result
+- **Bounded Analysis Worker** - Publishes only the newest complete result
 
 ## Requirements
 
@@ -95,7 +99,7 @@ fft_program/
 ├── main.py              # Entry point, launch structure, and render loop
 ├── config/              # Settings and weight-point helpers
 │   └── settings.py      # Typed application settings
-├── core/                # Audio processing, scaling, matrix control
+├── core/                # Audio, the analyses, layers, scaling, matrix control
 │   ├── audio.py         # Capture and bounded FFT-analysis worker
 │   ├── analysis_plan.py # Compiled FFT/projection configuration
 │   └── scaling.py       # Per-layer auto level, gain, smoothing, peaks (seconds)

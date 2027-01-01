@@ -1,7 +1,7 @@
 # 0024: A bars layer can listen to only the drums or only the held sounds
 
 Status: Accepted 2026-12-31; on the Pi since then, and kept by the user
-Source: user request; harmonic/percussive separation of [the analyzer proposal](../plans/audio-analysis-expansion/proposal.md)
+Source: user request; harmonic/percussive separation of the analyzer proposal (2026-12-27, in git history)
 
 ## Context
 

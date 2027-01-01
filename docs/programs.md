@@ -59,6 +59,8 @@ controls for this contract; they don't maintain a second parameter list.
 
 ## FFT details
 
+What it can read from the sound is listed in [analyzers.md](analyzers.md).
+
 Managed application parameters:
 
 - `audio_source`: `usb-mic` (default) or `bluetooth`. Device names, ALSA selectors,
@@ -100,7 +102,7 @@ the intended security boundary.
 
 The FFT child has no per-control live controls (web-control-refactor D-001). Its
 snapshot publishes the layer structure and a settings descriptor. Every change
-(1–8 ordered `current-bars` layers with their own ranges and presentation, plus the
+(up to 16 ordered layers of the four types with their own settings, the shared colors, and the
 backend) is one whole `structure.set` document, and a launch may carry the same
 document as `structure`. The FFT page (`/programs/fft`, M5) and
 `tools/fft_layers.py` build it; while FFT is stopped the page reads the descriptor
@@ -319,7 +321,7 @@ changing them.
 ## Network Watcher details
 
 The controller watches the network all the time, whatever is on the panel
-([always-on-network-watcher](plans/always-on-network-watcher/SCOPE.md)); this program and
+(always-on-network-watcher, [history](history.md#programs-and-control-2026-12-02-to-12-29)); this program and
 Cellular Automata only display what it finds. Other decision numbers are the older
 network-watcher project's (`RGBMatrix_Agents` history).
 Controller config (`network_watcher` in `config/matrix-controller.json`): `enabled`,

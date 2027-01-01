@@ -1,10 +1,12 @@
 # Visualizers Guide
 
-The visualizer renders the standard 64-bin FFT result directly to the LED matrix.
+Evolvi Music draws up to 16 layers on top of each other, each of one of four types: bars (`current-bars`),
+[Music automata](#music-automata-layer), a [clock](#clock-layer), and [album art](#album-art-layer). What they can react to is
+listed in [What Evolvi Music can hear](../../../docs/analyzers.md).
 
 ## Display Modes
 
-The unified `bars` visualizer supports these modes. Each is a per-layer setting in the
+A bars layer has these modes. Each is a per-layer setting in the
 layer structure (set with `structure.set`); there are no keyboard toggles.
 
 | Layer setting | Mode | Description |
@@ -57,6 +59,15 @@ off toward shorter bars. A hard throw carries them out over the top; they fall b
   particles. Either way, only their own layer's bars move them.
 
 They work with `direct` output only.
+
+## Music automata layer
+
+Add a layer of type `music-automata` for three colonies of cells, for the bass, the mid, and the treble, each in its own color. A louder
+band makes its colony faster, and a hit spawns clusters of cells that spread and die out. In silence the board clears. Each colony has
+settings for its color, its speed when quiet and loud, and the life and number of the cells that a weak and a strong hit spawn.
+
+Keep the Analyzer's window at 512 or 1024 for it: with long windows it misses most of the treble hits. It works with `direct` output only, and
+a new version made from the ground up is planned.
 
 ## Clock layer
 

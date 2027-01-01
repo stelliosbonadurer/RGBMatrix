@@ -1,7 +1,7 @@
 # 0020: Big moments can go to new colors, by chance or to a mood
 
-Status: Accepted 2026-12-31, tested on the Mac only
-Source: user request; part B of [music moves the colors](../plans/colors-and-themes/music-moves-colors.md)
+Status: Accepted 2026-12-31; on the Pi since then, but tested and measured on the Mac only
+Source: user request; part B of [music moves the colors](../history.md#evolvi-music-sound-and-colors-2026-12-27-to-12-31)
 
 ## Context
 

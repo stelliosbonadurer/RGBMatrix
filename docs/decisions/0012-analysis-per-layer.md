@@ -18,7 +18,7 @@ recent ones, so a second window needs no second capture.
   `structure.set`.
 - One capture stays the rule. The source, capture block, and analysis step stay launch
   parameters, common to every analysis.
-- The launch's analysis is unchanged and always runs; its results are published first.
+- The launch's analysis is unchanged; its results are published first.
   A layer's choice that equals it uses it, and equal choices share one.
 - Analyses of the same sound share FFTs by window size (`SharedSpectra` in
   `core/layer_analysis.py`). There are five sizes, so an analysis tick never runs more
@@ -33,7 +33,7 @@ recent ones, so a second window needs no second capture.
   layer has its own analysis.
 - A layer's first own result comes with the next block, from the sound already kept, so
   a new choice never holds up the panel.
-- The launch's analysis runs even when no layer reads it.
+- The launch's analysis ran even when no layer read it. Since `347ff1b` (2026-12-31) it stops then.
 - Background noise reads differently between windows, so a layer's noise floor may need
   adjusting with its window.
 

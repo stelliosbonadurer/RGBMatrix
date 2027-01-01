@@ -1,8 +1,7 @@
 # Roadmap and deferred work
 
-Issues and ideas that are outside the active project. **Nothing here is approved
-work, and this is not a queue.** The active project is
-[quick-items](plans/quick-items/SCOPE.md); its milestones are the approved work.
+Everything that is left, in one place. What is done is in [history.md](history.md). **Nothing here is approved
+work, and this is not a queue.** The user's next project is the [new Music automata](#music-automata-from-the-ground-up).
 
 ## Lifecycle
 
@@ -11,9 +10,9 @@ work, and this is not a queue.** The active project is
   below when it needs evidence or a design discussion. Link it from the session
   `handoff.md` and the project's `SCOPE.md` deferred list.
 - **Promote** (user approval): start a project in [`plans/`](plans/README.md), or add
-  it to the active project through its scope change log, then delete the entry here.
-- **Resolve or drop:** delete the entry. A dropped item gets a one-line reason in the
-  closing session's `handoff.md` so it isn't proposed again; git history keeps the text.
+  it to an active project through its scope change log, then delete the entry here.
+- **Resolve or drop:** delete the entry. A dropped item gets a line in
+  [Considered and dropped](history.md#considered-and-dropped), so it isn't proposed again.
 
 Quick-item format, newest first:
 `### YYYY-MM-DD · <scope> · <high|medium|low> · <title>`, then what was seen
@@ -24,12 +23,8 @@ Quick-item format, newest first:
 Kept by the user (2026-12-02). Profile a multi-layer setup on the Pi first to see
 which item dominates.
 
-- **`music-automata` drawing cost** (medium). Bars alone 117.6 swap FPS, automata
-  alone 93.9, both 64.8 with the bars' result-age p95 at 27.6 ms (gate 23.2 ms). The
-  layer draws one Python `SetPixel` per lit pixel (`core/music_automata.py`).
-  Candidates: one bulk write of the lit pixels, or a reusable image. Profile first.
 - **`pillow-bulk` accepts only `ocean`.** Worth extending only if bulk output still
-  matters after the items above and the deprecation below.
+  matters after the deprecation below. How Music automata draws is [its own item](#music-automata-from-the-ground-up).
 
 Cheaper bar mappings and frame pacing were done on 2026-12-30
 ([measurements](benchmarks/2026-12-30-multi-layer-frame-rate.md)). Evidence for the rest:
@@ -45,18 +40,56 @@ and saved scenes can name it. Next: decide between hiding the choice and removin
 and what saved records and Pi checks that name it should do. Removal leaves the
 output lock (web-control-refactor D-061) and quick-items D-008 with nothing to do.
 
-## Several FFT transforms
+## Music automata from the ground up
 
-Built 2026-12-30: a bars layer can choose its own window or method
-([ADR-0012](decisions/0012-analysis-per-layer.md)). Left: a step per layer, and stopping the
-launch's analysis when no layer reads it.
+The user's next project (2026-12-31), not designed yet: a new music automata, not a repair of the present one, which was an
+exploratory step and may serve as inspiration. It can build on [what Evolvi Music hears](analyzers.md).
+
+What is known of the present layer (`core/music_automata.py`):
+
+- Three Brian's Brain colonies, for bass, mid, and treble. A band's level sets the colony's speed and a trickle of new cells, and a hit
+  spawns a burst. Cells die out a while after the sound stops.
+- Its hits are its own, tuned on made sound with a 512 window; long windows lose the treble ones
+  ([known issues](known-issues.md#fft-runtime-limits-by-design)). A bass note counts like a kick. It knows nothing of the
+  beat, the notes, big moments, or the drums apart from the rest, which all came later.
+- **Drawing is slow:** one Python `SetPixel` for each lit pixel. Bars alone 117.6 swap FPS, automata alone 93.9, both 64.8
+  ([measurement](benchmarks/pi-check-results.md)). One bulk write, or a reusable image as the album art has, are the candidates.
+- The page doesn't check a speed, life, or burst minimum above its maximum; only the runtime refuses it. Its colors are a named
+  list, and it has no part in the Mood Colors.
+
+To settle first: what should drive it, and so whether [drum hits](#more-to-hear-in-the-sound) come before it; and whether the present layer
+goes or stays beside it, as saved scenes may have one.
+
+## More to hear in the sound
+
+What [analyzers.md](analyzers.md) lists as not available. The research is from 2026-12-27 (`docs/plans/` at `22b545a`, in the
+audio analysis proposal), with sources and alternatives for each.
+
+- **Drum hits for any layer:** kick, snare, and hi-hat as events with a strength, for automata, particles, or a pulse. The split
+  already works out how much of each band is drums, 172 times a second, so hits from that may cost little; not tried. Publish a
+  running count and strength sum, as `core/music_signals.py` does, so that a slow reader misses none. The songs with separate
+  tracks that scored the split can score it too.
+- **Chord and key names:** compare the 12 notes with major and minor patterns and smooth over time; stable names would take half a second to
+  two. Overtones and drums blur dense mixes.
+- **Pitch of a melody:** well-defined only for one dominant voice (YIN and its kin). A held sounds layer over its range covers part of it.
+- **Waveform, flatness** (tone or noise), **bandwidth:** cheap, from sound or spectra that are there. Add one when a layer needs it.
+- **A step of its own for a layer**, as it has a window of its own. All share the Analyzer's now.
 
 ## Colors and themes
 
-Rough plan from the user's ideas (2026-12-30): rotating themes, picking them by the music,
-steering from the phone, and layers whose colors match. Order, limits, and open questions:
-[proposal.md](plans/colors-and-themes/proposal.md). Next:
-[the music moves the colors](plans/colors-and-themes/music-moves-colors.md).
+Built from the user's ideas of 2026-12-30 ([history](history.md#evolvi-music-sound-and-colors-2026-12-27-to-12-31)). Left:
+
+- **Fades and rotation counted in beats.** The pulse on the beat was to be seen on the panel first. Drift speed could follow the tempo too.
+- **Saved themes without a restart, and making a theme live on the panel.** Custom themes load only at launch. Both need a small new command and an addition
+  to [ADR-0016](decisions/0016-color-map-steering.md). Live would change only layers with a Mood Color, and end when the page closes.
+- **A simpler page for everyday use** (the user's wish), which would send the same steering commands.
+- **Allowed colors** (the user's idea, not settled): arcs of the wheel to stay within or keep out of. They would limit targets, drift, and jumps, never an exact theme.
+- **Smaller ideas:** the bars' bottom color follows the bass and their top the high notes; each Mood Color has a shade of its own; loud passages also move the light a
+  little, as a color at full strength can't get bolder.
+- **`notes_chord` looks like a rainbow** on frequency bars, with the places where colors meet moving. The user left it for now.
+
+To respect: shared settings belong beside the layers, as a bars layer already uses 53 of its 64 settings. Themes that run up and across can't blend, and dip through dark. Color on the beat moves hue, not brightness, and
+large changes stay under three a second, for photosensitive viewers.
 
 ## Library refactor
 
@@ -85,6 +118,32 @@ theme badges) beside about 1 to 3 KB for each layer. Custom themes add their sto
   (21 KB) fit with those themes. From reading the code, a
   snapshot over the frame closes the control connection (not reproduced).
 - Next: measure how often each part is sent and who reads it, then choose.
+
+## Asked for by the user, not built
+
+Milestones M6 to M10 of the quick-items project (2026-12-02), moved here when its records were consolidated on 2027-01-01. Each can go by itself, and all but the
+colors and the defaults need the Pi to finish. Longer notes: `git show 22b545a:docs/plans/quick-items/SCOPE.md`.
+
+- **Resume the last Evolvi Music session.** After a stop, another program, or a reboot, a launch from any phone brings back what last ran: layers, output, sound source, and
+  analysis settings. Default stays one tap away. The controller should own the file, as the child can't write there. Save only what the program accepted, or a refused
+  launch or a missing theme's stand-in replaces the real session. Recommended: fill the page by itself, don't start by itself after a reboot, and leave a launch through the API as it is.
+- **No noise floor, set in the Analyzer.** The user's words: "override noise floor as 0/no floor". It subtracts exactly 0 whatever the layers say (their own setting stops at
+  -120 dBFS), never changes their values, and the page says so plainly. To settle: for Bluetooth only or both sources, and a launch setting or a live one.
+- **Drop the root group in matrix programs.** The native `drop_privs` never calls `setgroups`, so children keep group 0. Call `os.setgroups` with only the
+  needed groups before the matrix is made, in each place that makes one; the sorts and `system_info` go through the upstream `samplebase.py`. Evolvi Music opens
+  the sound after the drop, so it needs `audio`.
+- **Sorting colors in a file**, edited on its page as Graph Traversal's are. They are `COLORS` in `my_programs/sorts.py`, with the base color written again in
+  `visualize_sorts.py`. The default file must draw the same pixels.
+- **One file for the layer defaults**, in `config/`, as it can't import `core/`. They are now in `config/settings.py`, `core/layer_plan.py`, `core/analysis_plan.py`,
+  `core/scaling.py`, and `config/weighting.py`. The generated catalog must come out the same, and any mismatch is reported, not settled silently.
+
+## Not yet seen on the Pi
+
+- **A real device joining** the network, which should show its card within about a minute and then bring the previous program back. Only a rehearsal with a test card has run. To
+  try it, reconnect a phone that has been off Wi-Fi for over 10 minutes. What the scans do to Evolvi Music's timing was seen once, not measured.
+- **The setup network with the `Host` check** (`40bf860`): a phone on it opening `/setup`, and the captive probe's redirect.
+- **The recovery button:** none is wired.
+- **Old evidence** that can go once the above has worked: `~/rgb-matrix-evidence/20261228-8c6e196-network-watch/` and `20261229-join-alert/`.
 
 ## Phone location over HTTPS
 
@@ -147,12 +206,6 @@ The street map's tile URL is one constant (`TILE_TEMPLATE` in `static/js/program
 
 ### 2026-12-26 · flight tracker · medium · Wrong routes from adsbdb
 adsbdb's route data is fixed per callsign, and 2 of 8 routes in the M1 live probes were wrong (a flight landing at the probed airport listed between two others; `routes.py`). Next: after M2, see how often it shows; a plausibility check (does the position, and the climb or descent near home, fit the origin or destination?) could hide or flag it. From flight-tracker M1 (2026-12-26-1).
-
-### 2026-12-22 · fft page · low · Page doesn't check an automata min above its max
-`crossFieldErrors` (`fft.js`) checks only the bars Hz range; a `music-automata` speed, life, or burst min above its max shows only when the runtime refuses it at send. Next: a per-descriptor cross-field rule (e.g. a `not_above` hint on `*_min` fields).
-
-### 2026-12-22 · fft page · low · Color-picker field type
-`music-automata` colors are a named list (D-017). A `color` descriptor type with the browser picker would allow any color; touches `ui.js` `createField`, `fft.js`, saved layers and scenes. Only if named colors prove too limiting.
 
 ### 2026-12-22 · tests · low · Audio-source test fails only in the full FFT run
 `test_fft_audio_source...test_portaudio_host_failure_is_a_public_bounded_error` errors under `discover -p 'test_fft_*.py'` and passes alone: test-order dependence, likely a shared `sounddevice` stub. Next: find which earlier suite leaves the stub in place ([known issues](known-issues.md#entry-point-and-test-traps)).
