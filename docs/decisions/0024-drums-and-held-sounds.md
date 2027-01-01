@@ -41,7 +41,9 @@ what it called drums still had over half the height of everything else, and look
   steps in a scene with both parts, which hardly changes the split ([measurement](../benchmarks/pi-check-results.md#drums-and-held-sounds)).
 - For the same reason it does no unseen work: the network hears unpadded FFTs unless a layer already made the padded ones, its
   gains are worked out only for the frequencies that a layer shows, and hidden layers get no bars.
-- How well it splits what the Pi's microphone hears isn't measured.
+- With the Pi's microphone it was only looked at, not measured. The user compared three layers on the panel on 2026-12-31
+  (everything, drums, and held sounds; 2048 window, strength 100 %, 550 Hz to 10 kHz): not perfect, but it works a good
+  amount of the time.
 
 ## Evidence
 

@@ -36,8 +36,9 @@ proposal's milestones. Where they differ, the records and the code hold.
 
 - The split is on the Pi and misses 18 to 27 % of its steps there in a scene with both parts, which hardly changes it on the Mac.
   Next to save, if it's ever needed: the notes that the colors follow take an 8192-point FFT of their own in every analysis.
-- Drums and held sounds, the beat, and big moments with real music in a real room: only tried on the Mac with
-  recordings and a made-up room. The cost of the beat isn't measured on the Pi; the
-  split's is ([results](../../benchmarks/pi-check-results.md#drums-and-held-sounds)).
+- Drums and held sounds through the Pi's microphone: the user looked at them on the panel and found them not perfect but
+  right a good amount of the time. Not measured.
+- The beat and big moments with real music in a real room: only tried on the Mac with recordings and a made-up room.
+  The cost of the beat isn't measured on the Pi; the split's is ([results](../../benchmarks/pi-check-results.md#drums-and-held-sounds)).
 - The split's numbers were learned from songs for non-commercial, educational use (ADR-0024).
 - The notes can't name the notes of a dense mix; overtones light others.
