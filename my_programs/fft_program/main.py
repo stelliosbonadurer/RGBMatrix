@@ -262,7 +262,7 @@ def main():
 
         def frame_stats() -> dict:
             stats = frame_counter.sample()
-            stats["published_content_frames"] = int(audio.analysis_sequence)
+            stats["published_content_frames"] = int(audio.published_analyses)
             return stats
 
         controller.bind_stats(frame_stats)

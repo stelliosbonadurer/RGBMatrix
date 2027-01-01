@@ -153,7 +153,8 @@ class PreparedProjectionPlan:
 
     It also stages whether music signals run (D-012): a layer that resolves the
     signals analyzer turns them on at once; commit turns them off when no layer of
-    the new plan used them; rollback restores what was there before.
+    the new plan used them; rollback restores what was there before. The primary
+    projection is filled in the same way only while a visible layer reads it.
     """
 
     _registry: "AnalyzerRegistry"
@@ -161,6 +162,8 @@ class PreparedProjectionPlan:
     _created_keys: list[object]
     _signals_were_active: bool = False
     _signals_used: bool = False
+    _primary_was_idle: bool = False
+    _primary_shown: bool = True
     _finished: bool = False
 
     def commit(self) -> None:
@@ -462,7 +465,8 @@ class AnalyzerRegistry:
         if self._projection_prepared is not None:
             raise RuntimeError("a layer projection plan is already prepared")
         prepared = PreparedProjectionPlan(
-            self, set(), [], _signals_were_active=self._signals_active()
+            self, set(), [], _signals_were_active=self._signals_active(),
+            _primary_was_idle=bool(getattr(self._owner, "primary_idle", False)),
         )
         self._projection_prepared = prepared
         return prepared
@@ -476,6 +480,22 @@ class AnalyzerRegistry:
             setter(active)
         elif active:
             raise AnalyzerRegistryError("analyzer runtime does not support music signals")
+
+    def is_owner(self, runtime: object) -> bool:
+        """Whether this is the capture's owner, which is the primary projection's view too."""
+        return runtime is self._owner
+
+    def show_primary(self, shown: bool) -> None:
+        """Say whether a visible layer of the plan being prepared reads the primary projection."""
+        if self._projection_prepared is not None:
+            self._projection_prepared._primary_shown = shown
+            if shown:
+                self._set_primary_idle(False)  # at once, so it has a result at the swap
+
+    def _set_primary_idle(self, idle: bool) -> None:
+        setter = getattr(self._owner, "set_primary_idle", None)
+        if callable(setter):
+            setter(idle)
 
     def _resolve_signals(self, definition: CompiledAnalyzerDefinition) -> Any:
         if self._signals_key is None or definition.canonical_key != self._signals_key:
@@ -505,7 +525,7 @@ class AnalyzerRegistry:
         """Resolve one layer range onto the shared capture owner.
 
         ``analysis`` is the layer's own, or None for the launch's (ADR-0012). A hidden
-        layer's own analysis gets an idle projection, so showing it makes another.
+        layer gets an idle projection of its own, so showing it makes another.
         ``columns`` is for a reading that isn't drawn: how many values it has.
         """
         base = self._validate_shared_pipeline(definition)
@@ -515,7 +535,9 @@ class AnalyzerRegistry:
         settings.update(projection_settings)
         key = self._layer_projection_key(definition, settings)
         if analysis is not None:
-            key = (*key, analysis, visible)
+            key = (*key, analysis)
+        if not visible:
+            key = (*key, "hidden")
         if columns is not None:
             key = (*key, "columns", columns)
         runtime = self._projection_runtimes.get(key)
@@ -529,7 +551,7 @@ class AnalyzerRegistry:
                 )
             runtime = (
                 creator(candidate)
-                if analysis is None
+                if analysis is None and visible
                 else creator(candidate, analysis, idle=not visible)
             )
             self._validate_runtime(runtime, definition)
@@ -562,6 +584,7 @@ class AnalyzerRegistry:
                 self._remove_projection_runtime(key)
         if not prepared._signals_used and self._signals_active():
             self._set_signals_active(False)
+        self._set_primary_idle(not prepared._primary_shown)
         self._projection_prepared = None
 
     def _rollback_projection_prepare(
@@ -574,6 +597,7 @@ class AnalyzerRegistry:
             self._remove_projection_runtime(key)
         if self._signals_active() != prepared._signals_were_active:
             self._set_signals_active(prepared._signals_were_active)
+        self._set_primary_idle(prepared._primary_was_idle)
         self._projection_prepared = None
 
     def resolve(self, definition: CompiledAnalyzerDefinition) -> _AnalyzerRuntime:

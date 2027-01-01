@@ -17,7 +17,7 @@ except ModuleNotFoundError as exc:
 from tests.test_fft_layer_analysis import BLOCK, add, bars, choice, noise, processor, push
 
 from config.settings import AudioSettings, PeakSettings, ScalingSettings, SmoothingSettings  # noqa: E402
-from core.layer_analysis import LayerAnalysis, layer_analysis  # noqa: E402
+from core.layer_analysis import LayerAnalysis, SharedSpectra, layer_analysis  # noqa: E402
 from core.scaling import PART_BOOST, ScalingProcessor  # noqa: E402
 from core.sound_parts import BANDS, CUT, DRUMS, HELD, SoundParts  # noqa: E402
 
@@ -129,8 +129,8 @@ class ModelTests(unittest.TestCase):
         sound = (chord(1.5) + hits(1.5)).astype(np.float64)
 
         class Spectra:
-            def spectrum(self, size: int) -> np.ndarray:
-                return np.fft.rfft(sound[self.end - size:self.end] * np.hanning(size), 8192)
+            def own_bins(self, size: int) -> np.ndarray:
+                return np.fft.rfft(sound[self.end - size:self.end] * np.hanning(size))
 
         spectra = Spectra()
 
@@ -153,6 +153,20 @@ class ModelTests(unittest.TestCase):
             self.assertEqual(gains.shape, (4097,))
             self.assertTrue(((gains >= 0) & (gains <= 1)).all())
             self.assertIs(model.gains(part, 1.5), gains)
+            np.testing.assert_array_equal(model.gains(part, 1.5, slice(40, 900)), gains[40:900])
+
+    def test_it_hears_the_same_from_a_shared_fft_as_from_its_own(self) -> None:
+        sound = (chord(1.5) + hits(1.5)).astype(np.float32)
+        shares = []
+        for shared in (False, True):
+            model, spectra = SoundParts(RATE, BLOCK, 8192), SharedSpectra(8192)
+            for count in range(40, 80):
+                spectra.load(sound[count * BLOCK - 8192:count * BLOCK], count)
+                if shared:
+                    spectra.spectrum(2048), spectra.spectrum(512)
+                model.hear(spectra, count)
+            shares.append(model.share)
+        np.testing.assert_allclose(*shares, atol=1e-5)
 
     def test_a_deaf_or_loud_microphone_gives_numbers(self) -> None:
         for level in (0.0, 1e-5, 1.0):

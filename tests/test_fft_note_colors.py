@@ -164,7 +164,7 @@ class LayerTests(unittest.TestCase):
         return {**bars, "layer_id": layer_id, "visible": visible, "settings": {**bars["settings"], **settings}}
 
     def projections(self) -> int:
-        return len(self.owner._projection_records)
+        return sum(not record.idle for record in self.owner._projection_records.values())
 
     def play(self, plan, samples: np.ndarray, clock: list[float]) -> None:
         for layer in plan.layers:

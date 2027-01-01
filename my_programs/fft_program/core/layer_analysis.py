@@ -155,11 +155,21 @@ class SharedSpectra:
 
         spectrum = self._spectra.get(size)
         if spectrum is None:
-            assert self._samples is not None
-            windowed = self._windowed[size]
-            np.multiply(self._samples[-size:], self._windows[size], out=windowed)
-            spectrum = self._spectra[size] = np.fft.rfft(windowed, n=self._fft_size)
+            spectrum = self._spectra[size] = np.fft.rfft(self._windowed_samples(size), n=self._fft_size)
         return spectrum
+
+    def own_bins(self, size: int) -> np.ndarray:
+        """The same without the padding: taken from the padded one if that is made already,
+        else from a shorter FFT, which isn't kept."""
+
+        spectrum = self._spectra.get(size)
+        if spectrum is not None:
+            return spectrum[:: self._fft_size // size]
+        return np.fft.rfft(self._windowed_samples(size))
+
+    def _windowed_samples(self, size: int) -> np.ndarray:
+        assert self._samples is not None
+        return np.multiply(self._samples[-size:], self._windows[size], out=self._windowed[size])
 
 
 class LayerAnalysisRunner:

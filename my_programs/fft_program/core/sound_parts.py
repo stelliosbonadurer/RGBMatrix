@@ -50,8 +50,9 @@ def _sigmoid(values: np.ndarray) -> np.ndarray:
 class SoundParts:
     """The share of drums in each band, one step of sound after the other.
 
-    Each step allocates a few arrays of at most 176 values, and ``gains`` two of a spectrum's
-    length for each part and strength in use. The network's state is one fixed array.
+    Each step allocates two short spectra, a few arrays of at most 176 values, and in ``gains``
+    two as long as the bins asked for, for each part, strength, and range in use. The network's
+    state is one fixed array.
     """
 
     def __init__(self, sample_rate: int, callback_size: int, fft_size: int) -> None:
@@ -59,9 +60,6 @@ class SoundParts:
             raise ValueError(f"drums and held sounds need an FFT of a multiple of {LONG} points")
         self._callback_size = callback_size
         self._step_seconds = STEP / sample_rate
-        # Every so many bins of the padded spectrum are those of the window alone.
-        self._long = slice(None, None, fft_size // LONG)
-        self._short = slice(None, None, fft_size // SHORT)
         self._long_bands = band_matrix(LONG, BANDS, LOWEST, sample_rate)
         self._short_bands = band_matrix(SHORT, SHORT_BANDS, SHORT_LOWEST, sample_rate)
         self._w = weights()
@@ -73,7 +71,7 @@ class SoundParts:
         self._below = np.minimum(place.astype(np.intp), BANDS - 2)
         self._between = (place - self._below).astype(np.float32)
         self.share = np.full(BANDS, 0.5, dtype=np.float32)  # of the power that is drums
-        self._gains: dict[tuple[str, float], np.ndarray] = {}
+        self._gains: dict[tuple[Any, ...], np.ndarray] = {}
         self._step = -1
         self._level: float | None = None
         self._last = (self.share, self.share)
@@ -89,7 +87,7 @@ class SoundParts:
         if self._step < 0 or seconds > REST_SECONDS:
             self._level = None
         self._step = step
-        long, short = spectra.spectrum(LONG)[self._long], spectra.spectrum(SHORT)[self._short]
+        long, short = spectra.own_bins(LONG), spectra.own_bins(SHORT)
         self._hear_bands(
             (long.real**2 + long.imag**2).astype(np.float32) @ self._long_bands,
             (short.real**2 + short.imag**2).astype(np.float32) @ self._short_bands,
@@ -120,16 +118,18 @@ class SoundParts:
         self.share = _sigmoid(both @ w["leave"] + w["leave_add"])
         self._gains.clear()
 
-    def gains(self, part: str, cut: float) -> np.ndarray:
-        """What to multiply each bin's magnitude by, to leave only ``part``."""
-        gains = self._gains.get((part, cut))
+    def gains(self, part: str, cut: float, bins: slice = slice(None)) -> np.ndarray:
+        """What to multiply the magnitude of each of ``bins`` by, to leave only ``part``."""
+        key = (part, cut, bins.start, bins.stop)
+        gains = self._gains.get(key)
         if gains is None:
             share = self.share if part == DRUMS else 1.0 - self.share
             bands = share ** np.float32(cut / 2.0)  # of a power, for a magnitude
-            gains = np.diff(bands)[self._below]
-            gains *= self._between
-            gains += bands[self._below]
-            self._gains[part, cut] = gains
+            below = self._below[bins]
+            gains = np.diff(bands)[below]
+            gains *= self._between[bins]
+            gains += bands[below]
+            self._gains[key] = gains
         return gains
 
 

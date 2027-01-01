@@ -605,7 +605,7 @@ class CostTests(_Playing):
     def test_only_what_needs_the_reading_asks_for_it_and_once(self) -> None:
         def views(*layers, **colors) -> int:
             self.commit(*layers, **colors)
-            return len(self.owner._projection_records)
+            return sum(not record.idle for record in self.owner._projection_records.values())
         both = (self.layer("a", COLOR1), self.layer("b", COLOR2))
         none = views(*both, music_influence=0.0)
         self.assertEqual(views(*both), none + 1)

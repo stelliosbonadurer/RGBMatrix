@@ -215,7 +215,11 @@ Properties that the tests and lessons depend on:
   an older epoch are rejected. The primary projection's plan never changes after
   setup (`AudioProcessor` has no in-place mutators).
 - With one view, the worker runs the original single-projection path. With several,
-  it computes one spectrum and projects it into each claimed view.
+  it computes one spectrum and projects it into each claimed view. It fills only views that
+  something reads: a hidden layer gets an idle one of its own, and the primary one is idle while
+  no visible layer uses it (`show_primary`). An idle view is filled only while its level meter is
+  read, and with nothing to fill the launch's analysis doesn't run. A view that is shown again
+  starts empty and gets the newest window without waiting for the next hop.
 - A layer with its own analysis gets a `LayerAnalysisRunner` (`core/layer_analysis.py`), run
   after the launch's results are published. The callback keeps up to 8192 samples of block
   references for it (no copy) and, while there is one, wakes the worker for every block.
@@ -223,9 +227,9 @@ Properties that the tests and lessons depend on:
   most five. A new view gets its first result with the next block. A hidden layer's own
   analysis runs only while its meter is armed.
 - A layer that listens to the drums or the held sounds (`sound_part`) always has an analysis of its
-  own, also with the shared windows. `SoundParts` (`core/sound_parts.py`) hears the 2048 and 512
-  spectra once every 256 samples for all of them, and the layer's spectrum is multiplied by its gains
-  before the bars are read. Its slot is twice as long: the part's bars, then the whole sound's, which
+  own, also with the shared windows. `SoundParts` (`core/sound_parts.py`) hears the newest 2048 and 512
+  samples once every 256 for all of them, from the layers' FFTs when they are made already and else from
+  unpadded ones. The bins that a layer's bars read are multiplied by its gains. Its slot is twice as long: the part's bars, then the whole sound's, which
   auto level needs ([ADR-0024](decisions/0024-drums-and-held-sounds.md)).
 - `prepare_frame()` returns `None` (skip draw, sleep 1 ms) only until every analyzer
   group has its first result.

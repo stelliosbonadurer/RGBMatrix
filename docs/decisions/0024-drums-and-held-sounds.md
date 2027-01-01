@@ -31,7 +31,8 @@ what it called drums still had over half the height of everything else, and look
 - The split is a guess. Where snare, voice, and guitar overlap, drums are missed most, and some of the drums stay in the held sounds.
 - A layer that listens to a part has an analysis of its own even with the shared windows, so it costs one more projection of the spectrum.
 - NumPy's math library gets one thread in the whole program (`main.py`). With its default of three, the split kept almost three
-  cores of the Pi busy and the analysis fell to half its rate ([measurement](../benchmarks/pi-check-results.md#drums-and-held-sounds)).
+  cores of the Pi busy and the analysis fell to half its rate. With one, the drawing keeps its rate and the analysis reaches about two thirds of its own
+  ([measurement](../benchmarks/pi-check-results.md#drums-and-held-sounds)).
 - How well it splits what the Pi's microphone hears isn't measured.
 
 ## Evidence

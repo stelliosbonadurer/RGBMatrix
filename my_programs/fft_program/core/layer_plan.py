@@ -504,6 +504,10 @@ def compile_ordered_layer_plan(
         if runtime.visible:
             visible_layers.append(runtime)
 
+    analyzer_registry.show_primary(
+        any(analyzer_registry.is_owner(layer.analyzer) for layer in visible_layers)
+    )
+
     # Group by physical runtime identity during compilation.  Frame execution keeps
     # only direct analyzer references and immutable consumer tuples.
     grouped: list[tuple[Any, list[CompiledLayerRuntime]]] = []

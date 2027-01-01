@@ -104,7 +104,7 @@ class _Analyzer:
     def release_fft_magnitudes(self):
         self.release_calls += 1
 
-    def create_projection(self, candidate):
+    def create_projection(self, candidate, analysis=None, *, idle=False):
         # Mirror AudioProcessor: the sample-rate check fails only here.
         if candidate.max_freq > NYQUIST:
             raise ValueError(

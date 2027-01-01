@@ -111,7 +111,7 @@ class _Analyzer:
     def release_fft_magnitudes(self):
         self.release_calls += 1
 
-    def create_projection(self, candidate):
+    def create_projection(self, candidate, analysis=None, *, idle=False):
         projection = _Analyzer(len(self.result))
         self.projections.append(projection)
         return projection

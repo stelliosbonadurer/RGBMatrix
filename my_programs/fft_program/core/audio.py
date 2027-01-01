@@ -136,11 +136,16 @@ class _LatestAnalysisTransport:
             ]
             return self.slots[self._leased_index]
 
+    @property
+    def empty(self) -> bool:
+        """Whether a reader would get nothing yet."""
+        return self._published_index is None
+
     def forget_published(self) -> None:
         """Drop the published result so a later reader gets None until a new one.
 
-        For music signals only: after reactivation a reader must never see the
-        vector from before (a lease already held is unaffected).
+        For music signals and the primary projection: after reactivation a reader must
+        never see what was there before (a lease already held is unaffected).
         """
         with self._lock:
             self._published_index = None
@@ -163,8 +168,8 @@ class _ProjectionRecord:
     meter: LevelMeter
     plan: Optional[StandardAnalysisPlan] = None
     epoch: int = 0
-    # The layer's own analysis, or None for the launch's. An idle one (a hidden
-    # layer's) runs only while its level meter is read.
+    # The layer's own analysis, or None for the launch's. An idle projection (a hidden
+    # layer's) is filled only while its level meter is read.
     analysis: Optional[LayerAnalysis] = None
     idle: bool = False
 
@@ -370,6 +375,8 @@ class AudioProcessor:
         self.callback_status_count: int = 0
         self.last_analyzed_generation: int = 0
         self.skipped_generation_count: int = 0
+        # Times the worker published bars, whichever analysis they came from.
+        self.published_analyses: int = 0
         self.worker_failure_count: int = 0
         self._last_seen_generation: int = 0
         self._sample_lock = threading.Lock()
@@ -486,7 +493,7 @@ class AudioProcessor:
         """Create one projection without opening another capture stream.
 
         It reads the launch's analysis, or its layer's own ``analysis``. ``idle`` is
-        for a hidden layer: its own analysis runs only while its level meter is read.
+        for a hidden layer: it is filled only while its level meter is read.
         """
         fft_size = self.analysis_candidate.fft_size
         block_size = (
@@ -509,7 +516,7 @@ class AudioProcessor:
             ),
             meter=LevelMeter(candidate.num_bins),
             analysis=analysis,
-            idle=idle and analysis is not None,
+            idle=idle,
         )
         self._projection_records[token] = record
         try:
@@ -520,6 +527,22 @@ class AudioProcessor:
             self._projection_records.pop(token, None)
             raise
         return AudioProjection(self, token)
+
+    @property
+    def primary_idle(self) -> bool:
+        """Whether no visible layer reads the primary projection."""
+        return self._projection_record(self._primary_projection_token).idle
+
+    def set_primary_idle(self, idle: bool) -> None:
+        """Fill the primary projection, or only while its level meter is read (control thread)."""
+        record = self._projection_record(self._primary_projection_token)
+        if bool(idle) == record.idle:
+            return
+        if not idle:
+            record.transport.forget_published()  # it may be minutes old
+        record.idle = bool(idle)
+        if self.sample_rate > 0:
+            self._publish_worker_state(set())
 
     def signals_view(self) -> AudioSignalsView:
         """The one music-signals view; it reads nothing until signals are active."""
@@ -856,10 +879,13 @@ class AudioProcessor:
         self,
         spectrum: np.ndarray,
         energy: np.ndarray,
-        gains: np.ndarray,
+        parts: SoundParts,
+        analysis: LayerAnalysis,
         claimed: list[tuple[_WorkerProjectionState, np.ndarray]],
     ) -> None:
         """Fill slots with a part of the sound's bars, and behind them the whole sound's.
+
+        Only the bins that a layer's bars read get the gains.
 
         The whole sound goes through the floor, the weights, and the level meter as always. Then
         the part gets its share of each bar, so the same floor holds for both.
@@ -871,7 +897,9 @@ class AudioProcessor:
             count = len(destination) // 2
             part, whole = destination[:count], destination[count:]
             magnitudes = energy if plan.aggregation == AGGREGATION_BAND_ENERGY else spectrum
-            np.multiply(magnitudes, gains, out=left)
+            bins = plan.span if plan.notes is None else slice(None)
+            gains = parts.gains(analysis.part, analysis.cut, bins)
+            np.multiply(magnitudes[bins], gains, out=left[bins])
             self._read_bars(left, plan, part)
             self._read_bars(magnitudes, plan, whole)
             np.divide(part, whole, out=part, where=whole > 0)
@@ -933,10 +961,10 @@ class AudioProcessor:
             assert spectra is not None and buffer is not None
             np.concatenate(self._history_blocks, out=buffer)
             spectra.load(buffer, count)
-            if parts is not None:
-                parts.hear(spectra, count)
             for own, wanted in due:
                 published = self._process_layer_analysis(own, wanted, count) or published
+            if parts is not None and parts.due(count):
+                parts.hear(spectra, count)
         if beat_due:
             assert beats is not None and shared is not None
             if not hears_all and not shared.has(BEAT_WINDOW, count):
@@ -944,6 +972,8 @@ class AudioProcessor:
                 blocks = BEAT_WINDOW // self.audio_settings.callback_size
                 shared.load(np.concatenate(self._history_blocks[-blocks:]), count)
             beats.hear(shared.spectrum(BEAT_WINDOW), count)
+        if published:
+            self.published_analyses += 1
         return published
 
     def _process_layer_analysis(
@@ -970,9 +1000,9 @@ class AudioProcessor:
                 ),
             )
             if own.parts is not None:
-                analysis = own.runner.analysis
-                gains = own.parts.gains(analysis.part, analysis.cut)
-                self._project_part(spectrum, energy, gains, claimed)
+                if own.parts.due(count):  # after this analysis, to share its FFTs
+                    own.parts.hear(self._spectra, count)
+                self._project_part(spectrum, energy, own.parts, own.runner.analysis, claimed)
             else:
                 self._project_all(spectrum, energy, claimed, None, None, count)
         except BaseException:
@@ -987,7 +1017,9 @@ class AudioProcessor:
     def _process_launch_analysis(self, spectra: Optional[SharedSpectra]) -> bool:
         """Analyze at most one newest sample generation without waiting.
 
-        ``spectra`` is given when layers' own analyses run next, to share its FFTs.
+        Only views that a visible layer or a level meter reads are filled, and without one
+        nothing runs. A view that has nothing yet gets the newest window again, as the
+        panel waits for it. ``spectra`` is given when layers' own analyses run next, to share its FFTs.
         """
         with self._sample_lock:
             samples = self.latest_samples
@@ -998,12 +1030,22 @@ class AudioProcessor:
                 self._worker_blocks[:] = self._ready_blocks
 
         state = self._worker_state
-        if samples is None or state is None or generation <= self._last_seen_generation:
+        if samples is None or state is None or not generation:
+            return False
+        signals = state.signals
+        wanted = [each for each in state.projections if each.wanted]
+        if generation <= self._last_seen_generation:
+            wanted = [each for each in wanted if each.transport.empty]
+            signals = None  # they heard it already
+            if not wanted:
+                return False
+        elif not wanted and signals is None:
+            self._last_seen_generation = generation
             return False
 
         self.skipped_generation_count += max(
             0,
-            generation - self._last_seen_generation - 1,
+            generation - self._last_seen_generation - 1,  # -1 for the same one again
         )
         self._last_seen_generation = generation
         if self._window_buffer is not None:
@@ -1012,19 +1054,18 @@ class AudioProcessor:
             samples = np.concatenate(self._worker_blocks, out=self._window_buffer)
 
         claimed: list[tuple[_WorkerProjectionState, np.ndarray]] = []
-        for projection in state.projections:
+        for projection in wanted:
             destination = projection.transport.claim_write()
             if destination is None:
                 continue
             claimed.append((projection, destination))
-        signals = state.signals
         # Active signals run every analyzed block, even with every bar slot busy,
         # so their history stays continuous (D-014). Their own slot is optional.
         signals_slot = signals.transport.claim_write() if signals is not None else None
         if not claimed:
             # No bars this block, even if the signals run: the counter keeps
             # meaning bar starvation.
-            self.skipped_generation_count += 1
+            self.skipped_generation_count += bool(wanted)
             if signals is None:
                 return False
 

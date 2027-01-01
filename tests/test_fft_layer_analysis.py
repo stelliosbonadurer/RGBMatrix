@@ -244,6 +244,59 @@ class LiveChangeTests(unittest.TestCase):
         runtime.commit([layer("plain")])
         self.assertEqual((owner._worker_state.layer_analyses, registry.projection_count), ((), 1))
 
+    def test_the_launch_analysis_fills_only_what_is_shown(self) -> None:
+        with _test_input():
+            runtime = _Runtime()
+        owner, sound = runtime.processor, noise(44, block=512)
+
+        def layer(name: str, visible: bool = True, **changes) -> dict:
+            return {**runtime.bars, "layer_id": name, "visible": visible,
+                    "settings": {**runtime.bars["settings"], **changes}}
+
+        own = {"analysis_method": "overlapping", "analysis_window": "2048"}
+        runtime.commit([layer("plain")])
+        for block in sound[:8]:
+            push(owner, block)
+        before = bars(owner)
+        self.assertFalse(owner.primary_idle)
+        # Only a layer with its own analysis is visible: nothing else runs, and the count goes on.
+        plan = runtime.commit([layer("own", **own), layer("a", False), layer("b", False, min_freq=300.0)])
+        self.assertTrue(owner.primary_idle)
+        filled, seen = owner.analysis_sequence, owner.published_analyses
+        for block in sound[8:40]:
+            push(owner, block)
+        self.assertEqual(owner.analysis_sequence, filled)
+        self.assertEqual(owner.published_analyses - seen, 32)
+        self.assertEqual(owner.skipped_generation_count, 0)
+        hidden = plan.layers[2].analyzer
+        self.assertIsNone(bars(hidden))
+        # The page reads a hidden layer's level.
+        hidden.read_levels()
+        for block in sound[40:44]:
+            push(owner, block)
+        self.assertEqual(hidden.read_levels()["frames"], 4)
+        # Shown again: its first result comes without new sound, and isn't the one from before.
+        plan = runtime.commit([layer("a"), layer("b", min_freq=300.0)])
+        self.assertIsNone(bars(owner))
+        skipped = owner.skipped_generation_count
+        self.assertTrue(owner._process_latest_samples_once())
+        self.assertFalse(np.array_equal(bars(owner), before))
+        self.assertTrue(all(bars(one.analyzer) is not None for one in plan.layers))
+        self.assertFalse(owner._process_latest_samples_once())
+        self.assertEqual(owner.skipped_generation_count, skipped)
+
+    def test_a_refused_change_leaves_the_idle_views_idle(self) -> None:
+        with _test_input():
+            runtime = _Runtime()
+        owner, registry = runtime.processor, runtime.registry
+        for idle in (False, True):
+            owner.set_primary_idle(idle)
+            prepared = registry.begin_projection_prepare()
+            registry.show_primary(True)
+            self.assertFalse(owner.primary_idle)
+            prepared.rollback()
+            self.assertEqual(owner.primary_idle, idle)
+
     def test_settings_are_checked(self) -> None:
         defaults = current_bars_settings_from_runtime(_settings())
         self.assertEqual(defaults["analysis_method"], "shared")

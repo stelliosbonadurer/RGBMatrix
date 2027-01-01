@@ -406,3 +406,15 @@ runs each, medians of the analysis):
 Next to the running visualizer, 2048 with drums and held took 3215-3363 µs with one thread and 4401-4814 µs with three, and its
 processor time was 1.0 and 2.3 times the clock time. So the three threads gained nothing and took the cores that draw. `main.py`
 now gives OpenBLAS one thread.
+
+**With one thread** (`ee0996e`): the same scene, settings, order, and readings as the first table.
+
+| | Analyses/s | Swap FPS | Slowest frame | CPU (100 % = a core) |
+|---|---:|---:|---:|---:|
+| A: the scene, 512 window | 167.8-169.5 | 132.9-133.8 | 16.7-22.8 ms | 93-97 % |
+| B: both visible layers with an overlapping 2048 window | 159.1-162.6 | 132.4-133.1 | 17.5-22.6 ms | 107 % |
+| C: B, one on the drums and one on the held sounds | 109.9-122.1 | 132.0-132.9 | 16.1-21.7 ms | 117 % |
+
+The swaps pass: the split no longer costs any. The analyses still fail the gate, at about two thirds of the target. Everything was
+53-55 °C and throttled `0x0`. A and B didn't gain from the change. Not measured: how much worse the split hears when it misses
+steps, as it was learned at 172 a second.
