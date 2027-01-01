@@ -37,7 +37,10 @@ export function startScreen(backend, say) {
   });
 
   let tried = false;
+  let silent = false; // the program that runs doesn't listen to anything
   backend.screen.onStats(stats => {
+    silent = stats.running && stats.program !== 'fft';
+    showPrompt();
     const parts = [];
     if (stats.running) {
       parts.push(`${stats.columns} × ${stats.rows} mixels`, `${stats.fps.toFixed(0)} pictures a second`);
@@ -119,6 +122,8 @@ export function startScreen(backend, say) {
   // -- sound -----------------------------------------------------------------------
   let sound = null;
   let source = 'off';
+  // Choosing a sound is in the way of a picture that doesn't need one.
+  function showPrompt() { $('stage-start').hidden = silent || source !== 'off'; }
 
   async function listInputs() {
     const inputs = (await navigator.mediaDevices.enumerateDevices()).filter(each => each.kind === 'audioinput');
@@ -145,7 +150,7 @@ export function startScreen(backend, say) {
     }
     $('source').value = source;
     $('input-field').hidden = source !== 'mic';
-    $('stage-start').hidden = source !== 'off';
+    showPrompt();
   }
 
   const choose = name => { if (name === 'file') $('file').click(); else use(name); };
