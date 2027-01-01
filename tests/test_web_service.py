@@ -583,10 +583,10 @@ class WebServiceTests(unittest.TestCase):
         caught.exception.close()
         self.assertEqual(self.supervisor.runtime_commands, [])
         _status, index = self.request("/api/v1")
-        # fft-authoring-workflow D-029 adds only the preset category PATCH.
+        # Only saved items change in part: a preset's category, and the library's.
         self.assertEqual(
             [entry for entry in index["endpoints"] if entry.startswith("PATCH")],
-            ["PATCH /api/v1/presets/{preset_id}"],
+            ["PATCH /api/v1/presets/{preset_id}", "PATCH /api/v1/library/{kind}/{id}"],
         )
         self.assertIn("GET /api/v1/fft-library", index["endpoints"])
 

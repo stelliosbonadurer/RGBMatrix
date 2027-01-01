@@ -61,8 +61,8 @@ Details:
 - "Calibrate noise floor" measures each running layer, as now, and saves the room. The floors it sets aren't an edit.
 - A saved layer keeps the choice, and the numbers only for My own.
 - The FFT program gets plain numbers, as now, and one more setting that only says which choice it was. That makes 54 of a bars layer's 64 settings.
-- To check first: the floor made from the room was within 2 dB of the measured one, but only in simulated noise. M2 compares them on the Pi. If they differ by more than the
-  5 dB margin, the last measured floor of each layer has to be kept beside the room.
+- Checked on the Pi: the floor made from the room stays within the 5 dB margin of the measured one ([ADR-0031](../../decisions/0031-noise-floor-from-the-room.md)), so
+  the measured floors aren't stored.
 
 ## How it is stored
 
@@ -70,14 +70,15 @@ Details:
   old files are left alone until M6. Themes stay in their own file, which the FFT program reads.
 - **The new code gets the plain, lasting names** (D-014): `library.json`, the module `library`, the route `/api/v1/library`, and the page `/library`. Where an old file, route, or
   test already has the best name, the old one gets "old" in its name until M6 deletes it. Nothing new is named around something that is going away.
-- **Items have an ID that never changes**, so renaming breaks nothing. Each has a name, one folder or none, and a revision. Scenes may have a description.
+- **Items have an ID that never changes**, so renaming breaks nothing. Each has a name and one folder or none; a folder is there as long as something is in it. Scenes may have a description.
 - **A scene's layer** is `{name, visible, from, own}`. `from` is the saved layer's ID or null. `own` is the type and settings, or null when it follows. The mood is `{from, own}`.
-- **The running scene is stored on the Pi too:** which scene it came from, and which saved item each layer and the mood came from. So every phone, and both pages, show the same state. The pages
+- **A mood** is its `colors` and `moods`, the IDs of up to 8 moods its big moments go to. Deleting one of those takes it off the list.
+- **The running scene is stored on the Pi too:** which scene it came from, and which saved item each layer and the mood came from. So every phone, and both pages, show the same state. It is kept in memory for one run, as the FFT ends with the service. The pages
   work out "Edited" by comparing with what runs. A layer that was put there by another tool has no link, and shows as "Only in this scene".
 - **The pages put a scene together** and send one whole structure document, as now. The FFT program and its checks don't learn about links.
-- **Writing** is one item at a time with the revision that was read; if another phone was faster, the page reloads and says so.
+- **Writing** is one item at a time, at the library's revision that was read, so that an Update has named every scene it changes; if another phone was faster, the page reloads and says so.
 - **Limits** to start with: 64 each of scenes, layers, and moods, in place of 32 scenes and layers together. A layer is about 1.4 KB and a linked scene far less.
-  The time to read a full library on the Pi is measured in M3.
+  On the Mac a full library of linked scenes (182 KB) is read in 6 ms and changed in 51 ms. The Pi's times are still to be measured.
 
 ## The pages
 

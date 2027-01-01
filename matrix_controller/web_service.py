@@ -50,6 +50,7 @@ from .matrix_settings import (
 )
 from .pairing import PairingError, PairingManager
 from .program_files import DEFAULT_PROGRAM_FILES_DIRECTORY, ProgramFileError, ProgramFileStore
+from .library import DEFAULT_LIBRARY_FILE, KINDS as LIBRARY_KINDS, LibraryError, LibraryStore, PanelLinks
 from .moods import DEFAULT_MOOD_FILE, MoodError, MoodStore
 from .room_noise import DEFAULT_ROOM_NOISE_FILE, RoomNoiseStore
 from .presets import DEFAULT_PRESET_FILE, PresetError, PresetStore
@@ -88,6 +89,10 @@ FRAME_RATE_HISTORY_PATH = "/api/v1/telemetry/frame-rate-periods"
 # D-016); polled about 4 Hz while a floor graph is open.
 RUNTIME_LEVELS_PATH = "/api/v1/runtime/levels"
 SONG_RECOGNITION_PATH = "/api/v1/song-recognition"
+# Every saved scene, layer, and mood (docs/plans/library-refactor/design.md), and which of them
+# the panel shows. The presets, moods, and fft-library routes below make way for it.
+LIBRARY_PATH = "/api/v1/library"
+LIBRARY_PANEL_PATH = "/api/v1/library/panel"
 # The saved moods, the Mood Colors without layers (ADR-0019): read or replaced whole.
 MOODS_PATH = "/api/v1/moods"
 # The room's noise (ADR-0030): what a running FFT hears of it now, and the one saved last.
@@ -168,6 +173,7 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/programs/fft_layout.js": ("js/programs/fft_layout.js", _JAVASCRIPT),
     "/static/js/fft_noise_floor.js": ("js/fft_noise_floor.js", _JAVASCRIPT),
     "/static/js/programs/fft_room.js": ("js/programs/fft_room.js", _JAVASCRIPT),
+    "/static/js/programs/library.js": ("js/programs/library.js", _JAVASCRIPT),
     "/static/js/programs/fft_moods.js": ("js/programs/fft_moods.js", _JAVASCRIPT),
     "/static/js/programs/fft_presets.js": ("js/programs/fft_presets.js", _JAVASCRIPT),
     "/static/js/programs/fft_bluetooth.js": ("js/programs/fft_bluetooth.js", _JAVASCRIPT),
@@ -392,6 +398,13 @@ def validate_mood_colors(colors: Any) -> dict[str, Any]:
     return _bounded_runtime_value(colors, label="colors")
 
 
+def validate_library_value(value: Any, *, label: str) -> Any:
+    """The same bounds for a layer's settings and a mood's colors in the library, as deep as
+    they sit in such a structure."""
+
+    return _bounded_runtime_value(value, label=label, depth=3)
+
+
 def _parse_runtime_action(payload: dict[str, Any]) -> dict[str, Any]:
     """Validate an allowlisted semantic action envelope."""
 
@@ -484,6 +497,7 @@ def build_handler(
     song_recognition: SongRecognitionStore | None = None,
     moods: MoodStore | None = None,
     room_noise: RoomNoiseStore | None = None,
+    library: LibraryStore | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """Bind one supervisor and token policy to an HTTP handler class.
 
@@ -494,7 +508,7 @@ def build_handler(
     the status ``frame_rate`` field (fft-live-fps D-011); without it the field is
     null. ``frame_rate_history`` supplies the bounded read-only telemetry route;
     without it that route answers 503. Without ``song_recognition``, ``moods``,
-    or ``room_noise`` its route answers 503.
+    ``room_noise``, or ``library`` its route answers 503.
     ``require_pairing=False`` opens visualization control to every request
     (web-control-refactor D-036); network administration still needs the token.
     Every request's ``Host`` must be an IP literal, ``localhost``, or one of
@@ -502,6 +516,7 @@ def build_handler(
     """
 
     pairing = pairing_manager
+    panel_links = PanelLinks()
 
     def with_frame_rate(status: Any) -> Any:
         """Add the live ``frame_rate`` field to a supervisor status reply."""
@@ -656,6 +671,11 @@ def build_handler(
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
                 else:
                     self._handle_runtime_colors(None)
+            elif path == LIBRARY_PATH or path.startswith(f"{LIBRARY_PATH}/"):
+                if not self._is_control_authorized():
+                    self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
+                else:
+                    self._handle_library("GET", path)
             elif path == MOODS_PATH:
                 if not self._is_control_authorized():
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
@@ -731,6 +751,8 @@ def build_handler(
                             f"GET {ROOM_NOISE_PATH}",
                             f"GET {RUNTIME_COLORS_PATH}",
                             "GET /api/v1/song-recognition",
+                            f"GET {LIBRARY_PATH}",
+                            f"GET {LIBRARY_PANEL_PATH}",
                             f"GET {MOODS_PATH}",
                             "POST /api/v1/runtime/actions",
                             f"POST {RUNTIME_COLORS_PATH}",
@@ -750,6 +772,10 @@ def build_handler(
                             "DELETE /api/v1/presets/{preset_id}",
                             "PUT /api/v1/matrix-settings",
                             "PUT /api/v1/song-recognition",
+                            f"PUT {LIBRARY_PANEL_PATH}",
+                            f"POST {LIBRARY_PATH}/{{kind}}",
+                            f"PATCH {LIBRARY_PATH}/{{kind}}/{{id}}",
+                            f"DELETE {LIBRARY_PATH}/{{kind}}/{{id}}",
                             f"PUT {MOODS_PATH}",
                             f"PUT {ROOM_NOISE_PATH}",
                             "PUT /api/v1/programs/{visualization_id}/files/{name}",
@@ -915,6 +941,10 @@ def build_handler(
                         self._send_json(HTTPStatus.OK, with_frame_rate(stopped))
                     return
 
+                if path.startswith(f"{LIBRARY_PATH}/"):
+                    self._handle_library("POST", path, self._read_json_object())
+                    return
+
                 if path == "/api/v1/presets":
                     self._handle_preset_request(
                         "create",
@@ -1006,6 +1036,9 @@ def build_handler(
                     return
                 self._handle_matrix_settings_request("replace", payload=payload)
                 return
+            if path.startswith(f"{LIBRARY_PATH}/"):
+                self._change_library("PUT", path)
+                return
             if path in (MOODS_PATH, ROOM_NOISE_PATH):
                 if not self._authorize_control_mutation():
                     return
@@ -1043,14 +1076,19 @@ def build_handler(
             self._handle_preset_request("replace", preset_id=preset_id, payload=payload)
 
         def do_PATCH(self) -> None:  # noqa: N802 - HTTP handler API name
-            """Change one preset's category at its expected revision
-            (fft-authoring-workflow D-029).
+            """Change one item of the library, or one preset's category at its expected
+            revision (fft-authoring-workflow D-029).
 
             Every other path keeps the standard library's unsupported-method reply,
             so ``PATCH /api/v1/runtime`` stays gone (web-control-refactor D-051).
             """
 
-            preset_id = self._preset_id_from_path(urlsplit(self.path).path)
+            path = urlsplit(self.path).path
+            if path.startswith(f"{LIBRARY_PATH}/"):
+                if not self._refuse_cross_site_mutation():
+                    self._change_library("PATCH", path)
+                return
+            preset_id = self._preset_id_from_path(path)
             if preset_id is None:
                 self.send_error(
                     HTTPStatus.NOT_IMPLEMENTED, f"Unsupported method ({self.command!r})"
@@ -1074,6 +1112,9 @@ def build_handler(
             if self._refuse_cross_site_mutation():
                 return
             path = urlsplit(self.path).path
+            if path.startswith(f"{LIBRARY_PATH}/"):
+                self._change_library("DELETE", path)
+                return
             if path.startswith(PROGRAM_FILES_PREFIX):
                 if not self._authorize_control_mutation():
                     return
@@ -1283,6 +1324,43 @@ def build_handler(
                 )
                 return
             self._send_json(HTTPStatus.OK, result)
+
+        def _change_library(self, method: str, path: str) -> None:
+            if not self._authorize_control_mutation():
+                return
+            try:
+                payload = self._read_json_object()
+            except ValueError as exc:
+                self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
+                return
+            self._handle_library(method, path, payload)
+
+        def _handle_library(self, method: str, path: str, payload: dict[str, Any] | None = None) -> None:
+            """Answer the library or the panel's links, or change one of them."""
+
+            kind, _, item_id = path[len(LIBRARY_PATH) + 1:].partition("/")
+            status = HTTPStatus.OK
+            try:
+                if library is None:
+                    raise LibraryError("library_unavailable", "the library is unavailable",
+                                       HTTPStatus.SERVICE_UNAVAILABLE)
+                if method == "GET" and path == LIBRARY_PATH:
+                    result = library.snapshot()
+                elif method == "GET" and path == LIBRARY_PANEL_PATH:
+                    result = panel_links.snapshot()
+                elif method == "PUT" and path == LIBRARY_PANEL_PATH:
+                    result = panel_links.replace(payload)
+                elif method == "POST" and kind in LIBRARY_KINDS and path == f"{LIBRARY_PATH}/{kind}":
+                    result, status = library.create(kind, payload), HTTPStatus.CREATED
+                elif method in ("PATCH", "DELETE") and kind in LIBRARY_KINDS and item_id:
+                    result = (library.change if method == "PATCH" else library.delete)(kind, item_id, payload)
+                else:
+                    self._send_error_json(HTTPStatus.NOT_FOUND, "endpoint not found")
+                    return
+            except LibraryError as exc:
+                self._send_json(exc.status, exc.as_body())
+                return
+            self._send_json(status, result)
 
         def _handle_moods(self, payload: dict[str, Any] | None = None) -> None:
             """Answer the saved moods, or replace them first."""
@@ -1777,6 +1855,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="State file holding the pairing code for the current boot",
     )
     parser.add_argument(
+        "--library-file",
+        type=Path,
+        default=DEFAULT_LIBRARY_FILE,
+        help="State file holding the scenes, layers, and moods saved from the web pages",
+    )
+    parser.add_argument(
         "--preset-file",
         type=Path,
         default=DEFAULT_PRESET_FILE,
@@ -1985,6 +2069,7 @@ def main() -> int:
             song_recognition=song_recognition,
             moods=MoodStore(args.mood_file, validate_colors=validate_mood_colors),
             room_noise=RoomNoiseStore(args.room_noise_file),
+            library=LibraryStore(args.library_file, bounded=validate_library_value),
         ),
     )
 

@@ -526,6 +526,31 @@ PUT /api/v1/song-recognition   {enabled}  -> {enabled, state}
   `{version: 1, enabled}`, mode 0600. A missing or unreadable file means off.
 - `pi_cycle check` follows the saved switch.
 
+### Library
+
+Every saved scene, layer, and mood, with the links between them (the [Library refactor](../plans/library-refactor/design.md)). No page uses it
+yet: the presets and moods below are what the pages save until it takes their place.
+
+```text
+GET    /api/v1/library               -> {revision, scenes, layers, moods}
+POST   /api/v1/library/{kind}        {expected_revision, name, folder?, ...content} -> {revision, item}
+PATCH  /api/v1/library/{kind}/{id}   {expected_revision, name?, folder?, ...content?} -> {revision, item}
+DELETE /api/v1/library/{kind}/{id}   {expected_revision} -> {revision, deleted}
+GET    /api/v1/library/panel         -> {run_id, scene, layers: {name: id}, mood}
+PUT    /api/v1/library/panel         the same object -> the same
+```
+
+- `kind` is `scenes`, `layers`, or `moods`. The content is, for a layer, `layer_type` and `settings`; for a mood, `colors` and `moods`, the IDs its big
+  moments go to; for a scene, `description?`, `output_backend`, `layers` as `{name, visible, from, own}`, and `mood` as `{from, own}` or null.
+- A link with only `from` follows the saved item, one with both is an edited one, and one with only `own` is in this scene alone.
+- All need control access. Every change is for the whole library's revision; a mismatch is 409 `revision_conflict` with `current_revision`. A taken name is 409
+  `name_conflict`, a bad request 400 `invalid_library_item`, and an unknown ID 404 `not_found`.
+- Deleting a layer or mood gives the scenes that followed it a version of their own, in the same write. A mood that is gone also leaves the `moods` of others.
+- At most 64 of each kind. A layer has at most 8 KB, a mood 4 KB, a scene 64 KB. The running FFT checks the values when they are sent to it.
+- Storage: `$RGBMATRIX_STATE_DIR/library.json` (`--library-file`), `{version: 1, revision, scenes, layers, moods}`, mode 0600, replaced atomically. A file that
+  can't be used answers 503 `library_unavailable` and is never rewritten; fix or move it by hand.
+- The panel's links say which saved items the running FFT came from. They are for one `run_id`, and are kept in memory, as the FFT ends with the service.
+
 ### Moods
 
 The display's shared colors and how the music moves them, saved without layers

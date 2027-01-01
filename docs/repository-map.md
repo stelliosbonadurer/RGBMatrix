@@ -134,6 +134,7 @@ matrix_controller/
 ├── presets.py            FFT scene and saved-layer (preset) file: atomic, revisioned, validators injected
 ├── matrix_settings.py    shared led_* settings file: atomic, revisioned, config fallback
 ├── song_recognition.py   the saved Song recognition switch, and its status for the page
+├── library.py            the saved scenes, layers, and moods with their links, and the panel's links
 ├── moods.py              the saved moods: the display's colors and their movement, without layers
 ├── room_noise.py         the noise of the room, for each audio source, that new layers' floors are made from
 ├── program_files.py      program config overrides (Graph Traversal colors, FFT custom themes, cellular-automata patterns and colors): revisioned, never rewritten when unusable
@@ -240,7 +241,7 @@ prefixes map to areas:
 | Prefix | Area |
 | --- | --- |
 | `test_fft_*` | FFT runtime: graph, analysis plan, analyzer registry, audio source, layer plan, layer tool, output path, pipeline interfaces, runtime and structural control, telemetry, themes (`test_fft_themes`, original themes pinned by `fixtures/theme_baseline_vectors.json`), the page's generated catalog (`test_fft_catalog`), the generated setting tables in `ARCHITECTURE.md` (`test_fft_settings_reference`), and the analysis window's numerical contract (`test_fft_window_numerics`; the 512 path pinned to `79dbe52` by `fixtures/analysis_window_golden.json`, written only by `tests/fft_window_golden.py` from that commit) |
-| `test_moods`, `test_room_noise`, `test_registry`, `test_supervisor`, `test_runtime_transport`, `test_frame_rate_sampler`, `test_web_service`, `test_controller_config`, `test_host_allowlist`, `test_pairing`, `test_boot_code`, `test_system_info`, `test_preset_store`, `test_matrix_settings`, `test_song_recognition`, `test_program_files`, `test_bluetooth_control` | Control plane |
+| `test_library`, `test_moods`, `test_room_noise`, `test_registry`, `test_supervisor`, `test_runtime_transport`, `test_frame_rate_sampler`, `test_web_service`, `test_controller_config`, `test_host_allowlist`, `test_pairing`, `test_boot_code`, `test_system_info`, `test_preset_store`, `test_matrix_settings`, `test_song_recognition`, `test_program_files`, `test_bluetooth_control` | Control plane |
 | `test_web_pages` (+ `tests/js/*.test.mjs`, `fixtures/cli_flag_vectors.json`, `fixtures/projection_layout_vectors.json`) | Page assets and their JavaScript; runs `node --test`, skipped without Node 22+ |
 | `test_network_*`, `test_nmcli`, `test_dbus_secrets`, `test_recovery_input` | Network plane |
 | `test_pi_cycle`, `test_pi_cycle_measure` | Pi cycle harness |

@@ -87,6 +87,17 @@ export const api = {
   // The color map's points (ADR-0016): read them, or move them with one command.
   runtimeColors: () => request('GET', '/api/v1/runtime/colors'),
   steerColors: (runId, command) => request('POST', '/api/v1/runtime/colors', {run_id: runId, command}),
+  // The library: every saved scene, layer, and mood, and which of them the panel shows. `kind` is
+  // scenes, layers, or moods. Each change carries the library's revision; 409 means that it changed.
+  library: () => request('GET', '/api/v1/library'),
+  createItem: (kind, expectedRevision, item) =>
+    request('POST', `/api/v1/library/${kind}`, {...item, expected_revision: expectedRevision}),
+  changeItem: (kind, id, expectedRevision, changes) =>
+    request('PATCH', `/api/v1/library/${kind}/${id}`, {...changes, expected_revision: expectedRevision}),
+  deleteItem: (kind, id, expectedRevision) =>
+    request('DELETE', `/api/v1/library/${kind}/${id}`, {expected_revision: expectedRevision}),
+  panelLinks: () => request('GET', '/api/v1/library/panel'),
+  savePanelLinks: links => request('PUT', '/api/v1/library/panel', links),
   // Evolvi Music presets saved on the Pi (D-063, D-071). Each change carries the
   // revision the page last saw; a newer one answers 409.
   presets: () => request('GET', '/api/v1/presets'),
