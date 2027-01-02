@@ -1,4 +1,4 @@
-// The library's links (docs/plans/library-refactor/design.md): what a saved scene shows, and which
+// The library's links (ADR-0033): what a saved scene shows, and which
 // scenes a saved layer or mood is in. No DOM here. `library` is GET /api/v1/library.
 //
 // A scene's layer, and its mood, is {from, own}: `from` alone follows the saved one, both is an

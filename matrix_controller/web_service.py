@@ -87,7 +87,7 @@ FRAME_RATE_HISTORY_PATH = "/api/v1/telemetry/frame-rate-periods"
 # D-016); polled about 4 Hz while a floor graph is open.
 RUNTIME_LEVELS_PATH = "/api/v1/runtime/levels"
 SONG_RECOGNITION_PATH = "/api/v1/song-recognition"
-# Every saved scene, layer, and mood (docs/plans/library-refactor/design.md), and which of them
+# Every saved scene, layer, and mood (ADR-0033), and which of them
 # the panel shows.
 LIBRARY_PATH = "/api/v1/library"
 LIBRARY_PANEL_PATH = "/api/v1/library/panel"

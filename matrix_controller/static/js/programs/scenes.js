@@ -1,4 +1,4 @@
-// Between the library and the running Evolvi Music (docs/plans/library-refactor/design.md): what a
+// Between the library and the running Evolvi Music (ADR-0033): what a
 // layer and a mood keep when they are saved, when two of them show the same, and the draft that a
 // saved one makes. No DOM here. `info` is a structure with its capabilities.
 

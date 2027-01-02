@@ -4,7 +4,7 @@ One folder for each active project, and nothing else. What is done: [history.md]
 
 ## Active
 
-- [library-refactor](library-refactor/SCOPE.md): scenes that follow their saved layers and moods, and a Library page for all of it. In design.
+None.
 
 What may come next is in the [roadmap](../roadmap.md).
 

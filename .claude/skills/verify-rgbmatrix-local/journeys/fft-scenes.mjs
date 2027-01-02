@@ -1,4 +1,4 @@
-// fft-scenes: scenes follow their saved layers and mood (docs/plans/library-refactor/SCOPE.md, done 2 to 6),
+// fft-scenes: scenes follow their saved layers and mood (ADR-0033),
 // on two phones and on the Layers and Colors pages. It needs a running FFT, so it has its own runner.
 // See features/fft-scenes.md.
 //

@@ -965,7 +965,7 @@ details.panel[open] > summary { margin-bottom: 12px; }
 .point-row.selected { background: rgb(255 148 77 / 12%); outline: 1px solid rgb(255 148 77 / 45%); }
 .field-warning { color: var(--orange); font-size: 13px; font-weight: 600; }
 
-/* ---- What is saved, and its state (docs/plans/library-refactor/design.md) ------------------ */
+/* ---- What is saved, and its state (ADR-0033) --------------------------------------------------- */
 
 .scene-box { display: grid; gap: 6px; }
 .scene-box .section-head { margin-bottom: 0; align-items: center; }
@@ -1284,7 +1284,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
   white-space: nowrap;
 }
 
-/* ---- The Library page (docs/plans/library-refactor/design.md) ------------------------------ */
+/* ---- The Library page (ADR-0033) --------------------------------------------------------------- */
 
 #find {
   width: 100%;

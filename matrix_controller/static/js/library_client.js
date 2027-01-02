@@ -1,4 +1,4 @@
-// The library as a page knows it (docs/plans/library-refactor/design.md): what is saved, and which
+// The library as a page knows it (ADR-0033): what is saved, and which
 // saved items the panel's scene is from. It asks the Pi every two seconds whether another phone or
 // page changed either, and reads the library only when it did.
 

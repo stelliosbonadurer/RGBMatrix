@@ -1,5 +1,5 @@
 // The state and the three buttons of a scene, a layer, or a mood: the same wherever one is edited
-// (docs/plans/library-refactor/design.md, "The rule"). The page that has the values gives them.
+// (ADR-0033). The page that has the values gives them.
 
 import * as rules from './programs/library.js';
 import {ask, h, toast} from './ui.js';

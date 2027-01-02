@@ -126,6 +126,7 @@ colors and the defaults need the Pi to finish. Longer notes: `git show 22b545a:d
 
 ## Not yet seen on the Pi
 
+- **The Notes layer with real music** (2027-01-01), the music staff above all. It was tested with made-up sound only.
 - **A real device joining** the network, which should show its card within about a minute and then bring the previous program back. Only a rehearsal with a test card has run. To
   try it, reconnect a phone that has been off Wi-Fi for over 10 minutes. What the scans do to Evolvi Music's timing was seen once, not measured.
 - **The setup network with the `Host` check** (`40bf860`): a phone on it opening `/setup`, and the captive probe's redirect.

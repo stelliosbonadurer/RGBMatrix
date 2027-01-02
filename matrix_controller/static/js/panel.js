@@ -1,5 +1,5 @@
-// Evolvi Music as it runs, for a page that puts saved items on the panel (docs/plans/library-refactor/
-// design.md). What is shown goes there at once, and each of the three ways to show something gives
+// Evolvi Music as it runs, for a page that puts saved items on the panel
+// (ADR-0033). What is shown goes there at once, and each of the three ways to show something gives
 // back a function that undoes it. fft_editor.js and color_driver.js have drafts and wheels of their own.
 
 import {api} from './api.js';

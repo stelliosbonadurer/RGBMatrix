@@ -1,5 +1,5 @@
 // The Colors page's mood: its name and state over the wheel, the three buttons, and the saved ones to
-// start from (docs/plans/library-refactor/design.md). color_driver.js moves the running FFT; what a
+// start from (ADR-0033). color_driver.js moves the running FFT; what a
 // mood keeps and when two are the same is in programs/scenes.js.
 
 import {createLibraryClient} from './library_client.js';

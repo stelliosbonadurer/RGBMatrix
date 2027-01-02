@@ -1,5 +1,5 @@
 """The library: every saved scene, layer, and mood, in one file on the Pi
-(docs/plans/library-refactor/design.md, docs/glossary.md).
+(ADR-0033, docs/glossary.md).
 
 A scene holds links. Each of its layers, and its mood, is ``{"from": id, "own": content}``:
 

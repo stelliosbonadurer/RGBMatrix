@@ -1,5 +1,5 @@
 // The Library page: every saved scene, layer, and mood, and every theme, in folders, with what each one
-// is used in (docs/plans/library-refactor/design.md). panel.js shows them on the panel; what is saved is
+// is used in (ADR-0033). panel.js shows them on the panel; what is saved is
 // in library_client.js, and the rules are in programs/library.js and programs/scenes.js.
 
 import {createPanel} from './panel.js';

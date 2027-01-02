@@ -2,7 +2,7 @@
 
 A scene is the whole Layers page: the output, the layers, and the mood. It follows its saved layers and its saved mood, or has
 versions of its own. Editing changes only what's on the panel; Update changes the saved item everywhere it's followed
-([the rule](../../../../docs/plans/library-refactor/design.md#the-rule)).
+([the rule](../../../../docs/decisions/0033-one-library-with-links.md#the-rule)).
 
 ## Sub-features
 

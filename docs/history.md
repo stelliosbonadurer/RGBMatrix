@@ -10,8 +10,22 @@ that hold them are only in git history:
 | Projects | Where |
 | --- | --- |
 | quick-items, always-on-network-watcher, colors-and-themes, audio-analysis-expansion | This repository: `git show 22b545a:docs/plans/<project>/...` |
+| library-refactor | This repository: `git show fa5d5ca:docs/plans/library-refactor/...`, with the mock-up |
 | flight-tracker | This repository: `git show c717233:docs/plans/flight-tracker/...` |
 | All earlier ones, under "November" and "December, to the 22nd" below | The private, retired `RGBMatrix_Agents` repository at `f7b21c1`, in `plans/archive/` |
+
+## Evolvi Music: the Library (2027-01-01)
+
+**library-refactor** (`fa5d5ca`)
+
+- One file holds the saved scenes, layers, and moods. Scenes follow their saved layers and mood, or have versions of their own, with the same three buttons for
+  all of them: Update, Save as new, and Revert ([ADR-0033](decisions/0033-one-library-with-links.md)).
+- A Library page with folders, search, and small pictures, which puts things on the panel at once.
+- Noise floors come from the room, unless a layer has its own ([ADR-0031](decisions/0031-noise-floor-from-the-room.md)).
+- Notes became a layer type of its own: a grid, bars, or a music staff ([ADR-0032](decisions/0032-notes-layer-type.md)). Bars only show frequencies.
+- The words are in the [glossary](glossary.md): Mood 1 to 4 became Color 1 to 4, and the layer types have plain names. The stored IDs are the same.
+- Decided by the user: start from new. Nothing saved before was moved over; the Pi's two old files were deleted after the user saw the list, with copies in
+  `~/rgb-matrix-evidence/library-clearout-20270101/`. New parts get their lasting names at once (D-014).
 
 ## Evolvi Music: sound and colors (2026-12-27 to 12-31)
 

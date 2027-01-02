@@ -1,5 +1,5 @@
 // The scene box at the top of the Layers page, and what a layer is from: the states and the three
-// buttons (docs/plans/library-refactor/design.md). fft_editor.js has the draft; this keeps which
+// buttons (ADR-0033). fft_editor.js has the draft; this keeps which
 // saved items it is from. What another phone saves or sends shows here within seconds.
 
 import {createLibraryClient} from './library_client.js';
