@@ -10,9 +10,9 @@ the Evolvi Music program's `themes` file. Evolvi Music need not run.
 - `theme-color` changes one color on the wheel, by code, or by slider; adds, removes, orders, and
   places colors (a number, or a dot dragged beside the bars); points out a gray blend and mends it.
 - `theme-save` saves the open theme under its name; it keeps its ID when renamed.
-- `theme-more` sets hard steps, the direction, overflow lists, category, and description.
+- `theme-more` sets hard steps, the direction, overflow lists, folder, and description.
 - `theme-copy` copies a saved theme or a stop-based built-in.
-- `theme-folders` lists the saved themes in a folder for each category and remembers the closed ones.
+- `theme-folders` lists the saved themes in their folders and remembers the closed ones.
 - `theme-delete` deletes a saved theme after a confirmation.
 - `theme-conflict` keeps another device's change to other themes, and asks when it was the same one.
 - `theme-pick` makes a saved theme selectable in a layer's Theme picker.

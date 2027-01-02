@@ -8,7 +8,7 @@ import {CENTER, DISC, RING_IN, dial, isDark, isNear, mark, onDisc, onRing, svg} 
 import {badgeTile, categoryDisclosures, categoryMemory} from './fft_theme_picker.js';
 import * as map from './programs/color_map.js';
 import * as themes from './programs/fft_themes.js';
-import {themeUses} from './programs/scenes.js';
+import {themeUsers} from './programs/scenes.js';
 import * as maker from './programs/theme_maker.js';
 import {announceThemes, onShownAgain, onThemesSaved} from './theme_changes.js';
 import {ask, foldTip, guardLeaving, h, showBanner, showMessage} from './ui.js';
@@ -95,7 +95,6 @@ function open(theme, savedOne) {
   at = chosen = 0;
   before = null;
   $('name').value = display_name;
-  $('category').value = category;
   $('description').value = description;
   $('code-error').hidden = true;
   say('');
@@ -318,6 +317,8 @@ function refresh() {
 function drawSaving() {
   if (!part.hidden) document.getElementById('now').textContent = `${meta.display_name || 'New theme'}${origin && isDirty() ? ', with changes to save' : ''}`;
   const usable = Boolean(file) && !file.error;
+  $('folder').textContent = themes.categoryLabel(meta.category);
+  $('folder').disabled = busy || !usable;
   $('name').placeholder = maker.suggestedName(draft, saved());
   $('save').disabled = busy || !usable || (origin !== null && !isDirty());
   $('saved-tools').hidden = origin === null;
@@ -528,9 +529,9 @@ $('overflow-remove').addEventListener('click', () => {
   at = 0;
   act(maker.removedOverflow(draft, index));
 });
-for (const [id, field] of [['name', 'display_name'], ['category', 'category'], ['description', 'description']]) {
+for (const [id, field] of [['name', 'display_name'], ['description', 'description']]) {
   $(id).addEventListener('input', () => {
-    meta[field] = themes.nameValue($(id).value) || (field === 'category' ? 'custom' : '');
+    meta[field] = themes.nameValue($(id).value);
     drawSaving();
   });
 }
@@ -578,7 +579,6 @@ function took(next) {
   const {error} = file;
   showBanner($('trouble'), error ? `The saved themes can't be used: ${error}. Launches have no custom themes, and nothing can be saved here, until that file is removed.` : '',
     error ? [{label: 'Remove the saved file', onClick: removeFile}] : []);
-  $('categories').replaceChildren(...themes.categorySuggestions([...builtins, ...saved()]).map(value => h('option', {value})));
   drawTiles();
   if ($('start').open) drawSources();
   host.filed();
@@ -640,12 +640,43 @@ const save = () => working(async () => {
   say(`Saved ${theme.display_name}. Layers can pick it now; Evolvi Music shows it from its next launch.`);
 }, 'Could not save the theme.');
 
+// Another folder. A theme that was saved goes there at once, without its other changes; a new one
+// when it is saved.
+async function move() {
+  const options = themes.folderOptions([...saved(), meta]);
+  const chosen = options.find(([value]) => themes.categoryKey(value) === themes.categoryKey(meta.category))[0];
+  const folder = await ask({title: `Folder for ${meta.display_name || 'the new theme'}`, options, chosen, name: '', label: 'New folder', yes: 'Move',
+    trouble: text => (!text.trim() ? 'Type a name for the new folder, or tap one above.' : [...text.trim()].length > themes.MAX_CATEGORY ? `Use at most ${themes.MAX_CATEGORY} characters.` : '')});
+  if (folder === null || folder === chosen) return;
+  const moved = theme => JSON.stringify({...JSON.parse(theme), category: folder});
+  if (origin === null) {
+    meta.category = folder;
+    refresh();
+    return;
+  }
+  working(async () => {
+    await change(document => {
+      const now = maker.savedTheme(document, meta.name);
+      if (!now) throw new Error('It was deleted meanwhile.');
+      const theme = {...now, category: folder};
+      const next = maker.withTheme(document, theme);
+      const problem = maker.problemOf(next, theme);
+      if (problem) throw new Error(problem);
+      return next;
+    });
+    meta.category = folder;
+    [origin, baseline] = [moved(origin), moved(baseline)];
+    drawTiles();
+    say(`Moved to ${themes.categoryLabel(folder)}.`);
+  }, 'Could not move the theme.');
+}
+$('folder').addEventListener('click', move);
+
 // What gets the default theme when this one is deleted.
 async function usesOf(theme) {
   const [library, catalog] = await Promise.all([api.library(), api.fftCatalog()]).catch(() => []);
   if (!library) return [h('p', {}, 'Layers and scenes that use it get the default theme.')];
-  const {scenes, layers, moods} = themeUses(library, theme, catalog.structure);
-  const names = [...layers.map(one => `${one.name} (layer)`), ...moods.map(one => `${one.name} (mood)`), ...scenes.map(one => `${one.name} (scene)`)];
+  const names = themeUsers(library, theme, catalog.structure);
   return names.length ? [h('p', {}, 'These use it and get the default theme:'), h('ul', {className: 'ask-list'}, ...names.map(one => h('li', {}, one)))]
     : [h('p', {}, 'Nothing saved uses it.')];
 }
@@ -729,6 +760,7 @@ export function setHost(next) {
   host = next;
 }
 // What a custom theme is called. The running FFT only knows its ID.
+export const isGone = id => Boolean(file) && themes.isCustomName(id) && !maker.savedTheme(file.document, id);
 export const nameOf = id => {
   const theme = maker.savedTheme(file?.document, id);
   return theme ? themes.displayName(theme) : id;
@@ -776,7 +808,6 @@ export function openTheme(name) {
 buildSliders();
 buildChoices();
 $('name').maxLength = themes.MAX_DISPLAY_NAME;
-$('category').maxLength = themes.MAX_CATEGORY;
 $('description').maxLength = themes.MAX_DESCRIPTION;
 guardLeaving(() => (meta && isDirty() ? 1 : 0));
 onThemesSaved(reload);

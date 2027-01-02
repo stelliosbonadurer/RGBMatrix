@@ -86,7 +86,8 @@ export default async function (ctx) {
 
   await step("a scene brings its colors, to the cards too, and keeps them when saved", async () => {
     const wanted = { theme: "warm", scheme: "opposite", rotation_enabled: true, rotation_seconds: 45, rotation_themes: ["forest"] };
-    const { revision, scenes: [{ id, mood }] } = (await api("/api/v1/library")).json;
+    const { revision, scenes } = (await api("/api/v1/library")).json;
+    const { id, mood } = scenes.find(({ name }) => name === sceneName);
     const reply = await api(`/api/v1/library/scenes/${id}`, { method: "PATCH", body: { expected_revision: revision,
       mood: { ...mood, own: { ...mood.own, colors: { ...mood.own.colors, ...wanted } } } } }); // as another phone does
     check(reply.status < 300, JSON.stringify(reply.json));

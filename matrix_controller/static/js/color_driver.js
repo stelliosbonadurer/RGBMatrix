@@ -617,7 +617,7 @@ let sourceFields = new Map(); // setting name -> its field
 let sourceRun = null;
 function buildSource() {
   const {structure} = snapshot;
-  const metadata = () => plainMetadata(structure).map(theme => ({...theme, display_name: nameOf(theme)}));
+  const metadata = () => plainMetadata(structure).map(theme => ({...theme, display_name: nameOf(theme), gone: maker.isGone(theme.name)}));
   const drawnElsewhere = ['source', ...Object.keys(keptOf({}))];
   const {fields} = colorsDescriptor(structure);
   sourceFields = new Map(fields.filter(field => !drawnElsewhere.includes(field.name)).map(field => {
@@ -757,6 +757,7 @@ function themesOf(layerType) {
   return themes.map(theme => ({
     ...theme,
     display_name: nameOf(theme),
+    gone: maker.isGone(theme.name),
     badge: now[partThemes(structure).indexOf(theme.name)] || theme.badge,
   }));
 }

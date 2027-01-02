@@ -93,7 +93,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   let catalog = null; // {structure, assumed_until_launch}
   let info = null; // the structure whose capabilities the page draws from, saved themes added
   let rawInfo = null; // that structure as the catalog or the run sent it
-  let savedThemes = []; // saved custom theme metadata (D-013); none while unusable
+  let savedThemes = null; // saved custom theme metadata (D-013): none while unusable, null before it is read
   // Theme ID -> display name, as last saved (quick-items D-016). A theme deleted
   // while this page is open keeps its name in messages and in a running FFT's choices.
   const themeLabels = new Map();

@@ -197,18 +197,28 @@ export default async function (ctx) {
   await step("hard steps across the panel, overflow, and a new name keep its ID", async () => {
     await radio("steps", "steps");
     await radio("axis", "column");
-    await part.locator("summary", { hasText: "Category and description" }).click();
+    await part.locator("summary", { hasText: /^Description$/ }).click();
     await page.locator("#theme-overflow").selectOption("own");
     check((await page.locator("#theme-lists label").allTextContents()).join() === "Main,Overflow 1,Overflow 2", "the lists");
     await page.locator("#theme-overflow-remove").click();
-    await page.locator("#theme-category").fill("Evenings");
     await page.locator("#theme-description").fill("Blue to orange");
     await name.fill("Late");
     await button("Save").click();
     await message("Saved Late.");
     const [now, ...rest] = await saved();
     check(!rest.length && now.name === first.name && now.display_name === "Late" && now.axis === "column", JSON.stringify(now));
-    check(now.stops.length === 10 && now.overflow.length === 1 && now.category === "Evenings", JSON.stringify(now));
+    check(now.stops.length === 10 && now.overflow.length === 1 && now.category === "custom", JSON.stringify(now));
+    // A folder is for itself: at once, and what else isn't saved stays so.
+    await page.locator("#theme-description").fill("Not yet");
+    await page.locator("#theme-folder").click();
+    await page.locator("dialog.ask").getByRole("textbox", { name: "New folder" }).fill("Evenings");
+    await page.locator("dialog.ask").getByRole("button", { name: "Move", exact: true }).click();
+    await message("Moved to Evenings.");
+    const [moved] = await saved();
+    check(moved.category === "Evenings" && moved.description === "Blue to orange", JSON.stringify(moved));
+    check(await button("Save").isEnabled(), "the other change is gone");
+    await page.locator("#theme-description").fill("Blue to orange");
+    check(await button("Save").isDisabled(), "the folder waits to be saved");
     return page.getByRole("main");
   });
 

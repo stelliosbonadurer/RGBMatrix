@@ -359,15 +359,11 @@
           <button id="theme-save" class="button primary" type="submit">Save</button>
         </div>
       </form>
+      <div class="theme-folder-line"><span class="field-label" id="theme-folder-label">Folder</span>
+        <button id="theme-folder" class="button secondary small" type="button" aria-labelledby="theme-folder-label theme-folder">Custom</button></div>
       <div id="theme-message" class="message" role="status" aria-live="polite" hidden></div>
       <details class="driver-fine">
-        <summary>Category and description</summary>
-        <div class="field">
-          <label class="field-label" for="theme-category">Category</label>
-          <input id="theme-category" type="text" autocomplete="off" list="theme-categories">
-          <datalist id="theme-categories"></datalist>
-          <p class="field-help">The group that has it in the Theme lists.</p>
-        </div>
+        <summary>Description</summary>
         <div class="field">
           <label class="field-label" for="theme-description">Description</label>
           <input id="theme-description" type="text" autocomplete="off">

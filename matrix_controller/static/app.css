@@ -1002,6 +1002,20 @@ details.panel[open] > summary { margin-bottom: 12px; }
   background: var(--bg);
   font-size: 16px; /* 16px stops iOS from zooming into the field */
 }
+.ask-options { display: grid; gap: 6px; max-height: 45vh; overflow: auto; }
+.ask-options button {
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 16px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.ask-options [aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); }
 .ask-list { max-height: 30vh; margin: 0; padding-left: 20px; overflow: auto; overflow-wrap: anywhere; }
 
 .toast {
@@ -1332,7 +1346,10 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .library-part { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
 .library-parts .saved-state { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .library-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.library-more > summary { min-height: 40px; align-items: center; }
+.library-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-top: 10px; border-top: 1px solid var(--line); }
+.library-tools:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.library-tools .button { padding-inline: 2px; }
+@media (max-width: 374px) { .library-tools, .library-tools:has(> :nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Cellular automata pattern editor (cellular-automata M4, D-026). Dragging on the
    board paints, so it opts out of touch scrolling; the rest of the page scrolls. */
@@ -1474,6 +1491,8 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .driver-go { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 5; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: #10141f; }
 .driver-go .button { white-space: normal; line-height: 1.25; }
 .driver-save { display: flex; gap: 8px; }
+.theme-folder-line { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.theme-folder-line .button { min-width: 0; overflow-wrap: anywhere; }
 .driver-save input { flex: 1; min-width: 0; }
 #source-fields { margin: 14px 0; }
 .music-meter { position: relative; height: 10px; margin-top: 2px; border-radius: 5px; background: #080a11; overflow: hidden; }

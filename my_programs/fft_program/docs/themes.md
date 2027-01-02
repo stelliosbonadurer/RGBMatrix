@@ -239,9 +239,13 @@ layers, the settings, and the steered scheme stay. An open theme has the same bu
   Where two blend through gray the page says so and offers a color between them.
 - **On the bars** has up the bars or across the panel, blended or hard steps, and the colors for
   bars taller than the panel.
-- **Save** has the name (1 to 40 characters; two themes may share one), the category, and the
-  description. **Your themes**, last on the page, opens another one. It has a folder for each category,
-  and this browser remembers which are closed.
+- **Save** has the name (1 to 40 characters; two themes may share one), the folder, and the
+  description. A saved theme goes to another folder at once. **Custom themes**, last on the page, opens
+  another one, by folder, and this browser remembers which are closed.
+
+The Library page renames, moves, duplicates, and deletes your themes too, each with an Undo. In the saved file
+a folder is the `category`. A running Evolvi Music keeps the themes it started with, so a layer that uses a deleted
+one keeps it, as "Deleted theme", until the next launch; no list offers it any more.
 
 Each theme saves on its own; Launch and Send update never save one. If another device changed
 the same theme meanwhile, the page says so before it replaces that.
@@ -250,7 +254,7 @@ the same theme meanwhile, the page says so before it replaces that.
 store. A new theme gets a random one (`my_` and 16 hex digits); a theme saved before
 display names keeps its old name as its ID and shows it until it is renamed. Changing a
 theme's name and saving changes only what the pages call it, so nothing that uses it
-changes. The page (under Category and description) and the Library show the ID. Messages about a theme that isn't
+changes. The Theme creator shows the ID under Description. Messages about a theme that isn't
 saved use the last name the open page saw, otherwise the ID. Like any themes save, a rename makes the next Send update a
 relaunch while a layer uses a custom theme.
 

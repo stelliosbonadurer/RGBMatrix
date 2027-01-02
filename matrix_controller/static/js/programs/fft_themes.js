@@ -187,8 +187,25 @@ function withoutCustomThemes(structure) {
 
 // The structure the page draws from: the saved names added to its Theme
 // choices, and a run's loaded custom themes kept only while that run is `live`.
+// One that was deleted since is marked `gone`: the run still draws it, but nothing
+// offers it. `saved` is null while that isn't known.
 export function themeInfo(structure, saved, live) {
-  return withThemeChoices(live ? structure : withoutCustomThemes(structure), saved);
+  const info = withThemeChoices(live ? structure : withoutCustomThemes(structure), saved ?? []);
+  if (!live || !saved || !Array.isArray(info?.capabilities?.layer_types)) return info;
+  const there = new Set(saved.map(theme => theme.name));
+  const gone = theme => isCustomName(theme.name) && !there.has(theme.name);
+  return {
+    ...info,
+    capabilities: {
+      ...info.capabilities,
+      layer_types: info.capabilities.layer_types.map(type => {
+        const own = themeField(type?.settings);
+        if (!own?.choice_metadata.some(gone)) return type;
+        const choice_metadata = own.choice_metadata.map(theme => (gone(theme) ? {...theme, gone: true} : theme));
+        return {...type, settings: {...type.settings, fields: type.settings.fields.map(other => (other === own ? {...own, choice_metadata} : other))}};
+      }),
+    },
+  };
 }
 
 // The Theme choices of one layer type in `structure`, or null without a theme field.
@@ -249,8 +266,9 @@ export function groupThemes(items) {
 
 // The picker's groups for one Theme field: each choice once, described by its
 // metadata. A choice without metadata (an older descriptor) still appears, in
-// Custom when it is a custom name and Other otherwise, with an empty badge.
-export function themeGroups(choices, metadata) {
+// Custom when it is a custom name and Other otherwise, with an empty badge. A theme
+// that is `gone` appears only if it is one of `kept`, the themes in use here.
+export function themeGroups(choices, metadata, kept = []) {
   const byName = new Map();
   for (const item of metadata || []) {
     if (item && typeof item.name === 'string' && !byName.has(item.name)) byName.set(item.name, item);
@@ -261,9 +279,10 @@ export function themeGroups(choices, metadata) {
     if (typeof name !== 'string' || seen.has(name)) continue;
     seen.add(name);
     const item = byName.get(name);
+    if (item?.gone && !kept.includes(name)) continue;
     items.push({
       name,
-      display_name: displayName(item || {name}),
+      display_name: item?.gone ? 'Deleted theme' : displayName(item || {name}), // its name went with it
       description: typeof item?.description === 'string' ? item.description : '',
       category: typeof item?.category === 'string' ? item.category : (isCustomName(name) ? 'custom' : OTHER_CATEGORY),
       badge: Array.isArray(item?.badge) ? item.badge : [],
@@ -319,9 +338,10 @@ export function withCategoryOpen(open, key, isOpen) {
   return isOpen ? normalizedCategoryKeys([...rest, key]) : rest;
 }
 
-// The headings the picker would show for these items, for the editor's category
-// suggestions (D-024); Custom is always offered.
-export const categorySuggestions = items => groupThemes([{category: 'custom'}, ...(items || [])]).map(group => group.label);
+// The folders that a custom theme can go to, for `ask`: Custom, which is none, and those of `items`.
+export const CUSTOM = 'custom';
+export const folderOptions = items => groupThemes([{category: CUSTOM}, ...(items || [])])
+  .map(({key, label}) => [key === CUSTOM ? CUSTOM : label, label]);
 
 // ---- New theme from a source (D-009, D-023) ---------------------------------------
 

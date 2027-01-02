@@ -191,11 +191,12 @@ test('a save changes one theme of the document and says what is wrong', () => {
   const renamed = {...theme, display_name: 'B'};
   assert.deepEqual(maker.withTheme(added, renamed).themes, [others.themes[0], renamed]);
   assert.deepEqual(maker.withoutTheme(added, 'my_b').themes, [theme]);
+  assert.deepEqual(maker.withTheme({themes: [theme]}, others.themes[0], 0).themes, added.themes, 'an Undo puts it back where it was');
   assert.equal(maker.savedTheme(added, 'my_a'), theme);
   assert.equal(maker.savedTheme(null, 'my_a'), null);
   assert.equal(maker.problemOf(added, theme), '');
   const long = {...theme, category: 'x'.repeat(41)};
-  assert.match(maker.problemOf(maker.withTheme(others, long), long), /^Category: /);
+  assert.match(maker.problemOf(maker.withTheme(others, long), long), /^Folder: /);
   const full = {themes: Array.from({length: 32}, (_item, index) => ({...theme, name: `my_${index}`}))};
   assert.match(maker.problemOf(maker.withTheme(full, theme), theme), /At most 32/);
   assert.match(maker.suggestedName(draft, []), /^[A-Z]/);

@@ -87,7 +87,7 @@ Details:
 ## The pages
 
 - **Library:** a search field, four tabs (Scenes, Layers, Moods, Themes), and the folders of each. A closed card shows a small picture, the name, and one line; an open one says what it
-  holds or where it is used. One main button each: Load, Add to this scene, or Use now. Rename, Folder, Duplicate, and Delete are under More. Themes lead to the Theme creator.
+  holds or where it is used. One main button each: Load, Add to this scene, or Use now. Rename, Folder, Duplicate, and Delete are below it (D-015). Themes lead to the Theme creator.
 - **The picture of a scene** is drawn on the phone from its settings, with made-up sound. It isn't a photo of the panel.
 - **Layers:** the scene box at the top gets the state and the three buttons, and "Load another" opens the Library. Each layer card shows its state; an open one has the three buttons.
 - **Colors:** the mood's name and state are over the wheel, with the three buttons under its settings. The Moods box stays for a quick change.
@@ -116,6 +116,11 @@ Proposed with the design, and confirmed by the user on the same day:
 By the user, later on the same day:
 
 - **D-014** The new parts get good names at once, and what is on its way out is renamed where it's in the way. The saved files on the Pi aren't renamed: the old program needs them if it's put back.
+
+After the first try on the Pi (2027-01-01), by the user: generated themes aren't in the Library, and a theme's delete and folder didn't work right.
+
+- **D-015** Color 1 to 4, Album Cover, and Notes are only in the theme pickers. A custom theme has Rename, Folder, Duplicate, and Delete on its card, as a scene has, and no card has a More to open first.
+  A folder is chosen with one tap. A deleted theme is gone from every list at once, though the running Evolvi Music keeps it until its next launch.
 
 ## What could go wrong
 

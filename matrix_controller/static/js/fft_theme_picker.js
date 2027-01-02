@@ -177,7 +177,7 @@ export function createThemePicker(parameter, value, {onInput, metadata, memory =
   // Redraws only when more than the colors changed, so an open panel keeps its focus.
   const shapeOf = list => JSON.stringify(list, (key, item) => (key === 'badge' ? undefined : item));
   function render() {
-    const next = themes.themeGroups(parameter.choices, metadata?.() || []);
+    const next = themes.themeGroups(parameter.choices, metadata?.() || [], [base.input.value]);
     const alike = disclosures && shapeOf(next) === shapeOf(groups);
     groups = next;
     if (alike) {
@@ -212,7 +212,7 @@ export function createThemePicker(parameter, value, {onInput, metadata, memory =
     ...base,
     write(next) {
       base.write(next);
-      sync();
+      render(); // a deleted theme is there only while it is the one in use
     },
     setChoices(choices) {
       base.setChoices(choices);
@@ -321,7 +321,7 @@ export function createThemeList(parameter, value, {onInput, metadata, memory = c
 
   // Redraws the picker only when the groups changed, so an open panel keeps its focus.
   function render() {
-    const next = themes.themeGroups(choices, metadata?.() || []);
+    const next = themes.themeGroups(choices, metadata?.() || [], names);
     if (!disclosures || JSON.stringify(next) !== JSON.stringify(groups)) {
       groups = next;
       boxes = [];
@@ -350,7 +350,7 @@ export function createThemeList(parameter, value, {onInput, metadata, memory = c
     read: () => ({value: [...names]}),
     write(next) {
       names = Array.isArray(next) ? [...next] : [];
-      drawRows();
+      render();
     },
     setChoices(next) {
       choices = [...next];

@@ -122,6 +122,7 @@ test('a theme is used where it shows: not behind a switch that is off, nor by co
   };
   const uses = scenes.themeUses(saved, 'aurora', info);
   assert.deepEqual(Object.values(uses).map(items => items.map(({name}) => name)), [['shows', 'rotates'], ['theme'], ['own', 'own mood']]);
+  assert.deepEqual(scenes.themeUsers(saved, 'aurora', info), ['shows (layer)', 'rotates (layer)', 'theme (mood)', 'own (scene)', 'own mood (scene)']);
 });
 
 test('a layer has the stops of its themes, with Color 1 to 4 from the mood', () => {

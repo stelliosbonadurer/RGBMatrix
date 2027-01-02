@@ -132,6 +132,12 @@ export function themeUses(library, theme, info) {
   };
 }
 
+// The names of those, each with what it is.
+export function themeUsers(library, theme, info) {
+  const {layers, moods, scenes} = themeUses(library, theme, info);
+  return [[layers, 'layer'], [moods, 'mood'], [scenes, 'scene']].flatMap(([items, word]) => items.map(({name}) => `${name} (${word})`));
+}
+
 // The theme that stands for a layer: its own, its first faction's, or none.
 export function themeOf({layer_type, settings}, info) {
   const fields = fft.descriptorFor(info, layer_type)?.fields ?? [];

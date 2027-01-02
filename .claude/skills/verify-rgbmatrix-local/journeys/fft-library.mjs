@@ -24,10 +24,11 @@ export default async function (ctx) {
     if (!(await card(name).locator(".library-card-body").isVisible())) await card(name).locator(".library-card-head").click();
     return card(name);
   }
-  async function more(name, button) {
-    const one = await open(name);
-    if (!(await one.getByRole("button", { name: button, exact: true }).isVisible())) await one.locator(".library-more summary").click();
-    await press(one, button);
+  const more = async (name, button) => press(await open(name), button);
+  async function toNewFolder(name, folder) {
+    await more(name, "Folder");
+    await dialog.getByRole("textbox", { name: "New folder" }).fill(folder);
+    await press(dialog, "Move");
   }
   async function add(kind, item) {
     const reply = await api(`/api/v1/library/${kind}`, { method: "POST", body: { folder: "", ...item, expected_revision: (await library()).revision } });
@@ -81,7 +82,7 @@ export default async function (ctx) {
       layers: [link("Main", bass, settings("current-bars", { theme: "aurora" })), link("Hidden", null, settings("clock"), false)], mood: { from: night, own: null } });
     await card("Party").waitFor();
     check((await page.locator("#tabs").innerText()).replace(/\s+/g, " ").startsWith("Scenes 2 Layers 3 Moods 2 Themes"), await page.locator("#tabs").innerText());
-    check(JSON.stringify(await page.locator(".library-folder .summary-title").filter({ hasNotText: "More" }).allInnerTexts()) === '["Home","Loud","Built-in"]', "the folders");
+    check(JSON.stringify(await page.locator(".library-folder .summary-title").allInnerTexts()) === '["Home","Loud","Built-in"]', "the folders");
     await open("Party");
     const text = (await card("Party").locator(".library-card-body").innerText()).replace(/\s+/g, " ");
     check(/Hidden Clock · hidden Only in this scene Main Frequency Bars Edited · Bass Mood Linked · Night/.test(text), text);
@@ -183,14 +184,15 @@ export default async function (ctx) {
     await card("Big party").waitFor();
     await undo();
     await card("Party").waitFor();
-    await more("Party", "Folder");
-    await dialog.getByRole("combobox", { name: "Folder" }).fill("Home");
+    await more("Party", "Folder"); // one tap is enough
+    check((await dialog.locator(".ask-options button").allInnerTexts()).join() === "No folder,Home,Loud", await dialog.innerText());
     await press(dialog, "Move");
+    await dialog.getByText("Type a name for the new folder").waitFor();
+    await press(dialog, "Home");
     await toast("Moved Party to Home.");
     check((await find("scenes", "Party")).folder === "Home", "it isn't in the folder");
     await more("Party", "Folder");
-    await dialog.getByRole("combobox", { name: "Folder" }).fill("");
-    await press(dialog, "Move");
+    await press(dialog, "No folder");
     await toast("Party is in no folder now.");
     await more("Party", "Description");
     await dialog.getByRole("textbox", { name: "Description" }).fill("For Saturdays");
@@ -232,7 +234,6 @@ export default async function (ctx) {
   await step("the scene on the panel stays; another goes, and its layers and mood are kept", async () => {
     await tab("Scenes");
     await open("Workspace");
-    await card("Workspace").locator(".library-more summary").click();
     check(await card("Workspace").getByRole("button", { name: "Delete" }).isDisabled(), "it can be deleted");
     await more("Party", "Delete");
     await dialog.getByText("Its saved layers and mood stay in the Library.").waitFor();
@@ -247,7 +248,7 @@ export default async function (ctx) {
     await tab("Themes");
     await page.locator("#find").fill("aurora");
     await open("aurora");
-    await card("aurora").getByText("Used by the scene Party").waitFor();
+    await card("aurora").getByText("Used by Party (scene).").waitFor();
     await card("aurora").getByText("Built-in themes can't be changed.").waitFor();
     await card("aurora").getByRole("link", { name: "Make one from it" }).click();
     await page.waitForURL(/color-driver#aurora/);
@@ -255,6 +256,67 @@ export default async function (ctx) {
     check(/aurora/i.test(await page.locator("#theme-name").inputValue()), await page.locator("#theme-name").inputValue());
     await page.goBack();
     await page.locator("#find").waitFor();
+  });
+
+  await step("your themes: folder, rename, duplicate, and delete on the card, each with an Undo", async () => {
+    const FILE = "/api/v1/programs/fft/files/themes";
+    const saved = async () => (await api(FILE)).json.document.themes;
+    const theme = (id, name, category) => ({ name: id, display_name: name, description: "", category, axis: "height", overflow: [],
+      stops: [{ position: 0, color: [0, 0, 90] }, { position: 1, color: [255, 120, 0] }] });
+    await api(FILE, { method: "PUT", body: { expected_revision: (await api(FILE)).json.revision,
+      document: { themes: [theme("my_one", "Lagoon", "custom"), theme("my_two", "Ember", "Vice mine"), theme("my_three", "Dusk", "custom")] } } });
+    // A run has the themes of its launch until it ends, also a deleted one.
+    const launched = (await running()).structure;
+    await api("/api/v1/run", { method: "POST", body: { visualization_id: "fft", parameters: {}, structure: { output_backend: launched.output_backend, layers: launched.layers, colors: launched.colors } } });
+    for (let tries = 0; tries < 50 && !JSON.stringify((await running()).structure ?? "").includes("my_two"); tries += 1) await page.waitForTimeout(100);
+    await page.reload();
+    await tab("Themes");
+    await card("Lagoon").waitFor();
+    const folders = async () => page.locator(".library-folder .summary-title").allInnerTexts();
+    check((await folders()).join() === "Custom,Vice mine,Default,Default Vice", (await folders()).join());
+    await more("Lagoon", "Folder");
+    check((await dialog.locator(".ask-options button").allInnerTexts()).join() === "Custom,Vice mine", await dialog.innerText());
+    await press(dialog, "Vice mine");
+    await toast("Moved Lagoon to Vice mine.");
+    check((await saved())[0].category === "Vice mine", "it isn't in the folder");
+    await undo();
+    check((await saved())[0].category === "custom", "Undo left it there");
+    await toNewFolder("Lagoon", "Sea");
+    await toast("Moved Lagoon to Sea.");
+    check((await folders()).join() === "Custom,Sea,Vice mine,Default,Default Vice", (await folders()).join());
+    await more("Lagoon", "Rename");
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Deep lagoon");
+    await press(dialog, "Rename");
+    await card("Deep lagoon").waitFor();
+    await more("Deep lagoon", "Duplicate");
+    await toast("Made Deep lagoon copy.");
+    check((await saved()).length === 4 && await card("Deep lagoon copy").locator(".library-card-body").isVisible(), "no copy");
+    await undo();
+    const before = JSON.stringify(await saved());
+    await more("Ember", "Delete");
+    await dialog.getByText("Nothing saved uses it.").waitFor();
+    await press(dialog, "Delete");
+    await toast("Deleted Ember.");
+    await card("Ember").waitFor({ state: "detached" });
+    check(!(await folders()).includes("Vice mine") && (await saved()).length === 2, (await folders()).join());
+    await page.waitForTimeout(2500); // the page asks the run again meanwhile
+    check((await card("Ember").count()) === 0, "it came back");
+    check(JSON.stringify((await running()).structure).includes("my_two"), "the run doesn't have it any more, so this proves nothing");
+    await undo();
+    await card("Ember").waitFor();
+    check(JSON.stringify(await saved()) === before, "Undo put it elsewhere");
+    await more("Ember", "Delete");
+    await press(dialog, "Delete");
+    await toast("Deleted Ember.");
+    const layers = await freshPage();
+    for (const path of ["/programs/fft", "/color-driver"]) {
+      await layers.goto(base + path, { waitUntil: "networkidle" });
+      await layers.locator(".theme-picker-panel .theme-choice-name").filter({ hasText: /^Deep lagoon$/ }).first().waitFor({ state: "attached" });
+      const offered = await layers.locator(".theme-picker-panel .theme-choice-name").allTextContents();
+      check(!offered.some((name) => /Ember|my_two/.test(name)), `${path} still offers it`);
+    }
+    await layers.close();
+    return page.locator("main");
   });
 
   await step("with nothing running a scene starts it, and layers and moods wait", async () => {

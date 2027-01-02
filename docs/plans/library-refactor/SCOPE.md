@@ -52,9 +52,9 @@ Baseline: `bf52400`, on the Pi since 2027-01-01.
 | M1 | **Words.** Color 1 to 4, a glossary in the docs, "Library" as the page's title | No page calls one color a mood | Done, on the Pi |
 | M2 | **Noise floor from the room.** A choice in each layer: from the room, or its own | Loading a scene in another room gives that room's floors | Done, on the Pi |
 | M3 | **The store.** Scenes, layers, moods, and folders in one file; links; "used in"; delete | The store's tests pass; no page uses it yet | On the Pi |
-| M4 | **Layers and Colors pages.** The scene box, the states, and the three buttons | Done 2 to 6, in the page checks | Built, not on the Pi |
-| M5 | **The Library page**, as in the mock-up | Done 7 and 8 | Built, not on the Pi |
-| M6 | **Clear out.** The old stores, routes, and code go; Studio, web demo, and docs follow; then the Pi's old files | Done 9 and 10; the user approved the list of files | Built, not on the Pi; the Pi's old files are still there |
+| M4 | **Layers and Colors pages.** The scene box, the states, and the three buttons | Done 2 to 6, in the page checks | Done, on the Pi |
+| M5 | **The Library page**, as in the mock-up | Done 7 and 8 | Done, on the Pi |
+| M6 | **Clear out.** The old stores, routes, and code go; Studio, web demo, and docs follow; then the Pi's old files | Done 9 and 10; the user approved the list of files | Done (`3720b09`), on the Pi |
 
 M1 to M3 can each go to the Pi by themselves. M4 to M6 go together, because the pages must not have two kinds of saved scenes.
 

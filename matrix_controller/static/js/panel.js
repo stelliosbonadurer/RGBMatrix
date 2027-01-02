@@ -14,6 +14,8 @@ import {QUESTION, needsSong} from './programs/fft_song.js';
 import * as themes from './programs/fft_themes.js';
 import * as rules from './programs/library.js';
 import * as scenes from './programs/scenes.js';
+import * as maker from './programs/theme_maker.js';
+import {announceThemes} from './theme_changes.js';
 import {ask, h, poll} from './ui.js';
 
 const FFT = fft.id;
@@ -25,7 +27,7 @@ const wait = milliseconds => new Promise(done => { setTimeout(done, milliseconds
 export function createPanel(changed) {
   const client = createLibraryClient(changed);
   let catalog = null;
-  let saved = []; // the custom themes
+  let saved = null; // the custom themes, null until they are read
   let labels = new Map();
   let parameters = null; // the launch settings that Evolvi Music has
   let status = null;
@@ -201,6 +203,56 @@ export function createPanel(changed) {
     changed();
   }
 
+  // ---- The custom themes ---------------------------------------------------------------------
+
+  // `make(document)` is {document, theme}: the next file, and the theme to check in it, if any.
+  async function writeThemes(make) {
+    for (let again = false; ; again = true) {
+      const file = await api.programFile(FFT, themes.FILE_NAME);
+      if (file.error) throw new Error(`The saved themes can't be used: ${file.error}`);
+      const {document, theme} = make(file.document);
+      const problem = theme ? maker.problemOf(document, theme) : '';
+      if (problem) throw new Error(problem);
+      try {
+        tookThemes(await api.saveProgramFile(FFT, themes.FILE_NAME, file.revision, document));
+        announceThemes();
+        return;
+      } catch (error) {
+        if (error.status !== 409 || again) throw error; // another page saved meanwhile: once more
+      }
+    }
+  }
+  function tookThemes(file) {
+    saved = themes.savedThemeMetadata(file);
+    inform();
+    changed();
+  }
+  // Changes some of its fields, or with null deletes it. The reply undoes that.
+  async function changeTheme(id, change) {
+    let old;
+    let at;
+    await writeThemes(document => {
+      old = maker.savedTheme(document, id);
+      if (!old) throw new Error('That theme was deleted meanwhile.');
+      at = document.themes.indexOf(old);
+      if (!change) return {document: maker.withoutTheme(document, id)};
+      const theme = {...old, ...change};
+      return {document: maker.withTheme(document, theme), theme};
+    });
+    const fields = change && Object.fromEntries(Object.keys(change).map(name => [name, old[name] ?? (name === 'display_name' ? id : themes.CUSTOM)]));
+    return () => (change ? changeTheme(id, fields) : writeThemes(document => ({document: maker.withTheme(document, old, at), theme: old})));
+  }
+  async function copyOfTheme(id) {
+    let theme;
+    await writeThemes(document => {
+      const source = maker.savedTheme(document, id);
+      if (!source) throw new Error('That theme was deleted meanwhile.');
+      theme = themes.copyTheme(source, document.themes);
+      return {document: maker.withTheme(document, theme), theme};
+    });
+    return {id: theme.name, name: theme.display_name, undo: () => changeTheme(theme.name, null)};
+  }
+
   const named = (layers, ids) => Object.fromEntries(layers.flatMap((layer, index) => (ids[index] ? [[layer.layer_id, ids[index]]] : [])));
   const running = () => {
     if (!snapshot) throw new Error("Evolvi Music isn't running. Load a scene first.");
@@ -224,7 +276,7 @@ export function createPanel(changed) {
 
     async start() {
       const [list] = await Promise.all([api.visualizations(), api.fftCatalog().then(reply => { catalog = reply; }),
-        api.programFile(FFT, themes.FILE_NAME).then(file => { saved = themes.savedThemeMetadata(file); }).catch(() => {}), client.read(), read()]);
+        api.programFile(FFT, themes.FILE_NAME).then(tookThemes).catch(() => {}), client.read(), read()]);
       const specs = fft.analyzerSpecs(list.visualizations.find(({id}) => id === FFT).parameters);
       parameters = {specs, defaults: fft.analyzerDefaults(list.visualizations.find(({id}) => id === FFT).parameters.find(({name}) => name === 'audio_source'), specs)};
       inform();
@@ -233,10 +285,13 @@ export function createPanel(changed) {
       poll(2000, look);
     },
     async themesChanged() {
-      saved = themes.savedThemeMetadata(await api.programFile(FFT, themes.FILE_NAME));
-      inform();
-      changed();
+      tookThemes(await api.programFile(FFT, themes.FILE_NAME));
     },
+    changeTheme,
+    copyOfTheme,
+    // Whether what runs names it.
+    hasTheme: id => Boolean(snapshot) && [...snapshot.structure.layers.map(({settings}) => settings), snapshot.structure.colors]
+      .some(settings => themes.namedThemes(settings).includes(id)),
 
     load: scene => put(async () => {
       const draft = scenes.sceneDraft(client.library, scene, info);

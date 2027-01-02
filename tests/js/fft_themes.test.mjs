@@ -391,10 +391,23 @@ test('open categories are shared, bounded, and safe when storage misbehaves (D-0
   assert.equal(themes.writeOpenCategories(null, ['a']), false);
 });
 
-test('category suggestions are the picker headings, Custom always included (D-024)', () => {
-  assert.deepEqual(themes.categorySuggestions([]), ['Custom']);
-  assert.deepEqual(themes.categorySuggestions([...builtinMetadata, theme({category: 'chill'}), theme({category: 'Chill'})]),
-    ['Mood Colors', 'Default', 'Default Vice', 'Album Cover', 'Notes', 'Custom', 'chill']);
+test('the folders to choose are those in use, as the headings say them, and Custom', () => {
+  assert.deepEqual(themes.folderOptions([]), [['custom', 'Custom']]);
+  assert.deepEqual(themes.folderOptions([theme({category: 'chill'}), theme({category: 'Chill'}), theme({category: 'CUSTOM'})]),
+    [['custom', 'Custom'], ['chill', 'chill']]);
+});
+
+test('a deleted theme that the run still has is offered only where it is in use', () => {
+  const records = (...names) => themes.savedThemeMetadata({error: null, document: doc(...names.map(name => theme({name})))});
+  const live = themes.withThemeChoices(structure, records('my_old', 'my_kept'));
+  const names = (info, kept) => themes.themeGroups(themes.themeChoices(info, layerType), themes.themeMetadata(info, layerType), kept)
+    .flatMap(group => group.themes).filter(({name}) => name.startsWith('my_')).map(item => item.display_name);
+  const info = themes.themeInfo(live, records('my_kept'), true);
+  assert.deepEqual(names(info), ['my_kept']);
+  assert.deepEqual(names(info, ['my_old']), ['Deleted theme', 'my_kept']);
+  assert.ok(themes.themeChoices(info, layerType).includes('my_old'), 'a layer that has it keeps it');
+  assert.deepEqual(names(themes.themeInfo(live, null, true)), ['my_old', 'my_kept'], 'before the file is read, none is deleted');
+  assert.deepEqual(names(themes.themeInfo(live, [], true)), []);
 });
 
 test('starting display names are free, trimmed, and fit the limit (D-018)', () => {

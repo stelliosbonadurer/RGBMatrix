@@ -6,7 +6,7 @@ import {createPanel} from './panel.js';
 import * as fft from './programs/fft.js';
 import {plainMetadata} from './programs/fft_colors.js';
 import {describe, stripes} from './programs/fft_moods.js';
-import {gradientCss, groupThemes, displayName, isCustomName} from './programs/fft_themes.js';
+import {MAX_CATEGORY, MAX_DISPLAY_NAME, categoryKey, categoryLabel, displayName, folderOptions, gradientCss, groupThemes, isCustomName} from './programs/fft_themes.js';
 import * as rules from './programs/library.js';
 import {SIZE, pictureOf} from './programs/scene_picture.js';
 import * as scenes from './programs/scenes.js';
@@ -22,6 +22,7 @@ const KEPT = 'rgbmatrix.library.v1'; // the tab and the folders that are closed,
 const FOLDER_MAX = 40; // as in library.py
 const ABOUT_MAX = 200;
 const THEMES_PAGE = '/color-driver';
+const GENERATED = ['shared', 'album', 'notes']; // folders of built-in themes that the mood, the cover, and the notes make as they go
 
 const kept = {tab: 'scenes', closed: []};
 try {
@@ -36,7 +37,6 @@ function keep() {
 }
 
 let open = ''; // the open card, one at a time
-let more = false; // and whether its More is open
 let drawn = '';
 const panel = createPanel(draw);
 const {client} = panel;
@@ -46,14 +46,17 @@ const line = (...texts) => texts.filter(Boolean).join(' · ');
 
 // ---- What there is ----------------------------------------------------------------------------
 
-const themeItems = () => plainMetadata(panel.info).map(theme => ({...theme, id: theme.name, name: displayName(theme), builtin: !isCustomName(theme.name)}));
+const themeItems = () => plainMetadata(panel.info).map(theme => ({...theme, id: theme.name, name: displayName(theme), builtin: !isCustomName(theme.name)}))
+  .filter(({builtin, category, gone}) => (builtin ? !GENERATED.includes(category) : !gone));
+const customThemes = () => themeItems().filter(({builtin}) => !builtin);
 
 // The tab's folders, [{folder, key, items}], without what the search leaves out.
 function folders(tab) {
   const text = $('find').value;
   if (tab === 'themes') {
-    return groupThemes(rules.search(themeItems().map(theme => ({...theme, folder: theme.category})), text))
-      .map(({key, label, themes}) => ({folder: label, key, items: themes}));
+    const groups = groupThemes(rules.search(themeItems().map(theme => ({...theme, folder: categoryLabel(theme.category)})), text));
+    const own = ({themes}) => themes.some(({builtin}) => !builtin);
+    return [...groups.filter(own), ...groups.filter(group => !own(group))].map(({key, label, themes}) => ({folder: label, key, items: themes}));
   }
   const saved = tab === 'scenes' ? [panel.defaultScene(), ...client.library.scenes] : client.library[tab];
   const found = rules.search(saved, text);
@@ -102,7 +105,7 @@ const abouts = {
   scenes: ({id, layers, mood}) => line(plural(layers.length, 'layer'), id !== null && mood && (mood.from ? rules.find(client.library, 'moods', mood.from).name : 'a mood of its own')),
   layers: one => line(fft.typeLabel(panel.info, one.layer_type), ...fft.layerSummary({...one, visible: true}, panel.label)),
   moods: one => describe(one.colors, panel.label(one.colors.theme)),
-  themes: ({builtin, description}) => line(builtin ? 'Built-in' : 'Custom', description),
+  themes: ({builtin, description}) => line(builtin && 'Built-in', description),
 };
 function onNow(tab, {id}) {
   const now = panel.now();
@@ -139,18 +142,19 @@ function usedIn(tab, id) {
   ].filter(Boolean).join(' ') || 'No scene uses it.';
 }
 function themeUsedIn({id}) {
-  const {layers, moods, scenes: used} = scenes.themeUses(client.library, id, panel.info);
-  return [[layers, 'layer'], [moods, 'mood'], [used, 'scene']].filter(([items]) => items.length)
-    .map(([items, word]) => `the ${items.length > 1 ? `${word}s` : word} ${named(items)}`).join(', ').replace(/^(.)/u, 'Used by $1') || 'Nothing saved uses it.';
+  const users = scenes.themeUsers(client.library, id, panel.info);
+  return users.length ? `Used by ${users.join(', ')}.` : 'Nothing saved uses it.';
 }
 
 function card(tab, one) {
   const off = panel.busy;
   if (tab === 'themes') {
     return [h('p', {className: 'meta'}, themeUsedIn(one)),
-      one.builtin && !one.copy_source ? h('p', {className: 'meta'}, "Built-in themes can't be changed.")
-        : h('div', {className: 'library-buttons'}, h('a', {className: 'button secondary small', href: `${THEMES_PAGE}#${encodeURIComponent(one.id)}`},
-          one.builtin ? 'Make one from it' : 'Edit, rename, or delete'), one.builtin && h('p', {className: 'meta'}, "Built-in themes can't be changed."))];
+      (!one.builtin || one.copy_source) && h('div', {className: 'library-buttons'}, h('a', {className: `button ${one.builtin ? 'secondary' : 'primary'} small`,
+        href: `${THEMES_PAGE}#${encodeURIComponent(one.id)}`}, one.builtin ? 'Make one from it' : 'Edit colors')),
+      one.builtin ? h('p', {className: 'meta'}, "Built-in themes can't be changed.")
+        : h('div', {className: 'library-buttons library-tools'}, button('Rename', () => renameTheme(one), {disabled: off}), button('Folder', () => moveTheme(one), {disabled: off}),
+          button('Duplicate', () => duplicateTheme(one), {disabled: off}), button('Delete', () => removeTheme(one), {look: 'danger', disabled: off}))];
   }
   const builtIn = one.id === null;
   const stopped = !panel.running;
@@ -161,16 +165,14 @@ function card(tab, one) {
   }[tab]();
   const note = tab === 'scenes' ? '' : stopped ? "Evolvi Music isn't running. Load a scene first." : tab === 'layers' && panel.full() ? 'This scene has as many layers as there can be.' : '';
   const held = tab === 'scenes' && onNow(tab, one);
-  const tools = !builtIn && h('details', {className: 'library-more', open: more, onToggle: event => { more = event.target.open; }},
-    h('summary', {}, h('span', {className: 'summary-title'}, 'More')),
-    h('div', {className: 'library-buttons'}, button('Rename', () => rename(tab, one), {disabled: off}), button('Folder', () => move(tab, one), {disabled: off}),
-      tab === 'scenes' && button('Description', () => about(one), {disabled: off}), button('Duplicate', () => duplicate(tab, one), {disabled: off}),
-      button('Delete', () => remove(tab, one), {look: 'danger', disabled: off || held})),
-    held && h('p', {className: 'meta'}, 'It is on the panel now. Load another scene before you delete it.'));
+  const tools = !builtIn && h('div', {className: 'library-buttons library-tools'}, button('Rename', () => rename(tab, one), {disabled: off}), button('Folder', () => move(tab, one), {disabled: off}),
+    tab === 'scenes' && button('Description', () => about(one), {disabled: off}), button('Duplicate', () => duplicate(tab, one), {disabled: off}),
+    button('Delete', () => remove(tab, one), {look: 'danger', disabled: off || held}));
   return [
     tab === 'scenes' && one.description && h('p', {className: 'library-text'}, one.description),
     tab === 'scenes' ? inScene(one) : h('p', {className: 'meta'}, usedIn(tab, one.id)),
-    h('div', {className: 'library-buttons'}, main), note && h('p', {className: 'meta'}, note), tools];
+    h('div', {className: 'library-buttons'}, main), note && h('p', {className: 'meta'}, note), tools,
+    !builtIn && held && h('p', {className: 'meta'}, 'It is on the panel now. Load another scene before you delete it.')];
 }
 
 // ---- What the buttons do ---------------------------------------------------------------------------------
@@ -214,10 +216,12 @@ async function rename(tab, one) {
   toast(tab === 'scenes' ? `It is ${name} now.` : `It is ${name} now. Whatever uses it still does.`, await client.change(tab, one.id, {name}));
 }
 const tooLong = most => text => ([...text.trim()].length > most ? `Use at most ${most} characters.` : '');
+// An item goes to a folder with one tap, or to a new one that is typed.
+const askFolder = (name, options, chosen, most) => ask({title: `Folder for ${name}`, options, chosen, name: '', label: 'New folder', yes: 'Move',
+  trouble: text => (text.trim() ? tooLong(most)(text) : 'Type a name for the new folder, or tap one above.')});
 async function move(tab, one) {
-  const offered = [...new Set(client.library[tab].map(({folder}) => folder).filter(Boolean))];
-  const folder = await ask({title: `Folder for ${one.name}`, body: [h('p', {className: 'meta'}, 'Type a new one, or leave it empty for none.')],
-    name: one.folder, label: 'Folder', offered, yes: 'Move', trouble: tooLong(FOLDER_MAX)});
+  const folder = await askFolder(one.name, [['', 'No folder'], ...rules.byFolder(client.library[tab]).filter(group => group.folder).map(group => [group.folder, group.folder])],
+    one.folder, FOLDER_MAX);
   if (folder === null || folder === one.folder) return;
   toast(folder ? `Moved ${one.name} to ${folder}.` : `${one.name} is in no folder now.`, await client.change(tab, one.id, {folder}));
 }
@@ -229,7 +233,7 @@ async function about(scene) {
 async function duplicate(tab, {id: _id, ...one}) {
   const name = rules.freeName(client.library, tab, `${[...one.name].slice(0, rules.NAME_MAX - 5).join('')} copy`);
   const {id, undo} = await client.create(tab, {...one, name});
-  [open, more] = [`${tab}/${id}`, false];
+  open = `${tab}/${id}`;
   draw();
   toast(`Made ${name}.`, undo);
 }
@@ -244,6 +248,34 @@ async function remove(tab, one) {
   }
   if (!await ask({title: `Delete ${one.name}?`, body, yes: 'Delete'})) return;
   toast(`Deleted ${one.name}.`, await client.remove(tab, one.id));
+}
+
+// A theme's file is the Theme creator's too, so panel.js writes one change at a time into it.
+async function renameTheme({id, name: was}) {
+  const name = await ask({title: `Rename ${was}`, name: was, yes: 'Rename', trouble: text => (text.trim() ? tooLong(MAX_DISPLAY_NAME)(text) : 'Type a name.')});
+  if (!name || name === was) return;
+  toast(`It is ${name} now. Whatever uses it still does.`, await panel.changeTheme(id, {display_name: name}));
+}
+async function moveTheme({id, name, category}) {
+  const options = folderOptions(customThemes());
+  const chosen = options.find(([value]) => categoryKey(value) === categoryKey(category))[0];
+  const folder = await askFolder(name, options, chosen, MAX_CATEGORY);
+  if (folder === null || folder === chosen) return;
+  toast(`Moved ${name} to ${categoryLabel(folder)}.`, await panel.changeTheme(id, {category: folder}));
+}
+async function duplicateTheme({id}) {
+  const made = await panel.copyOfTheme(id);
+  open = `themes/${made.id}`;
+  draw();
+  toast(`Made ${made.name}.`, made.undo);
+}
+async function removeTheme({id, name}) {
+  const users = scenes.themeUsers(client.library, id, panel.info);
+  const body = [
+    ...(users.length ? [h('p', {}, 'These use it and get the default theme:'), h('ul', {className: 'ask-list'}, ...users.map(one => h('li', {}, one)))] : [h('p', {}, 'Nothing saved uses it.')]),
+    panel.hasTheme(id) && h('p', {}, 'The scene on the panel uses it, and keeps it until Evolvi Music starts again.')].filter(Boolean);
+  if (!await ask({title: `Delete theme ${name}?`, body, yes: 'Delete'})) return;
+  toast(`Deleted ${name}.`, await panel.changeTheme(id, null));
 }
 
 // ---- Drawing --------------------------------------------------------------------------------------------------
@@ -303,7 +335,7 @@ function drawCard(tab, one) {
   const isOpen = open === id;
   return h('article', {className: 'library-card', 'data-card': id},
     h('button', {type: 'button', className: 'library-card-head', 'aria-expanded': String(isOpen), onClick: () => {
-      [open, more] = [isOpen ? '' : id, false];
+      open = isOpen ? '' : id;
       draw();
     }}, looks[tab](one), h('span', {className: 'library-card-text'}, h('span', {className: 'library-card-name'}, one.name), h('span', {className: 'library-card-line'}, abouts[tab](one))),
     onNow(tab, one) && h('span', {className: 'badge on-now'}, 'On now')),
@@ -313,7 +345,7 @@ function drawCard(tab, one) {
 function show(tab) {
   kept.tab = tab;
   keep();
-  [open, more, $('find').value] = ['', false, ''];
+  [open, $('find').value] = ['', ''];
   draw();
 }
 $('find').addEventListener('input', draw);

@@ -295,10 +295,10 @@ export function suggestedName({lists: [{colors}]}, existing) {
 const list = document => (Array.isArray(document?.themes) ? document.themes : []);
 export const savedTheme = (document, name) => list(document).find(theme => theme.name === name) || null;
 
-// The whole document with one theme added, or changed where it is.
-export function withTheme(document, theme) {
+// The whole document with one theme added, last or `at` a place, or changed where it is.
+export function withTheme(document, theme, at = Infinity) {
   const old = list(document);
-  const next = old.some(({name}) => name === theme.name) ? old.map(other => (other.name === theme.name ? theme : other)) : [...old, theme];
+  const next = old.some(({name}) => name === theme.name) ? old.map(other => (other.name === theme.name ? theme : other)) : [...old.slice(0, at), theme, ...old.slice(at)];
   return themes.savedDocument({themes: next});
 }
 export const withoutTheme = (document, name) => ({themes: list(document).filter(theme => theme.name !== name)});
@@ -307,7 +307,7 @@ export const withoutTheme = (document, name) => ({themes: list(document).filter(
 export function problemOf(document, theme) {
   const errors = themes.themeErrors(document);
   const index = document.themes.findIndex(({name}) => name === theme.name);
-  return errors[`${index}.name`] || (errors[`${index}.category`] && `Category: ${errors[`${index}.category`]}`)
+  return errors[`${index}.name`] || (errors[`${index}.category`] && `Folder: ${errors[`${index}.category`]}`)
     || (errors[`${index}.description`] && `Description: ${errors[`${index}.description`]}`)
     || errors.document || Object.values(errors)[0] || '';
 }
