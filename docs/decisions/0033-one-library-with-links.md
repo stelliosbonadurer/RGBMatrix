@@ -1,6 +1,6 @@
 # 0033: Scenes, layers, and moods are in one library, and scenes follow them
 
-Status: Proposed 2027-01-01
+Status: Accepted 2027-01-01; on the Pi since then (`3720b09`)
 Source: [Library refactor](../plans/library-refactor/design.md) D-001 to D-014; replaces how [ADR-0019](0019-moods.md) saves moods
 
 ## Context

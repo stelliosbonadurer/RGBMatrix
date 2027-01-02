@@ -1,6 +1,6 @@
 # 0032: Notes are a layer type: a grid of letters, bars, or a music staff
 
-Status: Proposed 2027-01-01
+Status: Accepted 2027-01-01; on the Pi since then (`3720b09`)
 Source: user request of 2027-01-01; replaces the choice in a bars layer of [ADR-0013](0013-notes.md)
 
 ## Decision

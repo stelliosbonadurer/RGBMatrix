@@ -1,6 +1,6 @@
 # 0031: A layer's noise floor comes from the room, unless it has its own
 
-Status: Proposed 2027-01-01
+Status: Accepted 2027-01-01; on the Pi since then (`02dbb0b`)
 Source: library-refactor D-004 and D-008 (M2); adds to [ADR-0030](0030-one-noise-floor-calibration.md)
 
 ## Decision

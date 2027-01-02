@@ -1,6 +1,6 @@
 # 0029: Gravity can move the cells of Music automata down, like rain
 
-Status: Proposed 2027-01-01
+Status: Accepted 2027-01-01; on the Pi since then (`6acc2c1`)
 Source: user request of 2027-01-01; adds to [ADR-0025](0025-music-automata-factions.md)
 
 ## Decision

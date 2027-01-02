@@ -1,6 +1,6 @@
 # 0030: One button measures the room and sets every layer's noise floor at once
 
-Status: Proposed 2027-01-01
+Status: Accepted 2027-01-01; on the Pi since then (`bf52400`)
 Source: user request of 2027-01-01; replaces "Calibrate all" of auto-noise-floor (D-001, D-009), which wrote an unsent draft
 
 ## Decision

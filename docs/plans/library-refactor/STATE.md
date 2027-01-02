@@ -5,7 +5,7 @@ Updated 2027-01-01.
 - The design and the mock-up are approved (D-001 to D-014 in [design.md](design.md)).
 - M1 is built and tested on the Mac: the pages say Color 1 to 4, the page is called Library, and the words are in [the glossary](../../glossary.md). On the Pi.
 - M2 is built and tested on the Mac ([ADR-0031](../../decisions/0031-noise-floor-from-the-room.md)), and on the Pi. The comparison there led to a fix for hum in `static/js/programs/fft_room.js`, which is on the Pi too.
-- The Pi runs `79964ef`. Its saved scenes, layers, and moods are in the old files and stay there until M6, when the user approves the list.
+- The Pi runs `f7460b5`.
 - M3 is built and on the Pi: `matrix_controller/library.py`, its routes ([web service](../../operations/web-service.md#library)), and the rules for links in
   `static/js/programs/library.js`. Its library is empty there. The times to read and change it on the Pi are still to be measured.
 - M4 is built and tested on the Mac. The Layers page has the scene box, the Colors page the mood's line, and both the same three buttons
@@ -28,5 +28,5 @@ Updated 2027-01-01.
 - The Pi's `fft-presets.json` and `fft-moods.json` (4 scenes, 5 layers, 1 mood) were deleted after the user approved the list. Copies, and the layers as they were before the deploy, are on the Pi in
   `~/rgb-matrix-evidence/library-clearout-20270101/`. The custom themes stayed.
 - After the user's first try (D-015): a deleted theme stayed in the Library and the pickers, as the running FFT still had it, and opening it there gave an empty new theme. Fixed on the Mac, with the
-  themes' buttons on their cards, folders by one tap, and no generated themes in the Library. Not on the Pi yet.
+  themes' buttons on their cards, folders by one tap, and no generated themes in the Library. On the Pi since 2027-01-01 (`f7460b5`), and kept.
 - Next: the user tries the pages and the Notes layer with real music. Then the project closes.

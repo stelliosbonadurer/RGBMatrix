@@ -34,11 +34,11 @@ what replaced it.
 | [0026](0026-automata-frequency-ranges.md) | Music automata can be based on frequency ranges, and cells can live forever | Accepted 2027-01-01 |
 | [0027](0027-automata-bursts.md) | Music automata can save up the music and let it out in bursts | Accepted 2027-01-01 |
 | [0028](0028-automata-on-the-beat.md) | The generations of Music automata can come with the beat | Accepted 2027-01-01 |
-| [0029](0029-automata-gravity.md) | Gravity can move the cells of Music automata down, like rain | Proposed 2027-01-01 |
-| [0030](0030-one-noise-floor-calibration.md) | One button measures the room and sets every layer's noise floor at once | Proposed 2027-01-01 |
-| [0031](0031-noise-floor-from-the-room.md) | A layer's noise floor comes from the room, unless it has its own | Proposed 2027-01-01 |
-| [0032](0032-notes-layer-type.md) | Notes are a layer type: a grid of letters, bars, or a music staff | Proposed 2027-01-01 |
-| [0033](0033-one-library-with-links.md) | Scenes, layers, and moods are in one library, and scenes follow them | Proposed 2027-01-01 |
+| [0029](0029-automata-gravity.md) | Gravity can move the cells of Music automata down, like rain | Accepted 2027-01-01 |
+| [0030](0030-one-noise-floor-calibration.md) | One button measures the room and sets every layer's noise floor at once | Accepted 2027-01-01 |
+| [0031](0031-noise-floor-from-the-room.md) | A layer's noise floor comes from the room, unless it has its own | Accepted 2027-01-01 |
+| [0032](0032-notes-layer-type.md) | Notes are a layer type: a grid of letters, bars, or a music staff | Accepted 2027-01-01 |
+| [0033](0033-one-library-with-links.md) | Scenes, layers, and moods are in one library, and scenes follow them | Accepted 2027-01-01 |
 
 ## Conventions
 
