@@ -1,7 +1,7 @@
 """Pluggable FFT layer types (music-automata M1, D-009–D-011).
 
 A test-only second type (``tests/fft_test_layer_type.py``) goes through the same
-table, validation, compiler, snapshot, and preset store as ``current-bars``.
+table, validation, compiler, snapshot, and library as ``current-bars``.
 Production still offers only ``current-bars``.
 """
 
@@ -66,9 +66,9 @@ try:
         compile_runtime_graph,
         runtime_capabilities_to_dict,
     )
-    from matrix_controller.presets import PresetStore  # noqa: E402
+    from matrix_controller.library import LibraryStore  # noqa: E402
     from matrix_controller.runtime_transport import FrameBoundaryRuntimeBridge  # noqa: E402
-    from matrix_controller.web_service import validate_launch_structure  # noqa: E402
+    from matrix_controller.web_service import validate_library_value  # noqa: E402
     from runtime_control import FftRuntimeController  # noqa: E402
     from structural_control import (  # noqa: E402
         PreparedStructuralPlan,
@@ -467,28 +467,20 @@ class TransactionTests(unittest.TestCase):
         self.assertIs(self.owner.active, self.runtime.plan)
 
 
-class PresetStoreTests(unittest.TestCase):
-    """The controller's scenes and saved layers carry any layer type unchanged."""
+class LibraryTests(unittest.TestCase):
+    """The controller's library carries the settings of any layer type unchanged."""
 
-    def test_scene_and_saved_layer_round_trip(self) -> None:
+    def test_a_saved_layer_round_trips(self) -> None:
         runtime = _Runtime()
-        scene = _document([test_dots_layer("dots"), _bars_layer(runtime.bars_settings)])
-        saved_layer = _document([test_dots_layer("dots", color="green", count=7)])
+        layer = test_dots_layer("dots", color="green", count=7)
+        content = {name: layer[name] for name in ("layer_type", "settings")}
         with tempfile.TemporaryDirectory() as directory:
-            ids = iter(f"{index:016x}" for index in range(1, 100))
-            store = PresetStore(
-                Path(directory) / "fft-presets.json",
-                validate_structure=validate_launch_structure,
-                id_factory=lambda: next(ids),
-            )
-            created_scene = store.create({"name": "Mixed", "structure": scene})
-            created_layer = store.create(
-                {"name": "Dots", "structure": saved_layer, "kind": "layer"}
-            )
-            self.assertEqual(store.get(created_scene["preset_id"])["structure"], scene)
-            self.assertEqual(store.get(created_layer["preset_id"])["structure"], saved_layer)
+            store = LibraryStore(Path(directory) / "library.json", bounded=validate_library_value)
+            store.create("layers", {"expected_revision": 0, "name": "Dots", "folder": "", **content})
+            saved = store.snapshot()["layers"][0]
+        self.assertEqual({name: saved[name] for name in content}, content)
         # What was stored is still a valid structure for the run.
-        candidate = runtime.candidate(scene)
+        candidate = runtime.candidate(_document([{**layer, **content}, _bars_layer(runtime.bars_settings)]))
         self.assertEqual(candidate.layers[0].layer_type, TEST_DOTS_LAYER_TYPE)
 
 

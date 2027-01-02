@@ -26,4 +26,3 @@ The Library page (`/library`) has every saved scene, layer, and mood, and every 
 
 - The page reads the Library and the panel every 2 s and draws only when what it shows changed.
 - `runtime` answers 503 in the stand-in after a stop: allow `status of 50[13]` in the console.
-- The old page for what was saved before is at `/fft-library`; nothing links to it.

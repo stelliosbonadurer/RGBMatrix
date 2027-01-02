@@ -24,10 +24,7 @@ compat.install()  # before the controller is imported
 import browser_controller as demo  # noqa: E402  (stubs sounddevice, swaps the runtime channel)
 import numpy as np  # noqa: E402
 from matrix_controller import supervisor as supervisor_module  # noqa: E402
-from matrix_controller.moods import MoodStore  # noqa: E402
-from matrix_controller.room_noise import RoomNoiseStore  # noqa: E402
 from matrix_controller.runtime_transport import RuntimeControlServer  # noqa: E402
-from matrix_controller.web_service import validate_mood_colors  # noqa: E402
 
 from .canvas import install_canvas  # noqa: E402
 
@@ -110,16 +107,8 @@ class StudioHost(demo.BrowserDemoHost):
         self._signal_process = signal_process
         self._child: Any = None
         StudioChannel.allow_sockets = spawn is not None
-        # The demo reads both while it builds its registry and request handler.
-        demo.DEMO_PROGRAMS = programs
-        moods = MoodStore(Path(state_dir) / "moods.json", validate_colors=validate_mood_colors)
-        room = RoomNoiseStore(Path(state_dir) / "room-noise.json")
-        build = demo.build_handler
-        demo.build_handler = lambda *args, **options: build(*args, moods=moods, room_noise=room, **options)
-        try:
-            super().__init__(state_dir=state_dir, sample_rate=sample_rate)
-        finally:
-            demo.build_handler = build
+        demo.DEMO_PROGRAMS = programs  # read while it builds its registry
+        super().__init__(state_dir=state_dir, sample_rate=sample_rate)
 
     # -- the program -------------------------------------------------------------
     def _launch(self, argv: list[str], *, env: Mapping[str, str], **options: Any) -> Any:

@@ -9,7 +9,7 @@ and qualified on the Pi through November 22. On 2026-11-23 (web-control-refactor
 branch `webpage-refactor`, not yet deployed) `structure.set` replaced
 `structure.apply`, the FFT live patch paths were removed, and `/api/v1/run` gained an
 optional `structure`. On 2026-11-24 (M3, same branch, not deployed) the service
-gained the preset store and the Bluetooth and audio-source API; the Bluetooth
+gained a store for saved scenes (since replaced by the [Library](#library)) and the Bluetooth and audio-source API; the Bluetooth
 D-Bus backend has not run on the Pi. Code facts below were last verified
 against source `67fc61f` (`main`) on 2026-11-22, except the M3 sections, which match
 the M3 commit. The deployment facts are as recorded
@@ -26,9 +26,8 @@ on the dates given; read the Pi with `pi_cycle.py status` before relying on them
 - Unit: `rgb-matrix-web@<user>.service`
 - Listener: `0.0.0.0:8080`
 - API token: `/home/<user>/.config/rgb-matrix-controller/api-token`
-- Mutable state: `/var/lib/rgb-matrix-controller` (boot code; from M3 also
-  `fft-presets.json`; the fft-live-fps M3 candidate adds
-  `fft-frame-rate.jsonl` after its first completed FFT settings period)
+- Mutable state: `/var/lib/rgb-matrix-controller` (boot code, `library.json`, the settings files, and
+  `fft-frame-rate.jsonl`)
 - Private per-run control sockets: `/run/rgb-matrix-controller`
 - Visualization interpreter:
   `/home/<user>/rpi-rgb-led-matrix/bindings/python/samples/fftdemo/.venv/bin/python3`
@@ -146,7 +145,7 @@ python3 -m matrix_controller.boot_code
 Pairing endpoints are `GET /api/v1/pairing/status` and POST operations `exchange` and
 `logout` under `/api/v1/pairing/`.
 
-The preset store and the Bluetooth API exist from web-control-refactor M3. The FFT
+The Bluetooth API exists from web-control-refactor M3. The FFT
 page edits layers, scenes, and saved layers (M5 slices 1–3) and pairs and manages Bluetooth phones in
 its analyzer row (M5 slice 4, D-065). A program's config file (Graph Traversal's
 colors first) is edited on its page since M4b. Portable
@@ -170,7 +169,7 @@ before launching the replacement.
   child client, and `FrameBoundaryRuntimeBridge`.
 - `matrix_controller/web_service.py`: standard-library HTTP and authentication layer.
 - `matrix_controller/network_watch.py`: the background network observer.
-- `matrix_controller/presets.py`: the FFT preset file (`PresetStore`).
+- `matrix_controller/library.py`: the saved scenes, layers, and moods (`LibraryStore`).
 - `matrix_controller/song_recognition.py`: the saved Song recognition switch
 - `matrix_controller/matrix_settings.py`: the shared matrix settings file
   (`MatrixSettingsStore`, D-035).
@@ -180,10 +179,10 @@ before launching the replacement.
 - `matrix_controller/static/`: `home.html`, `program.html`, `app.css`, and the ES
   modules under `js/` (`api`, `model` (pure logic), `ui`, `home`, `program`,
   `file_editor`, the FFT page's `fft_editor`, `fft_graph`, `scene_controls`, and
-  `fft_bluetooth_controls`, its and the Colors page's `library_client` and `saved_item`, the Library's `library` and `panel` (what it puts on the panel), the old one's `fft_library`, the shared
-  `fft_saved_assets` announcements,
+  `fft_bluetooth_controls`, its and the Colors page's `library_client` and `saved_item`, the Library's `library` and `panel` (what it puts on the panel), the shared `theme_changes`
+  announcements,
   and the pure `programs/graph_traversal`, `programs/fft`, `programs/fft_layout`,
-  `programs/library`, `programs/scenes`, `programs/scene_picture`, `programs/fft_presets`, `programs/fft_library`, and `programs/fft_bluetooth`), plus
+  `programs/library`, `programs/scenes`, `programs/scene_picture`, `programs/fft_reconcile`, and `programs/fft_bluetooth`), plus
   `fft_catalog.json` and the `library.html` page. Assets have literal routes in
   `STATIC_ASSETS`; HTML pages have explicit `do_GET` routes.
 - `matrix_controller/bluetooth.py`: `BluetoothController` (pairing window, pending
@@ -216,7 +215,6 @@ GET /api/v1/matrix-settings
 GET /api/v1/programs/{visualization_id}/files/{name}
 GET /  and  GET /programs/{visualization_id}   (pages; unknown IDs are 404)
 GET /library                                   (the Library page)
-GET /fft-library                               (the old one, for what was saved before; its data needs pairing)
 GET /network-watcher                           (devices on the network; its data needs pairing)
 ```
 
@@ -317,8 +315,7 @@ snapshot without waiting on a socket.
 
 There is no `PATCH /api/v1/runtime`: it was removed with FFT's patch branch
 (web-control-refactor D-051), and the server answers 501. The only `PATCH` route is
-the preset category edit below (fft-authoring-workflow D-029); every other path still
-answers 501. `POST
+the [Library](#library)'s change of an item; every other path still answers 501. `POST
 /api/v1/runtime/actions` runs named actions. FFT's only action
 is `structure.set`, which takes the complete layer structure and backend. The
 snapshot's `structure` key describes the layers, analyzer settings, capabilities,
@@ -394,94 +391,14 @@ Omitted values receive manifest defaults. Unknown names, wrong JSON types, value
 outside ranges, and unknown visualization IDs are rejected. Starting a new ID or
 calling `run` with new values is the switch operation.
 
-### Presets
+### Network watcher
 
-Paired sessions can save, load, edit, and delete FFT scenes and saved layers
-(web-control-refactor D-008, D-025). The store, routes, kinds, error codes, and code
-call both **presets**: kind `preset` is a **scene** (a whole page) and kind `layer` is
-a **saved layer**. Everything a person reads says scene and layer, including the
-`error` messages, which the pages show (quick-items D-001, D-002). There are no
-built-in records in the store (D-024); the FFT page's "Default" scene is built from the
-catalog (D-070).
-
-```text
-GET    /api/v1/presets               {presets: [{preset_id, name, description, kind, category, revision}], limits}
-POST   /api/v1/presets               {name, description?, kind?, category?, structure} -> 201, revision 1
-GET    /api/v1/presets/{preset_id}   {preset_id, name, description, kind, category, revision, structure}
-PUT    /api/v1/presets/{preset_id}   {expected_revision, name, description?, category?, structure}
-PATCH  /api/v1/presets/{preset_id}   {expected_revision, category} -> the updated record
-DELETE /api/v1/presets/{preset_id}   {expected_revision}
-GET    /api/v1/fft-library           {presets: {presets: [full records], limits} | {error, code},
-                                      themes: <fft/themes program-file snapshot> | {error, code}}
-```
-
-- A record's `structure` (layers and output backend) is what `POST /api/v1/run`
-  accepts as `structure`. It holds no analyzer settings (fft-analysis-window
-  D-004): the audio source and analysis window are launch `parameters` only. The FFT
-  page loads a scene into its draft and sends it with Launch, Send update, or
-  Relaunch with changes (D-063), and a saved layer is only ever added to a
-  draft. A one-layer scene is an ordinary scene (D-070). The Add panel lists only `layer` records and never reads a
-  scene (quick-items D-003). Updating a saved layer is a `GET`, then a `PUT` at the revision
-  the page last had; the page keeps the record's name, description, category, and inner
-  layer name (quick-items D-004 to D-007).
-  Since fft-analysis-window M3 (`78f065b`) no page save sends `parameters`, and
-  loading a scene or the built-in Default keeps the draft's source and window
-  (D-004, D-014). The M2 commit `631b8a2` alone fails page saves (D-011).
-- A create or replace that contains `parameters` (even `{}`) is refused
-  (`invalid_preset`). `structure` gets the launch bounds (`validate_launch_structure`:
-  an object, the nesting and item caps, 64 KiB). Layer contents are checked only at
-  launch, by the child.
-- Each stored record keeps a `parameters` object, written as `{}`, because earlier
-  versions require the field (fft-analysis-window D-012). A record saved before
-  D-004 may hold values there: it still loads, the values are never returned, and
-  the next `PUT` or `PATCH` of that record replaces them with `{}`. The file stays version 1.
-- Names are 1–64 characters after trimming, with no control characters, and unique
-  ignoring case. At most 32 records. `PUT` replaces the whole record and increments
-  its revision; leaving out `description` clears it.
-- `description` (D-071) is optional: at most 200 characters after trimming, line
-  breaks allowed, no other control characters. Replies always carry it (`""` for
-  none); the file stores it only when it isn't empty, so a store without
-  descriptions keeps the pre-D-071 layout. `limits` has `max_description_length`.
-- `kind` (fft-authoring-workflow D-013, D-029) is `preset` (default) or `layer`, set
-  only by `POST`; a `layer` record holds exactly one layer (D-030). `PUT` keeps the
-  stored kind and refuses a body with `kind`. Kinds share one store, name uniqueness,
-  and the 32-record limit. A record without `kind` is a scene, whatever its
-  layer count.
-- `category` (D-014, D-030) is 1–40 code points after trimming ` \t\r\n\f\v` (the
-  custom-theme rule), with no control characters; the default is `uncategorized`.
-  `PUT` replaces it whole: leaving it out resets it. `PATCH` changes only the
-  category at `expected_revision`, increments the revision, keeps the name,
-  description, kind, and structure, and doesn't re-check the structure. `limits` has
-  `max_category_length`.
-- D-028: the file stores `kind` only for `layer` and `category` only when it isn't
-  exactly `uncategorized`, so a store of default records keeps the pre-M6 layout. A
-  stored default (`"kind": "preset"`, `"category": "uncategorized"`) or a
-  non-canonical category makes the store unavailable.
 - `GET /api/v1/network-watcher` needs a paired session and returns the background network
   observer's state, whatever program runs. `POST /api/v1/network-watcher/actions` takes
   `{action: "mark_iphone", args: {mac, iphone}}` (404 for an unknown device)
   or `{action: "alert_on_join", args: {enabled}}`.
   `POST /api/v1/network-watcher/panel/stop` takes `{run_id}` and stops the panel display
   only if that Network Watcher run is still the active program, else 409.
-- `GET /api/v1/fft-library` (D-031) needs a paired session and returns every full
-  record plus the `fft`/`themes` program-file snapshot (revision, `source`,
-  `document`, `error`) in one response, one locked read per store. A store that is
-  unusable or not configured is reported in its own section; the other section still
-  comes back and nothing is written. Built-in theme metadata stays in
-  `/static/fft_catalog.json`. The `/fft-library` page (fft-authoring-workflow M7)
-  reads it with the catalog, recategorizes scenes and layers with `PATCH`, deletes with
-  `DELETE`, and changes custom themes with a whole-document `PUT` of the themes file.
-- Errors are `{error, code}`: `invalid_preset` and `limit_exceeded` (400),
-  `preset_not_found` (404), `name_conflict` (409), `revision_conflict` (409, with
-  `current_revision`), and `preset_store_unavailable` (503).
-- Storage: `$RGBMATRIX_STATE_DIR/fft-presets.json` (`--preset-file` overrides it),
-  `{version: 1, presets: [...]}`, mode 0600. Every operation re-reads the file under
-  one lock and replaces it atomically. A corrupt or unknown-version file makes every
-  preset route return 503 and is never rewritten; fix or move it by hand. Code before
-  `presets.py` learned descriptions (`092cc2f` and earlier) treats a stored
-  description as an invalid record, so a rollback past it answers 503 until rolled
-  forward; nothing is lost. The same holds for a stored `kind` or `category` and code
-  before fft-authoring-workflow M6.
 
 ### Matrix settings
 
@@ -530,8 +447,8 @@ PUT /api/v1/song-recognition   {enabled}  -> {enabled, state}
 
 ### Library
 
-Every saved scene, layer, and mood, with the links between them (the [Library refactor](../plans/library-refactor/design.md)). The Layers and
-Colors pages save here, and the Library page shows it. The presets and moods below are only on the old page.
+Every saved scene, layer, and mood, with the links between them ([ADR-0033](../decisions/0033-one-library-with-links.md)). The Layers and
+Colors pages save here, and the Library page shows it. The built-in Default scene is made from the catalog by the page.
 
 ```text
 GET    /api/v1/library               -> {revision, scenes, layers, moods}
@@ -554,26 +471,10 @@ PUT    /api/v1/library/panel         {run_id, scene, layers, mood} -> the same a
 - At most 64 of each kind. A layer has at most 8 KB, a mood 4 KB, a scene 64 KB. The running FFT checks the values when they are sent to it.
 - Storage: `$RGBMATRIX_STATE_DIR/library.json` (`--library-file`), `{version: 1, revision, scenes, layers, moods}`, mode 0600, replaced atomically. A file that
   can't be used answers 503 `library_unavailable` and is never rewritten; fix or move it by hand.
+- Older versions saved in `fft-presets.json` and `fft-moods.json`. Nothing reads them now, and nothing from them was moved over.
 - The panel's links say which saved items the running FFT came from. They are for one `run_id`, and are kept in memory, as the FFT ends with the service.
   The pages ask for them every 2 s, and read the library again when `library_revision` isn't the one they have.
 - A scene's own version that is the same as the saved one becomes a link that follows it.
-
-### Moods
-
-The display's shared colors and how the music moves them, saved without layers
-([ADR-0019](../decisions/0019-moods.md)). Only the old Library page reads them now; the Colors page uses the library above.
-
-```text
-GET /api/v1/moods                               -> {revision, moods: [{name, colors}]}
-PUT /api/v1/moods   {expected_revision, moods}  -> the same document
-```
-
-- Both need control access. `PUT` replaces the whole list; a mismatch is 409 `revision_conflict` with
-  `current_revision`. At most 32 moods, each with a name of its own. Bad ones are 400 `invalid_mood`.
-- `colors` is bounded here, and its values are checked by the running FFT when the page loads one.
-- Storage: `$RGBMATRIX_STATE_DIR/fft-moods.json` (`--mood-file`), `{version: 1, revision, moods}`, mode 0600,
-  replaced atomically. A file that can't be used answers 503 `mood_store_unavailable` and is
-  never rewritten; fix or move it by hand.
 
 ### Room noise
 

@@ -20,7 +20,7 @@ function createCategoryMemory(storage, options) {
     isOpen: key => open.includes(key),
     setOpen(key, isOpen) {
       if (open.includes(key) === Boolean(isOpen)) return;
-      open = themes.withCategoryOpen(open, key, Boolean(isOpen), options);
+      open = themes.withCategoryOpen(open, key, Boolean(isOpen));
       themes.writeOpenCategories(storage, open, options);
       // A listener that returns false is gone (its element left the page).
       for (const listener of [...listeners]) {
@@ -38,8 +38,8 @@ function createCategoryMemory(storage, options) {
 const sharedMemories = new Map();
 
 // One memory per page and record, so every picker and the New theme panel stay
-// in step. `options` ({memoryKey, keyMax}) name another record, such as the
-// preset categories (D-032); omitted, it is the theme categories.
+// in step. `options` ({memoryKey}) name another record; omitted,
+// it is the open theme categories.
 export function categoryMemory(options = {}) {
   const id = options.memoryKey || themes.CATEGORY_STORAGE_KEY;
   if (!sharedMemories.has(id)) {
@@ -64,20 +64,18 @@ export function badgeTile(badge) {
 }
 
 // One independent disclosure per group: its label, its count, and a `current`
-// mark. `item(theme)` draws one entry; `itemsOf(group)` lists a group's entries
-// (a theme group's `themes` by default). Returns {element, groups: [{group,
+// mark. `item(theme)` draws one entry. Returns {element, groups: [{group,
 // details, mark}], sync(), dispose()}; sync() reapplies the shared open state and
 // dispose() stops following it (call it before drawing a replacement).
-export function categoryDisclosures(groups, item, {memory = categoryMemory(), label = 'Themes', itemsOf = group => group.themes} = {}) {
+export function categoryDisclosures(groups, item, {memory = categoryMemory(), label = 'Themes'} = {}) {
   const drawn = groups.map(group => {
     const mark = h('span', {className: 'badge theme-current', hidden: true}, 'current');
-    const items = itemsOf(group);
     const list = h('div', {className: 'theme-choices', role: 'group', 'aria-label': group.label},
-      ...items.map(item));
+      ...group.themes.map(item));
     const details = h('details', {className: 'theme-category'},
       h('summary', {},
         h('span', {className: 'summary-title'}, group.label),
-        h('span', {className: 'summary-hint'}, `· ${items.length}`),
+        h('span', {className: 'summary-hint'}, `· ${group.themes.length}`),
         mark),
       list);
     details.open = memory.isOpen(group.key);

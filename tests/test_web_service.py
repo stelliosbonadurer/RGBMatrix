@@ -22,11 +22,11 @@ from matrix_controller.bluetooth import (
     BluetoothDevice,
     FakeBluetoothBackend,
 )
+from matrix_controller.library import LibraryStore
 from matrix_controller.matrix_settings import MatrixSettingsStore, config_matrix_values
 from matrix_controller.controller_config import ControllerConfig
 from matrix_controller.frame_rate import FrameRateHistoryError
 from matrix_controller.host_allowlist import allowed_host_names
-from matrix_controller.presets import MAX_PRESETS, PresetStore
 from matrix_controller.program_files import ProgramFileStore
 from matrix_controller.registry import build_default_registry
 from matrix_controller.supervisor import VisualizationSupervisor
@@ -49,7 +49,7 @@ from matrix_controller.web_service import (
     allowed_hosts_for_config,
     build_parser,
     build_handler,
-    validate_launch_structure,
+    validate_library_value,
 )
 from matrix_controller.pairing import PairingManager
 
@@ -308,15 +308,6 @@ class WebServiceTests(unittest.TestCase):
         self.assertIn('src="/static/js/telemetry.js"', body)
         self.assertEqual(headers["Content-Security-Policy"], PAGE_CONTENT_SECURITY_POLICY)
 
-        # fft-authoring-workflow D-012/D-036: the library page links back to Evolvi Music.
-        status, headers, body = self.request_raw("/fft-library")
-        self.assertEqual(status, 200)
-        self.assertEqual(headers.get_content_type(), "text/html")
-        self.assertIn('src="/static/js/fft_library.js"', body)
-        self.assertIn('href="/programs/fft"', body)
-        self.assertIn('id="library-presets"', body)
-        self.assertEqual(headers["Content-Security-Policy"], PAGE_CONTENT_SECURITY_POLICY)
-
         status, headers, body = self.request_raw("/library")
         self.assertEqual(status, 200)
         self.assertIn('src="/static/js/library.js"', body)
@@ -346,10 +337,10 @@ class WebServiceTests(unittest.TestCase):
             "/static/js/../app.css",
             "/static/js/",
             "/telemetry/",
-            "/fft-library/",
+            "/fft-library",
             "/library/",
             "/color-driver/",
-            "/static/fft_library.html",
+            "/static/library.html",
             "/index.html",
         ):
             with self.subTest(path=path):
@@ -590,12 +581,11 @@ class WebServiceTests(unittest.TestCase):
         caught.exception.close()
         self.assertEqual(self.supervisor.runtime_commands, [])
         _status, index = self.request("/api/v1")
-        # Only saved items change in part: a preset's category, and the library's.
+        # Only what is saved in the library changes in part.
         self.assertEqual(
             [entry for entry in index["endpoints"] if entry.startswith("PATCH")],
-            ["PATCH /api/v1/presets/{preset_id}", "PATCH /api/v1/library/{kind}/{id}"],
+            ["PATCH /api/v1/library/{kind}/{id}"],
         )
-        self.assertIn("GET /api/v1/fft-library", index["endpoints"])
 
     def test_runtime_action_forwards_allowlisted_envelope(self) -> None:
         payload = {
@@ -1034,27 +1024,9 @@ class WebServiceTests(unittest.TestCase):
         self.assertEqual(body["job_id"], "job-1")
         self.assertEqual(self.network.requests[-1], ("provision", payload, "setup-token"))
 
-    def test_preset_routes_without_a_store_are_unavailable(self) -> None:
-        for method, path in (("GET", "/api/v1/presets"), ("POST", "/api/v1/presets")):
-            with self.subTest(method=method), self.assertRaises(urllib.error.HTTPError) as caught:
-                self.request(
-                    path,
-                    payload={} if method == "POST" else None,
-                    method=method,
-                    token="secret-token",
-                )
-            self.assertEqual(caught.exception.code, 503)
-            self.assertEqual(json.load(caught.exception)["code"], "preset_store_unavailable")
-            caught.exception.close()
-
-    def test_endpoint_list_names_the_preset_and_bluetooth_routes(self) -> None:
+    def test_endpoint_list_names_the_bluetooth_routes(self) -> None:
         _, body = self.request("/api/v1")
         for endpoint in (
-            "GET /api/v1/presets",
-            "GET /api/v1/presets/{preset_id}",
-            "POST /api/v1/presets",
-            "PUT /api/v1/presets/{preset_id}",
-            "DELETE /api/v1/presets/{preset_id}",
             "GET /api/v1/bluetooth",
             "POST /api/v1/bluetooth/actions",
             "GET /api/v1/audio/sources",
@@ -1095,479 +1067,22 @@ class WebServiceTests(unittest.TestCase):
         self.assertEqual(body["sources"][1]["connected"], None)
 
 
-class PresetApiTests(unittest.TestCase):
-    """M3 criteria 2-4 and 9 over HTTP, with a real store in a temp directory."""
+def request_error(self, path: str, **kwargs) -> tuple[int, dict]:
+    """The status and the body of a request that must fail; a method of the classes below."""
 
-    request = WebServiceTests.request
-    _structure_document = staticmethod(WebServiceTests._structure_document)
-
-    def setUp(self) -> None:
-        self.directory = tempfile.TemporaryDirectory()
-        self.preset_path = Path(self.directory.name) / "fft-presets.json"
-        self.fft = build_default_registry().get("fft")
-        self.store = PresetStore(
-            self.preset_path,
-            validate_structure=validate_launch_structure,
-        )
-        self.program_files_directory = Path(self.directory.name) / "program-files"
-        self.files = ProgramFileStore(build_default_registry(), self.program_files_directory)
-        self.supervisor = FakeSupervisor()
-        self.pairing = PairingManager(
-            "012345",
-            token_factory=lambda: "temporary-session-token-with-128-bits",
-        )
-        self.server = ThreadingHTTPServer(
-            ("127.0.0.1", 0),
-            build_handler(
-                self.supervisor,
-                api_token="secret-token",
-                network_client=FakeNetworkClient(),
-                pairing_manager=self.pairing,
-                preset_store=self.store,
-                program_files=self.files,
-            ),
-        )
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-        host, port = self.server.server_address
-        self.base_url = f"http://{host}:{port}"
-        _, paired = self.request("/api/v1/pairing/exchange", payload={"code": "012345"})
-        self.session = paired["token"]
-
-    def tearDown(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
-        self.thread.join(timeout=2)
-        self.directory.cleanup()
-
-    def error(self, path: str, **kwargs) -> tuple[int, dict]:
-        with self.assertRaises(urllib.error.HTTPError) as caught:
-            self.request(path, **kwargs)
-        try:
-            return caught.exception.code, json.load(caught.exception)
-        finally:
-            caught.exception.close()
-
-    def preset_payload(self, name: str = "Warm bass") -> dict:
-        return {"name": name, "structure": self._structure_document()}
-
-    def test_paired_session_saves_loads_launches_edits_and_deletes(self) -> None:
-        status, created = self.request(
-            "/api/v1/presets", payload=self.preset_payload(), token=self.session
-        )
-        self.assertEqual(status, 201)
-        self.assertEqual(created["revision"], 1)
-        preset_id = created["preset_id"]
-
-        status, listing = self.request("/api/v1/presets", token=self.session)
-        self.assertEqual(status, 200)
-        self.assertEqual(
-            listing["presets"],
-            [
-                {
-                    "preset_id": preset_id,
-                    "name": "Warm bass",
-                    "description": "",
-                    "kind": "preset",
-                    "category": "uncategorized",
-                    "revision": 1,
-                }
-            ],
-        )
-        self.assertEqual(listing["limits"]["max_presets"], MAX_PRESETS)
-
-        status, loaded = self.request(f"/api/v1/presets/{preset_id}", token=self.session)
-        self.assertEqual(status, 200)
-        # fft-analysis-window D-004: a preset carries no launch parameters.
-        self.assertNotIn("parameters", loaded)
-        self.assertNotIn("parameters", created)
-
-        # The loaded structure goes to launch unchanged, beside the page's own
-        # analyzer settings.
-        status, _ = self.request(
-            "/api/v1/run",
-            payload={
-                "visualization_id": "fft",
-                "parameters": {"audio_source": "bluetooth"},
-                "structure": loaded["structure"],
-            },
-            token=self.session,
-        )
-        self.assertEqual(status, 200)
-        self.assertEqual(self.supervisor.started[-1], ("fft", {"audio_source": "bluetooth"}))
-        self.assertEqual(self.supervisor.start_kwargs[-1], {"structure": loaded["structure"]})
-
-        # D-071: an optional description, returned by get and list.
-        replacement = dict(
-            self.preset_payload("Renamed"), expected_revision=1, description="For the kick"
-        )
-        status, replaced = self.request(
-            f"/api/v1/presets/{preset_id}",
-            payload=replacement,
-            method="PUT",
-            token=self.session,
-        )
-        self.assertEqual(status, 200)
-        self.assertEqual(
-            (replaced["name"], replaced["description"], replaced["revision"]),
-            ("Renamed", "For the kick", 2),
-        )
-        status, listing = self.request("/api/v1/presets", token=self.session)
-        self.assertEqual(listing["presets"][0]["description"], "For the kick")
-
-        before = self.preset_path.read_bytes()
-        for method, payload in (
-            ("PUT", replacement),
-            ("DELETE", {"expected_revision": 1}),
-        ):
-            with self.subTest(method=method):
-                status, body = self.error(
-                    f"/api/v1/presets/{preset_id}",
-                    payload=payload,
-                    method=method,
-                    token=self.session,
-                )
-                self.assertEqual(status, 409)
-                self.assertEqual(body["code"], "revision_conflict")
-                self.assertEqual(body["current_revision"], 2)
-        self.assertEqual(self.preset_path.read_bytes(), before)
-
-        status, deleted = self.request(
-            f"/api/v1/presets/{preset_id}",
-            payload={"expected_revision": 2},
-            method="DELETE",
-            token=self.session,
-        )
-        self.assertEqual((status, deleted), (200, {"deleted": True, "preset_id": preset_id}))
-        status, body = self.error(f"/api/v1/presets/{preset_id}", token=self.session)
-        self.assertEqual((status, body["code"]), (404, "preset_not_found"))
-
-    def test_rejections_carry_codes_and_leave_the_file_unchanged(self) -> None:
-        self.request("/api/v1/presets", payload=self.preset_payload(), token=self.session)
-        before = self.preset_path.read_bytes()
-        oversize = self._structure_document()
-        oversize["layers"][0]["settings"]["pad"] = ["x" * 250 for _ in range(32)]
-        # About 40 KB: over the 32 KB structure cap, under the 64 KB request cap.
-        oversize["layers"] = [oversize["layers"][0]] * 9
-        self.assertGreater(len(json.dumps(oversize)), MAX_LAUNCH_STRUCTURE_BYTES)
-        cases = {
-            "duplicate name": (dict(self.preset_payload("WARM BASS")), 409, "name_conflict"),
-            "empty name": (dict(self.preset_payload(" ")), 400, "invalid_preset"),
-            # fft-analysis-window D-004: any parameters field is refused.
-            "parameters": (
-                dict(self.preset_payload("x"), parameters={"audio_source": "usb-mic"}),
-                400,
-                "invalid_preset",
-            ),
-            "empty parameters": (
-                dict(self.preset_payload("x"), parameters={}),
-                400,
-                "invalid_preset",
-            ),
-            "structure list": (dict(self.preset_payload("x"), structure=[]), 400, "invalid_preset"),
-            "structure over 32 KB": (
-                dict(self.preset_payload("x"), structure=oversize),
-                400,
-                "invalid_preset",
-            ),
-        }
-        for label, (payload, expected_status, code) in cases.items():
-            with self.subTest(label):
-                status, body = self.error("/api/v1/presets", payload=payload, token=self.session)
-                self.assertEqual((status, body["code"]), (expected_status, code))
-        for method, path in (
-            ("GET", "/api/v1/presets/0000000000000000"),
-            ("PUT", "/api/v1/presets/0000000000000000"),
-            ("DELETE", "/api/v1/presets/0000000000000000"),
-        ):
-            with self.subTest(method=method):
-                payload = None
-                if method == "PUT":
-                    payload = dict(self.preset_payload("y"), expected_revision=1)
-                elif method == "DELETE":
-                    payload = {"expected_revision": 1}
-                status, body = self.error(path, payload=payload, method=method, token=self.session)
-                self.assertEqual((status, body["code"]), (404, "preset_not_found"))
-        status, _ = self.error("/api/v1/presets/a/b", token=self.session)
-        self.assertEqual(status, 404)
-        self.assertEqual(self.preset_path.read_bytes(), before)
-
-    def test_the_33rd_preset_returns_limit_exceeded(self) -> None:
-        for index in range(MAX_PRESETS):
-            self.store.create({"name": f"Preset {index}", "structure": {}})
-        before = self.preset_path.read_bytes()
-        status, body = self.error(
-            "/api/v1/presets", payload=self.preset_payload("Extra"), token=self.session
-        )
-        self.assertEqual((status, body["code"]), (400, "limit_exceeded"))
-        self.assertEqual(self.preset_path.read_bytes(), before)
-
-    def test_a_corrupt_file_makes_every_route_unavailable(self) -> None:
-        self.preset_path.write_bytes(b'{"version": 9, "presets": []}')
-        for method, path, payload in (
-            ("GET", "/api/v1/presets", None),
-            ("GET", "/api/v1/presets/0000000000000000", None),
-            ("POST", "/api/v1/presets", self.preset_payload()),
-            ("PUT", "/api/v1/presets/0000000000000000", dict(self.preset_payload(), expected_revision=1)),
-            ("DELETE", "/api/v1/presets/0000000000000000", {"expected_revision": 1}),
-            ("PATCH", "/api/v1/presets/0000000000000000", {"expected_revision": 1, "category": "x"}),
-        ):
-            with self.subTest(method=method, path=path):
-                status, body = self.error(path, payload=payload, method=method, token=self.session)
-                self.assertEqual((status, body["code"]), (503, "preset_store_unavailable"))
-        # D-031: the library still answers, reporting the preset section only,
-        # including for a file too deeply nested to decode.
-        for raw in (b'{"version": 9, "presets": []}', b"[" * 100_000 + b"]" * 100_000):
-            with self.subTest(raw=raw[:20]):
-                self.preset_path.write_bytes(raw)
-                status, library = self.request("/api/v1/fft-library", token=self.session)
-                self.assertEqual(status, 200)
-                self.assertEqual(library["presets"]["code"], "preset_store_unavailable")
-                self.assertNotIn("presets", library["presets"])
-                self.assertIsNone(library["themes"]["error"])
-                self.assertEqual(self.preset_path.read_bytes(), raw)
-
-    def test_authorization_and_cookie_origin(self) -> None:
-        for method, path, payload in (
-            ("GET", "/api/v1/presets", None),
-            ("GET", "/api/v1/presets/0000000000000000", None),
-            ("POST", "/api/v1/presets", self.preset_payload()),
-            ("PUT", "/api/v1/presets/0000000000000000", {}),
-            ("DELETE", "/api/v1/presets/0000000000000000", {}),
-            ("PATCH", "/api/v1/presets/0000000000000000", {}),
-            ("GET", "/api/v1/fft-library", None),
-        ):
-            with self.subTest(method=method, path=path):
-                status, _ = self.error(path, payload=payload, method=method)
-                self.assertEqual(status, 401)
-                status, _ = self.error(path, payload=payload, method=method, token="wrong")
-                self.assertEqual(status, 401)
-        self.assertFalse(self.preset_path.exists())
-
-        # The admin bearer token also passes control authorization.
-        status, created = self.request(
-            "/api/v1/presets", payload=self.preset_payload(), token="secret-token"
-        )
-        self.assertEqual(status, 201)
-
-        _, _, headers = self.request(
-            "/api/v1/pairing/exchange",
-            payload={"code": "012345"},
-            headers={"X-RGB-Matrix-Session": "cookie"},
-            include_headers=True,
-        )
-        cookie = headers["Set-Cookie"].split(";", 1)[0]
-        path = f"/api/v1/presets/{created['preset_id']}"
-        status, _ = self.request(path, headers={"Cookie": cookie})
-        self.assertEqual(status, 200)  # reads need no Origin
-
-        status, _ = self.request("/api/v1/fft-library", headers={"Cookie": cookie})
-        self.assertEqual(status, 200)  # the library read needs no Origin either
-
-        replacement = dict(self.preset_payload("Cookie edit"), expected_revision=1)
-        for method, payload in (
-            ("POST", self.preset_payload("Other")),
-            ("PUT", replacement),
-            ("DELETE", {"expected_revision": 1}),
-            ("PATCH", {"expected_revision": 1, "category": "x"}),
-        ):
-            target = "/api/v1/presets" if method == "POST" else path
-            for origin in (None, "http://example.invalid"):
-                with self.subTest(method=method, origin=origin):
-                    extra = {"Cookie": cookie}
-                    if origin:
-                        extra["Origin"] = origin
-                    status, _ = self.error(target, payload=payload, method=method, headers=extra)
-                    self.assertEqual(status, 403)
-        status, edited = self.request(
-            path,
-            payload=replacement,
-            method="PUT",
-            headers={"Cookie": cookie, "Origin": self.base_url},
-        )
-        self.assertEqual((status, edited["revision"]), (200, 2))
-        status, moved = self.request(
-            path,
-            payload={"expected_revision": 2, "category": "Cookie"},
-            method="PATCH",
-            headers={"Cookie": cookie, "Origin": self.base_url},
-        )
-        self.assertEqual((status, moved["revision"], moved["category"]), (200, 3, "Cookie"))
-        status, _ = self.request(
-            path,
-            payload={"expected_revision": 3},
-            method="DELETE",
-            headers={"Cookie": cookie, "Origin": self.base_url},
-        )
-        self.assertEqual(status, 200)
-
-        # Pairing still doesn't grant network administration.
-        status, _ = self.error(
-            "/api/v1/network/forget", payload={"profile": "x"}, token=self.session
-        )
-        self.assertEqual(status, 403)
-
-    # fft-authoring-workflow M6 (D-029, D-031).
-
-    def layer_payload(self, name: str) -> dict:
-        structure = self._structure_document()
-        structure["layers"] = structure["layers"][:1]
-        return {"name": name, "structure": structure, "kind": "layer"}
-
-    def test_kinds_and_categories_over_http(self) -> None:
-        status, layer = self.request(
-            "/api/v1/presets",
-            payload=dict(self.layer_payload("Bass layer"), category=" Bass "),
-            token=self.session,
-        )
-        self.assertEqual((status, layer["kind"], layer["category"]), (201, "layer", "Bass"))
-        path = f"/api/v1/presets/{layer['preset_id']}"
-        status, body = self.error(
-            path,
-            payload=dict(self.layer_payload("Bass layer"), expected_revision=1, kind="preset"),
-            method="PUT",
-            token=self.session,
-        )
-        self.assertEqual((status, body["code"]), (400, "invalid_preset"))
-
-        status, moved = self.request(
-            path,
-            payload={"expected_revision": 1, "category": "Kick"},
-            method="PATCH",
-            token=self.session,
-        )
-        self.assertEqual(status, 200)
-        self.assertEqual(moved, dict(layer, category="Kick", revision=2))
-        self.assertNotIn("parameters", moved)
-        status, body = self.error(
-            path,
-            payload={"expected_revision": 1, "category": "x"},
-            method="PATCH",
-            token=self.session,
-        )
-        self.assertEqual((status, body["code"], body["current_revision"]), (409, "revision_conflict", 2))
-        status, body = self.error(
-            "/api/v1/presets/ffffffffffffffff",
-            payload={"expected_revision": 1, "category": "x"},
-            method="PATCH",
-            token=self.session,
-        )
-        self.assertEqual((status, body["code"]), (404, "preset_not_found"))
-        status, body = self.error(
-            path, payload={"expected_revision": 2, "name": "x"}, method="PATCH", token=self.session
-        )
-        self.assertEqual((status, body["code"]), (400, "invalid_preset"))
-        # PATCH anywhere else keeps the unsupported-method reply (D-051).
-        for other in ("/api/v1/presets", "/api/v1/fft-library", "/api/v1/runtime"):
-            with self.subTest(other):
-                with self.assertRaises(urllib.error.HTTPError) as caught:
-                    self.request(other, payload={}, method="PATCH", token=self.session)
-                self.assertEqual(caught.exception.code, 501)
-                caught.exception.close()
-        self.assertEqual(self.store.get(layer["preset_id"]), moved)
-
-    def test_library_returns_full_records_and_the_custom_theme_file(self) -> None:
-        _, full = self.request(
-            "/api/v1/presets",
-            payload=dict(self.preset_payload("Full"), description="Two words", category="Live"),
-            token=self.session,
-        )
-        _, layer = self.request(
-            "/api/v1/presets",
-            payload=self.layer_payload("Layer"),
-            token=self.session,
-        )
-        before = self.preset_path.read_bytes()
-        status, library = self.request("/api/v1/fft-library", token=self.session)
-        self.assertEqual(status, 200)
-        self.assertEqual(set(library), {"presets", "themes"})
-        self.assertEqual(library["presets"]["presets"], [full, layer])
-        self.assertEqual(library["presets"]["limits"], self.store.limits())
-        self.assertEqual(library["themes"], self.files.snapshot("fft", "themes"))
-        self.assertEqual(library["themes"]["source"], "default")
-        self.assertEqual(library["themes"]["revision"], 0)
-        self.assertEqual(self.preset_path.read_bytes(), before)
-        self.assertFalse(self.program_files_directory.exists())
-
-        # A saved custom-theme file comes back with its revision.
-        document = library["themes"]["document"]
-        status, saved = self.request(
-            "/api/v1/programs/fft/files/themes",
-            payload={"expected_revision": 0, "document": document},
-            method="PUT",
-            token=self.session,
-        )
-        self.assertEqual(status, 200)
-        _, library = self.request("/api/v1/fft-library", token=self.session)
-        self.assertEqual((library["themes"]["revision"], library["themes"]["source"]), (1, "stored"))
-
-        # An unusable custom-theme file is reported in its own section; the presets
-        # still come back, and nothing is rewritten.
-        theme_file = self.program_files_directory / "fft.themes.json"
-        theme_file.write_bytes(b"{not json")
-        status, library = self.request("/api/v1/fft-library", token=self.session)
-        self.assertEqual(status, 200)
-        self.assertIsNone(library["themes"]["revision"])
-        self.assertIn("not valid JSON", library["themes"]["error"])
-        self.assertEqual(library["presets"]["presets"], [full, layer])
-        self.assertEqual(theme_file.read_bytes(), b"{not json")
-        self.assertEqual(self.preset_path.read_bytes(), before)
-
-    def test_library_reports_unconfigured_stores(self) -> None:
-        server = ThreadingHTTPServer(
-            ("127.0.0.1", 0),
-            build_handler(
-                self.supervisor,
-                api_token="secret-token",
-                network_client=FakeNetworkClient(),
-                pairing_manager=self.pairing,
-            ),
-        )
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            host, port = server.server_address
-            with urllib.request.urlopen(
-                urllib.request.Request(
-                    f"http://{host}:{port}/api/v1/fft-library",
-                    headers={"Authorization": "Bearer secret-token"},
-                ),
-                timeout=2,
-            ) as response:
-                library = json.load(response)
-            with self.assertRaises(urllib.error.HTTPError) as caught:
-                urllib.request.urlopen(
-                    urllib.request.Request(
-                        f"http://{host}:{port}/api/v1/presets/0000000000000000",
-                        data=json.dumps({"expected_revision": 1, "category": "x"}).encode(),
-                        method="PATCH",
-                        headers={
-                            "Authorization": "Bearer secret-token",
-                            "Content-Type": "application/json",
-                        },
-                    ),
-                    timeout=2,
-                )
-            try:
-                self.assertEqual(caught.exception.code, 503)
-                self.assertEqual(json.load(caught.exception)["code"], "preset_store_unavailable")
-            finally:
-                caught.exception.close()
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=2)
-        self.assertEqual(library["presets"]["code"], "preset_store_unavailable")
-        # The page shows it (quick-items D-001, D-002).
-        self.assertEqual(library["presets"]["error"], "the scene and layer store is unavailable")
-        self.assertEqual(library["themes"]["code"], "program_file_unavailable")
+    with self.assertRaises(urllib.error.HTTPError) as caught:
+        self.request(path, **kwargs)
+    try:
+        return caught.exception.code, json.load(caught.exception)
+    finally:
+        caught.exception.close()
 
 
 class BluetoothApiTests(unittest.TestCase):
     """M3 criteria 5-9 over HTTP, with the fake backend."""
 
     request = WebServiceTests.request
-    error = PresetApiTests.error
+    error = request_error
 
     def setUp(self) -> None:
         self.backend = FakeBluetoothBackend(
@@ -1806,7 +1321,7 @@ class MatrixSettingsApiTests(unittest.TestCase):
     """M4 criterion 6 over HTTP, with pairing still required (the code default)."""
 
     request = WebServiceTests.request
-    error = PresetApiTests.error
+    error = request_error
 
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
@@ -1904,7 +1419,7 @@ class OpenAccessTests(unittest.TestCase):
     """M4 criteria 6, 7, and 9 with pairing switched off (D-035, D-036)."""
 
     request = WebServiceTests.request
-    error = PresetApiTests.error
+    error = request_error
 
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
@@ -1932,10 +1447,7 @@ class OpenAccessTests(unittest.TestCase):
                 api_token="secret-token",
                 network_client=self.network,
                 pairing_manager=PairingManager("012345"),
-                preset_store=PresetStore(
-                    state / "fft-presets.json",
-                    validate_structure=validate_launch_structure,
-                ),
+                library=LibraryStore(state / "library.json", bounded=validate_library_value),
                 bluetooth=BluetoothController(FakeBluetoothBackend([]), timer_factory=None),
                 matrix_settings=self.matrix,
                 require_pairing=False,
@@ -1971,19 +1483,17 @@ class OpenAccessTests(unittest.TestCase):
         self.assertEqual((status, body["visualization_id"]), (200, "sorts"))
         self.assertEqual(self.request("/api/v1/runtime")[0], 200)
         self.assertEqual(self.request("/api/v1/stop", payload={})[0], 200)
-        status, preset = self.request(
-            "/api/v1/presets",
-            payload={"name": "Open", "structure": WebServiceTests._structure_document()},
-        )
+        mood = {"expected_revision": 0, "name": "Open", "folder": "", "colors": {"source": "map"}, "moods": []}
+        status, saved = self.request("/api/v1/library/moods", payload=mood)
         self.assertEqual(status, 201)
-        self.assertEqual(self.request("/api/v1/presets")[0], 200)
+        self.assertEqual(self.request("/api/v1/library")[0], 200)
         self.assertEqual(self.request("/api/v1/bluetooth")[0], 200)
         status, body = self.request("/api/v1/bluetooth/actions", payload={"action": "window.open"})
         self.assertEqual(status, 200)
         self.request("/api/v1/bluetooth/actions", payload={"action": "window.close"})
         self.assertEqual(self.save_matrix(led_brightness=40)["revision"], 1)
         status, _ = self.request(
-            f"/api/v1/presets/{preset['preset_id']}", payload={"expected_revision": 1}, method="DELETE"
+            f"/api/v1/library/moods/{saved['item']['id']}", payload={"expected_revision": 1}, method="DELETE"
         )
         self.assertEqual(status, 200)
 
@@ -2000,14 +1510,14 @@ class OpenAccessTests(unittest.TestCase):
             ("POST", "/api/v1/run", {"visualization_id": "sorts", "parameters": {}}),
             ("POST", "/api/v1/stop", {}),
             ("POST", "/api/v1/bluetooth/actions", {"action": "window.open"}),
-            ("POST", "/api/v1/presets", {"name": "x", "structure": {}}),
+            ("POST", "/api/v1/library/moods", {"name": "x"}),
             ("POST", "/api/v1/pairing/exchange", {"code": "012345"}),
             ("POST", "/api/v1/network/provision", {"ssid": "home"}),
             ("PUT", "/api/v1/matrix-settings", {"expected_revision": 0, "values": {}}),
             ("PUT", "/api/v1/programs/graph_traversal/files/render", {"expected_revision": 0, "document": {}}),
             ("DELETE", "/api/v1/programs/graph_traversal/files/render", None),
-            ("PUT", "/api/v1/presets/0000000000000000", {}),
-            ("DELETE", "/api/v1/presets/0000000000000000", {}),
+            ("PATCH", "/api/v1/library/moods/0000000000000000", {}),
+            ("DELETE", "/api/v1/library/moods/0000000000000000", {}),
         )
         for origin in ("http://example.invalid", "null", self.base_url.replace("http:", "https:")):
             for method, path, payload in cases:
@@ -2026,24 +1536,13 @@ class OpenAccessTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
 
-    def test_launches_refuse_matrix_settings_and_presets_refuse_parameters(self) -> None:
+    def test_launches_refuse_matrix_settings(self) -> None:
         status, body = self.error(
             "/api/v1/run", payload={"visualization_id": "sorts", "parameters": {"led_rows": 32}}
         )
         self.assertEqual(status, 400)
         self.assertIn("led_rows", body["error"])
         self.assertEqual(self.factory.calls, [])
-        status, body = self.error(
-            "/api/v1/presets",
-            payload={
-                "name": "Bright",
-                "parameters": {"led_brightness": 60},
-                "structure": WebServiceTests._structure_document(),
-            },
-        )
-        # fft-analysis-window D-004: a preset refuses any parameters, these included.
-        self.assertEqual((status, body["code"]), (400, "invalid_preset"))
-        self.assertIn("parameters", body["error"])
 
     def test_saved_matrix_settings_apply_at_the_next_launch(self) -> None:
         self.save_matrix(led_brightness=40)
@@ -2111,7 +1610,7 @@ class ProgramFilesApiTests(unittest.TestCase):
     """M4b criteria 1, 3, and 4 over HTTP with a real supervisor (D-044, D-047)."""
 
     request = WebServiceTests.request
-    error = PresetApiTests.error
+    error = request_error
     PATH = "/api/v1/programs/graph_traversal/files/render"
 
     def setUp(self) -> None:
@@ -2311,7 +1810,7 @@ class HostAllowlistTests(unittest.TestCase):
         ("POST", "/api/v1/run", {"visualization_id": "sorts", "parameters": {}}),
         ("POST", "/api/v1/stop", {}),
         ("PUT", HOME_PATH, {"expected_revision": 0, "document": {"latitude": 1.5, "longitude": 2.5}}),
-        ("PATCH", "/api/v1/presets/abc", {}),
+        ("PATCH", "/api/v1/library/moods/abc", {}),
         ("DELETE", HOME_PATH, None),
     )
 

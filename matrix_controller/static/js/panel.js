@@ -8,7 +8,7 @@ import {withPicked} from './programs/fft_colors.js';
 import * as fft from './programs/fft.js';
 import {binContext} from './programs/fft_layout.js';
 import {alike} from './programs/fft_moods.js';
-import {copyName, reconcileNote} from './programs/fft_presets.js';
+import {copyName, reconcileNote} from './programs/fft_reconcile.js';
 import {roomFloor} from './programs/fft_room.js';
 import {QUESTION, needsSong} from './programs/fft_song.js';
 import * as themes from './programs/fft_themes.js';

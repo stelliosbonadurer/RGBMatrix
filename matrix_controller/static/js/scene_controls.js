@@ -4,7 +4,7 @@
 
 import {createLibraryClient} from './library_client.js';
 import * as fft from './programs/fft.js';
-import {copyName, reconcileNote} from './programs/fft_presets.js';
+import {copyName, reconcileNote} from './programs/fft_reconcile.js';
 import * as rules from './programs/library.js';
 import * as scenes from './programs/scenes.js';
 import {createSavedItem} from './saved_item.js';

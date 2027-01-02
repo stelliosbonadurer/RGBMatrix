@@ -5,12 +5,12 @@
 
 import {api} from './api.js';
 import {CENTER, DISC, RING_IN, dial, isDark, isNear, mark, onDisc, onRing, svg} from './color_wheel.js';
-import {announceSaved, onSaved, onShownAgain} from './fft_saved_assets.js';
 import {badgeTile, categoryDisclosures, categoryMemory} from './fft_theme_picker.js';
 import * as map from './programs/color_map.js';
 import * as themes from './programs/fft_themes.js';
 import {themeUses} from './programs/scenes.js';
 import * as maker from './programs/theme_maker.js';
+import {announceThemes, onShownAgain, onThemesSaved} from './theme_changes.js';
 import {ask, foldTip, guardLeaving, h, showBanner, showMessage} from './ui.js';
 
 const $ = id => document.getElementById(`theme-${id}`);
@@ -600,7 +600,7 @@ async function working(task, failed) {
 
 async function put(document) {
   took(await api.saveProgramFile(PROGRAM, themes.FILE_NAME, file.revision, document));
-  announceSaved('themes');
+  announceThemes();
 }
 
 // Saves `documentFrom(the saved document)`. When another page saved first, it goes on top of
@@ -663,7 +663,7 @@ const remove = async () => {
 
 const removeFile = () => working(async () => {
   took(await api.removeProgramFile(PROGRAM, themes.FILE_NAME));
-  announceSaved('themes');
+  announceThemes();
 }, 'Could not remove the saved file.');
 
 $('save-form').addEventListener('submit', event => {
@@ -779,8 +779,6 @@ $('name').maxLength = themes.MAX_DISPLAY_NAME;
 $('category').maxLength = themes.MAX_CATEGORY;
 $('description').maxLength = themes.MAX_DESCRIPTION;
 guardLeaving(() => (meta && isDirty() ? 1 : 0));
-onSaved(kind => {
-  if (kind === 'themes') reload();
-});
+onThemesSaved(reload);
 onShownAgain(reload);
 if (!still) requestAnimationFrame(animate);

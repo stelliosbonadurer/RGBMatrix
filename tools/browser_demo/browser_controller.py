@@ -44,6 +44,10 @@ from core.matrix_app import MatrixApp  # noqa: E402
 from themes import registry as theme_registry  # noqa: E402
 from themes.custom import load_custom_themes  # noqa: E402
 
+from studio.engine import compat  # noqa: E402
+
+compat.install()  # a browser lacks some Unix modules that the controller imports
+
 from matrix_controller import supervisor as supervisor_module  # noqa: E402
 from matrix_controller.controller_config import load_controller_config  # noqa: E402
 from matrix_controller.definitions import application_parameters  # noqa: E402
@@ -52,14 +56,15 @@ from matrix_controller.frame_rate import (  # noqa: E402
     FrameRateHistory,
     FrameRateSampler,
 )
+from matrix_controller.library import LibraryStore  # noqa: E402
 from matrix_controller.matrix_settings import (  # noqa: E402
     MatrixSettingsStore,
     config_matrix_values,
 )
 from matrix_controller.pairing import PairingManager  # noqa: E402
-from matrix_controller.presets import PresetStore  # noqa: E402
 from matrix_controller.program_files import ProgramFileStore  # noqa: E402
 from matrix_controller.registry import Registry  # noqa: E402
+from matrix_controller.room_noise import RoomNoiseStore  # noqa: E402
 from matrix_controller.runtime_transport import (  # noqa: E402
     LAUNCH_STRUCTURE_ENVIRONMENT,
     PROGRAM_CONFIG_ENVIRONMENT,
@@ -73,7 +78,7 @@ from matrix_controller.web_service import (  # noqa: E402
     TEMPORARY_FALLBACK_PAIRING_CODE,
     build_handler,
     registry_for_config,
-    validate_launch_structure,
+    validate_library_value,
 )
 
 # Programs this demo can run. The others need their own frame drivers.
@@ -213,10 +218,8 @@ class BrowserDemoHost:
                 TEMPORARY_FALLBACK_PAIRING_CODE,
                 additional_codes=(),
             ),
-            preset_store=PresetStore(
-                state / "presets.json",
-                validate_structure=validate_launch_structure,
-            ),
+            room_noise=RoomNoiseStore(state / "room-noise.json"),
+            library=LibraryStore(state / "library.json", bounded=validate_library_value),
             matrix_settings=self.matrix_settings,
             program_files=self.program_files,
             frame_rate=self.frame_rate,

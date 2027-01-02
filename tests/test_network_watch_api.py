@@ -237,7 +237,7 @@ class NetworkWatchStartupTests(unittest.TestCase):
             classes = {}
             for name in ("MatrixSettingsStore", "ProgramFileStore", "VisualizationSupervisor", "FrameRateSampler",
                          "BluetoothController", "DbusBluetoothBackend", "NetworkWatchService", "ThreadingHTTPServer",
-                         "PresetStore", "FrameRateHistory", "NetworkClient"):
+                         "LibraryStore", "FrameRateHistory", "NetworkClient"):
                 classes[name] = stack.enter_context(patch.object(web_service, name))
             stack.enter_context(patch.object(web_service, "build_handler"))
             watcher = classes["NetworkWatchService"].return_value

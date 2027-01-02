@@ -1,6 +1,6 @@
 # 0019: Moods save the colors and their movement without the layers
 
-Status: Accepted 2026-12-31; on the Pi since then, but tested and measured on the Mac only
+Status: Accepted 2026-12-31; where and how moods are saved is superseded by [0033](0033-one-library-with-links.md)
 Source: user request; "Saved looks" in the [colors plan](../history.md#evolvi-music-sound-and-colors-2026-12-27-to-12-31)
 
 ## Context
@@ -17,7 +17,7 @@ get a new kind of record: an older version refuses the whole file then, and it h
 - Saving takes the dots on the wheel, also when they are picked and not sent yet.
 - Loading makes the mood's colors the start colors. On the wheel they go there with the time and way
   that are set: one steering command, then the whole structure, which lets a move to its own colors run on.
-- Moods have a small file of their own (`matrix_controller/moods.py`), read and saved as a whole list at a revision.
+- Moods have a small file of their own (until ADR-0033), read and saved as a whole list at a revision.
   The controller only bounds them; the page fits older ones to the running version, as it does for scenes, and the FFT
   checks the values.
 
@@ -30,6 +30,6 @@ get a new kind of record: an older version refuses the whole file then, and it h
 
 ## Evidence
 
-- `tests/test_moods.py`: the store, the bounds, files it can't use, and the route. `tests/js/fft_moods.test.mjs`: the page's logic.
+- `tests/js/fft_moods.test.mjs`: the page's logic. The store's tests went with it.
 - The page check `fft-moods`: saving, going there in the set time, going back after steering, themes, update, rename,
   delete, a change elsewhere, and a small phone.

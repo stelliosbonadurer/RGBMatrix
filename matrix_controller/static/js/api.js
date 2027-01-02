@@ -42,7 +42,6 @@ async function request(method, path, body) {
 
 const filePath = (visualizationId, name) =>
   `/api/v1/programs/${encodeURIComponent(visualizationId)}/files/${encodeURIComponent(name)}`;
-const presetPath = presetId => `/api/v1/presets/${encodeURIComponent(presetId)}`;
 
 export const api = {
   visualizations: () => request('GET', '/api/v1/visualizations'),
@@ -100,29 +99,11 @@ export const api = {
   restoreLibrary: expectedRevision => request('POST', '/api/v1/library/restore', {expected_revision: expectedRevision}),
   panelLinks: () => request('GET', '/api/v1/library/panel'),
   savePanelLinks: links => request('PUT', '/api/v1/library/panel', links),
-  // Evolvi Music presets saved on the Pi (D-063, D-071). Each change carries the
-  // revision the page last saw; a newer one answers 409.
-  presets: () => request('GET', '/api/v1/presets'),
-  preset: presetId => request('GET', presetPath(presetId)),
-  createPreset: body => request('POST', '/api/v1/presets', body),
-  replacePreset: (presetId, expectedRevision, body) =>
-    request('PUT', presetPath(presetId), {...body, expected_revision: expectedRevision}),
-  deletePreset: (presetId, expectedRevision) =>
-    request('DELETE', presetPath(presetId), {expected_revision: expectedRevision}),
-  // Changes only a preset's category (fft-authoring-workflow D-029).
-  patchPreset: (presetId, expectedRevision, category) =>
-    request('PATCH', presetPath(presetId), {expected_revision: expectedRevision, category}),
-  // The Library's one read (D-031): every preset with its structure and the
-  // custom-themes snapshot, each section possibly {error, code}. Paired only.
-  fftLibrary: () => request('GET', '/api/v1/fft-library'),
   // Bluetooth phones and the audio sources (M3 D-026–D-030, M5 slice 4 D-065).
   // Actions act on the Pi at once and return the new status.
   bluetooth: () => request('GET', '/api/v1/bluetooth'),
   bluetoothAction: body => request('POST', '/api/v1/bluetooth/actions', body),
   audioSources: () => request('GET', '/api/v1/audio/sources'),
-  // The moods (ADR-0019): the Mood Colors saved without layers, always the whole list.
-  moods: () => request('GET', '/api/v1/moods'),
-  saveMoods: (expectedRevision, moods) => request('PUT', '/api/v1/moods', {expected_revision: expectedRevision, moods}),
   // The Song recognition switch (ADR-0011): saved on the Pi, off by default.
   songRecognition: () => request('GET', '/api/v1/song-recognition'),
   setSongRecognition: enabled => request('PUT', '/api/v1/song-recognition', {enabled}),

@@ -2,7 +2,6 @@
 // is used in (docs/plans/library-refactor/design.md). panel.js shows them on the panel; what is saved is
 // in library_client.js, and the rules are in programs/library.js and programs/scenes.js.
 
-import {onSaved, onShownAgain} from './fft_saved_assets.js';
 import {createPanel} from './panel.js';
 import * as fft from './programs/fft.js';
 import {plainMetadata} from './programs/fft_colors.js';
@@ -11,6 +10,7 @@ import {gradientCss, groupThemes, displayName, isCustomName} from './programs/ff
 import * as rules from './programs/library.js';
 import {SIZE, pictureOf} from './programs/scene_picture.js';
 import * as scenes from './programs/scenes.js';
+import {onShownAgain, onThemesSaved} from './theme_changes.js';
 import {ask, dismissToast, foldLongHelp, h, plural, showBanner, showMessage, toast, wireTips} from './ui.js';
 
 foldLongHelp();
@@ -325,6 +325,6 @@ async function start() {
     showBanner($('trouble'), `Could not open the Library: ${error.message}`, [{label: 'Try again', onClick: () => window.location.reload()}]);
   }
 }
-onSaved(kind => { if (kind === 'themes') panel.themesChanged().catch(() => {}); });
+onThemesSaved(() => panel.themesChanged().catch(() => {}));
 onShownAgain(() => panel.themesChanged().catch(() => {}));
 start();

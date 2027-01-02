@@ -33,7 +33,6 @@ EXTRA = (
     "tests/fft_music_track.py",
     "studio/__init__.py",
 )
-PROGRAM_ID = "location.pathname.split('/')[2]"
 SKIP = {"__pycache__", "docs", "static"}
 
 
@@ -54,12 +53,6 @@ def build(versions: list[str]) -> None:
     # The phone's pages, as the browser demo's service worker expects them.
     demo.DIST, demo.PHONE_STATIC = DIST / "dist", DIST / "dist" / "phone" / "static"
     demo.build_phone_pages()
-    # On the panel the address is /programs/<id>; here it has the site's own folders first.
-    page = demo.PHONE_STATIC / "js" / "program.js"
-    text = page.read_text(encoding="utf-8")
-    if text.count(PROGRAM_ID) != 1:
-        raise SystemExit("program.js reads its program from the address in a new way; update build.py")
-    page.write_text(text.replace(PROGRAM_ID, "location.pathname.split('/programs/')[1]"), encoding="utf-8")
 
     for path in UI.iterdir():
         if path.suffix in {".html", ".js", ".css"} and not path.name.startswith("backend_"):
@@ -72,8 +65,6 @@ def build(versions: list[str]) -> None:
 
     files = demo.bundle_files()
     files += sorted((ROOT / "studio" / "engine").glob("*.py")) + [ROOT / name for name in EXTRA]
-    # The controller imports this program, and the browser demo's list of files lacks it.
-    files += sorted((ROOT / "my_programs" / "network_watcher").glob("*.py"))
     _zip(DIST / "panel.zip", [(path, path.relative_to(ROOT).as_posix()) for path in dict.fromkeys(files)])
 
     listed = [{"id": "here", "label": "The newest version"}]

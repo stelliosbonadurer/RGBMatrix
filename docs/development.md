@@ -76,7 +76,7 @@ sys.argv = ["web_service", *sys.argv[1:]]
 raise SystemExit(web_service.main())
 ' --config config/matrix-controller.json \
   --port 8765 --no-sudo --no-boot-display --boot-code-file $S/boot-code \
-  --library-file $S/library.json --preset-file $S/presets.json --mood-file $S/moods.json --room-noise-file $S/room-noise.json --matrix-settings-file $S/matrix-settings.json \
+  --library-file $S/library.json --room-noise-file $S/room-noise.json --matrix-settings-file $S/matrix-settings.json \
   --song-recognition-file $S/song-recognition.json \
   --program-files-dir $S/program-files --frame-rate-log-file $S/fft-frame-rate.jsonl
 ```
@@ -89,7 +89,7 @@ Then open `http://127.0.0.1:8765/programs/fft`. Stop it with Ctrl+C and remove `
 For scripted, repeatable runs with screenshots, use the `verify-rgbmatrix-local`
 skill (`.claude/skills/verify-rgbmatrix-local/`), which wraps this launch.
 Tried at `78f065b` (fft-analysis-window M4): `/healthz`, the FFT page and its
-scripts, `/api/v1/status`, and `/api/v1/presets` answer 200, and
+scripts, `/api/v1/status`, and `/api/v1/library` answer 200, and
 `/api/v1/visualizations` carries the `analysis_window` spec, so the stopped page can
 draw its Analyzer row and scenes.
 
@@ -434,7 +434,7 @@ python3 -m unittest tests.test_pi_cycle -q
 ```
 
 A control-plane change names its modules on one line, for example
-`python3 -m unittest tests.test_web_service tests.test_preset_store -q`. One
+`python3 -m unittest tests.test_web_service tests.test_library -q`. One
 Unix-socket test skips under a sandbox; that is expected. The FFT pattern has one
 known error (`test_fft_audio_source`, import order; see
 [known issues](known-issues.md#entry-point-and-test-traps)).

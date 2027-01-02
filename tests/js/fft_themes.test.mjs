@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 import * as fft from '../../matrix_controller/static/js/programs/fft.js';
-import * as presets from '../../matrix_controller/static/js/programs/fft_presets.js';
+import * as rules from '../../matrix_controller/static/js/programs/fft_reconcile.js';
 import * as themes from '../../matrix_controller/static/js/programs/fft_themes.js';
 
 const catalog = JSON.parse(readFileSync(new URL('../../matrix_controller/static/fft_catalog.json', import.meta.url)));
@@ -103,17 +103,16 @@ test('reconcile sets a theme the choices lack to the default and says so (D-013)
       {...structure.layers[0], layer_id: 'c', settings: settings('my_gone')},
     ],
   };
-  const result = presets.reconcile(content, extended);
+  const result = rules.reconcile(content, extended);
   assert.deepEqual(result.layers.map(layer => layer.settings.theme), ['ocean', 'my_here', 'ocean']);
   assert.deepEqual(result.changes.unavailable, [{field: 'theme', label: 'Theme', from: 'my_gone', to: 'ocean'}]);
-  assert.equal(presets.hasChanges(result.changes), true);
-  assert.match(presets.reconcileNote('Party', result.changes, {saveTo: 'Party'}),
-    /Its theme my_gone isn't available, so it uses ocean\. Save to Party to keep them\./);
+  assert.match(rules.reconcileNote('Party', result.changes),
+    /Its theme my_gone isn't available, so it uses ocean\./);
   // The page's last name for it is used when there is one (quick-items D-016).
-  assert.match(presets.reconcileNote('Party', result.changes, {themeLabel: id => (id === 'my_gone' ? 'Dusk' : id)}),
+  assert.match(rules.reconcileNote('Party', result.changes, {themeLabel: id => (id === 'my_gone' ? 'Dusk' : id)}),
     /Its theme Dusk isn't available, so it uses ocean\./);
   // A copied layer (reconcileLayer) reports it too.
-  const copied = presets.reconcileLayer(content.layers[0], extended, structure.output_backend);
+  const copied = rules.reconcileLayer(content.layers[0], extended, structure.output_backend);
   assert.deepEqual(copied.unavailable, [{field: 'theme', label: 'Theme', from: 'my_gone', to: 'ocean'}]);
 });
 
@@ -354,17 +353,12 @@ test('badges are the editor\'s left-to-right tile for built-ins and saved themes
   assert.equal(themes.gradientCss(saved.badge), themes.gradientCss(theme({name: 'my_a'}).stops));
 });
 
-test('another list keeps its own open-category record with its own key bound (D-032)', () => {
+test('another record of open folders leaves the first one alone', () => {
   const storage = memoryStorage();
-  const options = {memoryKey: 'rgbmatrix.music-fft.preset-categories.v1', keyMax: 87};
-  const long = `preset:${'x'.repeat(80)}`; // past the theme bound, within this one
-  const open = themes.withCategoryOpen([], long, true, options);
-  assert.deepEqual(open, [long]);
-  assert.equal(themes.writeOpenCategories(storage, open, options), true);
-  assert.deepEqual(themes.readOpenCategories(storage, options), [long]);
-  assert.equal(storage.data.has(themes.CATEGORY_STORAGE_KEY), false); // the theme record is untouched
+  const options = {memoryKey: 'rgbmatrix.music-fft.closed-theme-folders.v1'};
+  assert.equal(themes.writeOpenCategories(storage, ['custom'], options), true);
+  assert.deepEqual(themes.readOpenCategories(storage, options), ['custom']);
   assert.deepEqual(themes.readOpenCategories(storage), []);
-  assert.deepEqual(themes.withCategoryOpen([], long, true), []); // the theme bound still applies
 });
 
 test('open categories are shared, bounded, and safe when storage misbehaves (D-021)', () => {
@@ -479,8 +473,7 @@ test('RGB text accepts the three pasted forms and rejects everything else (D-026
     'rgb(255, 46, 136', '255 46 136', 'pink', null, undefined, 255]) {
     assert.equal(themes.parseColorText(text), null, String(text));
   }
-  assert.equal(themes.colorText(pink), '255, 46, 136');
-  assert.deepEqual(themes.parseColorText(themes.colorText(pink)), pink);
+  assert.deepEqual(themes.parseColorText('255, 46, 136'), pink);
 });
 
 test('two themes are the same when they draw the same, whatever they are called', () => {

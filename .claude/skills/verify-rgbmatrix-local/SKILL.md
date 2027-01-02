@@ -123,7 +123,7 @@ from the `.aria.yml` snapshot (for example `button "+ Add layer"`,
 
 ```bash
 curl -s http://127.0.0.1:8765/api/v1/status
-curl -s http://127.0.0.1:8765/api/v1/presets
+curl -s http://127.0.0.1:8765/api/v1/library
 curl -s http://127.0.0.1:8765/api/v1/visualizations
 ```
 
@@ -146,7 +146,7 @@ Proof standards:
 - Capture the action and the resulting state: a shot before and after, not just the
   end screen.
 - Verify side effects through a second view: after a save, read it back with the
-  API (`/api/v1/presets`) or by reloading the page in a fresh browser.
+  API (`/api/v1/library`) or by reloading the page in a fresh browser.
 - Cite the run id and the source HEAD/dirty hash from the `.log` with every claim.
 - Say which entry points you did not drive. Don't report one as verified through a
   different path.

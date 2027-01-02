@@ -86,21 +86,14 @@ Preconditions:
   `answerDialogs = "dismiss"` to prove that cancel keeps it.
 - **Discard.** Bottom bar `getByRole("button", { name: "Discard" })`. The confirm text is
   `Discard <n> unsent change(s)?`. The page returns to its last loaded state.
-- **Save layer.** In an open layer, `getByRole("button", { name: "Save layer…" })`, fill
-  the form, and save. The status reads
-  `Saved the layer <name> on the Pi. Add a saved layer… adds it to any page.`
-  Read-back: `GET /api/v1/presets` lists an entry with `kind` for layers (not `preset`).
-- **Add saved layer.** `layers.getByRole("button", { name: "Add a saved layer…" })` opens
-  region `Add a saved layer`. With none saved, it reads
-  `No saved layers yet. Save layer… in an open layer saves one.`
+- **Save and add a saved layer.** See [scenes](./fft-scenes.md): `Save to Library` is at the end of an open layer, and the
+  list beside `+ Add layer` has the saved ones.
 
 ## Gotchas
 
 - The open layer has its own `Name` textbox. Scope to the Layers region, or the
   scene form's `Name` will match too.
-- Nothing here changes the stored state except `Save layer…`. Prove draft edits by
+- Nothing here changes the stored state except `Save to Library`, `Update`, and `Save as new`. Prove draft edits by
   their on-page result and the unsent count, not by the API.
 - The fixed bottom bar overlaps the lower part of the Layers panel. Screenshot the
   region (return the Locator), not the full page.
-- The layer `kind` value for saved layers is not yet confirmed in a run. Read it
-  from the API response before asserting on it.

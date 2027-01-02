@@ -14,7 +14,7 @@ export default async function (ctx) {
     .filter((one) => !one.textContent.startsWith("Bluetooth is off")) // says what is wrong
     .filter((one) => one.textContent.length > 60 && one.getBoundingClientRect().height > 30).map((one) => one.textContent));
   async function openAll() {
-    await page.evaluate(() => document.querySelectorAll("details:not(.preset-menu)").forEach((one) => { one.open = true; }));
+    await page.evaluate(() => document.querySelectorAll("details").forEach((one) => { one.open = true; }));
     await page.waitForTimeout(400);
   }
   // Every circle that shows ends where its box's content does, within a pixel or two.

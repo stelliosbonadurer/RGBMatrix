@@ -24,7 +24,7 @@ what replaced it.
 | [0016](0016-color-map-steering.md) | Colors can come from a color map with schemes, steered with a small message | Accepted 2026-12-30 (an exception to 0005) |
 | [0017](0017-music-moves-the-colors.md) | The music shifts the color map, read from one small bar view | Accepted 2026-12-31 |
 | [0018](0018-big-moments-and-staying.md) | Big moments move the colors, and each effect comes back or stays | Accepted 2026-12-31 (extends 0017) |
-| [0019](0019-moods.md) | Moods save the colors and their movement without the layers | Accepted 2026-12-31 |
+| [0019](0019-moods.md) | Moods save the colors and their movement without the layers | Accepted 2026-12-31 (how they are saved: see 0033) |
 | [0020](0020-big-moments-to-new-colors.md) | Big moments can go to new colors, by chance or to a mood | Accepted 2026-12-31 |
 | [0021](0021-beat.md) | The beat is followed as chances of tempo and place, and moves the colors a little | Accepted 2026-12-31 |
 | [0022](0022-colors-wander-or-jump.md) | The colors can wander or jump by themselves | Accepted 2026-12-31 |
@@ -38,6 +38,7 @@ what replaced it.
 | [0030](0030-one-noise-floor-calibration.md) | One button measures the room and sets every layer's noise floor at once | Proposed 2027-01-01 |
 | [0031](0031-noise-floor-from-the-room.md) | A layer's noise floor comes from the room, unless it has its own | Proposed 2027-01-01 |
 | [0032](0032-notes-layer-type.md) | Notes are a layer type: a grid of letters, bars, or a music staff | Proposed 2027-01-01 |
+| [0033](0033-one-library-with-links.md) | Scenes, layers, and moods are in one library, and scenes follow them | Proposed 2027-01-01 |
 
 ## Conventions
 

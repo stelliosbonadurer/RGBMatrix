@@ -56,16 +56,16 @@ from `ProgramFileStore` (`program_files.py`); without a usable override it reads
 tracked file
 ([program config files](operations/web-service.md#program-config-files)). The service never invokes a shell or the developer launcher.
 
-Two more services live in the web process (web-control-refactor M3). `PresetStore`
-(`presets.py`) keeps FFT scenes and saved layers (both are presets in the code and API),
-each a name, an optional description, a kind, a category, and a layer structure, in one
-JSON file in the state directory. It gets its validators from the caller.
+Two more services live in the web process (web-control-refactor M3). `LibraryStore`
+(`library.py`) keeps the saved scenes, layers, and moods, with the links between them, in one
+JSON file in the state directory ([ADR-0033](decisions/0033-one-library-with-links.md)). It gets
+its bounds from the caller, and the pages know what the links mean (`programs/library.js`).
 `BluetoothController` (`bluetooth.py`) owns the
 pairing window, the one pending pairing request, and device actions over a narrow
 backend. The real backend reaches BlueZ over dbus-python with a GLib loop on one
 worker thread, and reports itself unavailable instead of failing the service.
 Routes and rules:
-[operations/web-service.md](operations/web-service.md#presets).
+[operations/web-service.md](operations/web-service.md#library).
 
 `config/matrix-controller.json` is the versioned administrator source for runtime,
 boot, shared matrix, and per-visualization defaults. `controller_config.py` rejects

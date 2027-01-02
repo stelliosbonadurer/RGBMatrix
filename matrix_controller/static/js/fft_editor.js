@@ -4,7 +4,7 @@
 // with each layer's settings and graph (D-058–D-060). program.js keeps the
 // shell (status line, Launch/Terminate, the bottom bar) and asks this editor for
 // its unsent count, validity, and submit (D-062). The rules live in programs/fft.js,
-// programs/fft_layout.js, programs/fft_presets.js, and programs/fft_bluetooth.js;
+// programs/fft_layout.js, programs/fft_reconcile.js, and programs/fft_bluetooth.js;
 // this file only draws them.
 // The number fields are the draft: the graph writes into them.
 
@@ -24,7 +24,7 @@ import * as bluetoothRules from './programs/fft_bluetooth.js';
 import * as colorRules from './programs/fft_colors.js';
 import * as fftLayout from './programs/fft_layout.js';
 import * as noteRules from './programs/fft_notes.js';
-import * as presetRules from './programs/fft_presets.js';
+import {reconcile} from './programs/fft_reconcile.js';
 import * as roomRules from './programs/fft_room.js';
 import * as songRules from './programs/fft_song.js';
 import * as fftThemes from './programs/fft_themes.js';
@@ -1580,7 +1580,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
     return layers.map(({uid}) => uid);
   }
 
-  // The snapshot and the catalog go through the same reconcile as a preset
+  // The snapshot and the catalog go through the same reconcile as a saved scene
   // (D-064), so the page never assumes a stored shape matches its descriptor.
   // The Theme choices are the structure's built-ins, a running FFT's loaded
   // custom themes while that run lasts, and the saved custom themes
@@ -1595,7 +1595,7 @@ export function createEditor({program, parameters, onChange, onMessage = () => {
   function setBaselineFrom(structure, live) {
     noise.forget();
     setInfo(structure, live);
-    const reconciled = presetRules.reconcile(
+    const reconciled = reconcile(
       {backend: structure.output_backend, layers: structure.layers, colors: structure.colors}, structure);
     const heardWith = fft.analyzerPart(baseline);
     baseline = {

@@ -4,8 +4,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import * as colors from '../../matrix_controller/static/js/programs/fft_colors.js';
 import * as fft from '../../matrix_controller/static/js/programs/fft.js';
-import * as library from '../../matrix_controller/static/js/programs/fft_library.js';
-import * as presets from '../../matrix_controller/static/js/programs/fft_presets.js';
+import * as rules from '../../matrix_controller/static/js/programs/fft_reconcile.js';
 import * as song from '../../matrix_controller/static/js/programs/fft_song.js';
 import * as themes from '../../matrix_controller/static/js/programs/fft_themes.js';
 
@@ -28,23 +27,20 @@ test('the pages call the parts Color 1 to 4, and layers keep their IDs', () => {
   assert.deepEqual(colors.partThemes(info), ['display_color_1', 'display_color_2', 'display_color_3', 'display_color_4']);
   assert.equal(colors.partName(info, 'ocean'), null);
   assert.equal(colors.partName(old, 'display_color_1'), null);
-  const {items} = library.libraryView({presets: {presets: []}, themes: {document: {themes: []}}}, catalog).themes;
-  assert.equal(items.find(item => item.name === 'display_color_2').display_name, 'Color 2');
-  assert.equal(items.find(item => item.name === 'ocean').display_name, 'ocean');
 });
 
 test('a scene without colors gets the defaults silently, and one with a lost theme says so', () => {
-  const plain = presets.reconcile({backend: 'direct', layers: info.layers}, info);
+  const plain = rules.reconcile({backend: 'direct', layers: info.layers}, info);
   assert.deepEqual(plain.colors, info.colors);
-  assert.equal(presets.hasChanges(plain.changes), false);
-  const lost = presets.reconcile({backend: 'direct', layers: [], colors: {...info.colors, theme: 'my_gone',
+  assert.equal(rules.reconcileNote('X', plain.changes), '');
+  const lost = rules.reconcile({backend: 'direct', layers: [], colors: {...info.colors, theme: 'my_gone',
     rotation_themes: ['warm', 'my_lost', 'display_color_1']}}, info);
   assert.equal(lost.colors.theme, 'ocean');
   assert.deepEqual(lost.colors.rotation_themes, ['warm']);
-  const note = presets.reconcileNote('X', lost.changes);
+  const note = rules.reconcileNote('X', lost.changes);
   assert.match(note, /The Mood Colors' theme my_gone isn't available, so it uses ocean\./);
   assert.match(note, /my_lost isn't available, so the Mood Colors' rotation leaves it out\./);
-  assert.equal('colors' in presets.reconcile({backend: 'direct', layers: []}, old), false);
+  assert.equal('colors' in rules.reconcile({backend: 'direct', layers: []}, old), false);
 });
 
 test('an older scene keeps what was picked on the map, and only gets the setting it lacks', () => {
@@ -61,7 +57,7 @@ test('colors go in scenes and structures, not in a saved layer, and count as cha
   assert.deepEqual(fft.structureDocument('direct', [], info.colors).colors, info.colors);
   assert.equal('colors' in fft.structureDocument('direct', []), false);
   const draft = {backend: 'direct', layers: [], colors: info.colors};
-  const key = (content, fallback) => presets.contentKey(content, descriptorOf, fallback);
+  const key = (content, fallback) => rules.contentKey(content, descriptorOf, fallback);
   assert.equal(key(draft), key({backend: 'direct', layers: []}, info.colors)); // an older scene isn't edited
   assert.notEqual(key(draft), key({...draft, colors: {...info.colors, scheme: 'opposite'}}, info.colors));
   const base = {source: null, ...draft};
@@ -128,15 +124,12 @@ test('a part needs the song and a relaunch when the shared colors do', () => {
   assert.equal(themes.themesNeedRelaunch(true, [part], info.colors), false);
 });
 
-test('errors, fallbacks, and theme references name the Mood Colors', () => {
+test('errors and fallbacks name the Mood Colors', () => {
   assert.deepEqual(fft.locateError('structure.colors.rotation_themes'), {target: 'colors', field: 'rotation_themes'});
   assert.deepEqual(fft.locateError('structure.colors'), {target: 'colors', field: null});
   assert.equal(themes.fallbackNote([
     {theme: 'my_a', path: 'structure.colors.theme'}, {theme: 'my_b', path: 'structure.colors.rotation_themes'}]),
   "my_a isn't saved on the Pi, so the Mood Colors use ocean. my_b isn't saved on the Pi, so the Mood Colors leave it out of their rotation.");
-  const scene = {preset_id: 's', name: 'S', structure: {output_backend: 'direct', layers: [], colors: {...info.colors, theme: 'my_a'}}};
-  assert.deepEqual(library.themeReferences([scene], 'my_a')[0].layers, ['the Mood Colors']);
-  assert.deepEqual(library.presetFacts(scene).find(([label]) => label === 'Mood Colors'), ['Mood Colors', 'my_a']);
 });
 
 test('what the Color Driver placed travels with the colors, and its theme asks for nothing', () => {
@@ -158,8 +151,6 @@ test('what the Color Driver placed travels with the colors, and its theme asks f
   assert.equal(song.needsSong(bars({theme: 'display_color_1'}), info, {...mapped, source: 'theme'}), true);
   const {fields} = colors.colorsDescriptor(info);
   assert.deepEqual(fields.filter(field => fft.isShown(field, mapped, fields)).map(field => field.name), ['source']);
-  assert.deepEqual(library.presetFacts({structure: {colors: mapped, layers: []}}).find(([label]) => label === 'Mood Colors'),
-    ['Mood Colors', 'From the wheel']);
 });
 
 test('the influence says how far each effect that is on goes, by the panel\'s numbers', () => {

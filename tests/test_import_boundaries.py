@@ -167,7 +167,7 @@ class ImportBoundaryTests(unittest.TestCase):
             "matrix_controller runs as an unprivileged, hardware-free service and must not "
             "import rgbmatrix, NumPy, sounddevice, or FFT runtime code (only "
             "my_programs/fft_program/themes/, for custom-theme parsing). Inject the "
-            "validator from the caller, as PresetStore does, or do the work in the "
+            "validator from the caller, as LibraryStore does, or do the work in the "
             "visualization child and reach it through runtime_transport.",
         )
 

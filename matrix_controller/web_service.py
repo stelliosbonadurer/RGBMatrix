@@ -51,9 +51,7 @@ from .matrix_settings import (
 from .pairing import PairingError, PairingManager
 from .program_files import DEFAULT_PROGRAM_FILES_DIRECTORY, ProgramFileError, ProgramFileStore
 from .library import DEFAULT_LIBRARY_FILE, KINDS as LIBRARY_KINDS, LibraryError, LibraryStore, PanelLinks
-from .moods import DEFAULT_MOOD_FILE, MoodError, MoodStore
 from .room_noise import DEFAULT_ROOM_NOISE_FILE, RoomNoiseStore
-from .presets import DEFAULT_PRESET_FILE, PresetError, PresetStore
 from .registry import Registry, build_default_registry
 from .runtime_transport import MAX_LAUNCH_STRUCTURE_BYTES, RuntimeRunMismatch
 from .schema import ValidationError
@@ -90,24 +88,17 @@ FRAME_RATE_HISTORY_PATH = "/api/v1/telemetry/frame-rate-periods"
 RUNTIME_LEVELS_PATH = "/api/v1/runtime/levels"
 SONG_RECOGNITION_PATH = "/api/v1/song-recognition"
 # Every saved scene, layer, and mood (docs/plans/library-refactor/design.md), and which of them
-# the panel shows. The presets, moods, and fft-library routes below make way for it.
+# the panel shows.
 LIBRARY_PATH = "/api/v1/library"
 LIBRARY_PANEL_PATH = "/api/v1/library/panel"
 LIBRARY_RESTORE_PATH = "/api/v1/library/restore"
-# The saved moods, the Mood Colors without layers (ADR-0019): read or replaced whole.
-MOODS_PATH = "/api/v1/moods"
 # The room's noise (ADR-0030): what a running FFT hears of it now, and the one saved last.
 RUNTIME_NOISE_PATH = "/api/v1/runtime/noise"
 ROOM_NOISE_PATH = "/api/v1/room-noise"
 # The color map's points: GET reads them, POST steers them (ADR-0016).
 RUNTIME_COLORS_PATH = "/api/v1/runtime/colors"
 COLOR_DRIVER_PAGE = "/color-driver"
-# fft-authoring-workflow D-031: the Library's one paired read of saved state.
-FFT_LIBRARY_PATH = "/api/v1/fft-library"
-FFT_LIBRARY_THEMES = ("fft", "themes")
-# The Library page (fft-authoring-workflow D-012, M7 part b); its data needs
-# the paired session, the page itself is public like the other pages.
-FFT_LIBRARY_PAGE = "/fft-library"
+# The Library page is public like the other pages; its data needs the paired session.
 LIBRARY_PAGE = "/library"
 # Phones probe these to detect a captive portal. They answer whatever the Host, as
 # the probe names the OS vendor's host, and redirect to an absolute setup URL.
@@ -173,8 +164,7 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/fft_note_picker.js": ("js/fft_note_picker.js", _JAVASCRIPT),
     "/static/js/fft_range_picker.js": ("js/fft_range_picker.js", _JAVASCRIPT),
     "/static/js/fft_theme_picker.js": ("js/fft_theme_picker.js", _JAVASCRIPT),
-    "/static/js/fft_library.js": ("js/fft_library.js", _JAVASCRIPT),
-    "/static/js/fft_saved_assets.js": ("js/fft_saved_assets.js", _JAVASCRIPT),
+    "/static/js/theme_changes.js": ("js/theme_changes.js", _JAVASCRIPT),
     "/static/js/programs/fft.js": ("js/programs/fft.js", _JAVASCRIPT),
     "/static/js/programs/fft_layout.js": ("js/programs/fft_layout.js", _JAVASCRIPT),
     "/static/js/fft_noise_floor.js": ("js/fft_noise_floor.js", _JAVASCRIPT),
@@ -183,7 +173,7 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/programs/scene_picture.js": ("js/programs/scene_picture.js", _JAVASCRIPT),
     "/static/js/programs/scenes.js": ("js/programs/scenes.js", _JAVASCRIPT),
     "/static/js/programs/fft_moods.js": ("js/programs/fft_moods.js", _JAVASCRIPT),
-    "/static/js/programs/fft_presets.js": ("js/programs/fft_presets.js", _JAVASCRIPT),
+    "/static/js/programs/fft_reconcile.js": ("js/programs/fft_reconcile.js", _JAVASCRIPT),
     "/static/js/programs/fft_bluetooth.js": ("js/programs/fft_bluetooth.js", _JAVASCRIPT),
     "/static/js/programs/fft_colors.js": ("js/programs/fft_colors.js", _JAVASCRIPT),
     "/static/js/programs/color_map.js": ("js/programs/color_map.js", _JAVASCRIPT),
@@ -191,7 +181,6 @@ STATIC_ASSETS: dict[str, tuple[str, str]] = {
     "/static/js/programs/fft_notes.js": ("js/programs/fft_notes.js", _JAVASCRIPT),
     "/static/js/programs/fft_themes.js": ("js/programs/fft_themes.js", _JAVASCRIPT),
     "/static/js/programs/theme_maker.js": ("js/programs/theme_maker.js", _JAVASCRIPT),
-    "/static/js/programs/fft_library.js": ("js/programs/fft_library.js", _JAVASCRIPT),
     "/static/js/programs/cellular_automata.js": (
         "js/programs/cellular_automata.js",
         _JAVASCRIPT,
@@ -382,9 +371,7 @@ def _bounded_runtime_value(value: Any, *, label: str, depth: int = 0) -> Any:
 def validate_launch_structure(structure: Any) -> dict[str, Any]:
     """Apply the launch bounds to a layer structure and return a bounded copy.
 
-    ``POST /api/v1/run`` and the preset store share this, so a saved preset can't
-    hold a structure that launch would refuse (web-control-refactor D-025). The
-    supervisor repeats the byte cap at its own boundary.
+    The supervisor repeats the byte cap at its own boundary.
     """
 
     if not isinstance(structure, dict):
@@ -398,16 +385,8 @@ def validate_launch_structure(structure: Any) -> dict[str, Any]:
     return bounded
 
 
-def validate_mood_colors(colors: Any) -> dict[str, Any]:
-    """The same bounds for a mood's ``colors``, which go into such a structure."""
-
-    if not isinstance(colors, dict):
-        raise ValidationError("a mood's colors must be a JSON object")
-    return _bounded_runtime_value(colors, label="colors")
-
-
 def validate_library_value(value: Any, *, label: str) -> Any:
-    """The same bounds for a layer's settings and a mood's colors in the library, as deep as
+    """The launch bounds for a layer's settings and a mood's colors in the library, as deep as
     they sit in such a structure."""
 
     return _bounded_runtime_value(value, label=label, depth=3)
@@ -493,7 +472,6 @@ def build_handler(
     api_token: str | None,
     network_client: NetworkClient | None = None,
     pairing_manager: PairingManager,
-    preset_store: PresetStore | None = None,
     bluetooth: BluetoothController | None = None,
     matrix_settings: MatrixSettingsStore | None = None,
     program_files: ProgramFileStore | None = None,
@@ -503,19 +481,17 @@ def build_handler(
     allowed_hosts: frozenset[str] = frozenset(),
     network_watcher: NetworkWatchService | None = None,
     song_recognition: SongRecognitionStore | None = None,
-    moods: MoodStore | None = None,
     room_noise: RoomNoiseStore | None = None,
     library: LibraryStore | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """Bind one supervisor and token policy to an HTTP handler class.
 
-    Without ``preset_store`` the preset routes answer 503. Without ``bluetooth``
-    the Bluetooth status reports ``available: false`` and its actions answer 503.
+    Without ``bluetooth`` the Bluetooth status reports ``available: false`` and its actions answer 503.
     Without ``matrix_settings`` the matrix-settings routes answer 503, and
     without ``program_files`` the program-file routes do. ``frame_rate`` supplies
     the status ``frame_rate`` field (fft-live-fps D-011); without it the field is
     null. ``frame_rate_history`` supplies the bounded read-only telemetry route;
-    without it that route answers 503. Without ``song_recognition``, ``moods``,
+    without it that route answers 503. Without ``song_recognition``,
     ``room_noise``, or ``library`` its route answers 503.
     ``require_pairing=False`` opens visualization control to every request
     (web-control-refactor D-036); network administration still needs the token.
@@ -575,8 +551,6 @@ def build_handler(
                 self._send_page("telemetry.html")
             elif path == LIBRARY_PAGE:
                 self._send_page("library.html")
-            elif path == FFT_LIBRARY_PAGE:  # the old one, until nothing is saved there any more
-                self._send_page("fft_library.html")
             elif path == COLOR_DRIVER_PAGE:
                 self._send_page("color_driver.html")
             elif path in {"/network-watcher", "/programs/network_watcher"}:
@@ -686,31 +660,11 @@ def build_handler(
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
                 else:
                     self._handle_library("GET", path)
-            elif path == MOODS_PATH:
-                if not self._is_control_authorized():
-                    self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
-                else:
-                    self._handle_moods()
             elif path == SONG_RECOGNITION_PATH:
                 if not self._is_control_authorized():
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
                 else:
                     self._handle_song_recognition()
-            elif path == "/api/v1/presets" or path.startswith("/api/v1/presets/"):
-                preset_id = self._preset_id_from_path(path)
-                if path != "/api/v1/presets" and preset_id is None:
-                    self._send_error_json(HTTPStatus.NOT_FOUND, "endpoint not found")
-                elif not self._is_control_authorized():
-                    self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
-                elif preset_id is None:
-                    self._handle_preset_request("list")
-                else:
-                    self._handle_preset_request("get", preset_id=preset_id)
-            elif path == FFT_LIBRARY_PATH:
-                if not self._is_control_authorized():
-                    self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
-                else:
-                    self._handle_fft_library()
             elif path in {"/api/v1/bluetooth", "/api/v1/audio/sources"}:
                 if not self._is_control_authorized():
                     self._send_error_json(HTTPStatus.UNAUTHORIZED, "invalid or missing control session")
@@ -746,7 +700,6 @@ def build_handler(
                             "GET /",
                             "GET /programs/{visualization_id}",
                             f"GET {LIBRARY_PAGE}",
-                            f"GET {FFT_LIBRARY_PAGE}",
                             f"GET {COLOR_DRIVER_PAGE}",
                             "GET /api/v1/visualizations",
                             "GET /api/v1/status",
@@ -764,12 +717,8 @@ def build_handler(
                             "GET /api/v1/song-recognition",
                             f"GET {LIBRARY_PATH}",
                             f"GET {LIBRARY_PANEL_PATH}",
-                            f"GET {MOODS_PATH}",
                             "POST /api/v1/runtime/actions",
                             f"POST {RUNTIME_COLORS_PATH}",
-                            "GET /api/v1/presets",
-                            "GET /api/v1/presets/{preset_id}",
-                            "GET /api/v1/fft-library",
                             "GET /api/v1/bluetooth",
                             "GET /api/v1/audio/sources",
                             "GET /api/v1/pairing/status",
@@ -777,10 +726,6 @@ def build_handler(
                             "GET /setup",
                             "POST /api/v1/run",
                             "POST /api/v1/stop",
-                            "POST /api/v1/presets",
-                            "PUT /api/v1/presets/{preset_id}",
-                            "PATCH /api/v1/presets/{preset_id}",
-                            "DELETE /api/v1/presets/{preset_id}",
                             "PUT /api/v1/matrix-settings",
                             "PUT /api/v1/song-recognition",
                             f"PUT {LIBRARY_PANEL_PATH}",
@@ -788,7 +733,6 @@ def build_handler(
                             f"POST {LIBRARY_RESTORE_PATH}",
                             f"PATCH {LIBRARY_PATH}/{{kind}}/{{id}}",
                             f"DELETE {LIBRARY_PATH}/{{kind}}/{{id}}",
-                            f"PUT {MOODS_PATH}",
                             f"PUT {ROOM_NOISE_PATH}",
                             "PUT /api/v1/programs/{visualization_id}/files/{name}",
                             "DELETE /api/v1/programs/{visualization_id}/files/{name}",
@@ -957,14 +901,6 @@ def build_handler(
                     self._handle_library("POST", path, self._read_json_object())
                     return
 
-                if path == "/api/v1/presets":
-                    self._handle_preset_request(
-                        "create",
-                        payload=self._read_json_object(),
-                        success_status=HTTPStatus.CREATED,
-                    )
-                    return
-
                 if path == "/api/v1/bluetooth/actions":
                     self._handle_bluetooth_action(self._read_json_object())
                     return
@@ -1021,9 +957,9 @@ def build_handler(
                 self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
 
         def do_PUT(self) -> None:  # noqa: N802 - HTTP handler API name
-            """Replace one whole preset (D-025), the matrix settings (D-035), or a
-            program file (D-044), or the moods (ADR-0019), or one source's room noise
-            (ADR-0030), or set the song recognition switch (ADR-0011)."""
+            """Replace the matrix settings (D-035), a program file (D-044), the panel's links to
+            the library, or one source's room noise (ADR-0030), or set the song recognition
+            switch (ADR-0011)."""
 
             if self._refuse_cross_site_mutation():
                 return
@@ -1051,7 +987,7 @@ def build_handler(
             if path.startswith(f"{LIBRARY_PATH}/"):
                 self._change_library("PUT", path)
                 return
-            if path in (MOODS_PATH, ROOM_NOISE_PATH):
+            if path == ROOM_NOISE_PATH:
                 if not self._authorize_control_mutation():
                     return
                 try:
@@ -1059,10 +995,7 @@ def build_handler(
                 except ValueError as exc:
                     self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
                     return
-                if path == MOODS_PATH:
-                    self._handle_moods(payload)
-                else:
-                    self._handle_room_noise(payload)
+                self._handle_room_noise(payload)
                 return
             if path == SONG_RECOGNITION_PATH:
                 if not self._authorize_control_mutation():
@@ -1074,22 +1007,10 @@ def build_handler(
                     return
                 self._handle_song_recognition(enabled)
                 return
-            preset_id = self._preset_id_from_path(path)
-            if preset_id is None:
-                self._send_error_json(HTTPStatus.NOT_FOUND, "endpoint not found")
-                return
-            if not self._authorize_control_mutation():
-                return
-            try:
-                payload = self._read_json_object()
-            except ValueError as exc:
-                self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
-                return
-            self._handle_preset_request("replace", preset_id=preset_id, payload=payload)
+            self._send_error_json(HTTPStatus.NOT_FOUND, "endpoint not found")
 
         def do_PATCH(self) -> None:  # noqa: N802 - HTTP handler API name
-            """Change one item of the library, or one preset's category at its expected
-            revision (fft-authoring-workflow D-029).
+            """Change one item of the library.
 
             Every other path keeps the standard library's unsupported-method reply,
             so ``PATCH /api/v1/runtime`` stays gone (web-control-refactor D-051).
@@ -1100,26 +1021,10 @@ def build_handler(
                 if not self._refuse_cross_site_mutation():
                     self._change_library("PATCH", path)
                 return
-            preset_id = self._preset_id_from_path(path)
-            if preset_id is None:
-                self.send_error(
-                    HTTPStatus.NOT_IMPLEMENTED, f"Unsupported method ({self.command!r})"
-                )
-                return
-            if self._refuse_cross_site_mutation():
-                return
-            if not self._authorize_control_mutation():
-                return
-            try:
-                payload = self._read_json_object()
-            except ValueError as exc:
-                self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
-                return
-            self._handle_preset_request("recategorize", preset_id=preset_id, payload=payload)
+            self.send_error(HTTPStatus.NOT_IMPLEMENTED, f"Unsupported method ({self.command!r})")
 
         def do_DELETE(self) -> None:  # noqa: N802 - HTTP handler API name
-            """Delete one preset at its expected revision (D-025), or clear an
-            unusable program file (D-047; no body)."""
+            """Delete one item of the library, or clear an unusable program file (D-047; no body)."""
 
             if self._refuse_cross_site_mutation():
                 return
@@ -1139,18 +1044,7 @@ def build_handler(
                         return
                 self._handle_program_file_request("remove", path)
                 return
-            preset_id = self._preset_id_from_path(path)
-            if preset_id is None:
-                self._send_error_json(HTTPStatus.NOT_FOUND, "endpoint not found")
-                return
-            if not self._authorize_control_mutation():
-                return
-            try:
-                payload = self._read_json_object()
-            except ValueError as exc:
-                self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
-                return
-            self._handle_preset_request("delete", preset_id=preset_id, payload=payload)
+            self._send_error_json(HTTPStatus.NOT_FOUND, "endpoint not found")
 
         def _authorize_control_mutation(self) -> bool:
             """Send 401/403 and return False unless this mutation may proceed."""
@@ -1162,77 +1056,6 @@ def build_handler(
                 self._send_error_json(HTTPStatus.FORBIDDEN, "cookie request origin is invalid")
                 return False
             return True
-
-        @staticmethod
-        def _preset_id_from_path(path: str) -> str | None:
-            prefix = "/api/v1/presets/"
-            if not path.startswith(prefix):
-                return None
-            preset_id = path[len(prefix) :]
-            if not preset_id or "/" in preset_id:
-                return None
-            return preset_id
-
-        def _handle_preset_request(
-            self,
-            operation: str,
-            *,
-            preset_id: str | None = None,
-            payload: dict[str, Any] | None = None,
-            success_status: HTTPStatus = HTTPStatus.OK,
-        ) -> None:
-            if preset_store is None:
-                self._send_json(
-                    HTTPStatus.SERVICE_UNAVAILABLE,
-                    {"error": "the scene and layer store is unavailable", "code": "preset_store_unavailable"},
-                )
-                return
-            try:
-                if operation == "list":
-                    result = preset_store.list()
-                elif operation == "get":
-                    result = preset_store.get(preset_id)
-                elif operation == "create":
-                    result = preset_store.create(payload)
-                elif operation == "replace":
-                    result = preset_store.replace(preset_id, payload)
-                elif operation == "recategorize":
-                    result = preset_store.recategorize(preset_id, payload)
-                elif operation == "delete":
-                    result = preset_store.delete(preset_id, payload)
-                else:  # pragma: no cover - code-owned operation names
-                    raise RuntimeError(f"unknown preset operation: {operation}")
-            except PresetError as exc:
-                self._send_json(exc.status, exc.as_body())
-                return
-            self._send_json(success_status, result)
-
-        def _handle_fft_library(self) -> None:
-            """Answer the Library read model (D-031) in one response.
-
-            Each section is one locked read of its own store. A section whose store
-            is missing or unusable carries ``{error, code}`` while the other is
-            still returned; nothing is written. Built-in theme metadata stays in
-            the static catalog.
-            """
-
-            presets: dict[str, Any]
-            if preset_store is None:
-                presets = {"error": "the scene and layer store is unavailable", "code": "preset_store_unavailable"}
-            else:
-                try:
-                    presets = preset_store.records()
-                except PresetError as exc:
-                    presets = exc.as_body()
-            themes: dict[str, Any]
-            if program_files is None:
-                themes = {"error": "program files are unavailable", "code": "program_file_unavailable"}
-            else:
-                try:
-                    themes = program_files.snapshot(*FFT_LIBRARY_THEMES)
-                except ProgramFileError as exc:
-                    themes = exc.as_body()
-            self._send_json(HTTPStatus.OK, {"presets": presets, "themes": themes})
 
         def _handle_matrix_settings_request(
             self,
@@ -1375,19 +1198,6 @@ def build_handler(
                 self._send_json(exc.status, exc.as_body())
                 return
             self._send_json(status, result)
-
-        def _handle_moods(self, payload: dict[str, Any] | None = None) -> None:
-            """Answer the saved moods, or replace them first."""
-
-            try:
-                if moods is None:
-                    raise MoodError("mood_store_unavailable", "the mood store is unavailable",
-                                    HTTPStatus.SERVICE_UNAVAILABLE)
-                result = moods.snapshot() if payload is None else moods.replace(payload)
-            except MoodError as exc:
-                self._send_json(exc.status, exc.as_body())
-                return
-            self._send_json(HTTPStatus.OK, result)
 
         def _handle_room_noise(self, payload: dict[str, Any] | None = None) -> None:
             """Answer the saved room noise, or save one source's first."""
@@ -1875,18 +1685,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="State file holding the scenes, layers, and moods saved from the web pages",
     )
     parser.add_argument(
-        "--preset-file",
-        type=Path,
-        default=DEFAULT_PRESET_FILE,
-        help="State file holding the FFT scenes and layers saved from the web pages",
-    )
-    parser.add_argument(
-        "--mood-file",
-        type=Path,
-        default=DEFAULT_MOOD_FILE,
-        help="State file holding the moods saved from the Color Driver page",
-    )
-    parser.add_argument(
         "--room-noise-file",
         type=Path,
         default=DEFAULT_ROOM_NOISE_FILE,
@@ -2068,10 +1866,6 @@ def main() -> int:
                 boot_code,
                 additional_codes=(TEMPORARY_FALLBACK_PAIRING_CODE,),
             ),
-            preset_store=PresetStore(
-                args.preset_file,
-                validate_structure=validate_launch_structure,
-            ),
             bluetooth=bluetooth,
             matrix_settings=matrix_settings,
             program_files=program_files,
@@ -2081,7 +1875,6 @@ def main() -> int:
             allowed_hosts=allowed_hosts_for_config(controller_config),
             network_watcher=network_watcher,
             song_recognition=song_recognition,
-            moods=MoodStore(args.mood_file, validate_colors=validate_mood_colors),
             room_noise=RoomNoiseStore(args.room_noise_file),
             library=LibraryStore(args.library_file, bounded=validate_library_value),
         ),

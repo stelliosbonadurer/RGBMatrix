@@ -6,7 +6,7 @@ import {partStops} from './color_map.js';
 import * as fft from './fft.js';
 import {partThemes, reconcileColors} from './fft_colors.js';
 import {alike, bare} from './fft_moods.js';
-import {contentKey, reconcile, reconcileLayer} from './fft_presets.js';
+import {contentKey, reconcile, reconcileLayer} from './fft_reconcile.js';
 import {floorOf, ownFloor} from './fft_room.js';
 import {THEME_FIELDS, THEME_LIST_FIELD} from './fft_themes.js';
 import {find, followed, linkTo} from './library.js';
@@ -35,7 +35,7 @@ function drafted({layer_type, settings}, info, more = {}) {
     settings: {...(descriptor ? floorOf(fft.defaultSettings(descriptor)) : {}), ...settings}};
 }
 
-// The draft layer of a saved one: {layer, replaced, ...}, as fft_presets.js's reconcileLayer has it.
+// The draft layer of a saved one: {layer, replaced, ...}, as fft_reconcile.js's reconcileLayer has it.
 export const layerDraft = (saved, info, backend, more) => reconcileLayer(drafted(saved, info, more), info, backend);
 
 // ---- A mood --------------------------------------------------------------------------------------

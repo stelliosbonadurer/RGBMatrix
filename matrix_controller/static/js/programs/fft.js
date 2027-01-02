@@ -740,7 +740,7 @@ export function layerChanges(base, layer) {
 
 // `baseline` and `draft` are {source, window, backend, layers}. Each changed
 // source, window, backend, shared color, order, added layer, removed layer, and layer
-// field is one change. `content` counts only what loading a preset replaces: the output,
+// field is one change. `content` counts only what loading a scene replaces: the output,
 // the colors, and the layers, not the analyzer settings (fft-analysis-window D-004, D-014).
 export function draftChanges(baseline, draft) {
   const baseByUid = new Map(baseline.layers.map(layer => [layer.uid, layer]));

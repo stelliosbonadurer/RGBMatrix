@@ -86,7 +86,8 @@ const el = {
   bottom: $('bottom-action'),
 };
 
-const programId = decodeURIComponent(location.pathname.split('/')[2]);
+// The web demo and Evolvi Studio's website have folders of their own before /programs/.
+const programId = decodeURIComponent(location.pathname.split('/programs/')[1].split('/')[0]);
 const extension = EXTENSIONS[programId] || null;
 for (const id of ['music-title', 'music-nav']) document.getElementById(id).hidden = programId !== 'fft';
 el.name.classList.toggle('visually-hidden', programId === 'fft'); // the bar above has it
@@ -780,7 +781,7 @@ async function initialize() {
     el.optionsPanel.hidden = true;
     el.editor.append(editor.element);
     // The files first, so the saved themes are Theme choices before the
-    // baseline and the presets are reconciled (fft-themes D-013).
+    // baseline is reconciled (fft-themes D-013).
     await loadFiles();
     try {
       await editor.load(status);

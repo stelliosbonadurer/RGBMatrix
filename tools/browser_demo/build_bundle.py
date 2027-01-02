@@ -5,8 +5,9 @@ Spike (browser-demo-spike branch). Run from the repository root with the Mac ven
     .venv/bin/python tools/browser_demo/build_bundle.py
 
 ``dist/rgb_runtime.zip`` holds, at their repository paths, the source the Pi runs:
-``my_programs/fft_program/``, ``matrix_controller/``, ``matrix_network/``, the tracked
-``config/matrix-controller.json``, and this demo's ``browser_controller.py``. Before
+``my_programs/fft_program/``, the network watcher (which the controller imports),
+``matrix_controller/``, ``matrix_network/``, the tracked ``config/matrix-controller.json``,
+this demo's ``browser_controller.py``, and the Studio's stand-ins for Unix modules. Before
 zipping, the build runs one controller session under CPython, so a bundle that
 can't launch the FFT is never written.
 
@@ -34,8 +35,11 @@ PHONE_STATIC = DIST / "phone" / "static"
 SOURCE_STATIC = ROOT / "matrix_controller" / "static"
 TOKEN = "__PHONE__/"
 
-BUNDLE_TREES = ("my_programs/fft_program", "matrix_controller", "matrix_network")
-BUNDLE_FILES = ("config/matrix-controller.json", "tools/browser_demo/browser_controller.py")
+BUNDLE_TREES = ("my_programs/fft_program", "my_programs/network_watcher", "matrix_controller", "matrix_network")
+BUNDLE_FILES = (
+    "config/matrix-controller.json", "tools/browser_demo/browser_controller.py",
+    "studio/__init__.py", "studio/engine/__init__.py", "studio/engine/compat.py",
+)
 SKIP_PARTS = {"__pycache__", "docs"}
 
 # Every absolute path the pages contain, as of this branch. HTML: attributes.
@@ -44,7 +48,6 @@ HTML_RULES = (('href="/', f'href="{TOKEN}'), ('src="/', f'src="{TOKEN}'))
 JS_RULES = (
     ("'/programs/'", f"'{TOKEN}programs/'"),
     ("`/programs/", f"`{TOKEN}programs/"),
-    ("'/fft-library'", f"'{TOKEN}fft-library'"),
     ("'/library'", f"'{TOKEN}library'"),
     ("'/color-driver'", f"'{TOKEN}color-driver'"),
     ("'/static/", f"'{TOKEN}static/"),

@@ -1025,32 +1025,6 @@ details.panel[open] > summary { margin-bottom: 12px; }
 .toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 body.has-action-bar .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
 
-/* A form for a name and a category, on the Library page. */
-.preset-form {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-small);
-  background: var(--bg);
-}
-.preset-form-title { font-weight: 650; }
-.preset-form .field:first-of-type { border-top: 0; }
-.preset-form textarea {
-  width: 100%;
-  min-height: 64px;
-  padding: 10px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-small);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 16px; /* 16px stops iOS from zooming into the field */
-  resize: vertical;
-}
-.preset-form textarea[aria-invalid="true"] { border-color: var(--danger); }
-.preset-form input:disabled, .preset-form textarea:disabled, .preset-form select:disabled { opacity: .55; }
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 12px; padding-top: 6px; }
 
 
@@ -1296,45 +1270,8 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
   white-space: nowrap;
 }
 
-/* ---- Library (fft-authoring-workflow M7 part b, D-012, D-038) ------------ */
+/* ---- The Library page (docs/plans/library-refactor/design.md) ------------------------------ */
 
-.library-link { margin-left: auto; font-size: 14px; }
-.library-section > div { min-width: 0; }
-.library-card {
-  min-width: 0;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-small);
-  background: var(--bg);
-}
-.library-card > summary, .library-layer > summary {
-  align-items: center;
-  min-height: 44px;
-  padding: 6px 10px;
-}
-.library-card > summary .theme-swatch, .library-layer > summary .theme-swatch { margin-left: 0; }
-.library-card-text { display: grid; flex: 1; min-width: 0; }
-.library-card-name { font-weight: 650; overflow-wrap: anywhere; }
-.library-card-description { color: var(--text); font-size: 14px; overflow-wrap: anywhere; }
-.library-card-line { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
-.library-card-body { display: grid; gap: 6px; min-width: 0; padding: 0 10px 10px; }
-.library-card-body .value-table { margin: 0; }
-.library-description { margin: 0; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
-.library-subtitle { margin: 6px 0 0; font-size: 14px; font-weight: 650; }
-.library-layers { display: grid; gap: 4px; }
-.library-layer { border-top: 1px solid var(--line); }
-.library-layer:first-child { border-top: 0; }
-.library-layer > summary { padding-left: 4px; padding-right: 4px; }
-.library-layer > .library-card-body { padding: 0 4px 8px; }
-.library-settings dt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
-.library-changed { border-color: rgb(77 231 255 / 50%); color: var(--cyan); font-size: 11px; padding: 0 6px; }
-.library-points { display: grid; justify-items: end; }
-.library-stops { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-family: var(--mono); font-size: 13px; }
-.library-stops li { display: flex; align-items: center; gap: 8px; }
-.library-stop-swatch { flex: none; width: 20px; height: 20px; border: 1px solid var(--line-strong); border-radius: 4px; }
-.library-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
-.library-actions > .preset-form { flex: 1; }
-
-/* The Library page (docs/plans/library-refactor/design.md). */
 #find {
   width: 100%;
   min-height: 44px;
@@ -1363,6 +1300,7 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .library-make { justify-self: end; font-size: 14px; }
 .library-folder > summary { align-items: center; min-height: 44px; }
 .library-cards { display: grid; gap: 8px; padding-bottom: 8px; }
+.library-card { min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-small); background: var(--bg); }
 .library-card:has([aria-expanded="true"]) { border-color: rgb(77 231 255 / 45%); }
 .library-card-head {
   display: flex;
@@ -1378,7 +1316,10 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
   text-align: left;
   cursor: pointer;
 }
-.library-card-head + .library-card-body { gap: 10px; }
+.library-card-text { display: grid; flex: 1; min-width: 0; }
+.library-card-name { font-weight: 650; overflow-wrap: anywhere; }
+.library-card-line { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.library-card-body { display: grid; gap: 10px; min-width: 0; padding: 0 10px 10px; }
 .scene-picture, .library-swatch { flex: none; width: 64px; border-radius: 6px; background-color: #000; }
 .scene-picture { height: 64px; image-rendering: pixelated; }
 .library-swatch { height: 40px; }
@@ -1458,7 +1399,6 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .trail-edge { stroke: rgb(0 0 0 / 60%); stroke-width: 5; }
 .trail-line { stroke: #fff; stroke-width: 2.5; }
 .wheel-box line { stroke: rgb(255 255 255 / 35%); stroke-width: 1.5; }
-.driver-wide { width: 100%; margin-top: 12px; }
 .driver-slider input { touch-action: pan-y; }
 .driver-page { display: flex; flex-direction: column; } /* a bar that sticks needs a tall parent */
 /* Two lines high whatever it says, so the wheel under it never moves. */
@@ -1535,7 +1475,6 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .driver-go .button { white-space: normal; line-height: 1.25; }
 .driver-save { display: flex; gap: 8px; }
 .driver-save input { flex: 1; min-width: 0; }
-.driver-link { display: inline-block; margin: 6px 0; }
 #source-fields { margin: 14px 0; }
 .music-meter { position: relative; height: 10px; margin-top: 2px; border-radius: 5px; background: #080a11; overflow: hidden; }
 .music-meter i { position: absolute; top: 0; bottom: 0; background: var(--cyan); transition: left .3s linear, width .3s linear; }
@@ -1560,9 +1499,6 @@ body.has-action-bar:has(.action-reason:not([hidden])) { padding-bottom: calc(104
 .maker-tiles .theme-choices { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); grid-auto-flow: dense; gap: 8px; }
 .mood-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-flow: dense; gap: 8px; margin: 12px 0; }
 .mood-tiles .maker-tile i { height: 44px; }
-/* Under the row of the tile it belongs to; the tiles after it fill that row. */
-.maker-actions { grid-column: 1 / -1; padding: 0 10px 10px; border-left: 2px solid var(--cyan); }
-.maker-actions .maker-row { margin-top: 0; }
 #theme-use-why:empty { display: none; }
 .maker-tile { min-width: 0; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--muted); font-size: 12px; cursor: pointer; }
 .maker-tile i { display: grid; place-items: center; height: 34px; margin-bottom: 4px; border-radius: 6px; font-size: 20px; font-style: normal; }

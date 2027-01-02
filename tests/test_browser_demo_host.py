@@ -62,6 +62,9 @@ _SESSION = textwrap.dedent(
                             {{"visualization_id": "fft", "parameters": {{"audio_source": "bluetooth"}}}})[0]
     status, reply = request("GET", "/api/v1/status")
     out["bt_status"] = [reply["state"], reply["last_error"]]
+    saved = {{"expected_revision": 0, "name": "Bars", "layer_type": "current-bars", "settings": {{}}}}
+    out["saved"] = [request("POST", "/api/v1/library/layers", saved)[0],
+                    [one["name"] for one in request("GET", "/api/v1/library")[1]["layers"]]]
     settings = request("GET", "/api/v1/matrix-settings")[1]
     out["matrix_put"] = request("PUT", "/api/v1/matrix-settings", {{
         "expected_revision": settings["revision"],
@@ -132,6 +135,9 @@ class BrowserDemoHostTest(unittest.TestCase):
         self.assertEqual(self.out["bt_status"][0], "failed")
         self.assertEqual(self.out["bt_status"][1], "visualization 'fft' exited with code 2")
 
+    def test_the_library_saves(self) -> None:
+        self.assertEqual(self.out["saved"], [201, ["Bars"]])
+
     def test_relaunch_uses_saved_matrix_settings_and_the_new_window(self) -> None:
         self.assertEqual(self.out["matrix_put"], 200)
         self.assertEqual(self.out["relaunch"]["led_brightness"], 30)
@@ -146,12 +152,32 @@ class BrowserDemoHostTest(unittest.TestCase):
         self.assertFalse(self.out["theme_after_removal"])
 
 
-class PhonePageRewriteTest(unittest.TestCase):
+def _build_module():
+    spec = importlib.util.spec_from_file_location("browser_demo_build", DEMO / "build_bundle.py")
+    assert spec is not None and spec.loader is not None
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    return build
+
+
+class BundleTest(unittest.TestCase):
+    def test_the_bundled_files_are_enough_without_unix_modules(self) -> None:
+        build = _build_module()
+        with tempfile.TemporaryDirectory() as folder:
+            for path in build.bundle_files():
+                target = Path(folder) / path.relative_to(build.ROOT)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(path.read_bytes())
+            demo = Path(folder) / "tools" / "browser_demo"
+            code = ("import sys\n"
+                    "sys.modules.update(dict.fromkeys(('fcntl', 'grp', 'pwd')))  # as in a browser: no such module\n"
+                    f"sys.path.insert(0, {str(demo)!r})\nimport browser_controller\n")
+            done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, check=False,
+                                  cwd=folder)
+        self.assertEqual(done.returncode, 0, done.stderr[-2000:])
+
     def test_every_absolute_path_in_the_pages_has_a_rule(self) -> None:
-        spec = importlib.util.spec_from_file_location("browser_demo_build", DEMO / "build_bundle.py")
-        assert spec is not None and spec.loader is not None
-        build = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(build)
+        build = _build_module()
         problems = []
         for path in sorted(build.SOURCE_STATIC.rglob("*")):
             if path.suffix in {".html", ".js", ".css"}:

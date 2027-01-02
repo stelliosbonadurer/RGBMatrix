@@ -54,7 +54,7 @@ Baseline: `bf52400`, on the Pi since 2027-01-01.
 | M3 | **The store.** Scenes, layers, moods, and folders in one file; links; "used in"; delete | The store's tests pass; no page uses it yet | On the Pi |
 | M4 | **Layers and Colors pages.** The scene box, the states, and the three buttons | Done 2 to 6, in the page checks | Built, not on the Pi |
 | M5 | **The Library page**, as in the mock-up | Done 7 and 8 | Built, not on the Pi |
-| M6 | **Clear out.** The old stores, routes, and code go; Studio, web demo, and docs follow; then the Pi's old files | Done 9 and 10; the user approved the list of files | Not started |
+| M6 | **Clear out.** The old stores, routes, and code go; Studio, web demo, and docs follow; then the Pi's old files | Done 9 and 10; the user approved the list of files | Built, not on the Pi; the Pi's old files are still there |
 
 M1 to M3 can each go to the Pi by themselves. M4 to M6 go together, because the pages must not have two kinds of saved scenes.
 

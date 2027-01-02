@@ -19,7 +19,6 @@ export const MAX_CATEGORY = 40;
 export const MAX_DISPLAY_NAME = 40;
 export const MAX_DOCUMENT_BYTES = 48 * 1024;
 export const AXES = ['height', 'column'];
-export const AXIS_LABELS = {height: 'By height (bottom to top)', column: 'By column (left to right)'};
 export const CATEGORY_LABELS = {shared: 'Mood Colors', default: 'Default', default_vice: 'Default Vice', album: 'Album Cover', notes: 'Notes', custom: 'Custom'};
 
 const NAME_PATTERN = /^my_[a-z0-9_]{1,29}$/;
@@ -116,7 +115,7 @@ function themeField(descriptor) {
 const anyThemeField = descriptor => themeField(descriptor) || (descriptor?.fields || []).find(isThemeField) || null;
 
 // The structure with every layer type's Theme choices extended by custom metadata,
-// so fields, reconcile (D-064), presets, and later badges see one list. The
+// so fields, reconcile (D-064), the library, and the badges see one list. The
 // structure's names come first. Saved metadata replaces a same-named live record,
 // because it describes what the next launch will load; live-only names remain.
 export function withThemeChoices(structure, themes) {
@@ -276,11 +275,11 @@ export function themeGroups(choices, metadata) {
 // The group that holds `name`, or null.
 export const groupOf = (groups, name) => (groups || []).find(group => group.themes.some(item => item.name === name)) || null;
 
-function normalizedCategoryKeys(list, keyMax = CATEGORY_KEY_MAX) {
+function normalizedCategoryKeys(list) {
   if (!Array.isArray(list)) return [];
   const result = [];
   for (const key of list) {
-    if (typeof key !== 'string' || !key || [...key].length > keyMax) continue;
+    if (typeof key !== 'string' || !key || [...key].length > CATEGORY_KEY_MAX) continue;
     const at = result.indexOf(key);
     if (at >= 0) result.splice(at, 1);
     result.push(key);
@@ -291,24 +290,23 @@ function normalizedCategoryKeys(list, keyMax = CATEGORY_KEY_MAX) {
 // D-021: the open category keys, shared by every picker in this browser. Only
 // open keys are kept (unseen and closed are the same); the most recently opened
 // survive the bound. Missing, malformed, or blocked storage means none are open.
-// `memoryKey` and `keyMax` let another list keep its own record the same way
-// (the preset categories, fft-authoring-workflow D-032).
-export function readOpenCategories(storage, {memoryKey = CATEGORY_STORAGE_KEY, keyMax = CATEGORY_KEY_MAX} = {}) {
+// `memoryKey` names another record, such as the Theme creator's closed folders.
+export function readOpenCategories(storage, {memoryKey = CATEGORY_STORAGE_KEY} = {}) {
   if (!storage) return [];
   try {
     const raw = storage.getItem(memoryKey);
     if (raw === null) return [];
     const record = JSON.parse(raw);
-    return record?.version === 1 ? normalizedCategoryKeys(record.open, keyMax) : [];
+    return record?.version === 1 ? normalizedCategoryKeys(record.open) : [];
   } catch (_error) {
     return [];
   }
 }
 
-export function writeOpenCategories(storage, open, {memoryKey = CATEGORY_STORAGE_KEY, keyMax = CATEGORY_KEY_MAX} = {}) {
+export function writeOpenCategories(storage, open, {memoryKey = CATEGORY_STORAGE_KEY} = {}) {
   if (!storage) return false;
   try {
-    storage.setItem(memoryKey, JSON.stringify({version: 1, open: normalizedCategoryKeys([...(open || [])], keyMax)}));
+    storage.setItem(memoryKey, JSON.stringify({version: 1, open: normalizedCategoryKeys([...(open || [])])}));
     return true;
   } catch (_error) {
     return false;
@@ -316,9 +314,9 @@ export function writeOpenCategories(storage, open, {memoryKey = CATEGORY_STORAGE
 }
 
 // `open` with `key` opened (moved to the newest place) or closed.
-export function withCategoryOpen(open, key, isOpen, {keyMax = CATEGORY_KEY_MAX} = {}) {
-  const rest = normalizedCategoryKeys(open, keyMax).filter(other => other !== key);
-  return isOpen ? normalizedCategoryKeys([...rest, key], keyMax) : rest;
+export function withCategoryOpen(open, key, isOpen) {
+  const rest = normalizedCategoryKeys(open).filter(other => other !== key);
+  return isOpen ? normalizedCategoryKeys([...rest, key]) : rest;
 }
 
 // The headings the picker would show for these items, for the editor's category
@@ -530,7 +528,6 @@ export function parseColorText(text) {
 }
 
 // A color as the Library lists it.
-export const colorText = color => color.join(', ');
 
 // The CSS gradient a stop list previews as: linear in RGB, like build_lut.
 // `axis` 'height' runs bottom to top, 'column' left to right.

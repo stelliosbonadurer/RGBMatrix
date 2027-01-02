@@ -75,17 +75,7 @@ export function rangePlace({low, high}, lowest, highest) {
   return {from: at(low), to: at(high)};
 }
 
-export const rangeLines = (value, count) =>
-  value.slice(0, count).map(({low, high}, index) => `Faction ${index + 1}: ${low} to ${high} Hz`);
-
 export const factionOf = (item, count) => (item >= 1 && item <= count ? item : NOBODY);
-
-// Each faction's notes as text, then those of nobody: ["Faction 1: C, C#", …, "Nobody: B"].
-export function noteLines(value, names, count) {
-  const of = number => names.filter((_name, index) => factionOf(value[index], count) === number).join(', ');
-  const lines = Array.from({length: count}, (_, index) => `Faction ${index + 1}: ${of(index + 1) || 'none'}`);
-  return of(NOBODY) ? [...lines, `Nobody: ${of(NOBODY)}`] : lines;
-}
 
 // A faction's color on the page: its theme about where its young cells are. `stops` are the
 // theme's badge.

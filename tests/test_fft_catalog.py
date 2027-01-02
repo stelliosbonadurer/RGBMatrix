@@ -192,7 +192,7 @@ class CatalogTests(unittest.TestCase):
         code = (
             "import sys\n"
             "import matrix_controller.web_service, matrix_controller.registry\n"
-            "import matrix_controller.supervisor, matrix_controller.presets\n"
+            "import matrix_controller.supervisor, matrix_controller.library\n"
             "roots = {'core', 'config', 'themes', 'visualizers', 'utils',\n"
             "         'structural_control', 'runtime_control', 'numpy', 'sounddevice'}\n"
             "print(sorted(name for name in sys.modules if name.split('.')[0] in roots))\n"

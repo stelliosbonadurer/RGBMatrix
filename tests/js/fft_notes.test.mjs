@@ -4,7 +4,6 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
 import * as fft from '../../matrix_controller/static/js/programs/fft.js';
-import * as library from '../../matrix_controller/static/js/programs/fft_library.js';
 import * as notes from '../../matrix_controller/static/js/programs/fft_notes.js';
 import * as themes from '../../matrix_controller/static/js/programs/fft_themes.js';
 
@@ -36,8 +35,7 @@ test('another count shares evenly again only what was even', () => {
   const own = notes.tapped(notes.evenNotes(3), 0, 3);
   assert.deepEqual(notes.afterCount(own, 3, 2), own);
   // Faction 3's notes are nobody's while there are two.
-  assert.deepEqual(notes.noteLines(own, NAMES, 2), ['Faction 1: C#, D, D#', 'Faction 2: E, F, F#, G', 'Nobody: C, G#, A, A#, B']);
-  assert.deepEqual(notes.noteLines(own, NAMES, 3), ['Faction 1: C#, D, D#', 'Faction 2: E, F, F#, G', 'Faction 3: C, G#, A, A#, B']);
+  assert.deepEqual([2, 3].map(count => notes.factionOf(own[0], count)), [notes.NOBODY, 3]);
 });
 
 const ranges = field('faction_ranges');
@@ -87,10 +85,6 @@ test('the notes show when it is based on them, and the ranges else', () => {
     .filter(name => fft.isShown(field(name), {based_on}, descriptor.fields));
   assert.deepEqual(shown('notes'), ['note_factions', 'jump_db', 'note_window']);
   assert.deepEqual(shown('ranges'), ['faction_ranges', 'range_jump_db', 'range_window']);
-  const layer = {layer_type: 'music-automata', visible: true, settings: {...fft.defaultSettings(descriptor), based_on: 'ranges'}};
-  const rows = library.layerDetail(layer, structure).sections.flatMap(section => section.rows);
-  assert.deepEqual(rows.find(row => row.name === 'faction_ranges').text,
-    ['Faction 1: 50 to 250 Hz', 'Faction 2: 250 to 2000 Hz', 'Faction 3: 2000 to 10000 Hz']);
 });
 
 test('what belongs to bursts shows only with them', () => {
@@ -134,12 +128,8 @@ test('only the themes of the factions there are show', () => {
   assert.deepEqual([1, 3, 6].map(shown), [1, 3, 6]);
 });
 
-test('the library lists the notes of each faction, and the card says how many there are', () => {
+test('the card says how many factions there are', () => {
   const settings = fft.defaultSettings(descriptor);
   const layer = {layer_type: 'music-automata', visible: true, settings};
-  const rows = library.layerDetail(layer, structure).sections.flatMap(section => section.rows);
-  assert.deepEqual(rows.find(row => row.name === 'note_factions').text,
-    ['Faction 1: C, C#, D, D#', 'Faction 2: E, F, F#, G', 'Faction 3: G#, A, A#, B']);
-  assert.ok(rows.every(row => !row.changed && !row.missing));
   assert.deepEqual(fft.layerSummary(layer), ['3 factions']);
 });

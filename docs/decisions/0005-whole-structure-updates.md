@@ -35,7 +35,7 @@ A layered runtime makes partial edits harder still.
   raised from 32 to 48 on 2026-12-29 for the particle settings and to 64 on 2026-12-30), and a layer's settings are
   one object. The byte limits are nearer; see [known issues](../known-issues.md).
 - The page owns the draft; stored shapes go through one reconcile path
-  (`fft_presets.reconcile`) so the child can stay strict.
+  (`reconcile` in `fft_reconcile.js`) so the child can stay strict.
 
 ## Evidence
 

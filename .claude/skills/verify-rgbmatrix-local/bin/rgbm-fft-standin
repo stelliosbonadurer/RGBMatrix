@@ -42,15 +42,11 @@ from core.layer_plan import compile_layer_plan  # noqa: E402
 from core.runtime_graph import compile_runtime_graph  # noqa: E402
 from matrix_controller.pairing import PairingManager  # noqa: E402
 from matrix_controller.library import LibraryStore  # noqa: E402
-from matrix_controller.moods import MoodStore  # noqa: E402
-from matrix_controller.presets import PresetStore  # noqa: E402
 from matrix_controller.program_files import ProgramFileStore  # noqa: E402
 from matrix_controller.room_noise import RoomNoiseStore  # noqa: E402
 from matrix_controller.registry import build_default_registry  # noqa: E402
 from matrix_controller.runtime_transport import FrameBoundaryRuntimeBridge, RuntimeUnavailable  # noqa: E402
-from matrix_controller.web_service import (  # noqa: E402
-    build_handler, validate_launch_structure, validate_library_value, validate_mood_colors,
-)
+from matrix_controller.web_service import build_handler, validate_library_value  # noqa: E402
 from runtime_control import FftRuntimeController  # noqa: E402
 from themes import registry as theme_registry  # noqa: E402
 from themes.custom import load_custom_themes  # noqa: E402
@@ -192,9 +188,7 @@ def main() -> int:
         standin = Standin(files, drums="sound: drums" in journey, room="sound: room" in journey)
         server = ThreadingHTTPServer(("127.0.0.1", 0), build_handler(
             standin, api_token=None, pairing_manager=PairingManager("000000"), require_pairing=False,
-            preset_store=PresetStore(Path(home) / "presets.json", validate_structure=validate_launch_structure),
-            program_files=files, moods=MoodStore(Path(home) / "moods.json", validate_colors=validate_mood_colors),
-            room_noise=RoomNoiseStore(Path(home) / "room-noise.json"),
+            program_files=files, room_noise=RoomNoiseStore(Path(home) / "room-noise.json"),
             library=LibraryStore(Path(home) / "library.json", bounded=validate_library_value)))
         run_root = Path(home) / "runs" / run_id
         run_root.mkdir(parents=True)

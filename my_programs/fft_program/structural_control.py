@@ -72,7 +72,7 @@ def launch_theme_fallbacks(
     """Replace unregistered custom themes in a launch document with the default.
 
     A rotation leaves them out instead. Custom themes load only at launch
-    (fft-themes D-005), so a preset can name one this run doesn't have. Only names shaped like a custom theme (``my_*``) fall
+    (fft-themes D-005), so a saved scene can name one this run doesn't have. Only names shaped like a custom theme (``my_*``) fall
     back; anything else is left for the validator to refuse. Returns the document
     (copied only where it changed) and one ``{path, layer_id, theme}`` per change.
     Anything that isn't the expected shape is returned unchanged for the validator.

@@ -515,23 +515,14 @@ sudo python main.py --settings=my_settings.json --led-rows=64 ...
 
 ## Saved Scenes and Layers
 
-The web control service stores named FFT scenes and layers on the Pi. A **scene** is
-a whole page to load: a name, a description, every layer, and the output backend. A
-**saved layer** holds exactly one layer to add to a page. The page also offers a
-built-in Default scene (one layer and the default output). Neither holds analyzer
-settings: loading a scene, or Default, keeps the current audio source and analysis
-window, and changing those is done in the Analyzer section. A record saved by an
-older version may still store `parameters` such as an audio source; they are ignored
-and dropped the next time that record is replaced or recategorized.
-
-The stored data and the API still say preset for both: a scene has the kind `preset`,
-a saved layer has the kind `layer`, and the routes are under `/api/v1/presets`. The
-kind is set when the record is saved and never changes. Scenes and saved layers share
-one list of names and one 32-record limit. Categories are free text (1–40 characters
-after trimming) shared by both kinds and stored with the spelling you enter. A record
-saved before kinds and categories existed is a scene in `uncategorized`, even when it
-has one layer. See the controller's web-service operations guide for the
-`/api/v1/presets` and `/api/v1/fft-library` contracts.
+The web control service keeps named scenes, layers, and moods on the Pi, in one
+library. A **scene** is a whole page to load: every layer in its order, a mood, and the
+output. A **saved layer** is one layer to add to any scene, and a **mood** is the Mood
+Colors with how they move. There is also a built-in Default scene. None of them holds
+analyzer settings: loading a scene keeps the current audio source and analysis window,
+and changing those is done in the Analyzer section. Each kind has its own names, folders,
+and room for 64. See the controller's web-service operations guide for the
+`/api/v1/library` contract.
 
 On the Evolvi Music page:
 
@@ -570,8 +561,6 @@ descriptions. A card has a small picture; open, it says what a scene holds, or w
 - A theme's card leads to the Theme creator, where custom themes are changed and deleted. Deleting one names what uses it first.
 
 The pictures are drawn on the phone from the settings, on made-up sound; they aren't what the panel shows at the moment.
-
-The older scenes, saved layers, and moods are still at `/fft-library`, until they are cleared out.
 
 ## Multiple Standard Views
 

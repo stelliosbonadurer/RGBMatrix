@@ -71,7 +71,7 @@ Details:
 ## How it is stored
 
 - **One file** with one revision holds scenes, layers, and moods, so that deleting a layer and giving its scenes their own version is one write. The
-  old files are left alone until M6. Themes stay in their own file, which the FFT program reads.
+  old files are left alone; they go from the Pi when the user has approved the list. Themes stay in their own file, which the FFT program reads.
 - **The new code gets the plain, lasting names** (D-014): `library.json`, the module `library`, the route `/api/v1/library`, and the page `/library`. Where an old file, route, or
   test already has the best name, the old one gets "old" in its name until M6 deletes it. Nothing new is named around something that is going away.
 - **Items have an ID that never changes**, so renaming breaks nothing. Each has a name and one folder or none; a folder is there as long as something is in it. Scenes may have a description.
